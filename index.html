@@ -662,6 +662,13 @@ function hexCss(n){ return '#' + ('000000' + n.toString(16)).slice(-6); }
 const ROLES = {
   manager:    { label:'مدير الشركة',            short:'مدير الشركة',   color:0x2f6fb8, dept:'الإدارة' },
   hr:         { label:'HR — موارد بشرية',       short:'HR',            color:0x7b6cf6, dept:'الإدارة' },
+  frontend:   { label:'مطور واجهات',            short:'فرونت',         color:0x5b8def, dept:'التطوير' },
+  backend:    { label:'مطور باك إند',           short:'باك',           color:0x3f7fd6, dept:'التطوير' },
+  uiux:       { label:'مصمم تجربة المستخدم',    short:'UI/UX',         color:0x9b7bd6, dept:'التطوير' },
+  security:   { label:'أمن المعلومات',          short:'سكيورتي',       color:0x4f6b8f, dept:'التطوير' },
+  telesales:  { label:'تيلي سيلز',              short:'تيلي',          color:0xe08a4b, dept:'المبيعات' },
+  legal:      { label:'قانوني',                 short:'قانوني',        color:0x8a7b5a, dept:'الحسابات' },
+  research:   { label:'بحث ونشر',               short:'بحث',           color:0x6aa86a, dept:'المبيعات' },
   accounting: { label:'محاسب',                  short:'محاسب',         color:0x2fbf71, dept:'المالية' },
   saleslead:  { label:'قائد فريق المبيعات',      short:'قائد المبيعات', color:0xd9a53a, dept:'المبيعات' },
   sales:      { label:'تنفيذي مبيعات',           short:'مبيعات',        color:0xf0a23a, dept:'المبيعات' },
