@@ -1078,6 +1078,18 @@ function planChangeLineHTML(a, n){
     lg.slice(-(n || 3)).reverse().map(e => '<div style="font-size:10px;color:#e6b64c;line-height:1.7">' + esc(e.text) + ' — ' + esc(e.clock) + '</div>').join('') +
     '</div>';
 }
+/* ---------- commit the open sheet to the stored client (no toast, no navigation) ---------- */
+function commitDraft(a){
+  if (!a || !a.id) return false;
+  const i = DB.accounts.findIndex(x => x.id === a.id);
+  if (i < 0) return false;                     /* a brand-new client that was never saved */
+  const clean = JSON.parse(JSON.stringify(a));
+  delete clean._new;
+  DB.accounts[i] = clean;
+  if (intakeDraft && intakeDraft.id === clean.id) intakeDraft = JSON.parse(JSON.stringify(clean));
+  save();
+  return true;
+}
 /* ---------- client links · data.links, top level so intakeCollect cannot wipe it ---------- */
 const LINKS = [
   ['site',      'الموقع',    'https://…'],
@@ -3884,7 +3896,12 @@ async function boot(){
   try {
     const { data } = await SB.auth.getSession();
     if (data && data.session){
-      const r = await afterAuth();
+      let r = await afterAuth();
+      if (r !== true){
+        /* one retry: a slow or dropped first load must not read as "it logged me out" */
+        await new Promise(res => setTimeout(res, 900));
+        r = await afterAuth();
+      }
       if (r === true) return;
       await SB.auth.signOut();
       lkErr(typeof r === 'string' ? r : 'ادخل تاني');
@@ -4034,7 +4051,7 @@ $('#dr-body').addEventListener('click', e => {
     if (!cp){ toast('مفيش أيام نشر في الشهر ده'); return; }
     a2.contentPlan = cp;
     cpLogAdd(a2, whoLabel() + ' ولّد بلان ' + arMonth(cp.month) + ' — ' + cp.items.length + ' بند');
-    save(); renderDrawer();
+    commitDraft(a2); renderDrawer();
     toast('اتولد ' + cp.items.length + ' بند للشهر');
     return;
   }
@@ -4048,7 +4065,7 @@ $('#dr-body').addEventListener('click', e => {
     if (intakeDraft) intakeCollect();
     planApprove(a3);
     if (a3.contentPlan) cpLogAdd(a3, whoLabel() + ' اعتمد بلان ' + arMonth(a3.contentPlan.month));
-    save(); renderDrawer();
+    commitDraft(a3); renderDrawer();
     return;
   }
   if (act === 'pldist'){
@@ -4058,7 +4075,7 @@ $('#dr-body').addEventListener('click', e => {
     const before = DB.tasks.length;
     planDistribute(a4);
     if (a4.contentPlan) cpLogAdd(a4, whoLabel() + ' وزّع بلان ' + arMonth(a4.contentPlan.month) + ' على الفريق — ' + (DB.tasks.length - before) + ' تاسك');
-    save(); renderDrawer();
+    commitDraft(a4); renderDrawer();
     return;
   }
   if (act === 'plprint'){ planPreview(); return; }
