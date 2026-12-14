@@ -1145,6 +1145,23 @@ function commitDraft(a){
   save();
   return true;
 }
+
+/* retire the tasks a previous plan created, so a regenerate replaces its own work instead of stacking.
+   Untouched tasks (still 'new', no delivery) are removed; anything someone has started is kept and counted. */
+function retirePlanTasks(a){
+  const old = (a && a.contentPlan && a.contentPlan.items) || [];
+  const ids = old.map(i => i.taskId).filter(Boolean);
+  let removed = 0, kept = 0;
+  ids.forEach(id => {
+    const t = DB.tasks.find(x => x.id === id);
+    if (!t){ return; }
+    const started = t.status && t.status !== 'new';
+    const hasDeliv = (DB.deliveries || []).some(d => d.taskId === id);
+    if (!started && !hasDeliv){ DB.tasks = DB.tasks.filter(x => x.id !== id); removed++; }
+    else kept++;
+  });
+  return { removed: removed, kept: kept, total: ids.length };
+}
 /* ---------- client links · data.links, top level so intakeCollect cannot wipe it ---------- */
 const LINKS = [
   ['site',      'الموقع',    'https://…'],
@@ -4124,14 +4141,20 @@ $('#dr-body').addEventListener('click', e => {
     if (!canEditPlan()){ toast('البلان بيتولّد من المدير أو السوبر أدمن'); return; }
     const a2 = intakeDraft || A(curAcc); if (!a2) return;
     if (a2.contentPlan && a2.contentPlan.items && a2.contentPlan.items.length){
-      if (!confirm('فيه بلان متولد بالفعل — نولّد واحد جديد ونمسح القديم؟')) return;
+      const tsk = (a2.contentPlan.items || []).filter(i => i.taskId).length;
+      if (!confirm('فيه بلان متولد بالفعل (' + a2.contentPlan.items.length + ' بند' + (tsk ? ' و' + tsk + ' تاسك' : '') +
+        '). نولّد واحد جديد ونمسح القديم؟ التاسكات اللي محدش بدأها هتتشال.')) return;
     }
     if (intakeDraft) intakeCollect();
     const cp = genContentPlan(a2, monthKeyNow(0));
     if (!cp){ toast('مفيش أيام نشر في الشهر ده'); return; }
+    const retired = retirePlanTasks(a2);
     a2.contentPlan = cp;
-    cpLogAdd(a2, whoLabel() + ' ولّد بلان ' + arMonth(cp.month) + ' — ' + cp.items.length + ' بند');
+    cpLogAdd(a2, whoLabel() + ' ولّد بلان ' + arMonth(cp.month) + ' — ' + cp.items.length + ' بند' +
+      (retired.removed ? ' · شال ' + retired.removed + ' تاسك قديم' : '') +
+      (retired.kept ? ' · ساب ' + retired.kept + ' تاسك بدأها الفريق' : ''));
     commitDraft(a2); renderDrawer();
+    if (retired.kept) toast('فيه ' + retired.kept + ' تاسك من البلان القديم بدأها الفريق — سيبتها زي ما هي');
     toast('اتولد ' + cp.items.length + ' بند للشهر');
     return;
   }
