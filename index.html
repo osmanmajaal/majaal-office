@@ -439,6 +439,9 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 
 #convo{position:fixed;inset:0;z-index:34;background:var(--bg);display:none;flex-direction:column}
 #convo.open{display:flex}
+#cv-depts{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;border-bottom:1px solid var(--line);flex:0 0 auto;-webkit-overflow-scrolling:touch}
+#cv-depts .dp{flex:0 0 auto;border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:999px;padding:6px 11px;font:inherit;font-size:12px;white-space:nowrap}
+#cv-depts .dp.on{background:var(--gold);border-color:var(--gold);color:#20160a;font-weight:700}
 #cv-top{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 10px;border-bottom:1px solid var(--line)}
 #cv-top .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#0b1f3a;background:linear-gradient(150deg,#e6b64c,#c9932c)}
 #cv-top .who b{font-size:15px;display:block}
@@ -488,6 +491,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 
 <button id="cam-reset" aria-label="رجّع الكاميرا">⟲ رجّع الكاميرا</button>
 <div id="convo">
+  <div id="cv-depts"></div>
   <div id="cv-top">
     <div class="av" id="cv-av">&#1605;</div>
     <div class="who"><b id="cv-name">&#1575;&#1604;&#1605;&#1583;&#1610;&#1585;</b><small id="cv-role">&#1605;&#1583;&#1610;&#1585; &#1575;&#1604;&#1578;&#1588;&#1594;&#1610;&#1604;</small></div>
@@ -896,7 +900,8 @@ const mapMsg = r => ({ ...(r.data || {}), id:r.id, who:r.who || 'me', ts:r.ts ? 
   text:r.body || '', taskId:r.task_id || undefined, title:r.title || undefined,
   senderId:r.sender_id || '', readAt:r.read_at || null,
   filePath:r.attachment_path || '', fileName:r.attachment_name || '',
-  fileMime:r.attachment_mime || '', fileSize:Number(r.attachment_size) || 0 });
+  fileMime:r.attachment_mime || '', fileSize:Number(r.attachment_size) || 0,
+  threadId:r.thread_id || '' });
 
 function assemble(pe, cl, ta, de, ms, of){
   const out = {
@@ -914,6 +919,29 @@ function assemble(pe, cl, ta, de, ms, of){
   return out;
 }
 
+/* ---------- department shell: departments, their threads, who sits where, the training library ---------- */
+let cvDept = null;
+async function loadShell(){
+  try{
+    const res = await Promise.all([SB.from('departments').select('*'), SB.from('threads').select('*'),
+      SB.from('team_directory').select('*'), SB.from('training_items').select('*'), SB.from('training_assignments').select('*')]);
+    const [dp, th, td, ti, ta] = res.map(x => (x && !x.error && x.data) ? x.data : []);
+    DB.depts = dp.slice().sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0)).map(d => ({
+      id: d.id, kind: d.kind || d.id, name: d.name_ar || d.name_en || d.id, nameEn: d.name_en || '',
+      sort: Number(d.sort) || 0, manager: d.manager_employee_id || null }));
+    DB.threads = th.map(t => ({ id: t.id, kind: t.kind || '', title: t.title || '',
+      owner: t.owner_person_id || null, people: t.participants || [] }));
+    DB.deptOf = {};
+    td.forEach(x => { if (x && x.id){ DB.deptOf[x.id] = x.department_id || null;
+      if (x.desk_id){ const p = P(x.id); if (p) p.deskId = x.desk_id; } } });
+    DB.training = {
+      items: ti.map(x => ({ id: x.id, title: x.title || x.name_ar || '', kind: x.kind || '', url: x.url || '' })),
+      assignments: ta.map(x => ({ id: x.id, person: x.person_id || x.employee_id || null,
+        item: x.training_item_id || x.item_id || null, status: x.status || '', due: x.due || null }))
+    };
+    return true;
+  } catch(e){ return false; }
+}
 async function loadAll(){
   const res = await Promise.all(TABLES.map(t => SB.from(t).select('*'))
     .concat([SB.from('office').select('*').eq('id', 1).maybeSingle()]));
@@ -4364,9 +4392,86 @@ function assignmentsBoardHTML(){
   });
   return h;
 }
+function deptBarHTML(){
+  let h = '<button class="dp' + (cvDept ? '' : ' on') + '" data-dept="">المدير</button>';
+  (DB.depts || []).forEach(d => {
+    const m = d.manager ? P(d.manager) : null;
+    h += '<button class="dp' + (cvDept === d.id ? ' on' : '') + '" data-dept="' + esc(d.id) + '">' + esc(d.name) +
+      (m ? ' · ' + esc(String(m.name || '').split(' ')[0]) : '') + '</button>';
+  });
+  return h;
+}
+function deptThread(d){
+  const list = DB.threads || [];
+  return list.find(x => x.kind === d.id) || list.find(x => x.id === d.id) || null;
+}
+function allMsgs(){
+  const out = [];
+  (DB.people || []).forEach(p => (p.chat || []).forEach(m => out.push(m)));
+  return out.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+}
+function deptThreadHTML(d){
+  const th = deptThread(d);
+  if (!th) return '<div class="empty"><b>القسم ده لسه مفيش فيه محادثة مفتوحة</b>المحادثة بتتفتح لما القسم يبقى ليه ثريد في قاعدة البيانات.</div>';
+  const rows = allMsgs().filter(m => m.threadId === th.id);
+  if (!rows.length) return '<div class="empty"><b>مفيش رسايل لسه</b>أول رسالة تتبعت هنا هتظهر في المحادثة دي.</div>';
+  let h = '';
+  rows.forEach(m => {
+    const mine = convoIsMine(m);
+    const nm = mine ? (ME() ? ME().name : 'أنا') : (m.authorName || '');
+    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + '"><span class="who">' + esc(nm || '') + '</span>' +
+      esc(m.text || '') + '<span class="when">' + fmtClock(m.ts) + '</span></div>';
+  });
+  return h;
+}
+function deptBoardHTML(d){
+  const ppl = (DB.people || []).filter(p => (DB.deptOf || {})[p.id] === d.id);
+  const m = d.manager ? P(d.manager) : null;
+  let h = '<div class="bd-h"><b>' + esc(d.name) + '</b><span>' + ppl.length + ' في القسم' +
+    (m ? ' · المدير ' + esc(m.name) : '') + '</span></div>';
+  if (!ppl.length) h += '<div class="empty"><b>مفيش حد في القسم ده</b>لما حد يتسجل على القسم هيتحسب هنا.</div>';
+  ppl.slice().sort((a, b) => {
+    const oa = workState(a.id).open, ob = workState(b.id).open;
+    return ob - oa;
+  }).forEach(p => {
+    const w = workState(p.id);
+    const role = (ROLES[p.role] || {}).short || '';
+    h += '<div class="bd-row" data-act="person" data-id="' + p.id + '">' +
+      '<div class="nm"><b>' + esc(p.name) + '</b><i>' + esc(role) + (w.current ? ' · ' + esc(w.current) : ' · مفيش مهام') + '</i></div>' +
+      '<span class="bd-o">' + w.open + '</span><span class="bd-n">' + w.done + '</span></div>';
+  });
+  if (d.id === 'hr'){
+    const t = DB.training || { items: [], assignments: [] };
+    h += '<div class="bd-h" style="margin-top:10px"><b>مكتبة التدريب</b><span>' + t.items.length + ' مادة</span></div>';
+    h += t.items.length
+      ? t.items.map(x => '<div class="bd-row"><div class="nm"><b>' + esc(x.title || 'مادة') + '</b><i>' + esc(x.kind || '') + '</i></div></div>').join('')
+      : '<div class="empty"><b>مفيش مواد تدريب متسجلة</b>لما تتحط مواد في المكتبة هتظهر هنا.</div>';
+    h += '<div class="bd-h" style="margin-top:10px"><b>تكليفات التدريب</b><span>' + t.assignments.length + ' تكليف</span></div>';
+    h += t.assignments.length
+      ? t.assignments.map(a => { const p = a.person ? P(a.person) : null;
+          return '<div class="bd-row"><div class="nm"><b>' + esc(p ? p.name : 'مش معروف') + '</b><i>' + esc(a.status || '') + '</i></div></div>'; }).join('')
+      : '<div class="empty"><b>مفيش تكليفات لسه</b>مفيش حد متكلف بتدريب لحد دلوقتي.</div>';
+  }
+  return h;
+}
 function convoRender(){
-  const p = opsManager();
+  const bar = $('#cv-depts'); if (bar) bar.innerHTML = deptBarHTML();
+  const d = cvDept ? (DB.depts || []).find(x => x.id === cvDept) : null;
   const nm = $('#cv-name'), rl = $('#cv-role'), av = $('#cv-av');
+  const cp = $('#cv-composer');
+  if (d){
+    const m = d.manager ? P(d.manager) : null;
+    if (nm) nm.textContent = d.name;
+    if (rl) rl.textContent = m ? ('مدير القسم · ' + m.name) : 'قسم';
+    if (av) av.textContent = String(d.name || '؟').trim().charAt(0);
+    const th = $('#cv-thread');
+    if (th){ th.innerHTML = deptThreadHTML(d); th.scrollTop = 0; }
+    const bd = $('#cv-board');
+    if (bd) bd.innerHTML = deptBoardHTML(d);
+    if (cp) cp.style.display = 'none';
+    return;
+  }
+  const p = opsManager();
   if (nm) nm.textContent = p ? p.name : 'المدير';
   if (rl) rl.textContent = p ? ((ROLES[p.role] || {}).label || 'مدير التشغيل') : 'مدير التشغيل';
   if (av) av.textContent = p ? (p.name || '؟').trim().charAt(0) : 'م';
@@ -4374,8 +4479,13 @@ function convoRender(){
   if (th){ th.innerHTML = convoThreadHTML(p); th.scrollTop = th.scrollHeight; }
   const bd = $('#cv-board');
   if (bd) bd.innerHTML = assignmentsBoardHTML();
+  if (cp) cp.style.display = '';
 }
-function openConvo(){ $('#convo').classList.add('open'); convoRender(); }
+function openConvo(){
+  $('#convo').classList.add('open');
+  convoRender();
+  if (!DB.depts || !DB.depts.length) loadShell().then(() => convoRender());
+}
 function closeConvo(){ $('#convo').classList.remove('open'); setNav('office'); }
 /* the single source of truth for whether someone is working: DB.tasks and nothing else */
 function workState(id){
@@ -4503,6 +4613,10 @@ $$('#bottomnav .nav').forEach(b => {
     if (n === 'client'){ setNav(null); closeSheet(); openIntake(null); }
     if (n === 'convo'){ setNav('convo'); openConvo(); }
   });
+});
+$('#cv-depts').addEventListener('click', e => {
+  const b = e.target.closest('[data-dept]'); if (!b) return;
+  cvDept = b.dataset.dept || null; convoRender();
 });
 $('#cv-send').addEventListener('click', convoSend);
 $('#cv-attach').addEventListener('click', () => { const f = $('#cv-file'); if (f) f.click(); });
