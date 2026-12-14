@@ -437,6 +437,8 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
   .mcard{border-radius:18px}
 }
 </style>
+<script src="supabase.js"></script>
+<script src="sync-core.js"></script>
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -593,7 +595,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => Array.prototype.slice.call(document.querySelectorAll(s));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pad2 = n => (n < 10 ? '0' : '') + n;
-const uid = p => p + '-' + Math.random().toString(36).slice(2, 8);
+const uid = p => p + '-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10));
 function isoDay(off){ const d = new Date(); d.setDate(d.getDate() + (off || 0)); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
 function daysLeft(iso){ if (!iso) return null; const t = new Date(iso + 'T00:00:00'); const n = new Date(); n.setHours(0, 0, 0, 0); return Math.round((t - n) / 86400000); }
 function fmtDay(iso){ if (!iso) return 'بدون ميعاد'; const d = new Date(iso + 'T00:00:00'); const dl = daysLeft(iso);
@@ -779,18 +781,127 @@ function seed(){
   };
 }
 
-/* ---------- storage ---------- */
-const KEY = 'majaal_office_v4';
-let DB = null;
-function load(){
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw){ const d = JSON.parse(raw); if (d && d.v === 4 && Array.isArray(d.people)) return d; }
-  } catch(e){}
-  return seed();
+/* ---------- storage: shared server (Supabase) ---------- */
+const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
+const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
+const SB = supabase.createClient(SB_URL, SB_KEY);
+
+const KEY = 'majaal_office_v4';        // legacy only: where the old data still sits, never written again
+const TABLES = ['employees', 'clients', 'tasks', 'deliveries', 'messages'];
+let DB = seed();
+let SNAP = null;                        // last state the server confirmed
+let DIRTY = false;
+let LAST_SEEN = new Date(0).toISOString();
+
+const mapEmployee = r => ({ ...(r.data || {}), id:r.id, name:r.name, role:r.role_key, deskId:r.desk_id, gender:r.gender,
+  phone:r.phone || '', hairStyle:r.hair_style || undefined, glasses:!!r.glasses, method:r.method || [], chat:[] });
+const mapClient = r => ({ ...(r.data || {}), id:r.id, name:r.name, platforms:r.platforms || [], status:r.status,
+  fee:Number(r.fee) || 0, notes:r.notes || '', brand:r.brand || {}, plan:r.plan || [], publish:r.publish || {}, team:r.team || [] });
+const mapTask = r => ({ ...(r.data || {}), id:r.id, title:r.title, brief:r.brief || '', person:r.person_id, account:r.client_id,
+  type:r.type, prio:Number(r.prio) || 2, due:r.due || '', status:r.status, notes:r.notes || [], history:r.history || [], fromChat:!!r.from_chat });
+const mapDeliv = r => ({ ...(r.data || {}), id:r.id, taskId:r.task_id, title:r.title || '', accountId:r.client_id, personId:r.person_id,
+  type:r.type, date:r.date || '', note:r.note || '', link:r.link || '', status:r.status, history:r.history || [] });
+const mapMsg = r => ({ ...(r.data || {}), id:r.id, who:r.who || 'me', ts:r.ts ? new Date(r.ts).getTime() : Date.now(),
+  text:r.body || '', taskId:r.task_id || undefined, title:r.title || undefined });
+
+function assemble(pe, cl, ta, de, ms, of){
+  const out = {
+    v: 4,
+    agency: of ? { name: of.name || '', tagline: of.tagline || '', phone: of.phone || '' } : { name:'مجال أجنسي', tagline:'', phone:'' },
+    people: (pe || []).map(mapEmployee),
+    accounts: (cl || []).map(mapClient),
+    tasks: (ta || []).map(mapTask),
+    deliveries: (de || []).map(mapDeliv),
+    ui: { onboarded: (cl || []).length > 0, logo: of && of.logo ? of.logo : '' }
+  };
+  const byId = {};
+  out.people.forEach(p => { byId[p.id] = p; });
+  (ms || []).forEach(r => { const p = byId[r.person_id]; if (p) p.chat.push(mapMsg(r)); });
+  return out;
 }
-function save(){ if (typeof window !== 'undefined' && window.__nosave) return; try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch(e){ toast('مش قادر أحفظ — المساحة مليانة'); } }
-DB = load();
+
+async function loadAll(){
+  const res = await Promise.all(TABLES.map(t => SB.from(t).select('*'))
+    .concat([SB.from('office').select('*').eq('id', 1).maybeSingle()]));
+  const bad = res.find(r => r.error);
+  if (bad){ toast('مش قادر أجيب البيانات'); return false; }
+  const [pe, cl, ta, de, ms, of] = res.map(r => r.data);
+  DB = assemble(pe, cl, ta, de, ms, of);
+  normalize();
+  SNAP = MajaalSync.toRows(DB);
+  LAST_SEEN = new Date().toISOString();
+  return true;
+}
+
+function save(){
+  if (!CURRENT) return;                 // never write before a login
+  DIRTY = true;
+  clearTimeout(save._t);
+  save._t = setTimeout(flush, 400);
+}
+
+async function flush(){
+  if (!DIRTY || !CURRENT) return;
+  DIRTY = false;
+  const now = MajaalSync.toRows(DB);
+  const ops = MajaalSync.diff(SNAP || now, now);
+  if (MajaalSync.isEmpty(ops)) return;
+  try {
+    for (const t of TABLES) if (ops.insert[t] && ops.insert[t].length){
+      const { error } = await SB.from(t).insert(ops.insert[t]); if (error) throw error;
+    }
+    for (const t of TABLES) for (const row of (ops.update[t] || [])){
+      const { error } = await SB.from(t).update(row).eq('id', row.id); if (error) throw error;
+    }
+    for (const t of TABLES) if (ops.remove[t] && ops.remove[t].length){
+      const { error } = await SB.from(t).delete().in('id', ops.remove[t]); if (error) throw error;
+    }
+    const off = (now.office || [])[0];
+    if (off && JSON.stringify((SNAP || {}).office) !== JSON.stringify(now.office)){
+      const { error } = await SB.from('office').update(off).eq('id', 1); if (error) throw error;
+    }
+    SNAP = now;
+    LAST_SEEN = new Date().toISOString();
+  } catch (e) {
+    DIRTY = true;
+    toast('مش قادر أحفظ — ' + (e && e.message ? e.message : ''));
+    await loadAll(); placeAll(); refreshDeliveryRoom(); renderDrawer();
+  }
+}
+
+function mergeRow(t, row){
+  if (t === 'employees'){ const r = mapEmployee(row); const i = DB.people.findIndex(x => x.id === r.id); if (i >= 0){ r.chat = DB.people[i].chat; DB.people[i] = r; } else DB.people.push(r); }
+  else if (t === 'clients'){ const r = mapClient(row); const i = DB.accounts.findIndex(x => x.id === r.id); if (i >= 0) DB.accounts[i] = r; else DB.accounts.push(r); }
+  else if (t === 'tasks'){ const r = mapTask(row); const i = DB.tasks.findIndex(x => x.id === r.id); if (i >= 0) DB.tasks[i] = r; else DB.tasks.unshift(r); }
+  else if (t === 'deliveries'){ const r = mapDeliv(row); const i = DB.deliveries.findIndex(x => x.id === r.id); if (i >= 0) DB.deliveries[i] = r; else DB.deliveries.unshift(r); }
+}
+
+async function pull(){
+  if (!CURRENT || DIRTY) return;
+  let changed = false;
+  for (const [t, col] of [['employees','updated_at'], ['clients','updated_at'], ['tasks','updated_at'],
+                          ['deliveries','updated_at'], ['messages','created_at'], ['office','updated_at']]){
+    const { data, error } = await SB.from(t).select('*').gt(col, LAST_SEEN);
+    if (error || !data || !data.length) continue;
+    if (t === 'messages'){
+      data.forEach(r => { const p = P(r.person_id); if (!p) return; const m = mapMsg(r);
+        const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m); });
+    } else if (t === 'office'){
+      const o = data[data.length - 1];
+      DB.agency = { name:o.name || '', tagline:o.tagline || '', phone:o.phone || '' };
+      if (o.logo) { DB.ui.logo = o.logo; setLogo(o.logo); }
+    } else data.forEach(row => mergeRow(t, row));
+    changed = true;
+  }
+  LAST_SEEN = new Date().toISOString();
+  if (changed){
+    SNAP = MajaalSync.toRows(DB);
+    placeAll(); refreshDeliveryRoom(); renderDrawer();
+    if ($('#sheet').classList.contains('open') && selectedId) renderSheet(P(selectedId));
+  }
+}
+setInterval(() => { if (!document.hidden && CURRENT) pull(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && CURRENT) pull(); });
 function normalize(){
   if (!DB.agency) DB.agency = { name:'مجال أجنسي', tagline:'', phone:'' };
   if (!Array.isArray(DB.people)) DB.people = [];
@@ -2683,8 +2794,8 @@ function viewMore(){
     (u0 && u0.personId && P(u0.personId) ? '<div class="kv"><b>الموظف</b><span>' + esc(P(u0.personId).name) + '</span></div>' : '') +
     '</div>';
   if (isSuper()){
-    h += '<div class="sec"><b>المستخدمين</b><span>' + USERS.length + ' حساب</span></div>';
-    USERS.forEach(u => {
+    h += '<div class="sec"><b>المستخدمين</b><span>' + PROFILES.length + ' حساب</span></div>';
+    PROFILES.forEach(u => {
       const p = u.personId ? P(u.personId) : null;
       h += '<div class="card" data-act="edituser" data-id="' + u.id + '"><div class="hd"><b>' + esc(u.name) + '</b><i>' + (ROLE_LBL[u.role] || u.role) + (u.active === false ? ' · موقوف' : '') + '</i></div>' +
         '<p>' + esc(u.username) + (p ? ' · ' + esc(p.name) : ' · مش مربوط بموظف') + '</p></div>';
@@ -2920,11 +3031,7 @@ function intakeSave(){
   delete clean._new;
   if (i >= 0) DB.accounts[i] = clean; else DB.accounts.push(clean);
   intakeDraft = JSON.parse(JSON.stringify(clean)); intakeDraft._new = false;
-  try { save(); } catch(e){}
-  try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch(e){
-    toast('مش قادر يحفظ — المساحة على الجهاز مليانة. شيل شوية مراجع أو صدّر نسخة');
-    return;
-  }
+  save();
   refreshDeliveryRoom();
   curAcc = clean.id;
   drTab = 'clients'; openDrawer('clients');
@@ -3349,77 +3456,70 @@ if ($('#pv-print')) $('#pv-print').addEventListener('click', planPrintNow);
 /* ---------- users: add / edit ---------- */
 function userForm(userId){
   const old = $('#userf'); if (old) old.remove();
-  const u = userId ? USERS.find(x => x.id === userId) : null;
-  const peopleOpts = ['<option value="">مش مربوط بموظف</option>'].concat(
-    DB.people.map(p => '<option value="' + p.id + '"' + (u && u.personId === p.id ? ' selected' : '') + '>' + esc(p.name) + ' — ' + (ROLES[p.role] || {}).label + '</option>')
-  ).join('');
+  const u = userId ? PROFILES.find(x => x.id === userId) : null;
   const m = document.createElement('div');
   m.className = 'modal open'; m.id = 'userf';
-  m.innerHTML = '<div class="mcard"><div class="ob-step"><i>' + (u ? '✎' : '＋') + '</i> ' + (u ? 'تعديل مستخدم' : 'مستخدم جديد') + '</div>' +
-    '<div class="mhead"><b>' + (u ? esc(u.name) : 'ضيف حساب') + '</b><button class="ibtn sm" data-x="1">✕</button></div>' +
-    '<p class="mhint">كل حساب بيدخل بباسورده. السوبر أدمن بيشوف كل حاجة، والموظف بيشوف مهامه وتسليماته وعملاءه بس.</p>' +
-    '<div class="field"><label>الاسم</label><input id="uf-name" value="' + (u ? esc(u.name) : '') + '" placeholder="مثال: أنس"></div>' +
-    '<div class="field"><label>اسم المستخدم</label><input id="uf-user" value="' + (u ? esc(u.username) : '') + '" placeholder="مثال: أنس" autocapitalize="none"></div>' +
+  if (!u){
+    m.innerHTML = '<div class="mcard"><div class="ob-step"><i>＋</i> مستخدم جديد</div>' +
+      '<div class="mhead"><b>ضيف حساب</b><button class="ibtn sm" data-x="1">✕</button></div>' +
+      '<p class="mhint">الحساب نفسه بيتعمل من لوحة Supabase: Authentication ← Users ← Add user، بالإيميل ' +
+      'اسم المستخدم + @majaal.office، وباسورد من الفولت. أول ما يتعمل بيظهر هنا، وتحدد له الصلاحية والموظف اللي هو عليه.</p>' +
+      '</div>';
+    document.body.appendChild(m);
+    m.addEventListener('click', e => { if (e.target === m || e.target.getAttribute('data-x')) m.remove(); });
+    return;
+  }
+  const peopleOpts = ['<option value="">مش مربوط بموظف</option>'].concat(
+    DB.people.map(p => '<option value="' + p.id + '"' + (u.personId === p.id ? ' selected' : '') + '>' +
+      esc(p.name) + ' — ' + (ROLES[p.role] || {}).label + '</option>')
+  ).join('');
+  const supers = PROFILES.filter(x => x.role === 'super' && x.active !== false).length;
+  m.innerHTML = '<div class="mcard"><div class="ob-step"><i>✎</i> تعديل مستخدم</div>' +
+    '<div class="mhead"><b>' + esc(u.name) + '</b><button class="ibtn sm" data-x="1">✕</button></div>' +
+    '<p class="mhint">اسم المستخدم هو الإيميل: ' + esc(u.username) + '@majaal.office. الباسورد بيتغير من لوحة Supabase.</p>' +
+    '<div class="field"><label>الاسم</label><input id="uf-name" value="' + esc(u.name) + '"></div>' +
     '<div class="field"><label>الصلاحية</label><select id="uf-role">' +
-      Object.keys(ROLE_LBL).map(k => '<option value="' + k + '"' + (u && u.role === k ? ' selected' : '') + '>' + ROLE_LBL[k] + '</option>').join('') +
+      Object.keys(ROLE_LBL).map(k => '<option value="' + k + '"' + (u.role === k ? ' selected' : '') + '>' + ROLE_LBL[k] + '</option>').join('') +
     '</select></div>' +
     '<div class="field"><label>الموظف في المكتب</label><select id="uf-person">' + peopleOpts + '</select></div>' +
-    '<div class="field"><label>' + (u ? 'باسورد جديد (سيبه فاضي لو مش عايز تغيّره)' : 'الباسورد') + '</label><input id="uf-pass" type="password" autocomplete="new-password"></div>' +
-    '<button class="btn" id="uf-save">' + (u ? 'احفظ التعديل' : 'ضيف الحساب') + '</button>' +
-    (u && u.id !== 'u-super' ? '<button class="btn red" id="uf-del" style="margin-top:7px">' + (u.active === false ? 'رجّع الحساب' : 'وقف الحساب') + '</button>' : '') +
+    '<button class="btn" id="uf-save">احفظ التعديل</button>' +
+    (u.role !== 'super' ? '<button class="btn red" id="uf-del" style="margin-top:7px">' + (u.active === false ? 'رجّع الحساب' : 'وقف الحساب') + '</button>' : '') +
     '</div>';
   document.body.appendChild(m);
-  const close = () => m.remove();
-  m.addEventListener('click', e => { if (e.target === m || e.target.getAttribute('data-x')) close(); });
+  m.addEventListener('click', e => { if (e.target === m || e.target.getAttribute('data-x')) m.remove(); });
   m.querySelector('#uf-save').addEventListener('click', async () => {
     const name = (m.querySelector('#uf-name').value || '').trim();
-    const un = (m.querySelector('#uf-user').value || '').trim();
     const role = m.querySelector('#uf-role').value;
     const personId = m.querySelector('#uf-person').value;
-    const pw = m.querySelector('#uf-pass').value;
-    if (!name || !un){ toast('اكتب الاسم واسم المستخدم'); return; }
-    if (USERS.some(x => x.username === un && (!u || x.id !== u.id))){ toast('اسم المستخدم ده مستعمل'); return; }
-    if (!u && !pw){ toast('اكتب باسورد للحساب الجديد'); return; }
-    let salt = u ? u.salt : null, hash = u ? u.hash : null;
-    if (pw){
-      if (!window.crypto || !crypto.subtle){ toast('المتصفح مش بيدعم التشفير هنا'); return; }
-      salt = newSalt();
-      hash = await hashPass(pw, salt, AUTH.iter);
-    }
-    if (u){ u.name = name; u.username = un; u.role = role; u.personId = personId; u.salt = salt; u.hash = hash; }
-    else USERS.push({ id: uid('u'), name, username: un, role, personId, salt, hash, iter: AUTH.iter, active: true });
-    saveUsers(); close(); renderDrawer();
-    toast(u ? 'الحساب اتعدّل' : (name + ' بقى عنده حساب'));
+    if (u.role === 'super' && role !== 'super' && supers <= 1){ toast('ده آخر سوبر أدمن — مينفعش يتشال'); return; }
+    const { error } = await SB.from('profiles')
+      .update({ display_name: name || u.username, role, employee_id: personId || null }).eq('id', u.id);
+    if (error){ toast('مش قادر أحفظ — ' + error.message); return; }
+    await refreshProfiles(); m.remove(); renderDrawer(); toast('الحساب اتعدّل');
   });
   const del = m.querySelector('#uf-del');
-  if (del) del.addEventListener('click', () => {
-    u.active = u.active === false;
-    saveUsers(); close(); renderDrawer();
-    toast(u.active ? 'الحساب رجع' : 'الحساب اتوقف');
+  if (del) del.addEventListener('click', async () => {
+    const { error } = await SB.from('profiles').update({ active: u.active === false }).eq('id', u.id);
+    if (error){ toast('مش قادر أعدّل — ' + error.message); return; }
+    await refreshProfiles(); m.remove(); renderDrawer();
+    toast(u.active === false ? 'الحساب رجع' : 'الحساب اتوقف');
   });
-  setTimeout(() => { const i = m.querySelector('#uf-name'); if (i) i.focus(); }, 120);
 }
 
 /* ============================================================
    LOCK SCREEN
    ============================================================ */
-const AUTH = { user: "سوبر مجال", salt: "0f341544fb2e8e87ab0ee0552b8e629a", hash: "32b1e9a35f45e4a52805b5f6a338054b5aa57fa473dffbe650e6ce08f3478eff", iter: 150000 };
-const LOCKKEY = 'majaal_unlock_v1';
-const USERS_KEY = 'majaal_users_v1';
-const SUPER_USER = { id:'u-super', name:'محمد عثمان', username: AUTH.user, role:'super',
-  salt: AUTH.salt, hash: AUTH.hash, iter: AUTH.iter, personId:'', active:true };
-let USERS = [];
-let CURRENT = null;
-function loadUsers(){
-  let arr = null;
-  try { const raw = localStorage.getItem(USERS_KEY); if (raw){ const d = JSON.parse(raw); if (Array.isArray(d) && d.length) arr = d; } } catch(e){}
-  if (!arr) arr = [SUPER_USER];
-  return arr;
-}
-function saveUsers(){ try { localStorage.setItem(USERS_KEY, JSON.stringify(USERS)); } catch(e){} }
-USERS = loadUsers();
+let CURRENT = null;                     // { id, name, role, personId } — filled from the profiles row
+let PROFILES = [];                      // every login this account is allowed to see
 const ME = () => CURRENT;
-const isSuper = () => { const u = ME(); return !u || u.role === 'super'; };
+function isSuper(){ return !!CURRENT && CURRENT.role === 'super'; }
+async function refreshProfiles(){
+  const { data } = await SB.from('profiles')
+    .select('id,username,display_name,role,employee_id,active,created_at').order('created_at');
+  PROFILES = (data || []).map(r => ({ id:r.id, username:r.username, name:r.display_name || r.username,
+    role:r.role, personId:r.employee_id || '', active:r.active !== false }));
+}
+
 const ROLE_LBL = { super:'سوبر أدمن', manager:'مدير', staff:'موظف' };
 function myPersonId(){ const u = ME(); return u ? (u.personId || '') : ''; }
 function scopedPeople(){ return isSuper() ? DB.people : DB.people.filter(p => p.id === myPersonId()); }
@@ -3444,58 +3544,74 @@ function newSalt(){
   else for (let i = 0; i < 16; i++) a[i] = Math.floor(Math.random() * 256);
   return bytesHex(a);
 }
-function storageWorks(){
-  try { localStorage.setItem('__mj', '1'); localStorage.removeItem('__mj'); return true; } catch(e){ return false; }
-}
 function lkHide(){ const l = $('#lock'); if (l) l.classList.remove('open'); }
 function lkShow(){ const l = $('#lock'); if (l){ l.classList.add('open'); } const p = $('#lk-pass'); if (p) p.value = ''; const e = $('#lk-err'); if (e) e.textContent = ''; }
 function lkRemember(){ try { localStorage.setItem(LOCKKEY, '1'); } catch(e){} }
 function lkForget(){ try { localStorage.removeItem(LOCKKEY); } catch(e){} }
 function lkErr(msg){ const e = $('#lk-err'); if (e) e.textContent = msg; const l = $('#lock'); if (l){ l.classList.remove('shake'); void l.offsetWidth; l.classList.add('shake'); } }
-function setSession(u){
-  CURRENT = u;
-  try { localStorage.setItem(LOCKKEY, '1'); localStorage.setItem('majaal_session_v1', u.id); } catch(e){}
+function setSession(u){ CURRENT = u; }
+function emailFor(un){
+  const s = String(un || '').trim();
+  return s.indexOf('@') >= 0 ? s : s + '@majaal.office';
 }
 async function lkTry(){
   const un = ($('#lk-user').value || '').trim();
-  const p = ($('#lk-pass').value || '');
+  const pw = ($('#lk-pass').value || '');
   if (!un){ lkErr('اكتب اسم المستخدم'); return; }
-  if (!p){ lkErr('اكتب كلمة السر'); return; }
-  const u = USERS.find(x => String(x.username).trim() === un && x.active !== false);
-  if (!u){ lkErr('اسم المستخدم أو كلمة السر مش مظبوطين'); return; }
-  if (!window.crypto || !crypto.subtle){ setSession(u); lkHide(); afterLogin(); return; }
+  if (!pw){ lkErr('اكتب كلمة السر'); return; }
   const btn = $('#lk-go'); if (btn){ btn.textContent = 'بيفتح…'; btn.disabled = true; }
-  let got = '';
-  try { got = await hashPass(p, u.salt, u.iter); } catch(e){ got = ''; }
+  let result = false;
+  try {
+    const { error } = await SB.auth.signInWithPassword({ email: emailFor(un), password: pw });
+    if (!error) result = await afterAuth();
+  } catch (e) { result = false; }
   if (btn){ btn.textContent = 'افتح المكتب'; btn.disabled = false; }
-  if (got && got === u.hash){ setSession(u); lkHide(); afterLogin(); }
-  else lkErr('اسم المستخدم أو كلمة السر مش مظبوطين');
+  if (result === true) return;
+  lkErr(typeof result === 'string' ? result : 'اسم المستخدم أو كلمة السر مش مظبوطين');
+}
+async function afterAuth(){
+  let user = null;
+  try { const r = await SB.auth.getUser(); user = r && r.data ? r.data.user : null; } catch (e) {}
+  if (!user) return false;
+  const { data: prof, error } = await SB.from('profiles').select('*').eq('id', user.id).maybeSingle();
+  if (error) return 'مش قادر أقرا الحساب — جرّب تاني';
+  if (!prof) return 'الحساب مش متفعّل — كلّم مدير المكتب';
+  if (prof.active === false) return 'الحساب موقوف — كلّم مدير المكتب';
+  CURRENT = { id: prof.id, name: prof.display_name || prof.username, role: prof.role, personId: prof.employee_id || '' };
+  await refreshProfiles();
+  if (!(await loadAll())){ CURRENT = null; return 'مش قادر أجيب بيانات المكتب — جرّب تاني'; }
+  lkHide();
+  afterLogin();
+  return true;
 }
 function afterLogin(){
   const u = ME();
   toast(u ? ('أهلاً ' + String(u.name || '').split(' ')[0]) : 'أهلاً');
-  renderDrawer();
+  placeAll(); refreshDeliveryRoom(); renderDrawer();
   if ($('#sheet').classList.contains('open') && selectedId) renderSheet(P(selectedId));
 }
+
 if ($('#lk-go')) $('#lk-go').addEventListener('click', lkTry);
 ['lk-user', 'lk-pass'].forEach(id => {
   const i = $('#' + id);
   if (i) i.addEventListener('keydown', e => { if (e.key === 'Enter') lkTry(); });
 });
-function restoreSession(){
-  let uid = null;
-  try { uid = localStorage.getItem('majaal_session_v1'); } catch(e){ uid = null; }
-  if (uid){ const u = USERS.find(x => x.id === uid && x.active !== false); if (u) CURRENT = u; }
-  if (!CURRENT && USERS.length === 1) CURRENT = null;
+async function boot(){
+  lkShow();                              // nothing is visible until a session is proven
+  try {
+    const { data } = await SB.auth.getSession();
+    if (data && data.session){
+      const r = await afterAuth();
+      if (r === true) return;
+      await SB.auth.signOut();
+      lkErr(typeof r === 'string' ? r : 'ادخل تاني');
+    }
+  } catch (e) {}
 }
-if (TEST){ lkHide(); CURRENT = USERS[0]; }
-else if (!storageWorks()){ lkHide(); CURRENT = USERS[0]; }
-else {
-  let open = false;
-  try { open = localStorage.getItem(LOCKKEY) === '1'; } catch(e){ open = false; }
-  if (open){ restoreSession(); if (!CURRENT) CURRENT = USERS[0]; lkHide(); }
-  else lkShow();
-}
+boot();
+SB.auth.onAuthStateChange(evt => {
+  if (evt === 'SIGNED_OUT'){ CURRENT = null; PROFILES = []; DB = seed(); lkShow(); }
+});
 
 /* ============================================================
    DRAWER EVENTS · ACCOUNT FORM · ONBOARDING · INIT
@@ -3599,15 +3715,14 @@ $('#dr-body').addEventListener('click', e => {
   }
   if (act === 'adduser'){ userForm(null); return; }
   if (act === 'edituser'){ userForm(b.dataset.id); return; }
-  if (act === 'lock'){ lkForget(); CURRENT = null; try { localStorage.removeItem('majaal_session_v1'); } catch(e){} lkShow(); closeDrawer(); closeSheet(); return; }
+  if (act === 'lock'){ try { SB.auth.signOut(); } catch(e){} CURRENT = null; PROFILES = []; DB = seed(); lkShow(); closeDrawer(); closeSheet(); return; }
   if (act === 'uplogo'){ const f = $('#logo-file'); if (f) f.click(); return; }
   if (act === 'resetlogo'){ DB.ui.logo = ''; save(); location.reload(); return; }
   if (act === 'export') exportJSON();
   if (act === 'import'){ const f = $('#imp-file'); if (f) f.click(); }
   if (act === 'reset'){
     if (confirm('هتمسح كل البيانات (عملاء، موظفين، مهام، تسليمات) وتبدأ من الصفر. متأكد؟')){
-      try { localStorage.setItem(KEY + '_backup_' + Date.now(), JSON.stringify(DB)); } catch(e){}
-      DB = seed(); save(); location.reload();
+      DB = seed(); DIRTY = true; flush().then(() => location.reload()); return;
     }
   }
   if (act === 'plgen'){
@@ -3663,7 +3778,6 @@ function mergeDB(obj){
   if (obj.v !== 4) return { ok:false, msg:'نسخة الملف مختلفة (v' + (obj.v == null ? '?' : obj.v) + ') — محتاج ملف من نفس النسخة. البيانات الحالية زي ما هي' };
   if (!Array.isArray(obj.people) || !Array.isArray(obj.accounts) || !Array.isArray(obj.tasks) || !Array.isArray(obj.deliveries))
     return { ok:false, msg:'الملف ناقص جداول — البيانات الحالية زي ما هي' };
-  try { localStorage.setItem(KEY + '_backup_' + Date.now(), JSON.stringify(DB)); } catch(e){}
   let added = 0, updated = 0;
   const put = (arr, item) => {
     if (!item || !item.id) return;
@@ -4083,7 +4197,8 @@ function demoAccount(){
   setTimeout(() => { window.__ready = true; }, 30);
 }
 window.__app = {
-  DB, save, P, A, T, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
+  DB, save, P, A, T, loadAll, flush, pull, SB, emailFor, MajaalSync,
+  get CURRENT(){ return CURRENT; }, get PROFILES(){ return PROFILES; }, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
   mergeDB, normalize, openIntake, genContentPlan, planSection, buildPdfDoc, arMonth, monthKeyNow,
   selectPerson, closeSheet, flyToRoom, PRESETS, camState, charObjects, placeAll, seed, jump,
   get selectedId(){ return selectedId; }, setTab(t){ shTab = t; const p = P(selectedId); if (p) renderSheet(p); }
