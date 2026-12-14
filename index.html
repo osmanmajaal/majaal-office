@@ -3471,7 +3471,7 @@ function baseLine(a){
 /* ============================================================
    CONTENT PLAN — generator, distribution, PDF
    ============================================================ */
-const PLAN_TYPES = { post:{ l:'بوست', role:'design' }, reel:{ l:'ريل', role:'video' }, story:{ l:'ستوري', role:'content' }, report:{ l:'تقرير', role:'content' } };
+const PLAN_TYPES = { post:{ l:'بوست', role:'design' }, reel:{ l:'ريل', role:'video' }, story:{ l:'ستوري', role:'content' }, report:{ l:'تقرير', role:'media' } };
 const PLAN_ST = { planned:'مخطط', doing:'شغال', done:'خلص' };
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const DAY_BY_JS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
@@ -3545,11 +3545,14 @@ function genContentPlan(a, mk){
   for (let i = 0; i < stories; i++) add(dates[i % dates.length], 'story');
   /* a monthly report is real work, not a budget: give it the last publish day and an owner */
   const reports = Math.max(0, tg.reports || 0);
-  const repOwner = ((DB.people.find(pp => pp.role === 'manager') || DB.people[0] || {}).id) || null;
+  const idFor = role => ((DB.people.find(pp => pp.role === role) || {}).id) || null;
+  const repOwner = idFor('media') || idFor('content') || idFor('manager') || ((DB.people[0] || {}).id) || null;
   for (let i = 0; i < reports; i++){
     add(dates[dates.length - 1], 'report');
     const it = items[items.length - 1];
-    if (!it.personId) it.personId = repOwner;   /* a report always has an owner: content, else the manager */
+    it.title = 'تقرير أداء ' + arMonth(mk);
+    it.note = 'أرقام الشهر: الوصول، التفاعل، أفضل وأضعف بوست، والميزانية المصروفة';
+    it.personId = repOwner;   /* the media buyer writes the monthly report */
   }
   const ord = { post:0, reel:1, story:2, report:3 };
   items.sort((x, y) => String(x.date).localeCompare(String(y.date)) || (ord[x.type] - ord[y.type]));
