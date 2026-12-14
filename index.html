@@ -2274,8 +2274,10 @@ function viewTeam(){
   let h = '';
   if (!DB.people.length) h += '<div class="empty" style="margin-bottom:10px"><b>المكاتب فاضية</b>كل دور له مكتب في المكتب ثلاثي الأبعاد. اضغط على أي مكتب فاضي وسمّي اللي هيقعد عليه.</div>';
   h += '<div class="sec"><b>' + DB.people.length + ' من ' + ORG.length + ' مكاتب</b><span>الدورز ثابتة</span></div>';
+  const mine = isSuper() ? null : myPersonId();
   ORG.forEach(slot => {
     const p = slotPerson(slot.desk);
+    if (mine && (!p || p.id !== mine)) return;
     const r = ROLES[slot.role];
     if (!p){
       h += '<div class="card" data-act="fillslot" data-desk="' + slot.desk + '" style="border-style:dashed;opacity:.92">' +
@@ -2292,7 +2294,7 @@ function viewTeam(){
   return h;
 }
 function viewTasks(){
-  const all = DB.tasks.slice().sort((a, b) => (a.status === 'done' ? 1 : 0) - (b.status === 'done' ? 1 : 0) || String(a.due || '').localeCompare(String(b.due || '')));
+  const all = scopedTasks().slice().sort((a, b) => (a.status === 'done' ? 1 : 0) - (b.status === 'done' ? 1 : 0) || String(a.due || '').localeCompare(String(b.due || '')));
   let h = '<div class="sec"><b>' + all.length + ' تاسك</b><span>' + all.filter(t => t.status !== 'done').length + ' مفتوح</span></div>';
   if (!all.length) return h + '<div class="empty"><b>مفيش مهام لسه</b>أول تاسك بيتولد من محادثة مع موظف، أو من تاب المهام في ملفه.</div>';
   all.forEach(t => {
@@ -2305,10 +2307,11 @@ function viewTasks(){
 }
 function viewClients(){
   let h = '';
-  if (!DB.accounts.length) return '<div class="empty" style="margin-top:6px"><b>مفيش عملاء لسه</b>ضيف أول عميل، وبعده كل شغل المكتب بيتنسب له.</div>' +
+  const accs = scopedAccounts();
+  if (!accs.length) return '<div class="empty" style="margin-top:6px"><b>مفيش عملاء لسه</b>ضيف أول عميل، وبعده كل شغل المكتب بيتنسب له.</div>' +
     '<button class="btn" data-act="addclient" style="margin-top:8px">＋ ضيف أول عميل</button>';
-  h += '<div class="sec"><b>' + DB.accounts.length + ' عميل</b><span>اضغط على العميل تفتح كارت البراند</span></div>';
-  DB.accounts.forEach(a => {
+  h += '<div class="sec"><b>' + accs.length + ' عميل</b><span>اضغط على العميل تفتح كارت البراند</span></div>';
+  accs.forEach(a => {
     const tasks = DB.tasks.filter(t => t.account === a.id);
     const cols = (a.brand && a.brand.colors || []).filter(c => c.hex);
     h += '<div class="card" data-act="openacc" data-id="' + a.id + '"><div class="hd"><b>' + esc(a.name) + '</b><i>' + esc(a.status || '') + '</i></div>' +
@@ -2317,7 +2320,7 @@ function viewClients(){
       '<p style="margin-top:7px">' + tasks.length + ' تاسك · بلان ' + (a.plan || []).length + ' بنود · ' +
       ((a.publish && a.publish.days && a.publish.days.length) ? 'نشر ' + a.publish.days.join(' و') : 'مفيش جدول نشر') + '</p></div>';
   });
-  h += '<button class="btn ghost" data-act="addclient" style="margin-top:4px">＋ ضيف عميل جديد</button>';
+  if (isSuper()) h += '<button class="btn ghost" data-act="addclient" style="margin-top:4px">＋ ضيف عميل جديد</button>';
   return h;
 }
 function viewAccount(){
@@ -2385,14 +2388,14 @@ function viewAccount(){
   return h;
 }
 function viewDeliv(){
-  const all = delivList();
+  const all = scopedDeliv();
   const f = all.filter(d => (!delivFilter.acc || d.accountId === delivFilter.acc) && (!delivFilter.person || d.personId === delivFilter.person));
   let h = '<div class="dstat">' + DELIV.map(s =>
     '<div class="ds"><b style="color:' + s.c + '">' + all.filter(d => d.status === s.k).length + '</b><i>' + s.l + '</i></div>').join('') + '</div>';
   h += '<div class="filters"><select id="dl-acc"><option value="">كل العملاء</option>' +
-    DB.accounts.map(a => '<option value="' + a.id + '"' + (delivFilter.acc === a.id ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select>' +
+    scopedAccounts().map(a => '<option value="' + a.id + '"' + (delivFilter.acc === a.id ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select>' +
     '<select id="dl-person"><option value="">كل الفريق</option>' +
-    DB.people.map(p => '<option value="' + p.id + '"' + (delivFilter.person === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></div>';
+    scopedPeople().map(p => '<option value="' + p.id + '"' + (delivFilter.person === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></div>';
   h += '<div class="sec"><b>' + f.length + ' تسليم</b><span>' + f.filter(d => d.status === 'approved' || d.status === 'sent').length + ' جاهز</span></div>';
   if (!f.length) h += '<div class="empty"><b>مفيش تسليمات بالفلتر ده</b>أول تاسك يوصل «خلص» بينزل هنا كمسودة.</div>';
   f.forEach(d => { h += delivCard(d); });
@@ -2418,6 +2421,21 @@ function viewMore(){
     '<div class="field"><label>الوصف</label><input id="ag-tag" value="' + esc(DB.agency.tagline) + '"></div>' +
     '<div class="field"><label>التليفون</label><input id="ag-phone" value="' + esc(DB.agency.phone) + '"></div>' +
     '<button class="btn ghost" data-act="saveagency">حفظ</button></div>';
+  const u0 = ME();
+  h += '<div class="sec"><b>الحساب</b><span>' + (u0 ? esc(u0.name) : '') + '</span></div><div class="card">' +
+    '<div class="kv"><b>اسم المستخدم</b><span>' + (u0 ? esc(u0.username) : '') + '</span></div>' +
+    '<div class="kv"><b>الصلاحية</b><span>' + (u0 ? (ROLE_LBL[u0.role] || u0.role) : '') + '</span></div>' +
+    (u0 && u0.personId && P(u0.personId) ? '<div class="kv"><b>الموظف</b><span>' + esc(P(u0.personId).name) + '</span></div>' : '') +
+    '</div>';
+  if (isSuper()){
+    h += '<div class="sec"><b>المستخدمين</b><span>' + USERS.length + ' حساب</span></div>';
+    USERS.forEach(u => {
+      const p = u.personId ? P(u.personId) : null;
+      h += '<div class="card" data-act="edituser" data-id="' + u.id + '"><div class="hd"><b>' + esc(u.name) + '</b><i>' + (ROLE_LBL[u.role] || u.role) + (u.active === false ? ' · موقوف' : '') + '</i></div>' +
+        '<p>' + esc(u.username) + (p ? ' · ' + esc(p.name) : ' · مش مربوط بموظف') + '</p></div>';
+    });
+    h += '<button class="btn ghost" data-act="adduser" style="margin-bottom:4px">＋ ضيف مستخدم</button>';
+  }
   h += '<div class="sec"><b>قفل التطبيق</b><span>بيطلب الباسورد تاني</span></div><div class="card">' +
     '<p>التطبيق بيفضل مفتوح على الجهاز ده لحد ما تقفله من هنا.</p>' +
     '<button class="btn ghost" data-act="lock" style="margin-top:8px">🔒 اقفل المكتب</button></div>';
@@ -2434,25 +2452,111 @@ function viewMore(){
     '<button class="btn" data-act="export" style="margin-top:9px">تصدير البيانات</button>' +
     '<button class="btn ghost" data-act="import" style="margin-top:7px">استيراد من ملف</button>' +
     '<input id="imp-file" type="file" accept="application/json,.json" class="hide">' +
-    '<button class="btn red" data-act="reset" style="margin-top:7px">مسح كل البيانات والبدء من جديد</button></div>';
+    (isSuper() ? '<button class="btn red" data-act="reset" style="margin-top:7px">مسح كل البيانات والبدء من جديد</button>' : '') + '</div>';
   h += '<div class="sec"><b>عن المكتب</b><span></span></div><div class="card"><p>اسحب بإيدك تلف وتدور، زوّم بإصبعين، واضغط على أي مكتب أو موظف. كل البيانات محفوظة في المتصفح على الجهاز ده.</p></div>';
   return h;
 }
 
 /* ===== f6.js ===== */
 
+
+/* ---------- users: add / edit ---------- */
+function userForm(userId){
+  const old = $('#userf'); if (old) old.remove();
+  const u = userId ? USERS.find(x => x.id === userId) : null;
+  const peopleOpts = ['<option value="">مش مربوط بموظف</option>'].concat(
+    DB.people.map(p => '<option value="' + p.id + '"' + (u && u.personId === p.id ? ' selected' : '') + '>' + esc(p.name) + ' — ' + (ROLES[p.role] || {}).label + '</option>')
+  ).join('');
+  const m = document.createElement('div');
+  m.className = 'modal open'; m.id = 'userf';
+  m.innerHTML = '<div class="mcard"><div class="ob-step"><i>' + (u ? '✎' : '＋') + '</i> ' + (u ? 'تعديل مستخدم' : 'مستخدم جديد') + '</div>' +
+    '<div class="mhead"><b>' + (u ? esc(u.name) : 'ضيف حساب') + '</b><button class="ibtn sm" data-x="1">✕</button></div>' +
+    '<p class="mhint">كل حساب بيدخل بباسورده. السوبر أدمن بيشوف كل حاجة، والموظف بيشوف مهامه وتسليماته وعملاءه بس.</p>' +
+    '<div class="field"><label>الاسم</label><input id="uf-name" value="' + (u ? esc(u.name) : '') + '" placeholder="مثال: أنس"></div>' +
+    '<div class="field"><label>اسم المستخدم</label><input id="uf-user" value="' + (u ? esc(u.username) : '') + '" placeholder="مثال: أنس" autocapitalize="none"></div>' +
+    '<div class="field"><label>الصلاحية</label><select id="uf-role">' +
+      Object.keys(ROLE_LBL).map(k => '<option value="' + k + '"' + (u && u.role === k ? ' selected' : '') + '>' + ROLE_LBL[k] + '</option>').join('') +
+    '</select></div>' +
+    '<div class="field"><label>الموظف في المكتب</label><select id="uf-person">' + peopleOpts + '</select></div>' +
+    '<div class="field"><label>' + (u ? 'باسورد جديد (سيبه فاضي لو مش عايز تغيّره)' : 'الباسورد') + '</label><input id="uf-pass" type="password" autocomplete="new-password"></div>' +
+    '<button class="btn" id="uf-save">' + (u ? 'احفظ التعديل' : 'ضيف الحساب') + '</button>' +
+    (u && u.id !== 'u-super' ? '<button class="btn red" id="uf-del" style="margin-top:7px">' + (u.active === false ? 'رجّع الحساب' : 'وقف الحساب') + '</button>' : '') +
+    '</div>';
+  document.body.appendChild(m);
+  const close = () => m.remove();
+  m.addEventListener('click', e => { if (e.target === m || e.target.getAttribute('data-x')) close(); });
+  m.querySelector('#uf-save').addEventListener('click', async () => {
+    const name = (m.querySelector('#uf-name').value || '').trim();
+    const un = (m.querySelector('#uf-user').value || '').trim();
+    const role = m.querySelector('#uf-role').value;
+    const personId = m.querySelector('#uf-person').value;
+    const pw = m.querySelector('#uf-pass').value;
+    if (!name || !un){ toast('اكتب الاسم واسم المستخدم'); return; }
+    if (USERS.some(x => x.username === un && (!u || x.id !== u.id))){ toast('اسم المستخدم ده مستعمل'); return; }
+    if (!u && !pw){ toast('اكتب باسورد للحساب الجديد'); return; }
+    let salt = u ? u.salt : null, hash = u ? u.hash : null;
+    if (pw){
+      if (!window.crypto || !crypto.subtle){ toast('المتصفح مش بيدعم التشفير هنا'); return; }
+      salt = newSalt();
+      hash = await hashPass(pw, salt, AUTH.iter);
+    }
+    if (u){ u.name = name; u.username = un; u.role = role; u.personId = personId; u.salt = salt; u.hash = hash; }
+    else USERS.push({ id: uid('u'), name, username: un, role, personId, salt, hash, iter: AUTH.iter, active: true });
+    saveUsers(); close(); renderDrawer();
+    toast(u ? 'الحساب اتعدّل' : (name + ' بقى عنده حساب'));
+  });
+  const del = m.querySelector('#uf-del');
+  if (del) del.addEventListener('click', () => {
+    u.active = u.active === false;
+    saveUsers(); close(); renderDrawer();
+    toast(u.active ? 'الحساب رجع' : 'الحساب اتوقف');
+  });
+  setTimeout(() => { const i = m.querySelector('#uf-name'); if (i) i.focus(); }, 120);
+}
+
 /* ============================================================
    LOCK SCREEN
    ============================================================ */
 const AUTH = { user: "سوبر مجال", salt: "0f341544fb2e8e87ab0ee0552b8e629a", hash: "32b1e9a35f45e4a52805b5f6a338054b5aa57fa473dffbe650e6ce08f3478eff", iter: 150000 };
 const LOCKKEY = 'majaal_unlock_v1';
+const USERS_KEY = 'majaal_users_v1';
+const SUPER_USER = { id:'u-super', name:'محمد عثمان', username: AUTH.user, role:'super',
+  salt: AUTH.salt, hash: AUTH.hash, iter: AUTH.iter, personId:'', active:true };
+let USERS = [];
+let CURRENT = null;
+function loadUsers(){
+  let arr = null;
+  try { const raw = localStorage.getItem(USERS_KEY); if (raw){ const d = JSON.parse(raw); if (Array.isArray(d) && d.length) arr = d; } } catch(e){}
+  if (!arr) arr = [SUPER_USER];
+  return arr;
+}
+function saveUsers(){ try { localStorage.setItem(USERS_KEY, JSON.stringify(USERS)); } catch(e){} }
+USERS = loadUsers();
+const ME = () => CURRENT;
+const isSuper = () => { const u = ME(); return !u || u.role === 'super'; };
+const ROLE_LBL = { super:'سوبر أدمن', manager:'مدير', staff:'موظف' };
+function myPersonId(){ const u = ME(); return u ? (u.personId || '') : ''; }
+function scopedPeople(){ return isSuper() ? DB.people : DB.people.filter(p => p.id === myPersonId()); }
+function scopedTasks(){ return isSuper() ? DB.tasks : DB.tasks.filter(t => t.person === myPersonId()); }
+function scopedDeliv(){ if (isSuper()) return delivList(); const me = myPersonId(); return delivList().filter(d => d.personId === me); }
+function scopedAccounts(){
+  if (isSuper()) return DB.accounts;
+  const me = myPersonId();
+  return DB.accounts.filter(a => (a.team || []).indexOf(me) >= 0 || DB.tasks.some(t => t.account === a.id && t.person === me));
+}
 function hexBytes(h){ const a = new Uint8Array(h.length / 2); for (let i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16); return a; }
 function bytesHex(buf){ return Array.prototype.map.call(new Uint8Array(buf), b => ('0' + b.toString(16)).slice(-2)).join(''); }
-async function hashPass(p){
+async function hashPass(p, saltHex, iter){
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(p), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name:'PBKDF2', salt: hexBytes(AUTH.salt), iterations: AUTH.iter, hash:'SHA-256' }, key, 256);
+  const bits = await crypto.subtle.deriveBits({ name:'PBKDF2', salt: hexBytes(saltHex || AUTH.salt), iterations: iter || AUTH.iter, hash:'SHA-256' }, key, 256);
   return bytesHex(bits);
+}
+function newSalt(){
+  const a = new Uint8Array(16);
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(a);
+  else for (let i = 0; i < 16; i++) a[i] = Math.floor(Math.random() * 256);
+  return bytesHex(a);
 }
 function storageWorks(){
   try { localStorage.setItem('__mj', '1'); localStorage.removeItem('__mj'); return true; } catch(e){ return false; }
@@ -2462,31 +2566,49 @@ function lkShow(){ const l = $('#lock'); if (l){ l.classList.add('open'); } cons
 function lkRemember(){ try { localStorage.setItem(LOCKKEY, '1'); } catch(e){} }
 function lkForget(){ try { localStorage.removeItem(LOCKKEY); } catch(e){} }
 function lkErr(msg){ const e = $('#lk-err'); if (e) e.textContent = msg; const l = $('#lock'); if (l){ l.classList.remove('shake'); void l.offsetWidth; l.classList.add('shake'); } }
+function setSession(u){
+  CURRENT = u;
+  try { localStorage.setItem(LOCKKEY, '1'); localStorage.setItem('majaal_session_v1', u.id); } catch(e){}
+}
 async function lkTry(){
-  const u = ($('#lk-user').value || '').trim();
+  const un = ($('#lk-user').value || '').trim();
   const p = ($('#lk-pass').value || '');
-  if (!u){ lkErr('اكتب اسم المستخدم'); return; }
+  if (!un){ lkErr('اكتب اسم المستخدم'); return; }
   if (!p){ lkErr('اكتب كلمة السر'); return; }
-  if (u !== AUTH.user){ lkErr('اسم المستخدم أو كلمة السر مش مظبوطين'); return; }
-  if (!window.crypto || !crypto.subtle){ lkRemember(); lkHide(); return; }
+  const u = USERS.find(x => String(x.username).trim() === un && x.active !== false);
+  if (!u){ lkErr('اسم المستخدم أو كلمة السر مش مظبوطين'); return; }
+  if (!window.crypto || !crypto.subtle){ setSession(u); lkHide(); afterLogin(); return; }
   const btn = $('#lk-go'); if (btn){ btn.textContent = 'بيفتح…'; btn.disabled = true; }
   let got = '';
-  try { got = await hashPass(p); } catch(e){ got = ''; }
+  try { got = await hashPass(p, u.salt, u.iter); } catch(e){ got = ''; }
   if (btn){ btn.textContent = 'افتح المكتب'; btn.disabled = false; }
-  if (got && got === AUTH.hash){ lkRemember(); lkHide(); toast('أهلاً يا أستاذ محمد'); }
+  if (got && got === u.hash){ setSession(u); lkHide(); afterLogin(); }
   else lkErr('اسم المستخدم أو كلمة السر مش مظبوطين');
+}
+function afterLogin(){
+  const u = ME();
+  toast(u ? ('أهلاً ' + String(u.name || '').split(' ')[0]) : 'أهلاً');
+  renderDrawer();
+  if ($('#sheet').classList.contains('open') && selectedId) renderSheet(P(selectedId));
 }
 if ($('#lk-go')) $('#lk-go').addEventListener('click', lkTry);
 ['lk-user', 'lk-pass'].forEach(id => {
   const i = $('#' + id);
   if (i) i.addEventListener('keydown', e => { if (e.key === 'Enter') lkTry(); });
 });
-if (TEST) lkHide();
-else if (!storageWorks()) lkHide();
+function restoreSession(){
+  let uid = null;
+  try { uid = localStorage.getItem('majaal_session_v1'); } catch(e){ uid = null; }
+  if (uid){ const u = USERS.find(x => x.id === uid && x.active !== false); if (u) CURRENT = u; }
+  if (!CURRENT && USERS.length === 1) CURRENT = null;
+}
+if (TEST){ lkHide(); CURRENT = USERS[0]; }
+else if (!storageWorks()){ lkHide(); CURRENT = USERS[0]; }
 else {
   let open = false;
   try { open = localStorage.getItem(LOCKKEY) === '1'; } catch(e){ open = false; }
-  if (open) lkHide(); else lkShow();
+  if (open){ restoreSession(); if (!CURRENT) CURRENT = USERS[0]; lkHide(); }
+  else lkShow();
 }
 
 /* ============================================================
@@ -2605,7 +2727,9 @@ $('#dr-body').addEventListener('click', e => {
     DB.agency.name = $('#ag-name').value; DB.agency.tagline = $('#ag-tag').value; DB.agency.phone = $('#ag-phone').value;
     save(); toast('اتحفظ'); return;
   }
-  if (act === 'lock'){ lkForget(); lkShow(); closeDrawer(); closeSheet(); return; }
+  if (act === 'adduser'){ userForm(null); return; }
+  if (act === 'edituser'){ userForm(b.dataset.id); return; }
+  if (act === 'lock'){ lkForget(); CURRENT = null; try { localStorage.removeItem('majaal_session_v1'); } catch(e){} lkShow(); closeDrawer(); closeSheet(); return; }
   if (act === 'uplogo'){ const f = $('#logo-file'); if (f) f.click(); return; }
   if (act === 'resetlogo'){ DB.ui.logo = ''; save(); location.reload(); return; }
   if (act === 'export') exportJSON();
@@ -2885,6 +3009,7 @@ if (TEST){
   }
   if (TEST === 'team'){ drTab = 'team'; openDrawer('team'); }
   if (TEST === 'lock'){ lkShow(); }
+  if (TEST === 'users'){ drTab = 'more'; openDrawer('more'); }
   if (TEST === 'lockcheck'){
     (async () => {
       const th = "ed779830dc85c708412bbce7f0f8832f8bd678a33307e4f231247fbbdd1df35a";
