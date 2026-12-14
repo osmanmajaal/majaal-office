@@ -3448,7 +3448,13 @@ function mergeDB(obj){
   obj.people.forEach(p => put(DB.people, p));
   obj.tasks.forEach(t => put(DB.tasks, t));
   obj.deliveries.forEach(d => put(DB.deliveries, d));
-  if (obj.agency && obj.agency.name && !DB.agency.name) DB.agency = obj.agency;
+  if (obj.agency && typeof obj.agency === 'object'){
+    if (!DB.agency) DB.agency = { name:'', tagline:'', phone:'' };
+    ['name', 'tagline', 'phone'].forEach(k => {
+      const v = obj.agency[k];
+      if (v != null && String(v).trim() && !String(DB.agency[k] == null ? '' : DB.agency[k]).trim()) DB.agency[k] = v;
+    });
+  }
   normalize();
   return { ok:true, added, updated };
 }
@@ -3615,7 +3621,7 @@ function testSeed(){
   return { a, soc };
 }
 if (TEST){
-  const s = testSeed();
+  const s = Q.get('noseed') ? { a:null, soc:null } : testSeed();
 function demoAccount(){
   const d = blankAccount();
   Object.assign(d, { name:'مطعم بحر', activity:'مطعم مأكولات بحرية', pageUrl:'https://instagram.com/bahr', phone:'01001234567', contactPhone:'01007654321', packageName:'بريميوم', amount:'12000' });
@@ -3634,6 +3640,23 @@ function demoAccount(){
   d.baseline = { followers:'18400', posts:'312', engagement:'2.4', reach:'96000', note:'الصفحة كانت واقفة من 3 شهور ومفيش رد على الرسايل' };
   return d;
 }
+  if (TEST === 'seedmethod'){ const r2 = mergeDB(window.__SEED); document.body.setAttribute('data-merge', JSON.stringify(r2)); selectPerson('p-mj-mgr', false); shTab = 'method'; renderSheet(P('p-mj-mgr')); }
+  if (TEST === 'seedempty' || TEST === 'seedexist' || TEST === 'seedclient' || TEST === 'seedperson'){
+    if (TEST === 'seedexist'){
+      DB.accounts.push({ id:'a-old', name:'عميل قديم', platforms:['فيسبوك'], status:'نشط', brand:freshBrand(), plan:freshPlan(),
+        publish:{ days:[], time:'', note:'' }, team:[], baseline:{ followers:'500', posts:'', engagement:'', reach:'', note:'' } });
+      DB.people.push({ id:'p-old', name:'موظف قديم', role:'content', deskId:'d-2', chat:[], method:defaultMethod('content') });
+      DB.tasks.push({ id:'t-old', title:'تاسك قديم', brief:'', person:'p-old', account:'a-old', type:'other', prio:2,
+        due: isoDay(3), status:'new', notes:[], history:[{ ts: Date.now(), status:'new' }] });
+    }
+    const res = mergeDB(window.__SEED);
+    window.__mergeResult = res;
+    document.body.setAttribute('data-merge', JSON.stringify(res));
+    document.body.setAttribute('data-counts', JSON.stringify({ accounts: DB.accounts.length, people: DB.people.length, tasks: DB.tasks.length, agency: DB.agency }));
+    if (TEST === 'seedclient'){ drTab = 'clients'; openDrawer('clients'); setTimeout(() => openIntake('a-majaal'), 40); }
+    else if (TEST === 'seedperson'){ drTab = 'team'; openDrawer('team'); setTimeout(() => { closeDrawer(); selectPerson('p-mj-mgr', false); shTab = 'method'; renderSheet(P('p-mj-mgr')); }, 40); }
+    else { drTab = 'clients'; openDrawer('clients'); }
+  }
   if (TEST === 'navadd'){ setTimeout(() => { const b = Array.prototype.slice.call(document.querySelectorAll('#bottomnav .nav')).find(x => x.dataset.nav === 'client'); if (b) b.click(); }, 60); }
   if (TEST === 'empty'){
     DB.people = []; DB.accounts = []; DB.tasks = []; DB.deliveries = [];
@@ -3739,6 +3762,7 @@ function demoAccount(){
 }
 window.__app = {
   DB, save, P, A, T, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
+  mergeDB, normalize, openIntake, genContentPlan, planSection, buildPdfDoc, arMonth, monthKeyNow,
   selectPerson, closeSheet, flyToRoom, PRESETS, camState, charObjects, placeAll, seed, jump,
   get selectedId(){ return selectedId; }, setTab(t){ shTab = t; const p = P(selectedId); if (p) renderSheet(p); }
 };
