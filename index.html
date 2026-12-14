@@ -436,6 +436,40 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
   .modal{align-items:center}
   .mcard{border-radius:18px}
 }
+
+#convo{position:fixed;inset:0;z-index:34;background:var(--bg);display:none;flex-direction:column}
+#convo.open{display:flex}
+#cv-top{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 10px;border-bottom:1px solid var(--line)}
+#cv-top .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#0b1f3a;background:linear-gradient(150deg,#e6b64c,#c9932c)}
+#cv-top .who b{font-size:15px;display:block}
+#cv-top .who small{display:block;color:var(--mut);font-size:11px;font-weight:600}
+#cv-top .sp{flex:1}
+#cv-thread{flex:1;overflow-y:auto;padding:12px 12px 6px;display:flex;flex-direction:column;gap:8px}
+#cv-board{max-height:36vh;overflow-y:auto;padding:10px 12px 6px;border-top:1px solid var(--line);background:var(--panel2)}
+#cv-board .bd-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+#cv-board .bd-h b{font-size:12px}
+#cv-board .bd-h span{font-size:10px;color:var(--mut)}
+#cv-board .bd-row{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line2);margin-bottom:5px}
+#cv-board .bd-row .nm{flex:1;min-width:0}
+#cv-board .bd-row .nm b{display:block;font-size:12px}
+#cv-board .bd-row .nm i{display:block;font-size:10px;color:var(--mut);font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cv-board .bd-n{font-size:11px;font-weight:800;color:#2fbf71}
+#cv-board .bd-o{font-size:11px;font-weight:800;color:#e6b64c}
+#cv-composer{display:flex;gap:8px;align-items:flex-end;padding:8px 10px calc(env(safe-area-inset-bottom,0px) + 10px);border-top:1px solid var(--line);background:var(--panel2)}
+#cv-in{flex:1;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;color:var(--txt);padding:10px;font-size:13px;font-family:inherit;resize:none;max-height:96px}
+#cv-send{width:auto;padding:11px 16px;border-radius:12px;background:var(--gold);color:#0b1f3a;font-weight:800;border:0}
+#cv-attach{width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid var(--line);color:var(--gold);font-size:19px;font-weight:800;line-height:1}
+.cv-msg .att{margin-top:6px;padding:7px 8px;border-radius:9px;background:rgba(0,0,0,.22);border:1px solid var(--line)}
+.cv-msg .att b{display:block;font-size:11px;margin-bottom:4px;word-break:break-all}
+.cv-msg .att .row{display:flex;gap:6px}
+.cv-msg .att button{flex:1;padding:6px 0;border-radius:8px;border:1px solid rgba(230,182,76,.35);background:rgba(230,182,76,.12);color:var(--gold);font-size:11px;font-weight:700}
+.cv-msg{max-width:82%;padding:8px 10px;border-radius:12px;font-size:13px;line-height:1.65;word-break:break-word;white-space:pre-wrap}
+.cv-msg.me{align-self:flex-start;background:var(--goldsoft);border:1px solid rgba(230,182,76,.28)}
+.cv-msg.them{align-self:flex-end;background:rgba(255,255,255,.06);border:1px solid var(--line)}
+.cv-msg .who{display:block;font-size:10px;color:var(--mut);margin-bottom:3px;font-weight:700}
+.cv-msg .when{display:block;font-size:9px;color:var(--mut);margin-top:4px;text-align:left}
+.cv-msg .file{display:flex;align-items:center;gap:8px;margin-top:6px}
+.cv-msg .file a{color:var(--gold);text-decoration:none;font-weight:700;font-size:11px}
 </style>
 <script src="supabase.js"></script>
 <script src="sync-core.js"></script>
@@ -453,11 +487,29 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 </header>
 
 <button id="cam-reset" aria-label="رجّع الكاميرا">⟲ رجّع الكاميرا</button>
+<div id="convo">
+  <div id="cv-top">
+    <div class="av" id="cv-av">&#1605;</div>
+    <div class="who"><b id="cv-name">&#1575;&#1604;&#1605;&#1583;&#1610;&#1585;</b><small id="cv-role">&#1605;&#1583;&#1610;&#1585; &#1575;&#1604;&#1578;&#1588;&#1594;&#1610;&#1604;</small></div>
+    <div class="sp"></div>
+    <button class="ibtn sm" id="cv-close" aria-label="close">&#10005;</button>
+  </div>
+  <div id="cv-thread"></div>
+  <div id="cv-board"></div>
+  <div id="cv-composer">
+    <button id="cv-attach" aria-label="مرفق">＋</button>
+    <textarea id="cv-in" rows="1" placeholder="اكتب للمدير…"></textarea>
+    <button id="cv-send">إرسال</button>
+    <input id="cv-file" type="file" accept="image/*,application/pdf" class="hide">
+  </div>
+</div>
+
 <nav id="bottomnav">
   <button class="nav on" data-nav="office"><span>◉</span><i>المكتب</i></button>
   <button class="nav" data-nav="map"><span>▦</span><i>خريطة</i></button>
   <button class="nav" data-nav="deliv"><span>▣</span><i>التسليمات</i></button>
   <button class="nav gold" data-nav="client"><span>＋</span><i>عميل</i></button>
+  <button class="nav" data-nav="convo"><span>&#9993;</span><i>محادثة</i></button>
 </nav>
 
 <div id="sheet">
@@ -473,7 +525,6 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
   </div>
   <div class="sh-tabs" id="sh-tabs">
     <button data-stab="tasks" class="on">المهام</button>
-    <button data-stab="chat">محادثة</button>
     <button data-stab="method">الطريقة</button>
     <button data-stab="file">الملف</button>
   </div>
@@ -802,7 +853,10 @@ const mapTask = r => ({ ...(r.data || {}), id:r.id, title:r.title, brief:r.brief
 const mapDeliv = r => ({ ...(r.data || {}), id:r.id, taskId:r.task_id, title:r.title || '', accountId:r.client_id, personId:r.person_id,
   type:r.type, date:r.date || '', note:r.note || '', link:r.link || '', status:r.status, history:r.history || [] });
 const mapMsg = r => ({ ...(r.data || {}), id:r.id, who:r.who || 'me', ts:r.ts ? new Date(r.ts).getTime() : Date.now(),
-  text:r.body || '', taskId:r.task_id || undefined, title:r.title || undefined });
+  text:r.body || '', taskId:r.task_id || undefined, title:r.title || undefined,
+  senderId:r.sender_id || '', readAt:r.read_at || null,
+  filePath:r.attachment_path || '', fileName:r.attachment_name || '',
+  fileMime:r.attachment_mime || '', fileSize:Number(r.attachment_size) || 0 });
 
 function assemble(pe, cl, ta, de, ms, of){
   const out = {
@@ -912,6 +966,7 @@ function livePatchSnap(t, row, removed){
 }
 function liveRender(){
   try {
+    if ($('#convo').classList.contains('open')) convoRender();
     if ($('#drawer').classList.contains('open')) renderDrawer();
     if ($('#sheet').classList.contains('open') && selectedId) renderSheet(P(selectedId));
     refreshDeliveryRoom();
@@ -2504,7 +2559,7 @@ function renderSheet(p){
   $$('#sh-tabs button').forEach(b => b.classList.toggle('on', b.dataset.stab === shTab));
   const body = $('#sh-body');
   if (shTab === 'tasks') body.innerHTML = sheetTasks(p);
-  else if (shTab === 'chat') body.innerHTML = sheetChat(p);
+  else if (shTab === 'chat'){ shTab = 'tasks'; body.innerHTML = sheetTasks(p); }
   else if (shTab === 'method') body.innerHTML = sheetMethod(p);
   else body.innerHTML = sheetFile(p);
   if (shTab === 'chat'){ const sc = $('#sh-body'); if (sc) sc.scrollTop = sc.scrollHeight; }
@@ -3392,7 +3447,7 @@ function baseLine(a){
 /* ============================================================
    CONTENT PLAN — generator, distribution, PDF
    ============================================================ */
-const PLAN_TYPES = { post:{ l:'بوست', role:'design' }, reel:{ l:'ريل', role:'video' }, story:{ l:'ستوري', role:'content' } };
+const PLAN_TYPES = { post:{ l:'بوست', role:'design' }, reel:{ l:'ريل', role:'video' }, story:{ l:'ستوري', role:'content' }, report:{ l:'تقرير', role:'content' } };
 const PLAN_ST = { planned:'مخطط', doing:'شغال', done:'خلص' };
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const DAY_BY_JS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
@@ -3462,17 +3517,36 @@ function genContentPlan(a, mk){
   };
   for (let i = 0; i < posts; i++) add(dates[at(i, posts)], 'post');
   for (let i = 0; i < reels; i++) add(dates[reels > dates.length ? (i % dates.length) : at(i + 0.5, reels)], 'reel');
-  const per = Math.min(3, Math.max(1, Math.ceil(stories / dates.length)));
-  let left = stories;
-  dates.forEach(d => { for (let k = 0; k < per && left > 0; k++){ add(d, 'story'); left--; } });
-  const ord = { post:0, reel:1, story:2 };
+  /* stories: spread over every publish day, round robin, so the plan hits the target exactly */
+  for (let i = 0; i < stories; i++) add(dates[i % dates.length], 'story');
+  /* a monthly report is real work, not a budget: give it the last publish day and an owner */
+  const reports = Math.max(0, tg.reports || 0);
+  const repOwner = ((DB.people.find(pp => pp.role === 'manager') || DB.people[0] || {}).id) || null;
+  for (let i = 0; i < reports; i++){
+    add(dates[dates.length - 1], 'report');
+    const it = items[items.length - 1];
+    if (!it.personId) it.personId = repOwner;   /* a report always has an owner: content, else the manager */
+  }
+  const ord = { post:0, reel:1, story:2, report:3 };
   items.sort((x, y) => String(x.date).localeCompare(String(y.date)) || (ord[x.type] - ord[y.type]));
   return { month: mk, at: Date.now(), approved: false, usedDefault, items };
 }
 function planCounts(cp){
-  const c = { post:0, reel:0, story:0 };
+  const c = { post:0, reel:0, story:0, report:0 };
   (cp && cp.items || []).forEach(i => { if (c[i.type] != null) c[i.type]++; });
   return c;
+}
+
+/* targets the plan does not reach, in words, so a gap is never hidden */
+function planGaps(a, c){
+  const tg = {};
+  planOf(a).forEach(p => { tg[p.k] = Math.max(0, Number(p.t) || 0); });
+  const out = [];
+  if ((tg.posts || 0) > c.post) out.push('بوستات ' + c.post + ' من ' + tg.posts);
+  if ((tg.reels || 0) > c.reel) out.push('ريلز ' + c.reel + ' من ' + tg.reels);
+  if ((tg.stories || 0) > c.story) out.push('ستوريز ' + c.story + ' من ' + tg.stories);
+  if ((tg.reports || 0) > c.report) out.push('تقارير ' + c.report + ' من ' + tg.reports);
+  return out;
 }
 
 /* ---------- view ---------- */
@@ -3490,7 +3564,10 @@ function planSection(a){
   const c = planCounts(cp);
   h += '<div class="card">';
   h += '<div class="pl-sum">' + c.post + ' بوست · ' + c.reel + ' ريل · ' + c.story + ' ستوري' +
+    (c.report ? ' · ' + c.report + ' تقرير' : '') +
     (cp.approved ? ' · <b style="color:#2fbf71">معتمد</b>' : ' · <b style="color:#e6b64c">مش معتمد</b>') + '</div>';
+  const gaps = planGaps(a, c);
+  if (gaps.length) h += '<p style="margin:0 0 8px;color:#f0a23a;font-size:11px">البلان أقل من التارجت: ' + gaps.join(' · ') + '</p>';
   if (cp.usedDefault) h += '<p style="margin:0 0 8px">الأهداف كانت فاضية، فاتعمل البلان على توزيع افتراضي. حدّد الهدف فوق وولّد تاني.</p>';
   let last = '';
   cp.items.forEach(it => {
@@ -3654,7 +3731,10 @@ function planPdfHtml(a){
     planOf(a).map(i => '<tr><td>' + pdfSafe(i.l) + (i.k === 'ads' ? ' (ج.م)' : '') + '</td><td>' + (i.t || 0) + '</td><td>' + (i.d || 0) + '</td></tr>').join('') +
     '</tbody></table>');
 
-  H.push('<div class="pf-sec">البلان — ' + c.post + ' بوست · ' + c.reel + ' ريل · ' + c.story + ' ستوري</div>');
+  H.push('<div class="pf-sec">البلان — ' + c.post + ' بوست · ' + c.reel + ' ريل · ' + c.story + ' ستوري' +
+    (c.report ? ' · ' + c.report + ' تقرير' : '') + '</div>');
+  const pgaps = planGaps(a, c);
+  if (pgaps.length) H.push('<p class="pf-note" style="color:#8a5a00">البلان أقل من التارجت: ' + pdfSafe(pgaps.join(' · ')) + '</p>');
   if (!cp.items.length) H.push('<p class="pf-note">مفيش بنود في البلان.</p>');
   else {
     H.push('<table class="pf-tab pf-plan"><thead><tr><th style="width:15%">التاريخ</th><th style="width:12%">النوع</th><th>البند</th><th style="width:20%">المسؤول</th></tr></thead><tbody>');
@@ -4162,6 +4242,190 @@ $('#ob-add').addEventListener('click', () => {
 $('#ob-skip').addEventListener('click', () => { hideOnboard(); toast('ماشي — تقدر تضيف عميل من تحت في أي وقت'); });
 $('#ob-close').addEventListener('click', hideOnboard);
 
+
+/* ================= one conversation: him and the ops manager ================= */
+function opsManager(){
+  /* the operations manager sits in the manager's office; other department managers share the role key,
+     so bind on the desk until the departments table is read (department shell) */
+  return DB.people.find(p => p.role === 'manager' && p.deskId === 'd-mgr')
+      || DB.people.find(p => p.role === 'manager')
+      || DB.people.find(p => p.role === 'saleslead')
+      || DB.people[0] || null;
+}
+function convoMsgList(p){ return (p && Array.isArray(p.chat)) ? p.chat : []; }
+function convoIsMine(m){
+  const u = ME();
+  if (m.author) return !!(u && m.author === u.username);
+  return m.who === 'me';
+}
+function convoThreadHTML(p){
+  const list = convoMsgList(p);
+  if (!list.length) return '<div class="empty"><b>لسه مفيش كلام</b>اكتب للمدير اللي محتاجه، وهو يوزّعه على الفريق.</div>';
+  let h = '';
+  list.forEach(m => {
+    if (m.who === 'sys'){
+      h += '<div class="cv-msg them"><span class="who">طلب</span>' + esc(m.title || '') + '<span class="when">' + fmtClock(m.ts) + '</span></div>';
+      return;
+    }
+    const mine = convoIsMine(m);
+    const nm = mine ? (ME() ? ME().name : 'أنا') : (m.authorName || (p ? p.name : ''));
+    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + '">' +
+      '<span class="who">' + esc(nm || '') + '</span>' + esc(m.text || '') +
+      (m.filePath ? '<div class="att"><b>' + esc(m.fileName || 'ملف') + ' · ' + fileSizeLabel(m.fileSize) + '</b>' +
+        '<div class="row"><button data-act="fopen" data-msg="' + m.id + '">افتح</button>' +
+        '<button data-act="fdown" data-msg="' + m.id + '">تنزيل</button>' +
+        '<button data-act="fshare" data-msg="' + m.id + '">شير</button></div></div>' : '') +
+      '<span class="when">' + fmtClock(m.ts) + '</span></div>';
+  });
+  return h;
+}
+function assignmentsBoardHTML(){
+  const rows = DB.people.map(p => {
+    const all = personTasks(p.id);
+    const open = all.filter(t => t.status !== 'done');
+    const done = all.filter(t => t.status === 'done');
+    const last = open[0] || all[0] || null;
+    return { p, open: open.length, done: done.length, last };
+  }).sort((a, b) => b.open - a.open);
+  const totalOpen = rows.reduce((s2, r) => s2 + r.open, 0);
+  let h = '<div class="bd-h"><b>التوزيع على الفريق</b><span>' + totalOpen + ' شغال · ' + rows.length + ' موظف</span></div>';
+  if (!DB.people.length) h += '<div class="empty"><b>مفيش فريق</b>سمّي الناس على المكاتب الأول.</div>';
+  rows.forEach(r => {
+    const role = (ROLES[r.p.role] || {}).short || '';
+    h += '<div class="bd-row" data-act="person" data-id="' + r.p.id + '">' +
+      '<div class="nm"><b>' + esc(r.p.name) + '</b><i>' + esc(role) + (r.last ? ' · ' + esc(r.last.title) : ' · مفيش مهام') + '</i></div>' +
+      '<span class="bd-o">' + r.open + '</span><span class="bd-n">' + r.done + '</span></div>';
+  });
+  return h;
+}
+function convoRender(){
+  const p = opsManager();
+  const nm = $('#cv-name'), rl = $('#cv-role'), av = $('#cv-av');
+  if (nm) nm.textContent = p ? p.name : 'المدير';
+  if (rl) rl.textContent = p ? ((ROLES[p.role] || {}).label || 'مدير التشغيل') : 'مدير التشغيل';
+  if (av) av.textContent = p ? (p.name || '؟').trim().charAt(0) : 'م';
+  const th = $('#cv-thread');
+  if (th){ th.innerHTML = convoThreadHTML(p); th.scrollTop = th.scrollHeight; }
+  const bd = $('#cv-board');
+  if (bd) bd.innerHTML = assignmentsBoardHTML();
+}
+function openConvo(){ $('#convo').classList.add('open'); convoRender(); }
+function closeConvo(){ $('#convo').classList.remove('open'); setNav('office'); }
+/* the single source of truth for whether someone is working: DB.tasks and nothing else */
+function workState(id){
+  const t = (DB.tasks || []).filter(x => x.person === id);
+  const open = t.filter(x => x.status !== 'done');
+  return { working: open.length > 0, open: open.length, done: t.length - open.length, current: open[0] ? open[0].title : '' };
+}
+/* the reply path: one function to swap when the manager is a real person or the app answers */
+function managerReply(text){ return null; }
+async function convoSend(){
+  const p = opsManager();
+  const inp = $('#cv-in');
+  const text = ((inp && inp.value) || '').trim();
+  if (!p || !text) return;
+  if (inp) inp.value = '';
+  const sent = await insertMessage(p, { text: text });
+  if (!sent) { if (inp) inp.value = text; return; }
+  try { const r = managerReply(text); if (r && r.text) await insertMessage(p, { text: r.text }); } catch(e){}
+}
+function shareLink(url, title, text){
+  const payload = { title: title || '', text: (text ? text + '\n' : '') + (url || '') };
+  try {
+    if (navigator.share) return navigator.share(payload).catch(function(){});
+    if (navigator.clipboard && url) return navigator.clipboard.writeText(payload.text).then(function(){ toast('اتنسخ — الصقه في واتساب'); });
+  } catch(e){}
+  return null;
+}
+
+
+/* ---------- chat files ---------- */
+const CHAT_BUCKET = 'office-files';
+const CHAT_MAX = 50 * 1024 * 1024;
+function fileSizeLabel(n){
+  n = Number(n) || 0;
+  if (!n) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return Math.round(n / 1024) + ' ك.ب';
+  return (Math.round(n / 1024 / 1024 * 10) / 10) + ' م.ب';
+}
+function msgById(id){
+  let found = null;
+  DB.people.forEach(p => { (p.chat || []).forEach(m => { if (m.id === id) found = { p: p, m: m }; }); });
+  return found;
+}
+async function myUid(){
+  try { const r = await SB.auth.getUser(); return (r && r.data && r.data.user) ? r.data.user.id : ''; } catch(e){ return ''; }
+}
+function safeName(name){
+  return String(name || 'file').replace(/[^\w.\-\u0600-\u06FF]+/g, '_').slice(-80);
+}
+async function uploadChatFile(file){
+  if (!file) return null;
+  if (file.size > CHAT_MAX){ toast('الملف أكبر من 50 ميجا'); return null; }
+  if (/^video\//i.test(file.type || '')){ toast('الفيديو مش بيترفع — ابعت لينك بدله'); return null; }
+  const uid = await myUid();
+  if (!uid){ toast('مش عارف أتأكد من الحساب — جرّب تاني'); return null; }
+  const path = uid + '/' + Date.now() + '-' + safeName(file.name);
+  const up = await SB.storage.from(CHAT_BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream' });
+  if (up && up.error){ toast('الرفع فشل — ' + (up.error.message || '')); return null; }
+  return { path: path, name: file.name, mime: file.type || '', size: file.size };
+}
+/* one row per attachment, written straight to the messages table so the new columns land */
+async function insertMessage(p, opts){
+  opts = opts || {};
+  const uid = await myUid();
+  const row = {
+    id: uid_(), person_id: p.id, who: 'me', ts: new Date().toISOString(),
+    body: opts.text || '', task_id: null, title: null, data: {},
+    sender_id: uid || null
+  };
+  if (opts.file){
+    row.attachment_path = opts.file.path;
+    row.attachment_name = opts.file.name;
+    row.attachment_mime = opts.file.mime;
+    row.attachment_size = opts.file.size;
+  }
+  const ins = await SB.from('messages').insert(row);
+  if (ins && ins.error){ toast('مش قادر أبعت — ' + (ins.error.message || '')); return null; }
+  const local = mapMsg(row);
+  p.chat.push(local);
+  livePatchSnap('messages', row, false);
+  convoRender();
+  return local;
+}
+function uid_(){ return 'm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7); }
+async function openChatFile(id, download){
+  const hit = msgById(id);
+  if (!hit || !hit.m.filePath) return;
+  try {
+    const r = await SB.storage.from(CHAT_BUCKET).createSignedUrl(hit.m.filePath, 3600, download ? { download: hit.m.fileName || true } : undefined);
+    const url = r && r.data && r.data.signedUrl;
+    if (!url){ toast('مش قادر أفتح الملف'); return; }
+    if (download){ const a = document.createElement('a'); a.href = url; a.download = hit.m.fileName || ''; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove(); }
+    else window.open(url, '_blank', 'noopener');
+  } catch(e){ toast('مش قادر أفتح الملف'); }
+}
+async function shareChatFile(id){
+  const hit = msgById(id);
+  if (!hit || !hit.m.filePath) return;
+  try {
+    const r = await SB.storage.from(CHAT_BUCKET).createSignedUrl(hit.m.filePath, 3600);
+    const url = r && r.data && r.data.signedUrl;
+    if (!url){ toast('مش قادر أجهز الملف'); return; }
+    const bl = await SB.storage.from(CHAT_BUCKET).download(hit.m.filePath);
+    const blob = bl && bl.data;
+    if (blob && navigator.canShare && navigator.share){
+      const f = new File([blob], hit.m.fileName || 'file', { type: hit.m.fileMime || blob.type || 'application/octet-stream' });
+      if (navigator.canShare({ files: [f] })){
+        await navigator.share({ files: [f], title: hit.m.fileName || '', text: hit.m.title || '' });
+        return;
+      }
+    }
+    shareLink(url, hit.m.fileName || '', hit.m.title || '');
+  } catch(e){ toast('الشير مش متاح هنا'); }
+}
+
 /* ---------- bottom nav ---------- */
 $$('#bottomnav .nav').forEach(b => {
   b.addEventListener('click', () => {
@@ -4171,7 +4435,34 @@ $$('#bottomnav .nav').forEach(b => {
     if (n === 'map'){ setNav('map'); PRESETS.map(); }
     if (n === 'deliv'){ setNav('deliv'); openDrawer('deliv'); }
     if (n === 'client'){ setNav(null); closeSheet(); openIntake(null); }
+    if (n === 'convo'){ setNav('convo'); openConvo(); }
   });
+});
+$('#cv-send').addEventListener('click', convoSend);
+$('#cv-attach').addEventListener('click', () => { const f = $('#cv-file'); if (f) f.click(); });
+$('#cv-file').addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0];
+  const p = opsManager();
+  if (!f || !p) return;
+  const btn = $('#cv-attach'); if (btn) btn.textContent = '…';
+  const info = await uploadChatFile(f);
+  if (btn) btn.textContent = '＋';
+  e.target.value = '';
+  if (!info) return;
+  await insertMessage(p, { file: info, text: '' });
+});
+$('#cv-thread').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const id = b.dataset.msg;
+  if (b.dataset.act === 'fopen') openChatFile(id, false);
+  if (b.dataset.act === 'fdown') openChatFile(id, true);
+  if (b.dataset.act === 'fshare') shareChatFile(id);
+});
+$('#cv-close').addEventListener('click', closeConvo);
+$('#cv-in').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); convoSend(); } });
+$('#cv-board').addEventListener('click', e => {
+  const b = e.target.closest('[data-act="person"]'); if (!b) return;
+  closeConvo(); selectPerson(b.dataset.id, true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeSheet(); closeDrawer(); } });
 window.addEventListener('resize', () => {
@@ -4532,6 +4823,8 @@ window.__app = {
   DB, save, P, A, T, loadAll, flush, pull, SB, emailFor, MajaalSync,
   planOf, planLogOf, planSet, planLogAdd, cpLogAdd, canEditPlan, applyPlanEdit, liveApply, liveRender, liveStart, liveStop,
   get LIVE(){ return LIVE; },
+  get workState(){ return typeof workState === 'function' ? workState : null; },
+  get opsManager(){ return typeof opsManager === 'function' ? opsManager : null; },
   get CURRENT(){ return CURRENT; }, get PROFILES(){ return PROFILES; }, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
   mergeDB, normalize, openIntake, genContentPlan, planSection, buildPdfDoc, arMonth, monthKeyNow,
   selectPerson, closeSheet, flyToRoom, PRESETS, camState, charObjects, placeAll, seed, jump,
