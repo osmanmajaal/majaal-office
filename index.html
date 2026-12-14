@@ -874,6 +874,7 @@ function mergeRow(t, row){
   else if (t === 'clients'){ const r = mapClient(row); const i = DB.accounts.findIndex(x => x.id === r.id); if (i >= 0) DB.accounts[i] = r; else DB.accounts.push(r); }
   else if (t === 'tasks'){ const r = mapTask(row); const i = DB.tasks.findIndex(x => x.id === r.id); if (i >= 0) DB.tasks[i] = r; else DB.tasks.unshift(r); }
   else if (t === 'deliveries'){ const r = mapDeliv(row); const i = DB.deliveries.findIndex(x => x.id === r.id); if (i >= 0) DB.deliveries[i] = r; else DB.deliveries.unshift(r); }
+  else if (t === 'messages'){ const m = mapMsg(row); const p = P(row.person_id); if (!p) return; const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m); }
 }
 
 async function pull(){
@@ -900,7 +901,86 @@ async function pull(){
     if ($('#sheet').classList.contains('open') && selectedId) renderSheet(P(selectedId));
   }
 }
-setInterval(() => { if (!document.hidden && CURRENT) pull(); }, 20000);
+/* ---------- live: realtime subscription, pull stays the fallback ---------- */
+let LIVE = 'off';
+function livePatchSnap(t, row, removed){
+  if (!SNAP) return;
+  const arr = SNAP[t]; if (!Array.isArray(arr)) return;
+  const i = arr.findIndex(r => r.id === row.id);
+  if (removed){ if (i >= 0) arr.splice(i, 1); return; }
+  if (i >= 0) arr[i] = row; else arr.push(row);
+}
+function liveRender(){
+  try {
+    if ($('#drawer').classList.contains('open')) renderDrawer();
+    if ($('#sheet').classList.contains('open') && selectedId) renderSheet(P(selectedId));
+    refreshDeliveryRoom();
+  } catch(e){}
+}
+function liveRowPatch(t, partial){
+  try {
+    const rows = MajaalSync.toRows(DB)[t] || [];
+    const old = rows.find(r => r.id === partial.id) || {};
+    return Object.assign({}, old, partial);
+  } catch(e){ return partial; }
+}
+function liveAdoptPlan(accId, before, after){
+  if (!intakeDraft || intakeDraft.id !== accId) return;
+  try {
+    if (JSON.stringify(intakeDraft.plan) !== JSON.stringify(before ? before.plan : null)) return; /* the open sheet has its own plan edits */
+    intakeDraft.plan = JSON.parse(JSON.stringify(after.plan));
+    if (after.data && Object.prototype.hasOwnProperty.call(after.data, 'contentPlan'))
+      intakeDraft.contentPlan = JSON.parse(JSON.stringify(after.data.contentPlan));
+    renderDrawer();
+  } catch(e){}
+}
+function liveApply(t, payload){
+  if (!CURRENT || !payload) return;
+  const ev = payload.eventType || payload.type;
+  try {
+    if (t === 'office'){
+      const o = payload.new; if (!o) return;
+      const base = { id:1, name:DB.agency.name, tagline:DB.agency.tagline, phone:DB.agency.phone, logo:(DB.ui && DB.ui.logo) || '' };
+      const m = Object.assign({}, base, o);
+      DB.agency = { name:m.name || '', tagline:m.tagline || '', phone:m.phone || '' };
+      if (o.logo !== undefined){ DB.ui.logo = o.logo || ''; try { setLogo(DB.ui.logo); } catch(e){} }
+    } else if (ev === 'DELETE'){
+      const id = payload.old && payload.old.id; if (!id) return;
+      if (t === 'employees') DB.people = DB.people.filter(x => x.id !== id);
+      if (t === 'clients') DB.accounts = DB.accounts.filter(x => x.id !== id);
+      if (t === 'tasks') DB.tasks = DB.tasks.filter(x => x.id !== id);
+      if (t === 'deliveries') DB.deliveries = DB.deliveries.filter(x => x.id !== id);
+      if (t === 'messages') DB.people.forEach(p => { p.chat = (p.chat || []).filter(m => m.id !== id); });
+      livePatchSnap(t, { id }, true);
+    } else {
+      const row = payload.new; if (!row || !row.id) return;
+      let before = null;
+      try { before = (MajaalSync.toRows(DB)[t] || []).find(r => r.id === row.id) || null; } catch(e){}
+      const full = ev === 'UPDATE' ? liveRowPatch(t, row) : row;
+      mergeRow(t, full);
+      livePatchSnap(t, full, false);
+      if (t === 'clients') liveAdoptPlan(full.id, before, full);
+    }
+    liveRender();
+  } catch(e){}
+}
+function liveStart(){
+  if (!SB || typeof SB.channel !== 'function') return;
+  if (window.__live) return;
+  try {
+    const ch = SB.channel('majaal-office-live');
+    ['employees','clients','tasks','deliveries','messages','office'].forEach(t => {
+      ch.on('postgres_changes', { event:'*', schema:'public', table:t }, p => liveApply(t, p));
+    });
+    ch.subscribe(st => { LIVE = st; if (st === 'SUBSCRIBED') pull(); });
+    window.__live = ch;
+  } catch(e){ LIVE = 'error'; }
+}
+function liveStop(){
+  try { if (window.__live){ SB.removeChannel(window.__live); window.__live = null; } } catch(e){}
+  LIVE = 'off';
+}
+setInterval(() => { if (!document.hidden && CURRENT && LIVE !== 'SUBSCRIBED') pull(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && CURRENT) pull(); });
 function normalize(){
   if (!DB.agency) DB.agency = { name:'مجال أجنسي', tagline:'', phone:'' };
@@ -918,7 +998,9 @@ function normalize(){
   });
   DB.accounts.forEach(a => {
     if (!a.brand) a.brand = freshBrand();
-    if (!Array.isArray(a.plan)) a.plan = freshPlan();
+    if (Array.isArray(a.plan)) a.plan = { v:2, items: (a.plan.length ? a.plan : freshPlan()), log: [] };
+    else if (!a.plan || typeof a.plan !== 'object' || !Array.isArray(a.plan.items)) a.plan = { v:2, items: freshPlan(), log: [] };
+    else { if (!a.plan.items.length) a.plan.items = freshPlan(); if (!Array.isArray(a.plan.log)) a.plan.log = []; }
     if (!a.publish) a.publish = { days:[], time:'', note:'' };
     if (!Array.isArray(a.platforms)) a.platforms = [];
     if (!Array.isArray(a.team)) a.team = [];
@@ -933,6 +1015,88 @@ normalize();
 /* ---------- accessors ---------- */
 const P = id => DB.people.find(x => x.id === id);
 const A = id => DB.accounts.find(x => x.id === id);
+
+/* ---------- live plan · items + change log ride inside the plan JSONB column ---------- */
+function planOf(a){
+  if (!a) return [];
+  const p = a.plan;
+  if (Array.isArray(p)) return p;
+  if (p && Array.isArray(p.items)) return p.items;
+  return [];
+}
+function planLogOf(a){
+  const p = a && a.plan;
+  if (p && !Array.isArray(p) && Array.isArray(p.log)) return p.log;
+  return [];
+}
+function planSet(a, items, log){
+  a.plan = { v: 2, items: items || planOf(a), log: (log || planLogOf(a)).slice(-5) };
+}
+function planLogAdd(a, entry){
+  const log = planLogOf(a).slice();
+  log.push(entry);
+  planSet(a, planOf(a), log);
+}
+function cpLogAdd(a, text){
+  planLogAdd(a, { ts: Date.now(), by: (ME() || {}).name || '', text: text, clock: clockNow() });
+}
+function canEditPlan(){ const u = ME(); return !!u && (u.role === 'super' || u.role === 'manager'); }
+function whoLabel(){
+  const u = ME(); if (!u) return 'حد';
+  if (u.role === 'super') return 'السوبر أدمن';
+  if (u.role === 'manager') return 'المدير';
+  return u.name || 'موظف';
+}
+function clockNow(){
+  try { return new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'Africa/Cairo' }); }
+  catch(e){ const d = new Date(); return ('0'+d.getHours()).slice(-2) + ':' + ('0'+d.getMinutes()).slice(-2); }
+}
+function planChangeText(it, from, to){
+  const unit = it.k === 'ads' ? ' جنيه' : '';
+  return whoLabel() + ' عدّل ' + it.l + ' من ' + from + ' لـ ' + to + unit;
+}
+function lastChg(a){
+  const lg = planLogOf(a);
+  if (!lg.length) return '';
+  const e = lg[lg.length - 1];
+  return '<p style="margin-top:5px;font-size:10px;color:#e6b64c;opacity:.92">' + esc(e.text) + ' — ' + esc(e.clock) + '</p>';
+}
+function planChangeLineHTML(a, n){
+  const lg = planLogOf(a);
+  if (!lg.length) return '';
+  return '<div style="margin-bottom:8px;padding:7px 9px;border-radius:9px;background:rgba(230,182,76,.10);border:1px solid rgba(230,182,76,.22)">' +
+    lg.slice(-(n || 3)).reverse().map(e => '<div style="font-size:10px;color:#e6b64c;line-height:1.7">' + esc(e.text) + ' — ' + esc(e.clock) + '</div>').join('') +
+    '</div>';
+}
+/* ---------- sign out ---------- */
+let signOutArmed = 0;
+async function doSignOut(){
+  try { liveStop(); } catch(e){}
+  try { await SB.auth.signOut({ scope: 'global' }); }
+  catch(e){ try { await SB.auth.signOut(); } catch(e2){} }
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--){
+      const k = localStorage.key(i);
+      if (k && k.indexOf('sb-') === 0) localStorage.removeItem(k);
+    }
+  } catch(e){}
+  CURRENT = null; PROFILES = [];
+  location.reload();
+}
+/* one target edit, with its change line. Returns true when something changed. */
+function applyPlanEdit(a, idx, newT, newD){
+  const items = planOf(a); const it = items[idx];
+  if (!a || !it) return false;
+  const fromT = Number(it.t) || 0, fromD = Number(it.d) || 0;
+  const nt = Math.max(0, Number(newT) || 0), nd = Math.max(0, Number(newD) || 0);
+  if (nt === fromT && nd === fromD) return false;
+  it.t = nt; it.d = nd;
+  if (nt !== fromT) planLogAdd(a, { ts: Date.now(), by: (ME() || {}).name || '', text: planChangeText(it, fromT, nt), clock: clockNow() });
+  if (nd !== fromD) planLogAdd(a, { ts: Date.now(), by: (ME() || {}).name || '', text: whoLabel() + ' سجّل ' + it.l + ' ' + nd + ' من ' + it.t, clock: clockNow() });
+  planSet(a, items, planLogOf(a));
+  save();
+  return true;
+}
 const T = id => DB.tasks.find(x => x.id === id);
 const deskOf = id => DESKS.find(d => d.id === id);
 const slotPerson = deskId => DB.people.find(p => p.deskId === deskId);
@@ -2683,8 +2847,8 @@ function viewClients(){
       '<p>' + (a.platforms || []).join(' · ') + '</p>' +
       (baseLine(a) ? '<p style="margin-top:3px">' + esc(baseLine(a)) + '</p>' : '') +
       '<div class="kit">' + cols.map(c => '<span class="sw"><i style="background:' + c.hex + '"></i>' + esc(c.name || c.hex) + '</span>').join('') + '</div>' +
-      '<p style="margin-top:7px">' + tasks.length + ' تاسك · بلان ' + (a.plan || []).length + ' بنود · ' +
-      ((a.publish && a.publish.days && a.publish.days.length) ? 'نشر ' + a.publish.days.join(' و') : 'مفيش جدول نشر') + '</p></div>';
+      '<p style="margin-top:7px">' + tasks.length + ' تاسك · بلان ' + planOf(a).length + ' بنود · ' +
+      ((a.publish && a.publish.days && a.publish.days.length) ? 'نشر ' + a.publish.days.join(' و') : 'مفيش جدول نشر') + '</p>' + lastChg(a) + '</div>';
   });
   if (isSuper()) h += '<button class="btn ghost" data-act="addclient" style="margin-top:4px">＋ ضيف عميل جديد</button>';
   return h;
@@ -2730,24 +2894,32 @@ function viewAccount(){
     h += '<button class="btn" data-act="pub-save">حفظ جدول النشر</button>';
   }
   h += '</div>';
-  /* plan */
-  h += '<div class="sec"><b>البلان الشهري</b><span>الهدف / اللي اتعمل</span></div><div class="card">';
+  /* targets · editable by manager / super admin, readable by everyone in scope */
+  const items = planOf(a), canEdit = canEditPlan();
+  h += '<div class="sec"><b>أهداف الشهر</b><span>' + (canEdit ? 'الهدف / اللي اتعمل' : 'للقراءة فقط') + '</span></div><div class="card">';
   h += '<div class="plan-row" style="opacity:.62;font-size:10px;margin-bottom:3px"><span>البند</span>' +
        '<b style="width:52px;text-align:center;font-weight:700">الهدف</b>' +
        '<b style="width:52px;text-align:center;font-weight:700">اتعمل</b>' +
        '<span style="width:43px"></span></div>';
-  (a.plan || []).forEach((i, idx) => {
+  items.forEach((i, idx) => {
     const unit = i.k === 'ads' ? ' <small style="opacity:.7;font-size:9px">ج.م</small>' : '';
-    h += '<div class="plan-row"><span>' + esc(i.l) + unit + '</span>' +
-      '<input data-pt="' + idx + '" type="number" value="' + i.t + '" style="width:52px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;color:#fff;font-size:11px;padding:5px;text-align:center">' +
-      '<input data-pd="' + idx + '" type="number" value="' + i.d + '" style="width:52px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;color:#fff;font-size:11px;padding:5px;text-align:center">' +
-      '<button data-act="plan-save" data-i="' + idx + '" style="width:auto;padding:0 9px;font-size:10px">حفظ</button></div>';
+    if (canEdit){
+      h += '<div class="plan-row"><span>' + esc(i.l) + unit + '</span>' +
+        '<input data-pt="' + idx + '" type="number" value="' + i.t + '" style="width:52px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;color:#fff;font-size:11px;padding:5px;text-align:center">' +
+        '<input data-pd="' + idx + '" type="number" value="' + i.d + '" style="width:52px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;color:#fff;font-size:11px;padding:5px;text-align:center">' +
+        '<button data-act="plan-save" data-i="' + idx + '" style="width:auto;padding:0 9px;font-size:10px">حفظ</button></div>';
+    } else {
+      h += '<div class="plan-row"><span>' + esc(i.l) + unit + '</span>' +
+        '<b style="width:52px;text-align:center;font-weight:700">' + i.t + '</b>' +
+        '<b style="width:52px;text-align:center;font-weight:700;color:#2fbf71">' + i.d + '</b>' +
+        '<span style="width:43px"></span></div>';
+    }
   });
-  const cnt = (a.plan || []).filter(i => i.k !== 'ads');
-  const totT = cnt.reduce((s, i) => s + (i.t || 0), 0);
-  const totD = cnt.reduce((s, i) => s + (i.d || 0), 0);
+  const cnt = items.filter(i => i.k !== 'ads');
+  const totT = cnt.reduce((s2, i) => s2 + (i.t || 0), 0);
+  const totD = cnt.reduce((s2, i) => s2 + (i.d || 0), 0);
   const pct = totT ? Math.min(100, Math.round(totD / totT * 100)) : 0;
-  const ads = (a.plan || []).find(i => i.k === 'ads');
+  const ads = items.find(i => i.k === 'ads');
   h += '<div class="bar"><i style="width:' + pct + '%"></i></div><p>' + pct + '% · ' + totD + ' من ' + totT +
        (ads ? ' · إعلانات ' + (ads.d || 0) + ' من ' + (ads.t || 0) + ' ج.م' : '') + '</p></div>';
   h += '<button class="btn ghost" data-act="back-clients">رجوع للعملاء</button>';
@@ -2802,9 +2974,10 @@ function viewMore(){
     });
     h += '<button class="btn ghost" data-act="adduser" style="margin-bottom:4px">＋ ضيف مستخدم</button>';
   }
-  h += '<div class="sec"><b>قفل التطبيق</b><span>بيطلب الباسورد تاني</span></div><div class="card">' +
-    '<p>التطبيق بيفضل مفتوح على الجهاز ده لحد ما تقفله من هنا.</p>' +
-    '<button class="btn ghost" data-act="lock" style="margin-top:8px">🔒 اقفل المكتب</button></div>';
+  h += '<div class="sec"><b>خروج</b><span>يقفل المكتب على الجهاز ده</span></div><div class="card">' +
+    '<p>بيخرج من الحساب، ويمسح الجلسة من الجهاز، ويرجّعك لشاشة الدخول.</p>' +
+    '<button class="btn red" data-act="signout" style="margin-top:8px">' +
+    (signOutArmed ? 'متأكد؟ اضغط خروج تاني' : 'خروج') + '</button></div>';
   h += '<div class="sec"><b>لوجو الشركة</b><span>PNG أو SVG</span></div><div class="card">' +
     '<p>اللوجو الحالي بيظهر في الهيدر، على الحيطة ورا الاستقبال، على كاونتر الاستقبال، وعلى شاشة غرفة التسليمات.</p>' +
     '<button class="btn ghost" data-act="uplogo" style="margin-top:8px">غيّر اللوجو من جهازك</button>' +
@@ -2861,7 +3034,7 @@ function openIntake(id){
   if (!intakeDraft.publish) intakeDraft.publish = { days:[], time:'', note:'' };
   if (!intakeDraft.baseline) intakeDraft.baseline = { followers:'', posts:'', engagement:'', reach:'', note:'' };
   if (intakeDraft.brand && intakeDraft.brand.logoImg === undefined) intakeDraft.brand.logoImg = null;
-  if (!Array.isArray(intakeDraft.plan) || !intakeDraft.plan.length) intakeDraft.plan = freshPlan();
+  if (!planOf(intakeDraft).length) intakeDraft.plan = { v:2, items: freshPlan(), log: planLogOf(intakeDraft) };
   curAcc = intakeDraft.id;
   drTab = 'intake';
   openDrawer('intake');
@@ -2959,15 +3132,23 @@ function viewIntake(){
   h += '</div>';
 
   /* 6 · البلان */
-  h += '<div class="sec"><b>٦ · البلان الشهري</b><span>الهدف / اتعمل</span></div><div class="card">';
+  h += '<div class="sec"><b>٦ · البلان الشهري</b><span>' + (canEditPlan() ? 'الهدف / اتعمل' : 'للقراءة فقط') + '</span></div><div class="card">';
   h += '<div class="plan-row" style="opacity:.62;font-size:10px;margin-bottom:3px"><span>البند</span>' +
        '<b style="width:52px;text-align:center">الهدف</b><b style="width:52px;text-align:center">اتعمل</b><span style="width:8px"></span></div>';
-  a.plan.forEach((i, idx) => {
+  planOf(a).forEach((i, idx) => {
     const unit = i.k === 'ads' ? ' <small style="opacity:.7;font-size:9px">ج.م</small>' : '';
-    h += '<div class="plan-row"><span>' + esc(i.l) + unit + '</span>' +
-      '<input id="pl-t-' + idx + '" type="number" inputmode="numeric" value="' + (i.t ? i.t : '') + '" placeholder="0" dir="ltr" style="width:52px;text-align:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;color:#fff;font-size:11px;padding:6px">' +
-      '<input id="pl-d-' + idx + '" type="number" inputmode="numeric" value="' + (i.d ? i.d : '') + '" placeholder="0" dir="ltr" style="width:52px;text-align:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;color:#fff;font-size:11px;padding:6px">' +
-      '<span></span></div>';
+    const INP = 'width:52px;text-align:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;color:#fff;font-size:11px;padding:6px';
+    if (canEditPlan()){
+      h += '<div class="plan-row"><span>' + esc(i.l) + unit + '</span>' +
+        '<input id="pl-t-' + idx + '" type="number" inputmode="numeric" value="' + (i.t ? i.t : '') + '" placeholder="0" dir="ltr" style="' + INP + '">' +
+        '<input id="pl-d-' + idx + '" type="number" inputmode="numeric" value="' + (i.d ? i.d : '') + '" placeholder="0" dir="ltr" style="' + INP + '">' +
+        '<span></span></div>';
+    } else {
+      h += '<div class="plan-row"><span>' + esc(i.l) + unit + '</span>' +
+        '<b style="width:52px;text-align:center;font-weight:700">' + (i.t || 0) + '</b>' +
+        '<b style="width:52px;text-align:center;font-weight:700;color:#2fbf71">' + (i.d || 0) + '</b>' +
+        '<span></span></div>';
+    }
   });
   h += '</div>';
 
@@ -3009,10 +3190,10 @@ function intakeCollect(){
   bl0.note = ($('#in-bnote') || {}).value || '';
   a.baseline = bl0;
   a.instructions = { prompt: ($('#in-prompt') || {}).value || '', recommendations: ($('#in-reco') || {}).value || '', forbidden: ($('#in-forbid') || {}).value || '' };
-  a.plan.forEach((i, idx) => {
+  planOf(a).forEach((i, idx) => {
     const t = $('#pl-t-' + idx), d = $('#pl-d-' + idx);
-    i.t = t ? Math.max(0, Number(t.value) || 0) : 0;
-    i.d = d ? Math.max(0, Number(d.value) || 0) : 0;
+    if (t) i.t = Math.max(0, Number(t.value) || 0);
+    if (d) i.d = Math.max(0, Number(d.value) || 0);
   });
   a.publish = {
     days: Array.prototype.slice.call($$('#in-days .chip.on')).map(c => c.dataset.day),
@@ -3025,6 +3206,17 @@ function intakeCollect(){
 function intakeSave(){
   const a = intakeDraft; if (!a) return;
   intakeCollect();
+  const oldAcc = A(a.id);
+  if (oldAcc && canEditPlan()){
+    const before = planOf(oldAcc), now = planOf(a);
+    now.forEach((it, idx) => {
+      const b = before[idx]; if (!b) return;
+      const fromT = Number(b.t) || 0, fromD = Number(b.d) || 0;
+      const toT = Number(it.t) || 0, toD = Number(it.d) || 0;
+      if (toT !== fromT) planLogAdd(a, { ts: Date.now(), by: (ME() || {}).name || '', text: planChangeText(it, fromT, toT), clock: clockNow() });
+      if (toD !== fromD) planLogAdd(a, { ts: Date.now(), by: (ME() || {}).name || '', text: whoLabel() + ' سجّل ' + it.l + ' ' + toD + ' من ' + toT, clock: clockNow() });
+    });
+  }
   if (!a.name){ toast('اكتب اسم العميل الأول'); const e = $('#in-name'); if (e) e.focus(); return; }
   const i = DB.accounts.findIndex(x => x.id === a.id);
   const clean = JSON.parse(JSON.stringify(a));
@@ -3167,7 +3359,7 @@ function genContentPlan(a, mk){
   const dates = monthDates(mk, names);
   if (!dates.length) return null;
   const tg = {};
-  (a.plan || []).forEach(p => { tg[p.k] = Math.max(0, p.t || 0); });
+  planOf(a).forEach(p => { tg[p.k] = Math.max(0, p.t || 0); });
   let posts = tg.posts || 0, reels = tg.reels || 0, stories = tg.stories || 0, usedDefault = false;
   if (!posts && !reels && !stories){
     posts = dates.length; reels = Math.max(1, Math.ceil(dates.length / 2)); stories = dates.length * 2;
@@ -3198,11 +3390,13 @@ function planCounts(cp){
 /* ---------- view ---------- */
 function planSection(a){
   const cp = a.contentPlan;
-  let h = '<div class="sec"><b>بلان المحتوى</b><span>' +
+  let h = planChangeLineHTML(a);
+  h += '<div class="sec"><b>بلان المحتوى</b><span>' +
     (cp && cp.items && cp.items.length ? arMonth(cp.month) + ' · ' + cp.items.length + ' بند' : 'مش متولد') + '</span></div>';
   if (!cp || !cp.items || !cp.items.length){
     h += '<div class="card"><div class="empty" style="padding:8px 4px"><b>مفيش بلان لسه</b>التطبيق بيوزّع بوستات وريلز وستوريز الشهر على أيام النشر اللي فوق، وكل بند بيتحوّل تاسك لصاحبه.</div>' +
-      '<button class="btn" data-act="plgen">ولّد بلان الشهر</button></div>';
+      (canEditPlan() ? '<button class="btn" data-act="plgen">ولّد بلان الشهر</button>'
+        : '<p style="margin:0;opacity:.7;font-size:11px">البلان بيتولّد من المدير أو السوبر أدمن.</p>') + '</div>';
     return h;
   }
   const c = planCounts(cp);
@@ -3220,10 +3414,12 @@ function planSection(a){
       '<span class="pl-st ' + it.status + '">' + (PLAN_ST[it.status] || '') + '</span></div>';
   });
   h += '<div class="pl-acts">';
-  if (!cp.approved) h += '<button class="btn" data-act="plapprove">اعتمد البلان</button>';
-  else h += '<button class="btn" data-act="pldist">وزّع على الفريق</button>';
+  if (canEditPlan()){
+    if (!cp.approved) h += '<button class="btn" data-act="plapprove">اعتمد البلان</button>';
+    else h += '<button class="btn" data-act="pldist">وزّع على الفريق</button>';
+  }
   h += '<button class="btn ghost" data-act="plprint" style="margin-top:7px">معاينة وطبع PDF</button>';
-  h += '<button class="btn ghost" data-act="plgen" style="margin-top:7px">ولّد تاني</button>';
+  if (canEditPlan()) h += '<button class="btn ghost" data-act="plgen" style="margin-top:7px">ولّد تاني</button>';
   h += '</div></div>';
   return h;
 }
@@ -3250,6 +3446,7 @@ function planItemSave(){
   if (!a || !a.contentPlan) return;
   const it = a.contentPlan.items.find(x => x.id === planOpen.id);
   if (!it) return;
+  const was = { title: it.title, date: it.date, type: it.type, personId: it.personId };
   it.date = ($('#pb-date') || {}).value || it.date;
   it.type = ($('#pb-type') || {}).value || it.type;
   it.title = (($('#pb-title') || {}).value || '').trim();
@@ -3260,13 +3457,21 @@ function planItemSave(){
   if (!it.title){ toast('اكتب عنوان البند'); return; }
   const ord = { post:0, reel:1, story:2 };
   a.contentPlan.items.sort((x, y) => String(x.date).localeCompare(String(y.date)) || (ord[x.type] - ord[y.type]));
+  const bits = [];
+  if (was.title !== it.title) bits.push('العنوان لـ «' + it.title + '»');
+  if (was.date !== it.date) bits.push('اليوم لـ ' + it.date);
+  if (was.type !== it.type) bits.push('النوع لـ ' + ((PLAN_TYPES[it.type] || {}).l || it.type));
+  if (was.personId !== it.personId) bits.push('المسؤول ' + (it.personId ? ((P(it.personId) || {}).name || 'اتغير') : 'اتشال'));
+  if (bits.length) cpLogAdd(a, whoLabel() + ' عدّل بند: ' + bits.join(' · '));
   save(); $('#planbox').classList.remove('open'); renderDrawer();
   toast('البند اتحفظ');
 }
 function planItemDelete(){
   const a = intakeDraft || A(planOpen.acc);
   if (!a || !a.contentPlan) return;
+  const gone = a.contentPlan.items.find(x => x.id === planOpen.id);
   a.contentPlan.items = a.contentPlan.items.filter(x => x.id !== planOpen.id);
+  cpLogAdd(a, whoLabel() + ' مسح بند' + (gone && gone.title ? ' «' + gone.title + '»' : ''));
   save(); $('#planbox').classList.remove('open'); renderDrawer();
   toast('البند اتمسح');
 }
@@ -3358,7 +3563,7 @@ function planPdfHtml(a){
 
   H.push('<div class="pf-sec">أهداف الشهر</div>');
   H.push('<table class="pf-tab"><thead><tr><th>البند</th><th>الهدف</th><th>اتعمل</th></tr></thead><tbody>' +
-    (a.plan || []).map(i => '<tr><td>' + pdfSafe(i.l) + (i.k === 'ads' ? ' (ج.م)' : '') + '</td><td>' + (i.t || 0) + '</td><td>' + (i.d || 0) + '</td></tr>').join('') +
+    planOf(a).map(i => '<tr><td>' + pdfSafe(i.l) + (i.k === 'ads' ? ' (ج.م)' : '') + '</td><td>' + (i.t || 0) + '</td><td>' + (i.d || 0) + '</td></tr>').join('') +
     '</tbody></table>');
 
   H.push('<div class="pf-sec">البلان — ' + c.post + ' بوست · ' + c.reel + ' ريل · ' + c.story + ' ستوري</div>');
@@ -3582,9 +3787,11 @@ async function afterAuth(){
   if (!(await loadAll())){ CURRENT = null; return 'مش قادر أجيب بيانات المكتب — جرّب تاني'; }
   lkHide();
   afterLogin();
+  if (!DB.accounts.length && !DB.ui.onboarded) showOnboard();
   return true;
 }
 function afterLogin(){
+  try { liveStart(); } catch(e){}
   const u = ME();
   toast(u ? ('أهلاً ' + String(u.name || '').split(' ')[0]) : 'أهلاً');
   placeAll(); refreshDeliveryRoom(); renderDrawer();
@@ -3622,6 +3829,10 @@ $('#dr-tabs').addEventListener('click', e => {
   openDrawer(drTab);
 });
 $('#dr-close').addEventListener('click', closeDrawer);
+try {
+  SB.auth.onAuthStateChange(evt => { if (evt === 'SIGNED_OUT') liveStop(); });
+} catch(e){}
+
 $('#dr-body').addEventListener('click', e => {
   const dayBtn = e.target.closest('#in-days .chip');
   if (dayBtn){ dayBtn.classList.toggle('on'); return; }
@@ -3702,11 +3913,11 @@ $('#dr-body').addEventListener('click', e => {
     return;
   }
   if (act === 'plan-save'){
-    const a = A(curAcc); const i = Number(b.dataset.i); if (!a || !a.plan[i]) return;
+    if (!canEditPlan()){ toast('الأهداف بتتعدل من المدير أو السوبر أدمن'); return; }
+    const a = A(curAcc); const i = Number(b.dataset.i);
     const t = $('#dr-body [data-pt="' + i + '"]'), d = $('#dr-body [data-pd="' + i + '"]');
-    a.plan[i].t = Math.max(0, Number(t.value) || 0);
-    a.plan[i].d = Math.max(0, Number(d.value) || 0);
-    save(); renderDrawer(); toast('البلان اتحدث');
+    if (!a) return;
+    if (applyPlanEdit(a, i, t && t.value, d && d.value)){ renderDrawer(); toast('البلان اتحدث'); }
     return;
   }
   if (act === 'saveagency'){
@@ -3716,6 +3927,17 @@ $('#dr-body').addEventListener('click', e => {
   if (act === 'adduser'){ userForm(null); return; }
   if (act === 'edituser'){ userForm(b.dataset.id); return; }
   if (act === 'lock'){ try { SB.auth.signOut(); } catch(e){} CURRENT = null; PROFILES = []; DB = seed(); lkShow(); closeDrawer(); closeSheet(); return; }
+  if (act === 'signout'){
+    if (!signOutArmed){
+      signOutArmed = Date.now();
+      renderDrawer();
+      toast('اضغط خروج تاني للتأكيد');
+      setTimeout(() => { signOutArmed = 0; try { renderDrawer(); } catch(e){} }, 6000);
+      return;
+    }
+    doSignOut();
+    return;
+  }
   if (act === 'uplogo'){ const f = $('#logo-file'); if (f) f.click(); return; }
   if (act === 'resetlogo'){ DB.ui.logo = ''; save(); location.reload(); return; }
   if (act === 'export') exportJSON();
@@ -3726,6 +3948,7 @@ $('#dr-body').addEventListener('click', e => {
     }
   }
   if (act === 'plgen'){
+    if (!canEditPlan()){ toast('البلان بيتولّد من المدير أو السوبر أدمن'); return; }
     const a2 = intakeDraft || A(curAcc); if (!a2) return;
     if (a2.contentPlan && a2.contentPlan.items && a2.contentPlan.items.length){
       if (!confirm('فيه بلان متولد بالفعل — نولّد واحد جديد ونمسح القديم؟')) return;
@@ -3734,20 +3957,33 @@ $('#dr-body').addEventListener('click', e => {
     const cp = genContentPlan(a2, monthKeyNow(0));
     if (!cp){ toast('مفيش أيام نشر في الشهر ده'); return; }
     a2.contentPlan = cp;
+    cpLogAdd(a2, whoLabel() + ' ولّد بلان ' + arMonth(cp.month) + ' — ' + cp.items.length + ' بند');
     save(); renderDrawer();
     toast('اتولد ' + cp.items.length + ' بند للشهر');
     return;
   }
-  if (act === 'plopen'){ openPlanItem(b.dataset.id); return; }
+  if (act === 'plopen'){
+    if (!canEditPlan()){ toast('تعديل بنود البلان من المدير أو السوبر أدمن'); return; }
+    openPlanItem(b.dataset.id); return;
+  }
   if (act === 'plapprove'){
+    if (!canEditPlan()){ toast('اعتماد البلان من المدير أو السوبر أدمن'); return; }
     const a3 = intakeDraft || A(curAcc); if (!a3) return;
     if (intakeDraft) intakeCollect();
-    planApprove(a3); return;
+    planApprove(a3);
+    if (a3.contentPlan) cpLogAdd(a3, whoLabel() + ' اعتمد بلان ' + arMonth(a3.contentPlan.month));
+    save(); renderDrawer();
+    return;
   }
   if (act === 'pldist'){
+    if (!canEditPlan()){ toast('التوزيع من المدير أو السوبر أدمن'); return; }
     const a4 = intakeDraft || A(curAcc); if (!a4) return;
     if (intakeDraft) intakeCollect();
-    planDistribute(a4); return;
+    const before = DB.tasks.length;
+    planDistribute(a4);
+    if (a4.contentPlan) cpLogAdd(a4, whoLabel() + ' وزّع بلان ' + arMonth(a4.contentPlan.month) + ' على الفريق — ' + (DB.tasks.length - before) + ' تاسك');
+    save(); renderDrawer();
+    return;
   }
   if (act === 'plprint'){ planPreview(); return; }
 });
@@ -3860,7 +4096,8 @@ camState.radius = fitRadius(isPortrait() ? 7.0 : 8.8);
 camState.target.set(0.6, 0.35, 0.6);
 camState.theta = 0.40; camState.phi = 0.82;
 applyCam();
-setTimeout(() => { if (!DB.accounts.length && !DB.ui.onboarded) showOnboard(); }, 420);
+/* the first-run wizard is opened from afterAuth(), once the server has answered —
+   never on a timer, which used to fire before the client list arrived. */
 
 const clock = new THREE.Clock();
 const tmpV = new THREE.Vector3();
@@ -4198,6 +4435,8 @@ function demoAccount(){
 }
 window.__app = {
   DB, save, P, A, T, loadAll, flush, pull, SB, emailFor, MajaalSync,
+  planOf, planLogOf, planSet, planLogAdd, cpLogAdd, canEditPlan, applyPlanEdit, liveApply, liveRender, liveStart, liveStop,
+  get LIVE(){ return LIVE; },
   get CURRENT(){ return CURRENT; }, get PROFILES(){ return PROFILES; }, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
   mergeDB, normalize, openIntake, genContentPlan, planSection, buildPdfDoc, arMonth, monthKeyNow,
   selectPerson, closeSheet, flyToRoom, PRESETS, camState, charObjects, placeAll, seed, jump,
