@@ -998,6 +998,16 @@ function normalize(){
   });
   DB.accounts.forEach(a => {
     if (!a.brand) a.brand = freshBrand();
+    if (!a.links || typeof a.links !== 'object') a.links = freshLinks();
+    ['site','facebook','instagram','tiktok','linkedin','whatsapp','x'].forEach(k => { if (typeof a.links[k] !== 'string') a.links[k] = ''; });
+    if (!['site','facebook','instagram','tiktok','linkedin','whatsapp','x'].some(k => String(a.links[k] || '').trim())){
+      const sc = a.social || {};
+      if (a.pageUrl) a.links.site = a.pageUrl;
+      if (sc.facebook) a.links.facebook = sc.facebook;
+      if (sc.instagram) a.links.instagram = sc.instagram;
+      if (sc.tiktok) a.links.tiktok = sc.tiktok;
+      if (sc.linkedin) a.links.linkedin = sc.linkedin;
+    }
     if (Array.isArray(a.plan)) a.plan = { v:2, items: (a.plan.length ? a.plan : freshPlan()), log: [] };
     else if (!a.plan || typeof a.plan !== 'object' || !Array.isArray(a.plan.items)) a.plan = { v:2, items: freshPlan(), log: [] };
     else { if (!a.plan.items.length) a.plan.items = freshPlan(); if (!Array.isArray(a.plan.log)) a.plan.log = []; }
@@ -1067,6 +1077,48 @@ function planChangeLineHTML(a, n){
   return '<div style="margin-bottom:8px;padding:7px 9px;border-radius:9px;background:rgba(230,182,76,.10);border:1px solid rgba(230,182,76,.22)">' +
     lg.slice(-(n || 3)).reverse().map(e => '<div style="font-size:10px;color:#e6b64c;line-height:1.7">' + esc(e.text) + ' — ' + esc(e.clock) + '</div>').join('') +
     '</div>';
+}
+/* ---------- client links · data.links, top level so intakeCollect cannot wipe it ---------- */
+const LINKS = [
+  ['site',      'الموقع',    'https://…'],
+  ['facebook',  'فيسبوك',    'https://facebook.com/…'],
+  ['instagram', 'انستجرام',  'https://instagram.com/…'],
+  ['tiktok',    'تيك توك',   'https://tiktok.com/@…'],
+  ['linkedin',  'لينكدإن',   'https://linkedin.com/…'],
+  ['whatsapp',  'واتساب',    '01xxxxxxxxx أو رابط wa.me'],
+  ['x',         'إكس',       'https://x.com/…']
+];
+function freshLinks(){ return { site:'', facebook:'', instagram:'', tiktok:'', linkedin:'', whatsapp:'', x:'' }; }
+function linksCount(a){
+  const L = (a && a.links) || {};
+  return LINKS.filter(l => String(L[l[0]] || '').trim()).length;
+}
+function linkHref(v, key){
+  const s = String(v || '').trim();
+  if (!s) return '';
+  if (/^https?:\/\//i.test(s)) return s;
+  if (key === 'whatsapp'){
+    let digits = s.replace(/[^\d]/g, '');
+    if (digits.charAt(0) === '0') digits = '20' + digits.slice(1);   /* 01xxxxxxxxx -> 201xxxxxxxxx */
+    if (digits.length >= 9) return 'https://wa.me/' + digits;
+  }
+  if (/^@/.test(s)) return '';
+  if (/^[\w-]+(\.[\w-]+)+(\/|$)/.test(s)) return 'https://' + s;
+  return '';
+}
+function linksCardHTML(a){
+  const L = (a && a.links) || {};
+  const rows = LINKS.filter(l => String(L[l[0]] || '').trim());
+  if (!rows.length) return '';
+  let h = '<div class="sec"><b>روابط</b><span>' + rows.length + ' رابط</span></div><div class="card">';
+  rows.forEach(l => {
+    const v = String(L[l[0]] || '').trim();
+    const href = linkHref(v, l[0]);
+    h += '<div class="kv"><b>' + l[1] + '</b><span>' + (href
+      ? '<a href="' + esc(href) + '" target="_blank" rel="noopener" style="color:#e6b64c;text-decoration:none;word-break:break-all">' + esc(v) + '</a>'
+      : esc(v)) + '</span></div>';
+  });
+  return h + '</div>';
 }
 /* ---------- sign out ---------- */
 let signOutArmed = 0;
@@ -2848,6 +2900,7 @@ function viewClients(){
       (baseLine(a) ? '<p style="margin-top:3px">' + esc(baseLine(a)) + '</p>' : '') +
       '<div class="kit">' + cols.map(c => '<span class="sw"><i style="background:' + c.hex + '"></i>' + esc(c.name || c.hex) + '</span>').join('') + '</div>' +
       '<p style="margin-top:7px">' + tasks.length + ' تاسك · بلان ' + planOf(a).length + ' بنود · ' +
+      (linksCount(a) ? linksCount(a) + ' روابط · ' : '') +
       ((a.publish && a.publish.days && a.publish.days.length) ? 'نشر ' + a.publish.days.join(' و') : 'مفيش جدول نشر') + '</p>' + lastChg(a) + '</div>';
   });
   if (isSuper()) h += '<button class="btn ghost" data-act="addclient" style="margin-top:4px">＋ ضيف عميل جديد</button>';
@@ -2880,6 +2933,7 @@ function viewAccount(){
     h += '<button class="btn" data-act="kit-save">حفظ البراند كيت</button><button class="btn ghost" data-act="kit-cancel" style="margin-top:7px">إلغاء</button>';
   }
   h += '</div>';
+  h += linksCardHTML(a);
   /* publishing schedule */
   h += '<div class="sec"><b>جدول النشر</b><span>أيام وساعة النشر</span></div><div class="card">';
   if (!pubEdit){
@@ -3007,6 +3061,7 @@ function blankAccount(){
     id: uid('a'), name:'', activity:'', pageUrl:'', phone:'', contactPhone:'',
     packageName:'', amount:'', status:'نشط', notes:'',
     social: { instagram:'', facebook:'', tiktok:'', linkedin:'' },
+    links: { site:'', facebook:'', instagram:'', tiktok:'', linkedin:'', whatsapp:'', x:'' },
     platforms: [],
     brand: { colors: [{ name:'', hex:'' }, { name:'', hex:'' }, { name:'', hex:'' }], logo:'', logoImg:null, tone:'', sizes:'', platforms:'' },
     baseline: { followers:'', posts:'', engagement:'', reach:'', note:'' },
@@ -3074,6 +3129,25 @@ function viewIntake(){
   [['instagram', 'انستجرام'], ['facebook', 'فيسبوك'], ['tiktok', 'تيك توك'], ['linkedin', 'لينكدإن']].forEach(p => {
     h += '<div class="field"><label>' + p[1] + '</label>' + fld('in-' + p[0], a.social[p[0]], { ph:'@اسم الصفحة أو اللينك', ltr:true }) + '</div>';
   });
+  h += '</div>';
+
+  /* 2b · روابط */
+  h += '<div class="sec"><b>روابط</b><span>' + (linksCount(a) ? linksCount(a) + ' رابط' : 'تفتح في تاب جديد') + '</span></div><div class="card">';
+  LINKS.forEach(l => {
+    h += '<div class="field"><label>' + l[1] + '</label>' + fld('in-lk-' + l[0], (a.links || {})[l[0]], { ph: l[2], ltr:true }) + '</div>';
+  });
+  const lrows = LINKS.filter(l => String((a.links || {})[l[0]] || '').trim());
+  if (lrows.length){
+    h += '<div style="margin-top:6px">';
+    lrows.forEach(l => {
+      const v = String((a.links || {})[l[0]] || '').trim();
+      const href = linkHref(v, l[0]);
+      h += '<div class="kv"><b>' + l[1] + '</b><span>' + (href
+        ? '<a href="' + esc(href) + '" target="_blank" rel="noopener" style="color:#e6b64c;text-decoration:none;word-break:break-all">' + esc(v) + '</a>'
+        : esc(v)) + '</span></div>';
+    });
+    h += '</div>';
+  }
   h += '</div>';
 
   /* 3 · الهوية */
@@ -3174,6 +3248,8 @@ function intakeCollect(){
   a.phone = g('in-phone'); a.contactPhone = g('in-contact');
   a.packageName = g('in-pack'); a.amount = g('in-amount');
   a.social = { instagram:g('in-instagram'), facebook:g('in-facebook'), tiktok:g('in-tiktok'), linkedin:g('in-linkedin') };
+  if (!a.links || typeof a.links !== 'object') a.links = freshLinks();
+  LINKS.forEach(l => { const e = $('#in-lk-' + l[0]); if (e) a.links[l[0]] = e.value.trim(); });
   const chips = $$('#in-plats .chip.on').map(c => c.dataset.plat);
   if ($('#in-plats')) a.platforms = chips;
   a.brand.logo = g('in-logo');
@@ -3997,6 +4073,8 @@ function newAccount(name, platforms, fee, publish){
   const a = {
     id: uid('a'), name, platforms: platforms || [], status: 'نشط', fee: Number(fee) || 0,
     notes: '', brand: freshBrand(), plan: freshPlan(),
+    social: { instagram:'', facebook:'', tiktok:'', linkedin:'' },
+    links: { site:'', facebook:'', instagram:'', tiktok:'', linkedin:'', whatsapp:'', x:'' },
     publish: publish || { days: [], time: '', note: '' }, team: []
   };
   DB.accounts.push(a); save();
