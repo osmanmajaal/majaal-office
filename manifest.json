@@ -1,0 +1,27 @@
+{
+ "name": "مجال أجنسي — المكتب الافتراضي",
+ "short_name": "مجال أجنسي",
+ "description": "مكتب مجال أجنسي الافتراضي — الفريق، العملاء، الخطط والتسليمات",
+ "start_url": ".",
+ "scope": ".",
+ "display": "standalone",
+ "orientation": "portrait",
+ "dir": "rtl",
+ "lang": "ar",
+ "background_color": "#08182c",
+ "theme_color": "#0b1f3a",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}
