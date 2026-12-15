@@ -628,10 +628,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1940-v5merge24"></script>
-<script src="sync-core.js?v=mj-20261215-1940-v5merge24"></script>
-<script src="v5-core.js?v=mj-20261215-1940-v5merge24"></script>
-<script src="v5-ui.js?v=mj-20261215-1940-v5merge24"></script>
+<script src="supabase.js?v=mj-20261215-2005-v5merge25"></script>
+<script src="sync-core.js?v=mj-20261215-2005-v5merge25"></script>
+<script src="v5-core.js?v=mj-20261215-2005-v5merge25"></script>
+<script src="v5-ui.js?v=mj-20261215-2005-v5merge25"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -734,7 +734,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1940-v5merge24">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-2005-v5merge25">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1239,7 +1239,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1940-v5merge24';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-2005-v5merge25';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -7809,6 +7809,12 @@ async function shareChatFile(id){
      push_public_key, which an authenticated user can read, so nobody handles a secret and a rotation needs no
      release. Until that row exists the app simply does not subscribe, and it tries again on the next load. */
   let PUSH_PUBLIC_KEY = '';
+  /* THE KEY A SUBSCRIPTION WAS MADE WITH IS NOT READABLE FROM THE SUBSCRIPTION ITSELF. options.
+     applicationServerKey is not dependable across Chrome versions, so the key that created this browser's
+     subscription is remembered here, in this browser, and a change in the key we read from the server is what
+     triggers a fresh subscribe. A subscription bound to an older key is accepted by FCM and cannot be decrypted
+     by the phone, which is a silent failure: the push service says 201 and nothing ever appears. */
+  const KEYMARK = 'mj_push_key';
   let PUSH_KEY_STATE = 'unknown';   /* unknown | ok | missing | error */
   async function loadPublicKey(){
     if (PUSH_PUBLIC_KEY) return PUSH_PUBLIC_KEY;
@@ -7949,6 +7955,8 @@ async function shareChatFile(id){
       /* THE KEY MISMATCH WINDOW. A device that subscribed under an older key cannot be reached by a sender
          signing with the new one, and because its endpoint does not change it would never re-subscribe on its
          own. So the key the browser reports is compared with the key just read, and a mismatch re-subscribes. */
+      let keyChanged = true;
+      try { keyChanged = localStorage.getItem(KEYMARK) !== key; } catch(e){ keyChanged = true; }
       let mismatch = false;
       try {
         const cur = sub && sub.options && sub.options.applicationServerKey;
@@ -7958,7 +7966,7 @@ async function shareChatFile(id){
           else for (let i = 0; i < a.length; i++){ if (a[i] !== b[i]){ mismatch = true; break; } }
         }
       } catch(e){}
-      if (sub && mismatch){
+      if (sub && (keyChanged || mismatch)){
         try { await sub.unsubscribe(); } catch(e){}
         try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(key) }); }
         catch(e){ window.__pushState = 'resubfail:' + ((e && e.name) || ''); return window.__pushState; }
@@ -7990,6 +7998,7 @@ async function shareChatFile(id){
       }
       window.__pushState = 'ok';
       window.__pushSubscribed = true;      /* only a completed subscribe-and-write may claim this */
+      try { localStorage.setItem(KEYMARK, key); } catch(e){}   /* remembered only after the row is written */
       try { if ($('#notifs').classList.contains('open')) renderList(); } catch(e){}
       return 'ok';
     } catch(e){ window.__pushState = 'err'; window.__pushError = step + ': ' + ((e && e.name) || '') + ' ' + ((e && e.message) || ''); return window.__pushState; }
@@ -8079,10 +8088,10 @@ async function shareChatFile(id){
       const reg = swReg || await ensureSW();
       if (reg && window.Notification && Notification.permission === 'granted'){
         await reg.showNotification('مجال أجنسي', {
-          body: 'تجربة من التطبيق: الجهاز بيستقبل إشعارات. الإرسال والتطبيق مقفول لسه مش متبني.',
+          body: 'تجربة: دي بتقول إن الجهاز بيستقبل إشعارات. الإرسال من السيرفر شغال ومتبني.',
           tag: 'mj-test', lang: 'ar', dir: 'rtl', icon: 'icon192.png'
         });
-        toast('الجهاز بيستقبل — الإرسال والتطبيق مقفول لسه مش متبني');
+        toast('الجهاز بيستقبل إشعارات');
         renderList();
         return 'device-ok';
       }
