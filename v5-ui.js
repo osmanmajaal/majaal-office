@@ -248,6 +248,8 @@
       : '<div class="v5-card"><div class="why">مفيش حد في القسم ده مستني رد منك.</div></div>';
 
     out += '<div class="v5-sec">تقارير القسم<span class="ln"></span></div>';
+    out += d.reports.length ? '' : '<div class="v5-note">مفيش تقرير متعرّف للقسم ده لحد دلوقتي. ' +
+      'الشغل اللي فيه ظاهر فوق، لكن الأرقام بتتقرا من تقارير، ومفيش واحد متسجل على ' + esc(d.name) + '.</div>';
     out += '<div class="v5-rows">' + d.reports.map(r =>
       '<button class="v5-row" data-go="report:' + esc(r.id) + '"><span class="main">' +
       '<span class="t">' + esc(r.name) + '</span><span class="s">' + esc(r.sub) + '</span></span>' +
@@ -279,7 +281,8 @@
     out += '<div class="v5-rows">' + rows.map(r =>
       '<button class="v5-row" data-go="dept:' + esc(r.d.id) + '"><span class="main">' +
       '<span class="t">' + esc(r.d.name) + '</span>' +
-      '<span class="s">' + (r.mgr ? 'المدير: ' + esc(r.mgr.name) + ' · ' : '') +
+      '<span class="s">' + (r.mgr ? 'المدير: ' + esc(r.mgr.name) + ' · '
+        : (r.d.manager ? 'المدير مسجل، الاسم مش محمّل · ' : '')) +
         r.d.open + ' شغل مفتوح' + (r.d.today.late == null ? ' · متأخر بيتسجل' : ' · ' + r.d.today.late + ' متأخر') +
       '</span>' +
       (r.wait ? '<span class="v5-pill warn">' + r.wait + ' مستني</span>' : '') +
@@ -295,7 +298,12 @@
     let out = '';
     h.departments.forEach(d => {
       const reps = root.V5.reportsOf(d.id);
-      if (!reps.length) return;
+      if (!reps.length) {
+        /* a department with no report must say so, not vanish from the list */
+        out += '<div class="v5-sec">' + esc(d.name) + '<span class="ln"></span></div>' +
+          '<div class="v5-note">مفيش تقرير متعرّف لقسم ' + esc(d.name) + ' لحد دلوقتي.</div>';
+        return;
+      }
       out += '<div class="v5-sec">' + esc(d.name) + '<span class="ln"></span><span class="n">' +
         reps.filter(r => r.state === 'ready').length + '/' + reps.length + '</span></div>';
       out += '<div class="v5-rows">' + reps.map(r =>
