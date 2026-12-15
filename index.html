@@ -1188,7 +1188,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1345-v5merge4';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1400-v5merge5';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1310,6 +1310,20 @@ async function v5Boot(){
     window.__V5 = V5UI.mount({
       DB: () => DB, cards: () => V5_CARDS, me: () => ME(), isMine: convoIsMine, agency: DB.agency,
       route: 'scene',
+      /* the card cannot reach these as globals: this script keeps them in its own scope */
+      pathOf: delivPathOf,
+      signedUrl: delivSignedUrl,
+      notes: async function(card){
+        const ids = [card.design_id, card.content_id].filter(Boolean);
+        if (!ids.length) return { ok: true, rows: [] };
+        try {
+          let q = SB.from('notes').select('*').in('target_id', ids);
+          if (card.client_id) q = q.eq('client_id', card.client_id);
+          const r = await q;
+          if (r && r.error) return { ok: false, msg: r.error.message || '' };
+          return { ok: true, rows: (r && r.data) || [] };
+        } catch(e){ return { ok: false, msg: (e && e.message) || '' }; }
+      },
       onRoute: function(r){ document.body.classList.toggle('v5-panel', r !== 'scene'); }
     });
   } catch(e){ console.warn('[v5] mount', e); }
