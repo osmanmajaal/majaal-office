@@ -197,10 +197,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .kv span{flex:1}
 
 /* drawer */
-#drawer{position:fixed;inset:0;z-index:50;background:linear-gradient(180deg,#0c2240,#081527);
+#drawer{position:fixed;inset:0;height:100dvh;max-height:100dvh;overflow:hidden;z-index:50;background:linear-gradient(180deg,#0c2240,#081527);
   display:flex;flex-direction:column;transform:translateX(104%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
 #drawer.open{transform:translateX(0)}
-.dr-head{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 13px) 13px 9px}
+.dr-head{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 13px) 13px 9px}
 .dr-head .mark{width:30px;height:30px;border-radius:9px}
 .dr-head .mark img{width:23px;height:23px}
 .dr-head b{font-size:14.5px;flex:1}
@@ -602,6 +602,46 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .dv-open{display:inline-block;margin-top:8px;font-size:11px;font-weight:800;color:#9fc6ff}
 
 </style>
+<style>
+
+.dv-bundle{background:rgba(255,255,255,.045);border:1px solid var(--line2);border-radius:14px;padding:9px;margin-bottom:11px}
+.dv-bh{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.dv-bh b{font-size:13.5px;font-weight:800;color:#fff}
+.dv-bh span{font-size:10px;color:#8ea3bd;margin-inline-start:auto}
+.dv-done{margin-top:8px;font-size:11px;font-weight:800;border-radius:8px;padding:6px 9px;text-align:center;
+  color:#c2d2e6;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+.dv-done.ok{color:#8ff0bd;background:rgba(47,191,113,.14);border-color:rgba(47,191,113,.35)}
+.dv-done.bad{color:#ffc7a8;background:rgba(230,182,76,.12);border-color:rgba(230,182,76,.38)}
+.dv-sched{margin-top:7px;font-size:10px;color:#8ea3bd;line-height:1.5}
+.dv-hist-h{font-size:10.5px;font-weight:800;color:#a8bbd2;margin-bottom:6px}
+.dv-hist{border:1px solid rgba(255,255,255,.1);border-radius:9px;padding:7px 8px;margin-bottom:6px;
+  display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.dv-hist b{font-size:11px;color:#dfe9f5}
+.dv-hist em{font-style:normal;font-size:9.5px;font-weight:800;margin-inline-start:auto}
+
+</style>
+<style>
+.dv-main.off{background:rgba(255,255,255,.08);color:#8ea3bd;border:1px solid rgba(255,255,255,.14)}
+</style>
+<style>
+
+.dv-search{margin:2px 0 4px}
+.dv-search input{width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+  border-radius:11px;color:#fff;font-size:12.5px;padding:10px 12px}
+.dv-search-note{font-size:9.5px;color:#7d92ad;line-height:1.5;margin:0 2px 8px}
+.dv-part{background:rgba(255,255,255,.045);border:1px solid var(--line2);border-radius:12px;padding:9px;margin-bottom:8px}
+.dv-ph{display:flex;align-items:baseline;gap:7px}
+.dv-ph b{flex:1;font-size:12px;font-weight:800;color:#fff}
+.dv-ph em{font-style:normal;font-size:9.5px;font-weight:800}
+.dv-plan{border-color:rgba(230,182,76,.35)}
+.dv-pdf{margin-top:8px;border:1px dashed rgba(255,255,255,.18);border-radius:9px;padding:14px 10px;
+  text-align:center;font-size:11px;color:#c2d2e6;background:rgba(255,255,255,.03)}
+
+</style>
+<style>
+#dr-close{position:relative;z-index:2}
+.dr-head{position:sticky;top:0;z-index:3;background:linear-gradient(180deg,#0c2240,#0c2240f2)}
+</style>
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -828,6 +868,7 @@ const DELIV = [
   { k:'review',   l:'مراجعة', c:'#7b6cf6', hex:0x7b6cf6 },
   { k:'approved', l:'معتمد',  c:'#2fbf71', hex:0x2fbf71 },
   { k:'ready',    l:'جاهز',   c:'#2fbf71', hex:0x2fbf71 },   /* what the bridge writes today */
+  { k:'rejected', l:'مرفوض',  c:'#ff6b6b', hex:0xff6b6b },   /* he rejected it: never sendable */
   { k:'sent',     l:'اتبعت',  c:'#e6b64c', hex:0xe6b64c }
 ];
 const DAYS = ['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
@@ -1016,7 +1057,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0328-981db1';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0337-e52f12';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1034,8 +1075,19 @@ const mapClient = r => ({ ...(r.data || {}), id:r.id, name:r.name, platforms:r.p
   fee:Number(r.fee) || 0, notes:r.notes || '', brand:r.brand || {}, plan:r.plan || [], publish:r.publish || {}, team:r.team || [] });
 const mapTask = r => ({ ...(r.data || {}), id:r.id, title:r.title, brief:r.brief || '', person:r.person_id, account:r.client_id,
   type:r.type, prio:Number(r.prio) || 2, due:r.due || '', status:r.status, notes:r.notes || [], history:r.history || [], fromChat:!!r.from_chat });
-const mapDeliv = r => ({ ...(r.data || {}), id:r.id, taskId:r.task_id, title:r.title || '', accountId:r.client_id, personId:r.person_id,
-  type:r.type, date:r.date || '', note:r.note || '', link:r.link || '', status:r.status, history:r.history || [] });
+const mapDeliv = r => {
+  const o = { ...(r.data || {}), id:r.id, taskId:r.task_id, title:r.title || '', accountId:r.client_id, personId:r.person_id,
+    type:r.type, date:r.date || '', note:r.note || '', link:r.link || '', status:r.status, history:r.history || [] };
+  /* the file columns are read but kept OFF the object on purpose: the sync writer puts every
+     unknown key into the row's `data` jsonb, and a non-enumerable property is invisible to it
+     and to the diff, so nothing gets rewritten because of a read. */
+  try {
+    Object.defineProperty(o, '_file', { enumerable:false, configurable:true, value:{
+      path: r.file_path || '', name: r.file_name || '', mime: r.file_mime || '', size: Number(r.file_size) || 0
+    } });
+  } catch(e){}
+  return o;
+};
 const mapMsg = r => ({ ...(r.data || {}), id:r.id, who:r.who || 'me', ts:r.ts ? new Date(r.ts).getTime() : Date.now(),
   text:r.body || '', taskId:r.task_id || undefined, title:r.title || undefined,
   senderId:r.sender_id || '', readAt:r.read_at || null,
@@ -3615,12 +3667,12 @@ function selectPerson(id, fly){
   const c = charObjects[id];
   if (c) c.ring.visible = true;
   renderSheet(p);
-  layerOpen($('#sheet'));
+  layerOpen($('#sheet'), 'sheet');
   document.body.classList.add('sheet-open');
   if (fly) flyToPerson(p);
 }
 function closeSheet(){
-  layerClose($('#sheet'));
+  layerClose($('#sheet'), 'sheet');
   document.body.classList.remove('sheet-open');
   if (selectedId && charObjects[selectedId]) charObjects[selectedId].ring.visible = false;
   selectedId = null;
@@ -4015,40 +4067,64 @@ function runRequest(p){
    On Android the hardware back used to leave the app from any screen. Now every layer he opens
    puts one entry on the history stack, so back closes that layer and returns him to the screen
    before; only the home screen lets the press leave the app. */
-const BACK = { depth:0, ignore:0 };
-function backPush(){ BACK.depth++; try { history.pushState({ mj:BACK.depth }, ''); } catch(e){} }
-function backPop(){ if (BACK.depth <= 0) return; BACK.depth--; BACK.ignore++; try { history.back(); } catch(e){ BACK.ignore--; } }
-function layerOpen(el){ if (!el || el.classList.contains('open')) return; el.classList.add('open'); backPush(); }
-function layerClose(el){ if (!el) return; if (el.classList.contains('open')) backPop(); el.classList.remove('open'); }
-function backTarget(){
-  const d = $('#drawer'), c = $('#convo'), s = $('#sheet'), l = $('#leads');
-  if (l && l.classList.contains('open')) return function(){ closeLeads(); };
-  if (s && s.classList.contains('open')) return function(){ closeSheet(); };
-  if (c && c.classList.contains('open')) return function(){ closeConvo(); };
-  if (d && d.classList.contains('open')) return function(){ closeDrawer(); setNav('office'); };
-  return null;
+const BACK = { stack: [], stale: 0 };
+/* Every layer pushes exactly one entry. Nothing in this app ever calls history.back() itself:
+   that self-initiated back was racing the next pushState and eating the entry the layer above
+   needed, which is why a back press from a person sheet left the app. */
+function backPush(id){
+  if (BACK.stack.length === 0 && BACK.stale > 0){
+    /* a layer closed by its own ✕ left an entry behind; reuse it rather than stacking a new one */
+    BACK.stale--;
+    BACK.stack.push(id);
+    try { history.replaceState({ mj: id }, ''); } catch(e){}
+    return;
+  }
+  BACK.stack.push(id);
+  try { history.pushState({ mj: id }, ''); } catch(e){}
+}
+function backDrop(id){
+  const i = BACK.stack.lastIndexOf(id);
+  if (i >= 0) BACK.stack.splice(i, 1);
+}
+function layerOpen(el, id){
+  if (!el || el.classList.contains('open')) return;
+  el.classList.add('open'); backPush(id);
+}
+function layerClose(el, id){
+  if (!el) return;
+  if (el.classList.contains('open')){ backDrop(id); BACK.stale++; }
+  el.classList.remove('open');
+}
+function closeTopLayer(){
+  const id = BACK.stack[BACK.stack.length - 1];
+  if (!id) return false;
+  BACK.stack.pop();
+  if (id === 'leads') closeLeads();
+  else if (id === 'sheet') closeSheet();
+  else if (id === 'convo') closeConvo();
+  else if (id === 'drawer'){ closeDrawer(); setNav('office'); }
+  return true;
 }
 window.addEventListener('popstate', function(){
-  if (BACK.ignore > 0){ BACK.ignore--; return; }
-  if (BACK.depth > 0) BACK.depth--;
-  const t = backTarget();
-  if (t) t();   /* nothing open means he is on the home screen, and the press leaves the app */
+  if (closeTopLayer()) return;
+  if (BACK.stale > 0){ BACK.stale--; return; }   /* an entry already spent by a ✕ close */
+  /* nothing open: he is on the floor, and the press leaves the app */
 });
 
 /* ---------- drawer ---------- */
 function openDrawer(t){
   if (t) drTab = t;
-  layerOpen($('#drawer'));
+  layerOpen($('#drawer'), 'drawer');
   $$('#dr-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === drTab));
   renderDrawer();
 }
-function closeDrawer(){ layerClose($('#drawer')); }
+function closeDrawer(){ layerClose($('#drawer'), 'drawer'); }
 function renderDrawer(){
   const b = $('#dr-body');
   $$('#dr-tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === drTab));
   if (drTab === 'team') b.innerHTML = viewTeam();
   else if (drTab === 'tasks') b.innerHTML = viewTasks();
-  else if (drTab === 'deliv'){ b.innerHTML = viewDeliv(); setTimeout(hydrateDelivMedia, 0); }
+  else if (drTab === 'deliv'){ b.innerHTML = viewDeliv(); setTimeout(hydrateDelivMedia, 0); setTimeout(hydrateDelivBundles, 30); }
   else if (drTab === 'clients') b.innerHTML = viewClients();
   else if (drTab === 'account') b.innerHTML = viewAccount();
   else if (drTab === 'intake') b.innerHTML = viewIntake();
@@ -4287,6 +4363,8 @@ function delivPrimaryHTML(d){
     return '<div class="dv-sent" style="color:#a99cf8;border-color:rgba(123,108,246,.45)">مراجعة — مستنية قراره</div>';
   if (k === 'approved' || k === 'ready')
     return '<button class="dv-main share" data-act="dv-share" data-dl="' + esc(d.id) + '">ابعت للعميل</button>';
+  if (k === 'rejected')
+    return '<div class="dv-sent" style="color:#ff9b91;border-color:rgba(255,107,107,.45)">مرفوض — مش هينبعث</div>';
   if (k === 'sent') return '<div class="dv-sent">اتبعت للعميل</div>';
   return '';
 }
@@ -4320,59 +4398,324 @@ function delivCard(d){
   return h;
 }
 
-function viewDeliv(){
-  const all = scopedDeliv();
-  const acc = delivFilter.acc || '';
-  const RANK = { review:0, ready:1, approved:1, draft:2, sent:3 };
-  const rk = d => (RANK[String(d.status)] === undefined ? 2 : RANK[String(d.status)]);
-  const list = (acc ? all.filter(d => d.accountId === acc) : all)
-    .slice().sort((x, y) => rk(x) - rk(y) || String(y.date || '').localeCompare(String(x.date || '')));
-  const cnt = k => all.filter(d => String(d.status) === k).length;
-  const nReview = cnt('review'), nReady = cnt('ready') + cnt('approved'), nDraft = cnt('draft'), nSent = cnt('sent');
-  let lead = '', rest = [];
-  if (nReview) lead = '<b style="color:#7b6cf6">' + nReview + ' مستنية اعتمادك</b>';
-  else if (nReady) lead = '<b style="color:#2fbf71">' + nReady + ' جاهزة للإرسال</b>';
-  else if (nDraft) lead = '<b>' + nDraft + ' مسودة</b>';
-  else lead = '<b>مفيش تسليمات</b>';
-  if (nReview && nReady) rest.push(nReady + ' جاهزة للإرسال');
-  if (nDraft) rest.push(nDraft + ' مسودة');
-  if (nSent) rest.push(nSent + ' اتبعتت');
-  let h = '<div class="dv-top">' + lead + (rest.length ? '<span>· ' + rest.join(' · ') + '</span>' : '') + '</div>';
+/* ===== deliveries v3 — the item is the post, the rows are its parts =====
+   Shape read from the live table, not assumed:
+     deliveries.task_id  →  tasks.data.planId  →  clients.data.contentPlan.items[].id
+   The item holds the identity: type (post|story|reel|report), no, date, platforms.
+   The rows hold the parts: design, video, content — each one file and one link.
+   Nothing here is stored: completeness and post status are derived on every render,
+   the newest READY part of each kind wins, and a rejected draft is history underneath. */
 
-  const accts = scopedAccounts();
-  h += '<div class="dv-chips">' +
-    '<button class="dv-chip' + (acc ? '' : ' on') + '" data-act="dv-acc" data-id="">كل العملاء<i>' + all.length + '</i></button>' +
-    accts.map(a => {
-      const n = all.filter(d => d.accountId === a.id).length;
-      if (!n) return '';
-      return '<button class="dv-chip' + (acc === a.id ? ' on' : '') + '" data-act="dv-acc" data-id="' + esc(a.id) + '">' +
-        esc(a.name) + '<i>' + n + '</i></button>';
-    }).join('') + '</div>';
+const DV_ITEM_KIND = { post:'بوست', story:'ستوري', reel:'ريل', report:'تقرير' };
+const DV_KIND_ORDER = ['post', 'story', 'reel', 'report'];
 
-  if (!all.length){
-    h += '<div class="empty"><b>مفيش تسليمات لسه</b>أول تاسك يوصل «خلص» بينزل هنا، والملف بتاعه بيظهر على الكارت.</div>';
+let dvQ = '', dvKind = '';
+
+/* the part's kind is read from the file's own mime when there is one, because type is the
+   part kind and 'plan' is its own kind, not a design and not a caption */
+function dvPartKind(p){
+  const mime = String((p && p._file && p._file.mime) || '');
+  if (/pdf/i.test(mime)) return 'pdf';
+  if (/^image\//i.test(mime)) return 'image';
+  if (/^video\//i.test(mime)) return 'video';
+  if (/^text\//i.test(mime)) return 'text';
+  const t = String((p && p.type) || '').toLowerCase();
+  if (t === 'design') return 'image';
+  if (t === 'video') return 'video';
+  if (t === 'content') return 'text';
+  if (t === 'plan') return 'pdf';
+  const f = delivFileKind(p && p.link);
+  if (f === 'image') return 'image';
+  if (f === 'video') return 'video';
+  if (f === 'text') return 'text';
+  if (f === 'pdf') return 'pdf';
+  return 'other';
+}
+const DV_KIND_LABEL = { image:'تصميم', video:'فيديو', text:'كابشن', pdf:'PDF', other:'ملف' };
+function dvPartLabel(p){ return DV_KIND_LABEL[dvPartKind(p)] || 'ملف'; }
+function dvIsPlan(p){ return String(p && p.type) === 'plan' || dvPartKind(p) === 'pdf'; }
+function dvHit(hay, q){ return String(hay || '').toLowerCase().indexOf(q) >= 0; }
+
+function dvItemKind(it){
+  const k = String((it && it.type) || '').toLowerCase();
+  return DV_ITEM_KIND[k] || 'عنصر';
+}
+function dvItemLabel(it){
+  const no = (it && it.no !== null && it.no !== undefined && String(it.no) !== '') ? String(it.no) : null;
+  return dvItemKind(it) + ' ' + (no === null ? '—' : no);
+}
+function dvClientItems(a){
+  const cp = a && a.contentPlan;
+  if (!cp) return [];
+  const arr = Array.isArray(cp.items) ? cp.items : (cp.items && typeof cp.items === 'object' ? Object.values(cp.items) : []);
+  return (arr || []).filter(Boolean);
+}
+function dvPartsOfItem(it){
+  const tasks = (DB.tasks || []).filter(t => t && t.planId === it.id);
+  const ids = tasks.map(t => t.id);
+  const parts = (DB.deliveries || []).filter(d => d && ids.indexOf(d.taskId) >= 0);
+  return { tasks: tasks, parts: parts };
+}
+function dvKindOfPart(p){
+  const t = String((p && p.type) || '').toLowerCase();
+  if (t === 'design' || t === 'video') return 'visual';
+  if (t === 'content') return 'content';
+  const f = delivFileKind(p && p.link);
+  if (f === 'image' || f === 'video') return 'visual';
+  if (f === 'text') return 'content';
+  return 'other';
+}
+/* newest ready part of each kind; drafts never count as a part, they are history */
+function dvPick(parts){
+  const ready = parts.filter(p => String(p.status) === 'ready' || String(p.status) === 'approved' || String(p.status) === 'sent');
+  /* a rejected part is never the part: it is history, with the reason, so he can see what was
+     turned down without the bundle pretending the post is half built */
+  const byKind = k => ready
+    .filter(p => dvKindOfPart(p) === k)
+    .sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')) || String(y.id).localeCompare(String(x.id)))[0] || null;
+  const visual = byKind('visual'), content = byKind('content');
+  const used = [visual, content].filter(Boolean).map(p => p.id);
+  return {
+    visual: visual, content: content,
+    history: parts.filter(p => used.indexOf(p.id) < 0)
+  };
+}
+
+/* ---- completeness, computed every render ---- */
+function dvCaptionChecks(text){
+  const t = String(text || '');
+  return {
+    hasText: !!t.trim(),
+    hashtags: /(^|\s)#[^\s#]+/.test(t),
+    emoji: /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(t)
+  };
+}
+async function dvComplete(it, pick){
+  const out = { visual: !!pick.visual, caption: !!pick.content, hashtags: false, emoji: false, text: '' };
+  if (pick.content && delivStoragePath(pick.content.link)){
+    try {
+      const t = await delivTextOf(delivStoragePath(pick.content.link));
+      out.text = t;
+      const c = dvCaptionChecks(t);
+      out.hashtags = c.hashtags; out.emoji = c.emoji;
+    } catch(e){ out.textErr = (e && e.message) || 'مش قادر أقرا الكابشن'; }
+  }
+  out.missing = [];
+  if (!out.visual) out.missing.push('التصميم');
+  if (!out.caption) out.missing.push('الكابشن');
+  if (out.caption && !out.textErr && !out.hashtags) out.missing.push('الهاشتاجات');
+  out.done = out.missing.length === 0;
+  return out;
+}
+
+/* ---- one bundle ---- */
+function dvBundleHTML(a, it){
+  const pick = dvPartsOfItem(it);
+  const chosen = dvPick(pick.parts);
+  const label = dvItemLabel(it);
+  const when = it.date ? String(it.date).split('-').reverse().join('/') : '';
+  const plats = Array.isArray(it.platforms) ? it.platforms.filter(Boolean) : [];
+  let h = '<div class="dv-bundle" data-item="' + esc(it.id) + '">';
+  h += '<div class="dv-bh"><b>' + esc(label) + '</b><span>' + esc(when) + '</span></div>';
+  if (plats.length) h += '<div class="dv-meta">' + plats.map(p => '<span>' + esc(p) + '</span>').join('') + '</div>';
+
+  if (!pick.parts.length){
+    h += '<div class="dv-none">مفيش حاجة اتعملت على العنصر ده لسه</div>';
+    h += '</div>';
     return h;
   }
-  if (!list.length){
-    h += '<div class="empty"><b>مفيش تسليمات للعميل ده</b>العميل ده لسه من غير شغل مسلَّم.</div>';
-    return h;
-  }
 
-  if (acc){
-    list.forEach(d => { h += delivCard(d); });
+  /* the visual, or an honest hole */
+  if (chosen.visual) h += delivMediaHTML(chosen.visual);
+  else h += '<div class="dv-none">مفيش تصميم أو فيديو لسه</div>';
+
+  /* the caption, readable, marked as copy */
+  if (chosen.content){
+    const path = delivStoragePath(chosen.content.link);
+    h += '<div class="dv-paper"><span class="dv-tag">الكابشن</span>' +
+      '<pre data-dvtext="' + esc(path) + '">…</pre>' +
+      '<button class="dv-open" data-act="dv-open" data-dl="' + esc(chosen.content.id) + '">افتح نص الكابشن</button></div>';
   } else {
-    const order = accts.map(a => a.id).filter(id => list.some(d => d.accountId === id));
-    list.forEach(d => { if (!d.accountId && order.indexOf('') < 0) order.push(''); });
-    order.forEach(id => {
-      const rows = list.filter(d => (d.accountId || '') === id);
-      if (!rows.length) return;
-      const a = id ? A(id) : null;
-      h += '<div class="dv-grp"><b>' + esc(a ? a.name : 'بدون عميل') + '</b><i></i><span style="font-size:10px;color:#8ea3bd">' + rows.length + '</span></div>';
-      rows.forEach(d => { h += delivCard(d); });
-    });
+    h += '<div class="dv-none">مفيش كابشن لسه</div>';
   }
+
+  /* completeness, filled in after the caption is read */
+  h += '<div class="dv-done" data-dvdone="' + esc(it.id) + '">بيتأكد إن العنصر كامل…</div>';
+
+  /* the two buttons, each honest about what it can do */
+  h += '<div class="dv-acts">' +
+    '<button class="dv-main share" data-act="dv-share-item" data-item="' + esc(it.id) + '">ابعت للعميل</button>' +
+    '<button class="dv-more-btn" data-act="dv-how" data-item="' + esc(it.id) + '">؟</button>' +
+    '</div>';
+  h += '<div class="dv-sched">الجدولة محتاجة خانة وقت على العنصر، ولسه مش موجودة في الداتا — مش هزقّها بنفسي</div>';
+
+  /* history: everything that is not the chosen part, clearly marked */
+  if (chosen.history.length){
+    h += '<div class="dv-detail" style="display:block">';
+    h += '<div class="dv-hist-h">أجزاء تانية على العنصر ده (' + chosen.history.length + ')</div>';
+    chosen.history.forEach(p => {
+      const st = delivStatus(p.status), g = delivGate(p.note);
+      h += '<div class="dv-hist"><b>' + esc(delivTypeLabel(p)) + '</b>' +
+        '<em style="color:' + st.c + '">' + esc(st.l) + '</em>' +
+        (g ? '<span class="dv-gate ' + (g.ok ? 'ok' : 'bad') + '" style="margin-top:4px">' + (g.ok ? '✓ ' : '✕ ') + esc(g.text) + '</span>' : '') +
+        '<button class="dv-open" data-act="dv-open" data-dl="' + esc(p.id) + '">افتح الملف</button></div>';
+    });
+    h += '</div>';
+  }
+  h += '</div>';
+  return h;
+}
+
+function dvPartCard(a, p){
+  const st = delivStatus(p.status), k = dvPartKind(p);
+  const when = p.date ? String(p.date).split('-').reverse().join('/') : '';
+  let h = '<div class="dv-part">';
+  h += '<div class="dv-ph"><b>' + esc(p.title || dvPartLabel(p)) + '</b><em style="color:' + st.c + '">' + esc(st.l) + '</em></div>';
+  h += '<div class="dv-meta"><span>' + esc(a ? a.name : 'بدون عميل') + '</span><span>' + esc(dvPartLabel(p)) + '</span>' +
+    (when ? '<span>' + esc(when) + '</span>' : '') + (p._file && p._file.name ? '<span>' + esc(p._file.name) + '</span>' : '') + '</div>';
+  if (k === 'image' && delivStoragePath(p.link)) h += '<button class="dv-media" data-act="dv-open" data-dl="' + esc(p.id) + '"><span class="dv-loading">اضغط تشوف التصميم</span></button>';
+  if (k === 'text' && delivStoragePath(p.link)) h += '<div class="dv-paper"><span class="dv-tag">نص — مش تصميم</span><pre data-dvtext="' + esc(delivStoragePath(p.link)) + '">…</pre></div>';
+  h += '<button class="dv-open" data-act="dv-open" data-dl="' + esc(p.id) + '">افتح الملف</button>';
+  h += '</div>';
+  return h;
+}
+function dvPlanCard(a, p){
+  const st = delivStatus(p.status);
+  const pages = p.pages || (p.data && p.data.pages) || null;
+  const when = p.date ? String(p.date).split('-').reverse().join('/') : '';
+  const size = (p._file && p._file.size) ? (Math.round(p._file.size / 1024) + ' ك.ب') : '';
+  let h = '<div class="dv-bundle dv-plan">';
+  h += '<div class="dv-bh"><b>' + esc(p.title || 'البلان') + '</b><span>' + esc(when) + '</span></div>';
+  h += '<div class="dv-meta"><span>' + esc(a ? a.name : '') + '</span><span>PDF</span>' +
+    (pages ? '<span>' + pages + ' صفحات</span>' : '') + (size ? '<span>' + esc(size) + '</span>' : '') +
+    '<span style="color:' + st.c + '">' + esc(st.l) + '</span></div>';
+  h += '<div class="dv-pdf">ملف PDF — بيتفتح على الموبايل من اللينك الموقّع</div>';
+  h += '<div class="dv-acts"><button class="dv-main share" data-act="dv-open" data-dl="' + esc(p.id) + '">افتح البلان</button></div>';
+  h += '</div>';
+  return h;
+}
+
+function viewDeliv(){
+  const acc = delivFilter.acc || '';
+  const q = String(dvQ || '').trim().toLowerCase();
+  const accts = scopedAccounts();
+  const all = DB.deliveries || [];
+  const shownAccs = acc ? accts.filter(a => a.id === acc) : accts;
+
+  const itemsOf = a => dvClientItems(a).map(it => ({ it: it, pick: dvPartsOfItem(it) })).filter(x => x.pick.parts.length);
+  const plansOf = a => all.filter(d => d && d.accountId === a.id && dvIsPlan(d));
+  const hayItem = (a, x) => [a && a.name, dvItemLabel(x.it), x.it.title,
+    x.pick.parts.map(p => p.title).join(' '), x.pick.parts.map(p => p.note).join(' '),
+    x.pick.parts.map(p => (p._file || {}).name).join(' ')].join(' ');
+  const hayPart = (a, p) => [a && a.name, p.title, p.note, (p._file || {}).name, dvPartLabel(p)].join(' ');
+
+  const countKind = k => shownAccs.reduce((n, a) => n + all.filter(d => d && d.accountId === a.id && (!k || dvPartKind(d) === k)).length, 0);
+  const totalItems = shownAccs.reduce((n, a) => n + itemsOf(a).length, 0);
+
+  let h = '<div class="dv-search"><input id="dv-q" value="' + esc(dvQ) + '" placeholder="دوّر: اسم عميل، «بوست 3»، PDF…" autocomplete="off"></div>';
+  h += '<div class="dv-search-note">البحث بيدوّر في اسم العميل، ورقم العنصر وعنوانه، وعنوان الجزء وملاحظته واسم الملف. مش بيدوّر جوه نص الكابشن — الكابشن ملف في التخزين ومش مفهرس.</div>';
+  h += '<div class="dv-chips">' + ['', 'image', 'video', 'text', 'pdf'].map(k =>
+    '<button class="dv-chip' + (dvKind === k ? ' on' : '') + '" data-act="dv-kind" data-id="' + k + '">' +
+    (k ? DV_KIND_LABEL[k] : 'الكل') + '<i>' + countKind(k) + '</i></button>').join('') + '</div>';
+  h += '<div class="dv-chips">' +
+    '<button class="dv-chip' + (acc ? '' : ' on') + '" data-act="dv-acc" data-id="">كل العملاء<i>' + totalItems + '</i></button>' +
+    accts.map(a => '<button class="dv-chip' + (acc === a.id ? ' on' : '') + '" data-act="dv-acc" data-id="' + esc(a.id) + '">' +
+      esc(a.name) + '<i>' + itemsOf(a).length + '</i></button>').join('') + '</div>';
+
+  /* a filter or a search shows the parts themselves, which is what "images alone" means */
+  if (q || dvKind){
+    let hits = 0, body = '';
+    shownAccs.forEach(a => {
+      const rows = all.filter(d => d && d.accountId === a.id)
+        .filter(d => !dvKind || dvPartKind(d) === dvKind)
+        .filter(d => !q || dvHit(hayPart(a, d), q));
+      if (!rows.length) return;
+      hits += rows.length;
+      body += '<div class="dv-grp"><b>' + esc(a.name) + '</b><i></i><span style="font-size:10px;color:#8ea3bd">' + rows.length + '</span></div>';
+      rows.forEach(p => { body += dvIsPlan(p) ? dvPlanCard(a, p) : dvPartCard(a, p); });
+    });
+    if (!hits) return h + '<div class="empty"><b>مفيش حاجة بالبحث ده</b>جرّب كلمة تانية، أو شيل الفلتر.</div>';
+    return h + body;
+  }
+
+  if (!accts.length) return h + '<div class="empty"><b>مفيش عملاء لسه</b>لما يبقى فيه عميل وخطة، العناصر بتبان هنا.</div>';
+  if (!totalItems) return h + '<div class="empty"><b>مفيش حاجة اتعملت لسه</b>مفيش جزء متسلّم على أي عنصر في الخطة.</div>';
+
+  shownAccs.forEach(a => {
+    const plans = plansOf(a);
+    const items = itemsOf(a)
+      .filter(x => !q || dvHit(hayItem(a, x), q))
+      .sort((x, y) => {
+        const kx = DV_KIND_ORDER.indexOf(String(x.it.type)), ky = DV_KIND_ORDER.indexOf(String(y.it.type));
+        return (kx < 0 ? 9 : kx) - (ky < 0 ? 9 : ky) || (Number(x.it.no) || 0) - (Number(y.it.no) || 0);
+      });
+    if (!plans.length && !items.length) return;
+    h += '<div class="dv-grp"><b>' + esc(a.name) + '</b><i></i><span style="font-size:10px;color:#8ea3bd">' + (plans.length + items.length) + '</span></div>';
+    plans.forEach(p => { h += dvPlanCard(a, p); });
+    items.forEach(x => { h += dvBundleHTML(a, x.it); });
+  });
   h += '<button class="btn ghost" data-act="goroom" style="margin-top:4px">شوف الغرفة في المكتب</button>';
   return h;
+}
+
+/* completeness runs after the bundle is in the DOM, because it reads the caption file */
+async function hydrateDelivBundles(){
+  const root = $('#dr-body'); if (!root) return;
+  const boxes = Array.from(root.querySelectorAll('[data-dvdone]'));
+  await Promise.all(boxes.map(async box => {
+    const id = box.getAttribute('data-dvdone');
+    const a = scopedAccounts().find(x => dvClientItems(x).some(it => it.id === id));
+    const it = a ? dvClientItems(a).find(x => x.id === id) : null;
+    if (!it){ box.textContent = ''; return; }
+    try {
+      const pick = dvPick(dvPartsOfItem(it).parts);
+      const st = await dvComplete(it, pick);
+      box.className = 'dv-done ' + (st.done ? 'ok' : 'bad');
+      box.textContent = st.done
+        ? '✓ العنصر كامل — تصميم وكابشن وهاشتاجات'
+        : '✕ ناقص: ' + st.missing.join(' · ');
+      /* an incomplete item must not wear a live send button: he would press it and nothing
+         would happen, which is exactly how a page loses his trust */
+      const wrap = box.closest('.dv-bundle');
+      const send = wrap && wrap.querySelector('[data-act="dv-share-item"]');
+      if (send && !st.done){
+        send.classList.add('off');
+        send.textContent = 'مش هينبعث — ' + st.missing.join(' · ');
+        send.setAttribute('aria-disabled', 'true');
+      }
+    } catch(e){
+      box.className = 'dv-done bad';
+      box.textContent = 'مش قادر أتأكد من الكمال — ' + ((e && e.message) || '');
+    }
+  }));
+  const top = root.querySelector('.dv-top span');
+  if (top && top.textContent) top.textContent = top.textContent.replace(/\s*·\s*كامل:.*$/, '');
+}
+
+/* he sends it: share sheet or clipboard. The app never claims it posted. */
+async function dvShareItem(itemId){
+  const a = scopedAccounts().find(x => dvClientItems(x).some(it => it.id === itemId));
+  const it = a ? dvClientItems(a).find(x => x.id === itemId) : null;
+  if (!it){ toast('العنصر مش موجود'); return; }
+  const pick = dvPick(dvPartsOfItem(it).parts);
+  const st = await dvComplete(it, pick);
+  if (!st.done){
+    toast('العنصر ناقص: ' + st.missing.join(' · ') + ' — مش هيتبعت ناقص');
+    return;
+  }
+  const cap = st.text || '';
+  const vis = pick.visual ? String(pick.visual.link || '') : '';
+  const msg = dvItemLabel(it) + '\n\n' + cap + (vis ? '\n\nالتصميم: ' + vis : '');
+  try {
+    if (navigator.share){ await navigator.share({ title: dvItemLabel(it), text: msg }); toast('اتفتحت قايمة المشاركة — ابعت من عندك'); return; }
+  } catch(e){ if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(msg); toast('الكابشن واللينك اتنسخوا — الصقهم في محادثة العميل'); }
+  catch(e){ toast('مش قادر أنسخ'); }
+}
+
+/* how to put it up — said plainly, with no button that pretends to post */
+function dvHow(itemId){
+  toast('الرفع من المتصفح مباشرة على انستجرام أو فيسبوك مش متاح. بنسخ الكابشن والتصميم، وتلصقهم في التطبيق.');
 }
 
 /* mint and attach the media after the cards are in the DOM */
@@ -5428,8 +5771,8 @@ $('#dr-body').addEventListener('click', e => {
   }
   if (act === 'pgrevoke'){ PERM.revokeStanding(b.dataset.id).then(function(ok){ if (ok){ renderDrawer(); toast('الموافقة الدائمة اتلغت'); } }); return; }
   if (act === 'fillslot'){ openSlot(b.dataset.desk); return; }
-  if (act === 'person'){ closeDrawer(); selectPerson(b.dataset.id, true); return; }
-  if (act === 'task'){ if (b.dataset.id){ closeDrawer(); selectPerson(b.dataset.id, true); } return; }
+  if (act === 'person'){ selectPerson(b.dataset.id, true); return; }   /* the drawer stays underneath: back closes the sheet, then the drawer */
+  if (act === 'task'){ if (b.dataset.id){ selectPerson(b.dataset.id, true); } return; }
   if (act === 'openacc'){ openIntake(b.dataset.id); return; }
   if (act === 'back-clients'){ drTab = 'clients'; openDrawer('clients'); return; }
   if (act === 'addclient'){ openIntake(null); return; }
@@ -5468,10 +5811,13 @@ $('#dr-body').addEventListener('click', e => {
     toast('التسليم بقى ' + delivStatus(d.status).l);
     return;
   }
+  if (act === 'dv-share-item'){ dvShareItem(b.dataset.item); return; }
+  if (act === 'dv-how'){ dvHow(b.dataset.item); return; }
   if (act === 'dv-share'){ dvShare(b.dataset.dl); return; }
   if (act === 'dv-open'){ dvOpen(b.dataset.dl); return; }
   if (act === 'dv-more'){ const box = $('#dvm-' + b.dataset.dl); if (box) box.classList.toggle('hide'); return; }
   if (act === 'dv-acc'){ delivFilter.acc = b.dataset.id || ''; renderDrawer(); return; }
+  if (act === 'dv-kind'){ dvKind = b.dataset.id || ''; renderDrawer(); return; }
   if (act === 'kit-edit'){ kitEdit = true; renderDrawer(); return; }
   if (act === 'kit-cancel'){ kitEdit = false; renderDrawer(); return; }
   if (act === 'kit-save'){
@@ -5868,11 +6214,11 @@ function leadsRender(){
   list.innerHTML = rows.map(leadCardHTML).join('');
 }
 async function openLeads(){
-  layerOpen($('#leads'));
+  layerOpen($('#leads'), 'leads');
   leadsRender();
   if (!leadsState.rows){ await loadLeads(); leadsRender(); }
 }
-function closeLeads(){ layerClose($('#leads')); }
+function closeLeads(){ layerClose($('#leads'), 'leads'); }
 async function leadPatch(id, patch){
   if (leadsState.busy) return;
   leadsState.busy = true;
@@ -6042,11 +6388,11 @@ function convoRender(){
   const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = false;
 }
 function openConvo(){
-  layerOpen($('#convo'));
+  layerOpen($('#convo'), 'convo');
   convoRender();
   if (!DB.depts || !DB.depts.length) loadShell().then(() => convoRender());
 }
-function closeConvo(){ layerClose($('#convo')); setNav('office'); }
+function closeConvo(){ layerClose($('#convo'), 'convo'); setNav('office'); }
 /* the single source of truth for whether someone is working: DB.tasks and nothing else */
 function workState(id){
   const t = (DB.tasks || []).filter(x => x.person === id);
@@ -6910,6 +7256,19 @@ function viewPerms(){
   }
   return h;
 }
+
+/* search as he types, without re-rendering the whole drawer on every keystroke */
+document.addEventListener('input', function(e){
+  const el = e.target;
+  if (!el || el.id !== 'dv-q') return;
+  dvQ = el.value || '';
+  clearTimeout(window.__dvqT);
+  window.__dvqT = setTimeout(function(){
+    renderDrawer();
+    const box = document.getElementById('dv-q');
+    if (box){ box.focus(); try { box.setSelectionRange(box.value.length, box.value.length); } catch(err){} }
+  }, 260);
+});
 
 /* the delivery note now saves when he leaves the field. It used to be a dead input:
    the old card drew it and nothing ever read it back. */
