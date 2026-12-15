@@ -19,7 +19,8 @@
     depts:  { t: 'المكاتب', sub: 'كل قسم ومعه أرقامه' },
     report: { t: 'تقرير', sub: '' },
     post:   { t: 'عنصر', sub: '' },
-    reports:{ t: 'التقارير', sub: 'إيه اللي بيشتغل وإيه اللي محتاج بيانات' }
+    reports:{ t: 'التقارير', sub: 'إيه اللي بيشتغل وإيه اللي محتاج بيانات' },
+    managers:{ t: 'المديرين', sub: '' }
   };
 
   /* ---------- pieces ---------- */
@@ -206,34 +207,86 @@
         '<span class="s">' + d.seats.length + (d.seats.length === 1 ? ' قاعد' : ' قاعدين') +
         ' · ' + d.open + ' شغل مفتوح' + (d.late == null ? ' · متأخر بيتسجل' : ' · ' + d.late + ' متأخر') +
         ' · ' + d.reportsLive + (d.reportsLive === 1 ? ' تقرير شغال' : ' تقارير شغالة') + '</span></span>' +
-        '<span class="arw">‹</span></button>';
-    }).join('') || '<div class="v5-big-empty"><div class="t">مفيش أقسام</div><div class="s">departments فاضية</div></div>';
+        '<span class="arw" aria-hidden="true"></span></button>';
+    }).join('') + '<button class="v5-row" data-go="managers" style="background:var(--navy2);border:1px solid var(--line);border-radius:16px;margin-bottom:10px;width:100%">' +
+      '<span class="main"><span class="t">المديرين</span><span class="s">كل قسم ومديره في سطر واحد</span></span>' +
+      '<span class="arw" aria-hidden="true"></span></button>'
+      || '<div class="v5-big-empty"><div class="t">مفيش أقسام مسجلة</div></div>';
   }
 
   function scrDept(c, id, h) {
     const d = h.departments.find(x => x.id === id);
     if (!d) return '<div class="v5-big-empty"><div class="t">القسم مش موجود</div></div>';
+    /* today, for this department only, from the same rows النهاردة reads */
     let out = '<div class="v5-kpis">' +
       kpi('قاعدين', d.seats.length, '') +
       kpi('شغل مفتوح', d.open, '') +
-      (h.late.trustworthy ? kpi('متأخر', d.late, '') : kpi('متأخر', 'بيتسجل', 'ميعاد مش مسجل')) +
-      kpi('تقارير شغالة', d.reportsLive, d.reportsNeed ? d.reportsNeed + ' محتاج بيانات' : '') +
+      (d.today.doneCounted ? kpi('خلص النهاردة', d.today.done, '') : kpi('خلص النهاردة', 'بيتسجل', 'مفيش وقت إغلاق على التاسكات')) +
+      (d.today.late == null ? kpi('متأخر', 'بيتسجل', 'ميعاد مش مسجل') : kpi('متأخر', d.today.late, '')) +
       '</div>';
 
-    out += '<div class="v5-sec">القاعدين<span class="ln"></span></div>';
+    /* who is in here and what each of them is on, right now */
+    out += '<div class="v5-sec">القاعدين<span class="ln"></span><span class="n">' + d.seats.length + '</span></div>';
     out += '<div class="v5-card"><div class="v5-seats">' + (d.seats.map(p => {
+      const cur = (d.current || []).find(x => x.personId === p.id) || {};
       const open = c.tasks.filter(t => t.status !== 'done' && t.person === p.id).length;
       const w = h.waiting.list.find(x => x.personId === p.id);
-      return '<div class="v5-seat"><span class="av">' + esc((p.name || '?').charAt(0)) + '</span>' +
-        '<span class="nm"><b>' + esc(p.name) + '</b><span>' + open + ' شغل مفتوح</span></span>' +
-        '<span class="st">' + (w ? '<span class="v5-pill warn">مستني ' + esc(U.ago(w.minutes)) + '</span>' : '') + '</span></div>';
+      return '<button class="v5-seat" data-person="' + esc(p.id) + '"><span class="av">' + esc((p.name || '?').charAt(0)) + '</span>' +
+        '<span class="nm"><b>' + esc(p.name) + '</b><span>' + (cur.title ? esc(cur.title) : (open ? open + ' شغل مفتوح' : 'مفيش شغل مفتوح')) + '</span></span>' +
+        '<span class="st">' + (w ? '<span class="v5-pill warn">مستني ' + esc(U.ago(w.minutes)) + '</span>' : '') + '</span>' +
+        '<span class="go" aria-hidden="true"></span></button>';
     }).join('') || '<div class="why" style="padding:8px 0">مفيش حد متسجل في القسم ده.</div>') + '</div></div>';
+
+    /* what in this department is waiting on him: a place he can enter is a place he acts in */
+    const dWait = h.waiting.list.filter(x => d.seats.some(s => s.id === x.personId));
+    out += '<div class="v5-sec">مستني منك هنا<span class="ln"></span><span class="n">' + dWait.length + '</span></div>';
+    out += dWait.length
+      ? '<div class="v5-card gold">' + dWait.slice(0, 4).map(x =>
+          '<button class="v5-seat" data-person="' + esc(x.personId) + '"><span class="av">' + esc((x.name || '?').trim().charAt(0)) + '</span>' +
+          '<span class="nm"><b>' + esc(x.name) + '</b><span>' + esc(x.text) + '</span></span>' +
+          '<span class="st">' + esc(U.ago(x.minutes)) + '</span><span class="go" aria-hidden="true"></span></button>').join('') + '</div>'
+      : '<div class="v5-card"><div class="why">مفيش حد في القسم ده مستني رد منك.</div></div>';
 
     out += '<div class="v5-sec">تقارير القسم<span class="ln"></span></div>';
     out += '<div class="v5-rows">' + d.reports.map(r =>
       '<button class="v5-row" data-go="report:' + esc(r.id) + '"><span class="main">' +
       '<span class="t">' + esc(r.name) + '</span><span class="s">' + esc(r.sub) + '</span></span>' +
       '<span class="end">' + pill(r.st) + '</span></button>').join('') + '</div>';
+    return out;
+  }
+
+  /* ---------- screen: managers ----------
+     A manager is a role, not a place people sit in, so this is not a department screen: one row per
+     department with its manager and the three things a manager is actually asked about. */
+  function scrManagers(c, h) {
+    const rows = h.departments.map(d => {
+      const mgr = d.manager ? c.people.find(p => p.id === d.manager) : null;
+      const dWait = h.waiting.list.filter(x => d.seats.some(s => s.id === x.personId));
+      return { d, mgr, wait: dWait.length, oldest: dWait[0] || null };
+    });
+    /* a zero here would say his office has no managers. If no department carries a manager id,
+       the figure is not computed and it says so — once, not six times down the list. */
+    const anyMgr = rows.some(r => r.mgr);
+    let out = '<div class="v5-kpis">' +
+      kpi('أقسام', rows.length, '') +
+      (anyMgr ? kpi('مديرين مسجلين', rows.filter(r => r.mgr).length, '')
+              : kpi('مديرين مسجلين', 'بيتسجل', 'القسم مش متسجل عليه مدير')) +
+      (h.late.trustworthy ? kpi('متأخر في المكتب', h.late.lateCount, '') : kpi('متأخر', 'بيتسجل', 'ميعاد مش مسجل')) +
+      kpi('مستني رد منك', h.waiting.count, h.waiting.scope) +
+      '</div>';
+
+    out += '<div class="v5-sec">كل قسم ومديره<span class="ln"></span></div>';
+    out += '<div class="v5-rows">' + rows.map(r =>
+      '<button class="v5-row" data-go="dept:' + esc(r.d.id) + '"><span class="main">' +
+      '<span class="t">' + esc(r.d.name) + '</span>' +
+      '<span class="s">' + (r.mgr ? 'المدير: ' + esc(r.mgr.name) + ' · ' : '') +
+        r.d.open + ' شغل مفتوح' + (r.d.today.late == null ? ' · متأخر بيتسجل' : ' · ' + r.d.today.late + ' متأخر') +
+      '</span>' +
+      (r.wait ? '<span class="v5-pill warn">' + r.wait + ' مستني</span>' : '') +
+      '</span><span class="arw" aria-hidden="true"></span></button>').join('') + '</div>';
+
+    if (!anyMgr) out += '<div class="v5-note">مفيش قسم متسجل عليه مديره. الأرقام هنا من الشغل نفسه، والاسم بيتكتب أول ما يتسجل.</div>';
+    out += '<div class="v5-note">ده عرض على الأقسام كلها، مش قسم. المدير بيمسك قسم، فمكانه هنا مش جوه قسم.</div>';
     return out;
   }
 
@@ -798,6 +851,7 @@
       const base = T[k] || T.scene;
       let t = base.t, sub = base.sub || '';
       if (k === 'dept') { const d = h.departments.find(x => x.id === id); t = d ? d.name : 'قسم'; sub = d ? d.seats.length + ' قاعدين' : ''; }
+      if (k === 'managers') { t = 'المديرين'; sub = h.departments.length + ' أقسام'; }
       if (k === 'report') {
         const rp = root.V5.DEPT_REPORTS.find(x => x.id === id);
         t = rp ? rp.name : 'تقرير'; sub = rp ? rp.sub : '';
@@ -818,6 +872,7 @@
       if (k === 'late') return scrLate(c, h);
       if (k === 'depts') return scrDepts(c, h);
       if (k === 'dept') return scrDept(c, id, h);
+      if (k === 'managers') return scrManagers(c, h);
       if (k === 'reports') return scrReports(c, h);
       if (k === 'report') return scrReport(c, id, h);
       if (k === 'post') return scrPost(c, id, h);
