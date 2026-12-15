@@ -920,10 +920,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
   font-size:10px;font-weight:800;padding:0}
 .lb-sec{font-size:10px;color:#7d92ad;margin:6px 0 3px}
 </style>
-<script src="supabase.js?v=mj-20261215-1915-library"></script>
-<script src="sync-core.js?v=mj-20261215-1915-library"></script>
-<script src="v5-core.js?v=mj-20261215-1915-library"></script>
-<script src="v5-ui.js?v=mj-20261215-1915-library"></script>
+<script src="supabase.js?v=mj-20261215-1925-v6office43"></script>
+<script src="sync-core.js?v=mj-20261215-1925-v6office43"></script>
+<script src="v5-core.js?v=mj-20261215-1925-v6office43"></script>
+<script src="v5-ui.js?v=mj-20261215-1925-v6office43"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1026,7 +1026,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1915-library">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1925-v6office43">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1375,6 +1375,25 @@ const DESKS = [
   { id:'d-sales', x: -6.6, z:  6.50, rot:Math.PI,       room:'sales',      person:'p-mj-sales', role:'saleslead'  },
   { id:'d-sls',   x: -6.6, z:  8.30, rot:0,             room:'sales',      person:'p-mj-sls',   role:'sales'      }
 ];
+/* ---------- the seats the plan did not name ----------
+   Two more in the production studio, one in the photo studio, two in the dev lab: the rooms the
+   overflow goes to when the employee list is longer than the sixteen plan seats. Same furniture and
+   the same hit target as a plan desk, so nothing downstream has to know they are not original. */
+const EXTRA_SEATS = [
+  { id:'x-dsg',   x:-12.8, z:  2.3, rot:Math.PI, room:'studio', role:'design'    },   /* plan  3.2, 8.7 */
+  { id:'x-cnt',   x: -8.8, z:  2.3, rot:Math.PI, room:'studio', role:'content'   },   /* plan  7.2, 8.7 */
+  { id:'x-vid',   x:-12.7, z: -8.5, rot:Math.PI, room:'photo',  role:'video'     },   /* plan  3.3,19.5 */
+  { id:'x-prog',  x: 12.0, z:  2.7, rot:Math.PI, room:'lab',    role:'developer' },   /* plan 28.0, 8.3 */
+  { id:'x-qa',    x: 10.0, z: -1.9, rot:Math.PI, room:'lab',    role:'qa'        }    /* plan 26.0,12.9 */
+];
+EXTRA_SEATS.forEach(d => DESKS.push(d));
+/* ---------- the two counters that must never be empty ----------
+   The reception counter and the coffee bar in the courtyard. They are stations, not people: whoever
+   the list has spare stands at them and works. Nothing is added to his list to staff them. */
+const STATIONS = [
+  { id:'st-recep', x: -0.4, z: 7.15, rot: 0,           room:'reception', station:'reception' },  /* plan 15.6, 3.85 */
+  { id:'st-bar',   x:  6.1, z: -1.5, rot: Math.PI / 2, room:'open',      station:'bar'       }   /* plan 22.1,12.5  */
+];
 
 
 /* ---------- department floor rectangles (world units, floor at y=0, y up) ----------
@@ -1592,7 +1611,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1915-library';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1925-v6office43';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -2418,7 +2437,7 @@ function mat(color, opt){
 }
 function glassMat(){
   if (!MAT.glass) MAT.glass = new THREE.MeshStandardMaterial({
-    color: 0xa9c9e8, transparent: true, opacity: 0.15, roughness: 0.12, metalness: 0.1,
+    color: 0xbcd8f2, transparent: true, opacity: 0.26, roughness: 0.06, metalness: 0.35,
     depthWrite: false, side: THREE.DoubleSide });
   return MAT.glass;
 }
@@ -2913,17 +2932,23 @@ function wallRun(x1, z1, x2, z2, opt){
 function glassRun(x1, z1, x2, z2, opt){
   opt = opt || {};
   const h = opt.h || 2.6, horiz = Math.abs(z2 - z1) < 1e-6;
+  const dado = opt.dado || 0, DADO_COL = opt.dadoColor || 0x6d7b89;
   const a = horiz ? Math.min(x1, x2) : Math.min(z1, z2);
   const b = horiz ? Math.max(x1, x2) : Math.max(z1, z2);
   const METAL = 0x1e2c3d;
   segs(a, b, opt.gaps).forEach(s => {
     const L = s[1] - s[0]; if (L <= 0.02) return;
     const c = (s[0] + s[1]) / 2;
-    const m = horiz ? box(L, h, 0.05, glassMat(), wx(c), h / 2, wz(z1))
-                    : box(0.05, h, L, glassMat(), wx(x1), h / 2, wz(c));
+    const m = horiz ? box(L, h - dado, 0.05, glassMat(), wx(c), dado + (h - dado) / 2, wz(z1))
+                    : box(0.05, h - dado, L, glassMat(), wx(x1), dado + (h - dado) / 2, wz(c));
     m.castShadow = false;
-    if (horiz){ box(L, 0.08, 0.10, METAL, wx(c), h, wz(z1)); box(L, 0.06, 0.09, METAL, wx(c), 0.03, wz(z1)); }
-    else { box(0.10, 0.08, L, METAL, wx(x1), h, wz(c)); box(0.09, 0.06, L, METAL, wx(x1), 0.03, wz(c)); }
+    if (dado){
+      if (horiz) box(L, dado, 0.14, DADO_COL, wx(c), dado / 2, wz(z1));
+      else box(0.14, dado, L, DADO_COL, wx(x1), dado / 2, wz(c));
+    }
+    const mid = dado + (h - dado) * 0.62;
+    if (horiz){ box(L, 0.08, 0.10, METAL, wx(c), h, wz(z1)); box(L, 0.05, 0.09, METAL, wx(c), mid, wz(z1)); box(L, 0.06, 0.09, METAL, wx(c), dado ? dado : 0.03, wz(z1)); }
+    else { box(0.10, 0.08, L, METAL, wx(x1), h, wz(c)); box(0.09, 0.05, L, METAL, wx(x1), mid, wz(c)); box(0.09, 0.06, L, METAL, wx(x1), dado ? dado : 0.03, wz(c)); }
   });
   const posts = [a].concat(opt.gaps ? opt.gaps.reduce((o, g) => o.concat([g[0], g[1]]), []) : [], [b]);
   posts.forEach(p => {
@@ -2949,9 +2974,62 @@ function doorFrame(x, z, horiz, w){
     box(0.20, 0.09, w + 0.18, METAL, wx(x), 2.15, wz(z));
   }
 }
+/* ---------- floors with a drawn surface instead of one flat colour ----------
+   A 128 px canvas tile: boards for the timber rooms, grout lines for the stone, a soft grain for the
+   carpet. Repeated per metre so a 6.5 m room does not stretch one image across it. */
+function floorTexture(kind, base){
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const x = c.getContext('2d'), col = new THREE.Color(base);
+  const shade = v => '#' + new THREE.Color(col.r * v, col.g * v, col.b * v).getHexString();
+  x.fillStyle = shade(1); x.fillRect(0, 0, 128, 128);
+  if (kind === 'plank'){
+    for (let i = 0; i < 8; i++){
+      const y = i * 16;
+      x.fillStyle = shade(0.93 + ((i * 37) % 7) * 0.017);
+      x.fillRect(0, y, 128, 15);
+      x.fillStyle = 'rgba(0,0,0,.20)'; x.fillRect(0, y + 15, 128, 1);
+      x.fillRect((i % 2) ? 40 : 88, y, 1, 15);
+      x.fillStyle = 'rgba(255,255,255,.03)'; x.fillRect(0, y + 1, 128, 1);
+    }
+  } else if (kind === 'stone'){
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++){
+      x.fillStyle = shade(0.95 + ((i * 3 + j * 5) % 6) * 0.013);
+      x.fillRect(i * 32 + 1, j * 32 + 1, 30, 30);
+    }
+    x.strokeStyle = 'rgba(0,0,0,.20)'; x.lineWidth = 1;
+    for (let i = 0; i <= 4; i++){
+      x.beginPath(); x.moveTo(i * 32, 0); x.lineTo(i * 32, 128); x.stroke();
+      x.beginPath(); x.moveTo(0, i * 32); x.lineTo(128, i * 32); x.stroke();
+    }
+  } else {
+    for (let i = 0; i < 1400; i++){
+      x.fillStyle = 'rgba(255,255,255,' + (0.012 + Math.random() * 0.03).toFixed(3) + ')';
+      x.fillRect(Math.random() * 128, Math.random() * 128, 2, 1);
+    }
+    for (let i = 0; i < 400; i++){
+      x.fillStyle = 'rgba(0,0,0,.05)';
+      x.fillRect(Math.random() * 128, Math.random() * 128, 2, 1);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if ('encoding' in t) t.encoding = THREE.sRGBEncoding;
+  try { t.anisotropy = renderer.capabilities.getMaxAnisotropy(); } catch(e){}
+  return t;
+}
+const FLOOR_KIND = {
+  0x6b4a33:'plank', 0x5c4b3b:'stone', 0x6f6a5c:'stone', 0x3a3f46:'stone',
+  0x2c3b4e:'carpet', 0x2f3b4a:'carpet', 0x24272b:'carpet', 0x3b4a45:'carpet',
+  0x3a2f28:'carpet', 0x2b3a33:'carpet', 0x333a42:'carpet'
+};
 function floorPatch(x1, z1, x2, z2, color, rough){
   const w = x2 - x1, d = z2 - z1;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.04, d - 0.04), mat(color, { roughness: rough == null ? 0.93 : rough }));
+  const kind = FLOOR_KIND[color] || 'carpet';
+  const tex = floorTexture(kind, color);
+  const per = kind === 'plank' ? 1.6 : 2.0;
+  tex.repeat.set(Math.max(1, Math.round(w / per)), Math.max(1, Math.round(d / per)));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.04, d - 0.04),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: rough == null ? 0.93 : rough, metalness: 0.02 }));
   m.rotation.x = -Math.PI / 2;
   m.position.set(wx((x1 + x2) / 2), 0.002, wz((z1 + z2) / 2));
   m.receiveShadow = true; scene.add(m); return m;
@@ -3190,25 +3268,34 @@ wallRun(0, 0, 32, 0, { color: 0x71818f, gaps: [[1.2, 5.4], [14.9, 17.1]] });
 wallRun(32, 0, 32, 22, { color: 0x71818f });
 wallRun(0, 22, 32, 22, { color: 0x71818f });
 wallRun(0, 0, 0, 22, { color: 0x71818f });
+
+/* ---------- signs on the walls: the room says what it is, in the room's own hand ----------
+   Frosted plates hung on the courtyard side of the partitions, at eye height, so a person who walks
+   the courtyard reads the plan the way he reads it on the drawing. */
+sign('الاستقبال',      15.5, 1.72,  6.56, 0,            2.40, 'أول ما تدخل');
+sign('الحوش',          19.92, 1.72, 10.5, -Math.PI / 2, 2.20, 'قعدة الفريق');
+sign('التطوير',        12.08, 1.72, 10.5,  Math.PI / 2, 2.40, 'مختبر التطوير');
+sign('الموارد البشرية', 9.0, 1.72, 14.44, Math.PI,      2.60, 'مقابلات وتدريب');
+sign('قاعة الاجتماعات', 26.0, 1.72, 14.44, Math.PI,     2.70, 'عشرة كراسي وشاشة');
 /* south band */
-wallRun(6.5, 0, 6.5, 6.5, { gaps: [] });
-wallRun(12, 0, 12, 6.5, { gaps: [[3.9, 5.9]] });
-wallRun(19, 0, 19, 6.5, { gaps: [[1.2, 2.8]] });
-wallRun(0, 6.5, 6.5, 6.5, {});
-wallRun(6.5, 6.5, 12, 6.5, {});
+glassRun(6.5, 0, 6.5, 6.5, { gaps: [], dado: 0.85 });
+glassRun(12, 0, 12, 6.5, { gaps: [[3.9, 5.9]], dado: 0.85 });
+glassRun(19, 0, 19, 6.5, { gaps: [[1.2, 2.8]], dado: 0.85 });
+glassRun(0, 6.5, 6.5, 6.5, { dado: 0.85 });
+glassRun(6.5, 6.5, 12, 6.5, { dado: 0.85 });
 glassRun(12, 6.5, 19, 6.5, { gaps: [[15.0, 17.0]] });      /* reception sees the courtyard through glass */
-wallRun(19, 6.5, 32, 6.5, {});
+glassRun(19, 6.5, 32, 6.5, { dado: 0.85 });
 /* middle band */
 glassRun(10, 6.5, 10, 14.5, { gaps: [[9.2, 11.4]] });
 glassRun(22, 6.5, 22, 14.5, { gaps: [[9.2, 11.4]] });
 /* north band: one wall line with five doors, the manager's stretch glazed */
-wallRun(0, 14.5, 12, 14.5, { gaps: [[2.6, 3.8], [10.4, 11.6]] });
+glassRun(0, 14.5, 12, 14.5, { gaps: [[2.6, 3.8], [10.4, 11.6]], dado: 0.85 });
 glassRun(12, 14.5, 20, 14.5, { gaps: [[15.4, 16.8]] });
-wallRun(20, 14.5, 32, 14.5, { gaps: [[20.4, 21.6], [28.4, 29.6]] });
-wallRun(6.5, 14.5, 6.5, 22, {});
-wallRun(12, 14.5, 12, 22, {});
-wallRun(20, 14.5, 20, 22, { gaps: [[19.2, 20.4]] });
-wallRun(25, 14.5, 25, 22, {});
+glassRun(20, 14.5, 32, 14.5, { gaps: [[20.4, 21.6], [28.4, 29.6]], dado: 0.85 });
+glassRun(6.5, 14.5, 6.5, 22, { dado: 0.85 });
+glassRun(12, 14.5, 12, 22, { dado: 0.85 });
+glassRun(20, 14.5, 20, 22, { gaps: [[19.2, 20.4]], dado: 0.85 });
+glassRun(25, 14.5, 25, 22, { dado: 0.85 });
 /* door frames on every opening */
 doorFrame(15.5, 0, true, 2.2); doorFrame(1.2, 0, true, 0);   /* entrance + shutter line */
 doorFrame(12, 4.9, false, 2.0);
@@ -3485,7 +3572,18 @@ function buildEmptySlot(d, roleKey){
 }
 DESKS.forEach(d => {
   const slot = ORG.find(o => o.desk === d.id);
-  buildDesk(d, slot ? slot.role : 'content');
+  buildDesk(d, slot ? slot.role : (d.role || 'content'));
+});
+/* a station is a place to stand and work, so it gets a ring and a hit target and no furniture:
+   the counter and the bar are already built in the scene */
+STATIONS.forEach(st => {
+  const g = new THREE.Group(); g.position.set(st.x, 0, st.z); g.rotation.y = st.rot; scene.add(g);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.032, 8, 28), new THREE.MeshBasicMaterial({ color: 0xe6b64c }));
+  ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.022, 0); ring.visible = false; g.add(ring);
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.9, 1.4), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  hit.position.set(0, 0.9, 0); hit.userData.slot = st.id; g.add(hit);
+  slotHit.push(hit);
+  deskObjects[st.id] = { group: g, chair: null, ring: ring };
 });
 function placeAll(){
   Object.keys(charObjects).forEach(k => {
@@ -3500,6 +3598,29 @@ function placeAll(){
     const p = slotPerson(d.id);
     if (p) buildCharacter(p, d);
     else if (o.empty){ o.empty.label.visible = true; o.empty.plus.visible = true; }
+  });
+  /* ---------- everyone the app loads is in the office ----------
+     The sixteen plan seats are filled above. Anyone else on his list stands at the reception counter
+     or the coffee bar first, then takes an overflow seat in the studios or the dev lab. With no login
+     the list is empty and the scene is exactly the sixteen, which is what it does today. */
+  const taken = {};
+  Object.keys(charObjects).forEach(id => { const c = charObjects[id]; if (c.deskId) taken[c.deskId] = true; });
+  const spare = (DB.people || []).filter(p => p && !charObjects[p.id]);
+  const freeStations = STATIONS.filter(st => !taken[st.id]);
+  const freeSeats = EXTRA_SEATS.filter(d => !taken[d.id]);
+  spare.forEach(p => {
+    let seat = null;
+    /* somebody the list already pinned to a desk keeps that desk */
+    if (p.deskId && deskOf(p.deskId) && !taken[p.deskId]) seat = deskOf(p.deskId);
+    if (!seat && freeStations.length) seat = freeStations.shift();
+    if (!seat && freeSeats.length) seat = freeSeats.shift();
+    if (!seat) return;
+    taken[seat.id] = true;
+    const o = deskObjects[seat.id];
+    if (o && o.empty){ o.empty.label.visible = false; o.empty.plus.visible = false; }
+    buildCharacter(p, seat);
+    const c = charObjects[p.id];
+    if (c && seat.station){ c.sit.visible = false; c.stand.visible = true; c.station = true; c.state = 'station'; c.working = true; }
   });
   if (typeof MOTION !== 'undefined') MOTION.init();
 }
@@ -3642,7 +3763,10 @@ function deriveLook(p){
    and a real motion system: waypoints, five states, one scheduler.
    workState(id) is the only source for "working". Nothing else.
    ============================================================ */
-const CHAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0.02 });
+const CHAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02 });
+/* skin and hair get their own material: lower roughness so light rolls off a face and a hand,
+   while cloth keeps the chalky matte it should have */
+const SKIN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.0 });
 const CHAR_Y = new THREE.Vector3(0, 1, 0);
 
 /* ---- bake a list of {geo,color,matrix} into one geometry with vertex colours ---- */
@@ -3716,10 +3840,19 @@ function officeRhythm(){
   return Math.max(0.08, a + (b - a) * f);      /* eased between hours, no step at the hour line */
 }
 window.__rhythm = officeRhythm;
-/* a person is 1.23 units tall as modelled and the furniture is built to a 0.74 unit desk; K brings
-   the figure to 1.66 units so a person at a desk reads as an adult at a desk */
-const CHAR_K = 1.35;
-const WALK_SPEED = 0.45;      /* world units per second. 1 unit = 1 metre here (a desk is 1.6 units wide, a figure 1.66 tall), so 0.45 m/s = 1.6 km/h: a slow stroll, a third of a normal indoor walk */
+/* a person is 1.214 body units to the crown as modelled; K makes one body unit 1450 mm, so the
+   reference figure is 1761 mm, which is the head agent's figure and what the furniture is built to */
+const CHAR_K = 1.45;
+const HEAD_MOUNT = new THREE.Vector3(0, 0.9834, 0.005);
+/* ---- the head socket ----
+   The head agent's frame, converted: 1 body unit = 1450 mm at the reference height scale, so their
+   mounting plane at 1426 mm is y 0.9834 here. Their head + neck is a rigid group that starts at the
+   plane and goes up: chin 123 mm above it (+0.0848), crown 335 mm above it (+0.2310), head centre
+   +0.1580, face front plane 103 mm forward of the axis (+0.0710). Nothing of theirs hangs below the
+   plane, so the collar tops out at or under it and the body's neck stub stays inside theirs.
+   The socket is a bare Object3D named headMount at this point, -Z forward, +Y up; a replacement head
+   parents to it at local (0,0,0) and may rotate about it freely. The placeholder head below is built
+   to their box: 180 wide, 211 tall chin to crown, ~196 deep, rescaled from the older skull. */
 const SWING_RATE = 2.30;      /* step cadence matched to the ground speed, so the legs never moonwalk */
 
 function pm(x, y, z, sx, sy, sz, rx, ry, rz){
@@ -3746,6 +3879,12 @@ function buildCharacter(person, desk){
   const BX = new THREE.BoxGeometry(1, 1, 1);
   const CY = (rt, rb, h, seg) => new THREE.CylinderGeometry(rt, rb, h, seg || 12);
   const push = (list, geo, color, m) => list.push({ geo: geo, color: color, m: m });
+  /* skin is baked apart from cloth so the two can carry different materials */
+  const splitSkin = (list) => {
+    const cloth = [], skin = [];
+    for (let i = 0; i < list.length; i++) (list[i].color === SKIN ? skin : cloth).push(list[i]);
+    return { cloth: cloth, skin: skin };
+  };
   /* tag by exact colour so the wardrobe can repaint a shirt or a jacket later */
   const tagFit = (list) => list.forEach(p => {
     if (p.color === SHIRT) p.tag = 'shirt';
@@ -3762,30 +3901,66 @@ function buildCharacter(person, desk){
     push(core, BX, L.skirt, pm(0, 0.50, -0.09, 0.31, 0.15, 0.28));
   }
   const TH = 0.40;
-  const chestR = (fem ? 0.146 : 0.160) * L.build;
-  const waistR = (fem ? 0.110 : 0.122) * L.build;
-  push(core, CY(chestR, waistR, TH, 16), OUTER || SHIRT, pm(0, 0.60 + TH / 2, 0, 1, 1, 0.64));
-  /* shoulder yoke: a flat wide mass so the body has a shoulder line instead of a barrel top */
-  push(core, S(0.150, 16, 10), SLEEVE, pm(0, 0.978, -0.004, 1.02, 0.30, 0.62));
+  const bd = L.build;
+  /* ---------- torso: a lathed silhouette, not a cylinder ----------
+     waist → ribcage → chest → shoulder slope → neck base, then squashed in Z so the
+     chest is a section of a body instead of a tube. Radii are body units. */
+  const tw = fem ? 0.90 : 1.00;      /* waist */
+  const tc = fem ? 0.955 : 1.00;     /* chest */
+  const prof = [
+    [0.598, 0.096 * tw], [0.634, 0.091 * tw], [0.674, 0.097 * tw], [0.722, 0.104 * tw],
+    [0.772, 0.114 * tc], [0.822, 0.122 * tc], [0.868, 0.129 * tc], [0.908, 0.134 * tc],
+    [0.940, 0.134 * tc], [0.962, 0.125 * tc], [0.974, 0.106], [0.983, 0.086]
+  ].map(q => new THREE.Vector2(q[1] * bd, q[0]));
+  push(core, new THREE.LatheGeometry(prof, 22), OUTER || SHIRT, pm(0, 0, 0, 1, 1, 0.66));
+  /* clavicle yoke: two low caps carrying the shoulder line out to the arm sockets */
+  for (const sgn of [-1, 1]) push(core, S(0.058, 16, 12), SLEEVE, pm(sgn * 0.105 * bd, 0.946, -0.004, 1.10, 0.66, 1.00));
+  if (fem) push(core, S(0.062), SHIRT, pm(0, 0.862, -0.042, 1.15, 0.52, 0.55));
+  /* belt line where the trousers meet the shirt */
+  push(core, CY(0.100 * tw, 0.100 * tw, 0.030, 20), new THREE.Color(TROUSER).multiplyScalar(1.25).getHex(), pm(0, 0.612, 0.004, 1, 1, 0.64));
+  /* ---------- shirt / jacket detailing, all sitting just proud of the lathe ---------- */
   if (OUTER){
-    push(core, BX, SHIRT, pm(0, 0.60 + TH / 2 + 0.055, -0.086, 0.042 * L.build, 0.20, 0.016));
-    push(core, BX, OUTER, pm(-0.055 * L.build, 0.60 + TH / 2 - 0.01, -0.092, 0.038, 0.26, 0.016));
-    push(core, BX, OUTER, pm(0.055 * L.build, 0.60 + TH / 2 - 0.01, -0.092, 0.038, 0.26, 0.016));
+    /* open jacket: two lapels meeting at the sternum, shirt visible in the gap */
+    push(core, BX, SHIRT, pm(0, 0.878, -0.076, 0.046 * bd, 0.235, 0.014));
+    for (const sgn of [-1, 1]){
+      push(core, BX, OUTER, pm(sgn * 0.046 * bd, 0.895, -0.078, 0.036, 0.270, 0.016, 0, 0, sgn * 0.20));
+      /* notch: the collar corner of the lapel */
+      push(core, BX, OUTER, pm(sgn * 0.070 * bd, 0.966, -0.068, 0.044, 0.052, 0.014, 0, 0, sgn * 0.55));
+    }
+    /* jacket front edge, below the lapels */
+    for (const sgn of [-1, 1]) push(core, BX, OUTER, pm(sgn * 0.026 * bd, 0.740, -0.074, 0.018, 0.170, 0.014));
+  } else {
+    /* shirt placket with buttons */
+    push(core, BX, SHIRT, pm(0, 0.870, -0.079, 0.016, 0.250, 0.012));
+    for (let i = 0; i < 3; i++) push(core, BX, new THREE.Color(SHIRT).multiplyScalar(0.80).getHex(), pm(0, 0.775 + i * 0.070, -0.084, 0.013, 0.011, 0.008));
   }
+  /* collar: a band round the back of the neck and two points at the front */
+  push(core, new THREE.TorusGeometry(0.070, 0.013, 6, 16, Math.PI * 1.05), SLEEVE, pm(0, 0.972, 0.004, 0.88, 0.88, 0.80, Math.PI / 2, 0, 0.5));
+  for (const sgn of [-1, 1]) push(core, BX, SHIRT, pm(sgn * 0.026, 0.958, -0.062, 0.052, 0.036, 0.014, 0, 0, sgn * 0.42));
   if (L.tie){
-    push(core, BX, L.tie, pm(0, 0.60 + TH / 2 - 0.03, -0.098, 0.04, 0.24, 0.016));
-    push(core, BX, L.tie, pm(0, 0.60 + TH / 2 + 0.145, -0.098, 0.05, 0.045, 0.02));
+    push(core, BX, L.tie, pm(0, 0.858, -0.086, 0.034, 0.215, 0.014));
+    push(core, BX, L.tie, pm(0, 0.966, -0.082, 0.042, 0.040, 0.018));
   }
-  push(core, BX, SHIRT, pm(-0.03, 0.60 + TH - 0.014, -0.072, 0.062, 0.034, 0.018, 0, 0, 0.25));
-  push(core, BX, SHIRT, pm(0.03, 0.60 + TH - 0.014, -0.072, 0.062, 0.034, 0.018, 0, 0, -0.25));
-  if (fem) push(core, S(0.085), SHIRT, pm(0, 0.60 + TH - 0.10, -0.045, 1.2, 0.5, 0.5));
-  /* neck */
-  push(core, CY(0.047, 0.056, 0.098), SKIN, pm(0, 1.018, 0.005));
+  /* fabric creases: shallow wedges at the waist and under the arm, a shade darker */
+  const crease = new THREE.Color(SLEEVE).multiplyScalar(0.90).getHex();
+  for (const sgn of [-1, 1]){
+    push(core, BX, crease, pm(sgn * 0.072 * bd, 0.688, -0.050, 0.044, 0.009, 0.020, 0, 0, sgn * 0.34));
+    push(core, BX, crease, pm(sgn * 0.076 * bd, 0.742, -0.040, 0.040, 0.008, 0.020, 0, 0, sgn * -0.26));
+    push(core, BX, crease, pm(sgn * 0.058 * bd, 0.905, -0.062, 0.028, 0.055, 0.012, 0, 0, sgn * 0.12));
+  }
+  /* neck: tapered, sunk into the collar so the head has something to stand on */
+  /* neck stub on the body: thin, and it stops at the mounting plane, where the head's own neck takes over */
+  push(core, CY(0.030, 0.038, 0.055, 14), SKIN, pm(0, 0.955, 0.005));
 
   /* ---------- head, built for form: cranium, cheek, jaw, chin ---------- */
-  const HM = pm(0, 1.126, 0.004, 0.795, 0.795, 0.795);   /* ~7.5 heads: a person, not a doll */
+  /* 0.6915 with the lift below puts the chin at +0.0848 and the crown at +0.2310 above the socket,
+     which is the head agent's 1549 and 1761 mm on a 1426 mm plane */
+  const HM = pm(0, HEAD_MOUNT.y + 0.15308, 0.004, 0.6915, 0.6915, 0.6915);
   const head = [];
   const hp = (geo, color, m) => push(head, geo, color, new THREE.Matrix4().multiplyMatrices(HM, m));
+  /* neck column from the mounting plane up to the chin: their head carries its own neck, so the
+     placeholder must too, or the head floats on nothing when the collar sits low */
+  hp(CY(0.048, 0.056, 0.133, 14), SKIN, pm(0, -0.155, 0.004));
   hp(S(0.094, 18, 12), SKIN, pm(0, 0.014, 0.004, 0.98, 1.05, 1.00));            /* cranium */
   hp(S(0.086, 16, 12), SKIN, pm(0, -0.022, -0.028, 0.90, 0.88, 0.82));          /* face mass */
   hp(S(0.068, 14, 10), SKIN, pm(0, -0.062, -0.012, 0.96, 0.60, 0.90));          /* jaw */
@@ -3814,7 +3989,7 @@ function buildCharacter(person, desk){
   }
   /* hair: a cap with a bevel rim and a small overhang, never a ball over the face */
   const st = L.hairStyle;
-  const capR = st === 'scarf' ? 0.104 : 0.100;
+  const capR = st === 'scarf' ? 0.092 : 0.088;
   const capCol = st === 'scarf' ? [0x8c5f6d, 0x5d6b8a, 0x7a6a52, 0x6d5f7a][hash(person.id) % 4] : HAIR;
   const capY = st === 'fade' ? 0.040 : 0.030;
   hp(new THREE.SphereGeometry(capR, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), capCol,
@@ -3887,55 +4062,98 @@ function buildCharacter(person, desk){
   }
   const walkA = contactLegs(-1), walkB = contactLegs(1);
 
-  /* ---------- arms: one merged mesh each, pivot at the shoulder ---------- */
-  const sw = (fem ? 0.166 : 0.196) * L.build;
+  /* ---------- arms: sleeve and skin baked apart, hung on a pivot at the shoulder ---------- */
+  const sw = (fem ? 0.145 : 0.169) * bd;
   const shY = 0.968;
-  const arms = [];
-  const armGeos = [];
-  for (const sgn2 of [-1, 1]) push(core, S(0.044 * L.build, 12, 10), SLEEVE, pm(sgn2 * (sw - 0.016), shY - 0.008, -0.004, 1.0, 1.02, 1));
+  const armSides = [];
   for (const sgn of [-1, 1]){
     const px = sgn * (sw - 0.016), py = shY - 0.008, pz = -0.004;
     const parts = [];
     const ap = (geo, color, m) => push(parts, geo, color, new THREE.Matrix4().multiplyMatrices(pm(-px, -py, -pz), m));
-    ap(S(0.056 * L.build, 14, 10), SLEEVE, pm(px, py, pz, 1.02, 1.06, 1.02));   /* deltoid, in the sleeve */
-    const up = pmBone([sgn * (sw - 0.02), shY - 0.02, -0.008], [sgn * (sw + 0.005), 0.78, -0.185], 0.052 * L.build, 0.037);
+    /* deltoid: a cap that tapers into the upper arm instead of a ball on a stick */
+    ap(S(0.048 * bd, 16, 12), SLEEVE, pm(px - sgn * 0.004, py + 0.001, pz, 1.02, 0.94, 1.00));
+    const up = pmBone([sgn * (sw - 0.020), shY - 0.022, -0.008], [sgn * (sw + 0.004), 0.782, -0.183], 0.045 * bd, 0.033);
     ap(up.geo, SLEEVE, up.m);
-    ap(S(0.036, 10, 8), SLEEVE, pm(sgn * (sw + 0.005), 0.78, -0.185));
-    const fore = (L.role === 'content' || L.role === 'video') ? SKIN : SLEEVE;
-    const fo = pmBone([sgn * (sw + 0.01), 0.78, -0.185], [sgn * (sw - 0.032), 0.775, -0.47], 0.037, 0.026);
-    ap(fo.geo, fore, fo.m);
-    /* hand, curled for the keyboard */
-    const hx = sgn * (sw - 0.040), hy = 0.772, hz = -0.512;
-    /* a cuff: a thin band a shade darker than the sleeve, so the arm ends instead of fading out */
-    const cuff = new THREE.Color(SLEEVE).multiplyScalar(0.72).getHex();
-    ap(CY(0.030, 0.032, 0.030, 12), cuff, pm(sgn * (sw - 0.028), 0.776, -0.452, 1, 1, 1, Math.PI / 2));
-    ap(BX, SKIN, pm(hx, hy, hz, 0.062, 0.036, 0.092));                 /* palm: a block, not a ball */
-    ap(S(0.024, 10, 8), SKIN, pm(hx - sgn * 0.030, hy - 0.002, hz + 0.012, 0.85, 0.75, 1.15)); /* thumb */
-    ap(S(0.030, 10, 8), SKIN, pm(hx, hy - 0.002, hz - 0.052, 1.0, 0.72, 0.90));  /* knuckles */
-    for (let i = 0; i < 4; i++){
-      ap(S(0.011, 8, 6), SKIN, pm(hx + (i - 1.5) * 0.0165, hy - 0.012, hz - 0.030, 1, 1, 1.7));
+    /* elbow: an ellipsoid joint with a crease across the inside, so the arm bends rather than kinks */
+    const ex = sgn * (sw + 0.004), ey = 0.780, ez = -0.185;
+    ap(S(0.037, 14, 10), SLEEVE, pm(ex, ey, ez, 1.00, 0.92, 1.06));
+    const crease2 = new THREE.Color(SLEEVE).multiplyScalar(0.86).getHex();
+    const eb = pmBone([ex - sgn * 0.002, ey + 0.010, ez - 0.004], [ex - sgn * 0.004, ey - 0.006, ez - 0.016], 0.030, 0.030);
+    ap(eb.geo, crease2, eb.m);
+    const rolled = (L.role === 'content' || L.role === 'video');
+    const foreCol = rolled ? SKIN : SLEEVE;
+    const fo = pmBone([sgn * (sw + 0.008), 0.780, -0.190], [sgn * (sw - 0.030), 0.774, -0.470], 0.035, 0.024);
+    ap(fo.geo, foreCol, fo.m);
+    /* sleeve hem: a band where the sleeve ends, at the elbow if it is rolled up */
+    if (rolled){
+      const hem = pmBone([sgn * (sw + 0.006), 0.796, -0.198], [sgn * (sw + 0.006), 0.774, -0.214], 0.044, 0.041);
+      ap(hem.geo, SLEEVE, hem.m);
+    } else {
+      const hem = pmBone([sgn * (sw - 0.026), 0.775, -0.440], [sgn * (sw - 0.028), 0.775, -0.458], 0.031, 0.030);
+      ap(hem.geo, crease2, hem.m);
     }
-    ap(S(0.013, 8, 6), SKIN, pm(hx - sgn * 0.040, hy - 0.006, hz + 0.010, 1.4, 1, 1.1));
+    /* hand: wrist, palm, knuckles, four curled fingers and a thumb */
+    const hx = sgn * (sw - 0.038), hy = 0.772, hz = -0.505;
+    ap(S(0.025, 10, 8), SKIN, pm(sgn * (sw - 0.030), 0.774, -0.474, 1.00, 0.90, 1.00));
+    ap(BX, SKIN, pm(hx, hy, hz, 0.056, 0.030, 0.082));
+    ap(S(0.029, 12, 8), SKIN, pm(hx, hy - 0.001, hz - 0.044, 1.02, 0.74, 0.80));
+    for (let i = 0; i < 4; i++){
+      const fx = hx + (i - 1.5) * 0.0148;
+      const len = [0.028, 0.033, 0.031, 0.026][i];
+      const f = pmBone([fx, hy - 0.004, hz - 0.058], [fx + sgn * 0.002, hy - 0.014, hz - 0.058 - len], 0.0082, 0.0070);
+      ap(f.geo, SKIN, f.m);
+      ap(S(0.0085, 8, 6), SKIN, pm(fx + sgn * 0.002, hy - 0.014, hz - 0.058 - len));
+    }
+    const th = pmBone([hx - sgn * 0.026, hy + 0.003, hz - 0.002], [hx - sgn * 0.042, hy - 0.008, hz - 0.030], 0.011, 0.0085);
+    ap(th.geo, SKIN, th.m);
+    ap(S(0.0095, 8, 6), SKIN, pm(hx - sgn * 0.042, hy - 0.008, hz - 0.030));
     tagFit(parts);
-    const geo = bakeParts(parts);
-    armGeos.push(geo);
+    armSides.push({ list: parts, x: px, y: py, z: pz });
   }
+  /* the two arm groups, each a sleeve mesh plus a skin mesh, pivot at the shoulder */
+  const armGeos = [];
+  for (let i = 0; i < armSides.length; i++){
+    const side = armSides[i], grp = new THREE.Group();
+    const sp = splitSkin(side.list);
+    grp.add(new THREE.Mesh(bakeParts(sp.cloth), CHAR_MAT));
+    if (sp.skin.length) grp.add(new THREE.Mesh(bakeParts(sp.skin), SKIN_MAT));
+    grp.position.set(side.x, side.y, side.z);
+    grp.traverse(o => { o.castShadow = false; o.receiveShadow = false; });
+    armGeos.push(grp);
+  }
+
 
   const g = new THREE.Group();
   g.scale.setScalar(L.scale * CHAR_K);
   tagFit(core); tagFit(head); tagFit(legsSit); tagFit(legsStand);
-  const coreMesh = new THREE.Mesh(bakeParts(core.concat(head)), CHAR_MAT);
+  const coreSplit = splitSkin(core);
+  const coreMesh = new THREE.Mesh(bakeParts(coreSplit.cloth), CHAR_MAT);
+  const coreSkinMesh = coreSplit.skin.length ? new THREE.Mesh(bakeParts(coreSplit.skin), SKIN_MAT) : null;
+  /* ---- the head is its own mesh on a socket, so a modelled head drops in without touching the body ----
+     HEAD_MOUNT is the socket: origin at the base of the skull where it meets the neck, +Y up the spine,
+     -Z forward the way the body faces. A replacement head is built in these units, its origin on that
+     same point, and its feet-in-the-socket geometry is whatever sits below y=0 (the neck stub is on the
+     body, not on the head). */
+  const headGeo = bakeParts(head);
+  headGeo.translate(-HEAD_MOUNT.x, -HEAD_MOUNT.y, -HEAD_MOUNT.z);
+  const headMesh = new THREE.Mesh(headGeo, SKIN_MAT);
+  const headMount = new THREE.Object3D();
+  headMount.name = 'headMount';
+  headMount.position.copy(HEAD_MOUNT);
+  g.add(headMount);
+  headMesh.position.set(0, 0, 0);      /* the socket already sits at HEAD_MOUNT: the head's origin is 0 */
+  headMount.add(headMesh);
   const sitMesh = new THREE.Mesh(bakeParts(legsSit), CHAR_MAT);
   const standMesh = new THREE.Mesh(bakeParts(legsStand), CHAR_MAT);
   standMesh.visible = false;
-  const armL = new THREE.Mesh(armGeos[0], CHAR_MAT);
-  const armR = new THREE.Mesh(armGeos[1], CHAR_MAT);
-  armL.position.set(-(sw - 0.016), shY - 0.008, -0.004);
-  armR.position.set(sw - 0.016, shY - 0.008, -0.004);
+  const armL = armGeos[0];
+  const armR = armGeos[1];
 
   const walkMeshA = new THREE.Mesh(walkA, CHAR_MAT), walkMeshB = new THREE.Mesh(walkB, CHAR_MAT);
   walkMeshA.visible = false; walkMeshB.visible = false;
-  [coreMesh, sitMesh, standMesh, walkMeshA, walkMeshB, armL, armR].forEach(m => { m.castShadow = false; m.receiveShadow = false; g.add(m); });
+  const bodyMeshes = [coreMesh, sitMesh, standMesh, walkMeshA, walkMeshB, armL, armR];
+  if (coreSkinMesh) bodyMeshes.push(coreSkinMesh);
+  bodyMeshes.forEach(m => { m.castShadow = false; m.receiveShadow = false; g.add(m); });
 
   const lb = makeLabel(person.name, (roleOf(person).short || ''));
   const label = lb.main; label.position.set(0, 2.03 / CHAR_K, 0); label.scale.multiplyScalar(1 / CHAR_K); g.add(label);
@@ -3950,7 +4168,7 @@ function buildCharacter(person, desk){
 
   charObjects[person.id] = {
     group: g, core: coreMesh, sit: sitMesh, stand: standMesh, walkA: walkMeshA, walkB: walkMeshB,
-    armL: armL, armR: armR,
+    armL: armL, armR: armR, headMount: headMount, baseYaw: desk.rot,
     label: label, label2: label2, ring: deskObjects[desk.id].ring, deskId: desk.id,
     phase: Math.random() * 6.28, state: 'desk', path: null, pi: 0, t: 0,
     working: false, heading: desk.rot, swing: 0, timer: 0, partner: null,
@@ -4125,7 +4343,7 @@ const MOTION = {
       c.backNode = dn[c.deskId] ? dn[c.deskId].back : null;
       c.seatNode = c.node;
       c.veh = -1;
-      c.state = 'desk';
+      c.state = c.station ? 'station' : 'desk';   /* the two counter staff stay at their counters */
     });
   },
   /* pose helpers */
@@ -4174,7 +4392,7 @@ const MOTION = {
             c.state = 'stand'; c.timer = 0;
             c.walkA.visible = false; c.walkB.visible = false;
           }
-          if (c.state !== 'desk' && c.state !== 'walk' && c.state !== 'board' && c.state !== 'away' && !c.path) this.goTo(c, c.backNode, 'desk');
+          if (c.state !== 'desk' && c.state !== 'walk' && c.state !== 'board' && c.state !== 'away' && c.state !== 'station' && !c.path) this.goTo(c, c.backNode, 'desk');
         }
       }
       /* --- wardrobe: one outfit per Cairo day ---
@@ -4192,7 +4410,7 @@ const MOTION = {
         recolorTag(c.stand, 'trouser', w.trouser);
         recolorTag(c.walkA, 'trouser', w.trouser);
         recolorTag(c.walkB, 'trouser', w.trouser);
-        [c.armL, c.armR].forEach(a => { recolorTag(a, 'outer', w.outer); recolorTag(a, 'shirt', w.shirt); });
+        [c.armL, c.armR].forEach(a => a.children.forEach(m => { recolorTag(m, 'outer', w.outer); recolorTag(m, 'shirt', w.shirt); }));
       }
       if (c.state === 'walk' && c.path){
         const target = c.path[c.pi];
@@ -4306,6 +4524,48 @@ const MOTION = {
           const a = Math.atan2(g2.position.x - o.x, g2.position.z - o.z);
           g2.rotation.y += ((((a - g2.rotation.y) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 5);
         }
+      }
+      /* a station: standing at the counter, one hand working and one resting, never arms overhead */
+      if (c.state === 'station'){
+        const s3 = Math.sin(now * 0.0017 + c.phase);
+        c.armL.rotation.x = -0.34 + s3 * 0.05;
+        c.armR.rotation.x = -0.16 - s3 * 0.04;
+        g2.rotation.x = 0;
+      }
+    }
+    /* --- a selected character turns to face the camera ---
+       The heads come from a frontal photo, so the neck does not yaw at all: the head agent measured a
+       pale line at the far temple by 10 degrees. The whole turn is the body and the chair, which is
+       also the view worth judging. Past 120 degrees the camera is behind them and they do not turn.
+       Everyone who is not selected keeps their own yaw. */
+    faceCamT -= dt;
+    if (faceCamT <= 0){
+      faceCamT = 0.35;
+      /* zoomed in on someone without tapping them: the nearest body at the middle of the screen turns */
+      if (!selectedId && camState.radius < 9 && canvas && camera){
+        const rr = canvas.getBoundingClientRect();
+        ndc.x = 0; ndc.y = 0;
+        ray.setFromCamera(ndc, camera);
+        const tg = [];
+        Object.keys(charObjects).forEach(k => charObjects[k].group.traverse(o => { if (o.isMesh && o.visible) tg.push(o); }));
+        const hh = ray.intersectObjects(tg, false);
+        faceCamId = (hh.length && hh[0].object.userData.personId) ? hh[0].object.userData.personId : null;
+      } else if (camState.radius > 10.5){
+        faceCamId = selectedId || null;
+      }
+    }
+    if (faceCamId){
+      const fc = charObjects[faceCamId];
+      if (fc && fc.group.visible && fc.headMount){
+        const gp = fc.group.position;
+        const want = Math.atan2(-(camera.position.x - gp.x), -(camera.position.z - gp.z));
+        const base = fc.baseYaw != null ? fc.baseYaw : fc.group.rotation.y;
+        const d = (((want - base + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        const bodyWant = base + clamp(d, -2.09, 2.09);   /* 120 degrees at the chair and the shoulders */
+        const headWant = 0;                              /* the neck never yaws; the head sits square */
+        const k = Math.min(1, dt * 7);
+        fc.group.rotation.y += ((((bodyWant - fc.group.rotation.y) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * k;
+        fc.headMount.rotation.y += (headWant - fc.headMount.rotation.y) * k;
       }
     }
     /* --- scheduler: at most three movers, one event every 4-9 s --- */
@@ -4700,6 +4960,8 @@ if ($('#cam-reset')) $('#cam-reset').addEventListener('click', () => { PRESETS.o
    UI — sheet, chat, method, drawer, clients, delivery, requests
    ============================================================ */
 let selectedId = null;
+let faceCamId = null;   /* the character currently turning to face the camera */
+let faceCamT = 0;
 let shTab = 'tasks'; let sheetNewTask = false;
 let drTab = 'menu';
 let curAcc = null;
@@ -4716,7 +4978,7 @@ function setNav(name){
 function selectPerson(id, fly){
   const p = P(id); if (!p) return;
   if (selectedId && charObjects[selectedId]) charObjects[selectedId].ring.visible = false;
-  selectedId = id; methodEdit = false; sheetNewTask = false;
+  selectedId = id; faceCamId = id; methodEdit = false; sheetNewTask = false;
   const c = charObjects[id];
   if (c) c.ring.visible = true;
   renderSheet(p);
@@ -4728,7 +4990,7 @@ function closeSheet(){
   layerClose($('#sheet'), 'sheet');
   document.body.classList.remove('sheet-open');
   if (selectedId && charObjects[selectedId]) charObjects[selectedId].ring.visible = false;
-  selectedId = null; sheetNewTask = false;
+  selectedId = null; faceCamId = null; sheetNewTask = false;
   setNav('office');
 }
 function refreshPerson(p){
@@ -11122,6 +11384,9 @@ if (TEST && Q.get('v6')){
       ['p-mj-sales','هالة سمير','saleslead','f'], ['p-mj-sls','سارة منصور','sales','f']
     ];
     DB.people = P16.map(a => ({ id:a[0], name:a[1], role:a[2], gender:a[3], phone:'', chat:[], deskId:'' }));
+    /* &extra=N: a longer list, to prove the overflow seats and the two counters fill. Test only. */
+    const EXTRA_N = Number(Q.get('extra') || 0);
+    for (let i = 0; i < EXTRA_N; i++) DB.people.push({ id:'p-test-' + i, name:'موظف ' + (i + 1), role:['content','design','developer','qa'][i % 4], gender:(i % 2 ? 'f' : 'm'), phone:'', chat:[], deskId:'' });
     DB.tasks = DB.tasks || []; DB.deliveries = DB.deliveries || [];
     window.__v6 = 1;
     placeAll();
