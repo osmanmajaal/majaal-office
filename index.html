@@ -1061,7 +1061,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0353-555c42';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0431-6b81b9';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1156,6 +1156,7 @@ async function loadAll(){
   const [pe, cl, ta, de, ms, of] = res.map(r => r.data);
   DB = assemble(pe, cl, ta, de, ms, of);
   if (typeof paintBrand === 'function') paintBrand();
+  if (typeof rosterMark === 'function') rosterMark();
   normalize();
   SNAP = MajaalSync.toRows(DB);
   LAST_SEEN = new Date().toISOString();
@@ -4169,6 +4170,28 @@ function personRoleLabel(p){
    desk, in his language, and nobody is invited to name a role that someone already holds. */
 function viewTeam(){
   const mine = isSuper() ? null : myPersonId();
+  /* nothing read yet: say we are working on it, never «مفيش موظفين» */
+  if (!DB.people.length && ROSTER.state === 'loading'){
+    return '<div class="sec"><b>الفريق</b><span>بيتحمّل</span></div>' +
+      '<div class="empty"><b>بنجهّب الفريق…</b>بنقرا أسماء الموظفين من السيرفر.</div>';
+  }
+  /* the live read has not landed but a previous one is saved: paint it, and say it is the saved copy */
+  if (!DB.people.length && ROSTER.state !== 'loading'){
+    const c = rosterLoad();
+    if (c){
+      const mins = Math.max(0, Math.round((Date.now() - c.at) / 60000));
+      let h = '<div class="sec"><b>' + c.rows.length + ' موظف</b><span>آخر قائمة محفوظة' + (mins ? ' · من ' + mins + ' دقيقة' : '') + '</span></div>';
+      c.rows.forEach(p => {
+        const r = ROLES[p.role] || { short:p.role || '', label:p.role || '', color:'#7f93ad' };
+        const dept = DEPT_AR[p.dept] || p.dept || '';
+        h += '<div class="card" data-act="person" data-id="' + esc(p.id) + '"><div class="hd">' +
+          '<div class="av" style="width:32px;height:32px;border-radius:9px;font-size:13px;background:linear-gradient(150deg,' + hexCss(r.color) + ',' + hexCss(r.color) + '99)">' + esc(String(p.name || '').charAt(0)) + '</div>' +
+          '<b>' + esc(p.name) + '</b><i>' + esc(r.short || r.label) + '</i></div>' +
+          '<p>' + (dept ? 'قسم ' + esc(dept) : '') + '</p></div>';
+      });
+      return h;
+    }
+  }
   const people = DB.people.slice().sort((a, b) => {
     const da = deptName(a._dept), db2 = deptName(b._dept);
     return da.localeCompare(db2) || String(a.name).localeCompare(String(b.name));
@@ -4382,6 +4405,13 @@ async function delivTextOf(path){
 /* ---- media, minted per card after the list is in the DOM ---- */
 function delivMediaHTML(d){
   const kind = delivFileKind(d.link), path = delivStoragePath(d.link);
+  const hit = path ? DV_URL_CACHE.get(path) : null;
+  if (kind === 'image' && path && hit && hit.exp - 60000 > Date.now()){
+    /* already minted once this session: draw it now, synchronously. A drawer re-render used to
+       replace the <img> with a fresh placeholder and the picture vanished until the next mint. */
+    return '<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
+      '<img src="' + esc(hit.url) + '" alt=""></button>';
+  }
   if (!String(d.link || '').trim()) return '<div class="dv-none">مفيش ملف لسه</div>';
   if (kind === 'image' && path)
     return '<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
@@ -4463,6 +4493,7 @@ let dvQ = '', dvKind = '';
    chip and are never in the default view. dvDone remembers what the caption check found. */
 let dvShowIncomplete = false;
 const dvDone = new Map();
+const DV_RERENDERED = new Set();   /* an item may cause at most one re-render, ever */
 
 /* the part's kind is read from the file's own mime when there is one, because type is the
    part kind and 'plan' is its own kind, not a design and not a caption */
@@ -4520,13 +4551,27 @@ function dvKindOfPart(p){
 }
 /* newest ready part of each kind; drafts never count as a part, they are history */
 function dvPick(parts){
-  const ready = parts.filter(p => String(p.status) === 'ready' || String(p.status) === 'approved' || String(p.status) === 'sent');
+  const OK = ['ready', 'approved', 'sent'];
+  const ready = parts.filter(p => OK.indexOf(String(p.status)) >= 0);
   /* a rejected part is never the part: it is history, with the reason, so he can see what was
      turned down without the bundle pretending the post is half built */
   const byKind = k => ready
     .filter(p => dvKindOfPart(p) === k)
     .sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')) || String(y.id).localeCompare(String(x.id)))[0] || null;
-  const visual = byKind('visual'), content = byKind('content');
+  let visual = byKind('visual'), content = byKind('content');
+  /* if nothing is ready, show the newest part of that kind anyway, flagged by its own status:
+     a rejected design is exactly what he needs to look at to decide what happens next, and
+     «مفيش تصميم» on a post that has a design is a lie. */
+  if (!visual){
+    const anyVisual = parts.filter(p => dvKindOfPart(p) === 'visual')
+      .sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')))[0];
+    if (anyVisual) visual = anyVisual;
+  }
+  if (!content){
+    const anyContent = parts.filter(p => dvKindOfPart(p) === 'content')
+      .sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')))[0];
+    if (anyContent) content = anyContent;
+  }
   const used = [visual, content].filter(Boolean).map(p => p.id);
   return {
     visual: visual, content: content,
@@ -4544,7 +4589,10 @@ function dvCaptionChecks(text){
   };
 }
 async function dvComplete(it, pick){
-  const out = { visual: !!pick.visual, caption: !!pick.content, hashtags: false, emoji: false, text: '' };
+  const SENDABLE = ['ready', 'approved', 'sent'];
+  const visualOk = !!(pick.visual && SENDABLE.indexOf(String(pick.visual.status)) >= 0);
+  const captionOk = !!(pick.content && SENDABLE.indexOf(String(pick.content.status)) >= 0);
+  const out = { visual: visualOk, caption: captionOk, hashtags: false, emoji: false, text: '' };
   if (pick.content && delivStoragePath(pick.content.link)){
     try {
       const t = await delivTextOf(delivStoragePath(pick.content.link));
@@ -4554,8 +4602,10 @@ async function dvComplete(it, pick){
     } catch(e){ out.textErr = (e && e.message) || 'مش قادر أقرا الكابشن'; }
   }
   out.missing = [];
-  if (!out.visual) out.missing.push('التصميم');
-  if (!out.caption) out.missing.push('الكابشن');
+  /* a design he rejected is not a design that counts: the post is not complete because a
+     rejected file happens to exist */
+  if (!out.visual) out.missing.push(pick.visual ? ('تصميم معتمد (المعروض ' + delivStatus(pick.visual.status).l + ')') : 'التصميم');
+  if (!out.caption) out.missing.push(pick.content ? 'كابشن معتمد' : 'الكابشن');
   if (out.caption && !out.textErr && !out.hashtags) out.missing.push('الهاشتاجات');
   out.done = out.missing.length === 0;
   return out;
@@ -4579,7 +4629,13 @@ function dvBundleHTML(a, it){
   }
 
   /* the visual, or an honest hole */
-  if (chosen.visual) h += delivMediaHTML(chosen.visual);
+  if (chosen.visual){
+    const vst = delivStatus(chosen.visual.status);
+    h += delivMediaHTML(chosen.visual);
+    if (String(chosen.visual.status) !== 'ready' && String(chosen.visual.status) !== 'approved'){
+      h += '<div class="dv-gate bad" style="margin-top:-4px">النسخة المعروضة: ' + esc(vst.l) + '</div>';
+    }
+  }
   else h += '<div class="dv-none">مفيش تصميم أو فيديو لسه</div>';
 
   /* the caption, readable, marked as copy */
@@ -4659,25 +4715,59 @@ function viewDeliv(){
   const all = DB.deliveries || [];
   const shownAccs = acc ? accts.filter(a => a.id === acc) : accts;
 
+  const plansOf = a => all.filter(d => d && d.accountId === a.id && dvIsPlan(d));
   const itemsOf = a => dvClientItems(a).map(it => ({ it: it, pick: dvPartsOfItem(it) })).filter(x => x.pick.parts.length);
-  /* finished means: a visual and a caption are both there, and the caption check has not said no */
+
+  const hasKind = (x, k) => {
+    if (!k) return true;
+    if (k === 'pdf') return false;                       /* a plan is its own card, never a post */
+    if (k === 'image' || k === 'video'){
+      const v = dvPick(x.pick.parts).visual; if (!v) return false;
+      const isVid = dvPartKind(v) === 'video';
+      return k === 'video' ? isVid : !isVid;
+    }
+    if (k === 'text') return !!dvPick(x.pick.parts).content;
+    return true;
+  };
   const isFinished = x => {
-    const has = { visual:false, caption:false };
-    x.pick.parts.forEach(p => { const k = dvKindOfPart(p); if (k === 'visual') has.visual = true; if (k === 'content') has.caption = true; });
-    if (!has.visual || !has.caption) return false;
+    const SEND = ['ready', 'approved', 'sent'];
+    const picked = dvPick(x.pick.parts);          /* x.pick is the parts bag, not the chosen parts */
+    const v = picked.visual, c = picked.content;
+    const vOk = !!(v && SEND.indexOf(String(v.status)) >= 0);
+    const cOk = !!(c && SEND.indexOf(String(c.status)) >= 0);
+    if (!vOk || !cOk) return false;
     return dvDone.has(x.it.id) ? dvDone.get(x.it.id) : true;
   };
-  const plansOf = a => all.filter(d => d && d.accountId === a.id && dvIsPlan(d));
   const hayItem = (a, x) => [a && a.name, dvItemLabel(x.it), x.it.title,
     x.pick.parts.map(p => p.title).join(' '), x.pick.parts.map(p => p.note).join(' '),
     x.pick.parts.map(p => (p._file || {}).name).join(' ')].join(' ');
-  const hayPart = (a, p) => [a && a.name, p.title, p.note, (p._file || {}).name, dvPartLabel(p)].join(' ');
+  const hayPlan = (a, p) => [a && a.name, p.title, p.note, (p._file || {}).name, 'PDF', 'بلان'].join(' ');
 
-  const countKind = k => shownAccs.reduce((n, a) => n + all.filter(d => d && d.accountId === a.id && (!k || dvPartKind(d) === k)).length, 0);
-  const totalItems = shownAccs.reduce((n, a) => n + itemsOf(a).length, 0);
+  /* ONE grouped array, and every number on the screen is counted from it. The old chips counted
+     delivery rows for kinds and plan items for totals, which is how «الكل 3» sat beside «تصميم 4». */
+  const groups = shownAccs.map(a => {
+    const plans = plansOf(a).filter(p => !q || dvHit(hayPlan(a, p), q));
+    const items = itemsOf(a)
+      .filter(x => dvShowIncomplete || isFinished(x))
+      .filter(x => hasKind(x, dvKind))
+      .filter(x => !q || dvHit(hayItem(a, x), q));
+    return { a: a, plans: plans, items: items };
+  });
 
+  const visiblePosts = groups.reduce((n, g) => n + g.items.length, 0);
+  const visiblePlans = groups.reduce((n, g) => n + g.plans.length, 0);
+  const visibleTotal = visiblePosts + visiblePlans;
   const finishedCount = shownAccs.reduce((n, a) => n + itemsOf(a).filter(isFinished).length, 0);
   const unfinishedCount = shownAccs.reduce((n, a) => n + itemsOf(a).filter(x => !isFinished(x)).length, 0);
+
+  /* counts for the chips, all from the same arrays */
+  const countKind = k => shownAccs.reduce((n, a) => {
+    if (k === 'pdf') return n + plansOf(a).length;
+    const items = itemsOf(a).filter(x => dvShowIncomplete || isFinished(x));
+    return n + items.filter(x => hasKind(x, k)).length;
+  }, 0);
+  const countClient = a => itemsOf(a).filter(x => dvShowIncomplete || isFinished(x)).length + plansOf(a).length;
+
   let h = '<div class="dv-top"><b>' + finishedCount + ' عنصر جاهز</b>' +
     (unfinishedCount ? '<span>· ' + unfinishedCount + ' ناقص (في فلتر «ناقص»)</span>' : '') + '</div>';
   h += '<div class="dv-search"><input id="dv-q" value="' + esc(dvQ) + '" placeholder="دوّر: اسم عميل، «بوست 3»، PDF…" autocomplete="off"></div>';
@@ -4687,43 +4777,21 @@ function viewDeliv(){
     (k ? DV_KIND_LABEL[k] : 'الكل') + '<i>' + countKind(k) + '</i></button>').join('') +
     '<button class="dv-chip' + (dvShowIncomplete ? ' on' : '') + '" data-act="dv-incomplete">ناقص</button></div>';
   h += '<div class="dv-chips">' +
-    '<button class="dv-chip' + (acc ? '' : ' on') + '" data-act="dv-acc" data-id="">كل العملاء<i>' + totalItems + '</i></button>' +
+    '<button class="dv-chip' + (acc ? '' : ' on') + '" data-act="dv-acc" data-id="">كل العملاء<i>' + accts.reduce((n, a) => n + countClient(a), 0) + '</i></button>' +
     accts.map(a => '<button class="dv-chip' + (acc === a.id ? ' on' : '') + '" data-act="dv-acc" data-id="' + esc(a.id) + '">' +
-      esc(a.name) + '<i>' + itemsOf(a).length + '</i></button>').join('') + '</div>';
-
-  /* a filter or a search shows the parts themselves, which is what "images alone" means */
-  if (q || dvKind){
-    let hits = 0, body = '';
-    shownAccs.forEach(a => {
-      const rows = all.filter(d => d && d.accountId === a.id)
-        .filter(d => !dvKind || dvPartKind(d) === dvKind)
-        .filter(d => !q || dvHit(hayPart(a, d), q));
-      if (!rows.length) return;
-      hits += rows.length;
-      body += '<div class="dv-grp"><b>' + esc(a.name) + '</b><i></i><span style="font-size:10px;color:#8ea3bd">' + rows.length + '</span></div>';
-      rows.forEach(p => { body += dvIsPlan(p) ? dvPlanCard(a, p) : dvPartCard(a, p); });
-    });
-    if (!hits) return h + '<div class="empty"><b>مفيش حاجة بالبحث ده</b>جرّب كلمة تانية، أو شيل الفلتر.</div>';
-    return h + body;
-  }
+      esc(a.name) + '<i>' + countClient(a) + '</i></button>').join('') + '</div>';
 
   if (!accts.length) return h + '<div class="empty"><b>مفيش عملاء لسه</b>لما يبقى فيه عميل وخطة، العناصر بتبان هنا.</div>';
-  if (!totalItems) return h + '<div class="empty"><b>مفيش حاجة اتعملت لسه</b>مفيش جزء متسلّم على أي عنصر في الخطة.</div>';
-  if (!finishedCount && !dvShowIncomplete) return h + '<div class="empty"><b>مفيش عنصر كامل لسه</b>في ' + unfinishedCount + ' عنصر شغال عليه بس لسه ناقص. اضغط «ناقص» تشوفهم.</div>';
+  if (!visibleTotal) return h + '<div class="empty"><b>مفيش حاجة بالبحث ده</b>جرّب كلمة تانية، أو شيل الفلتر.</div>';
 
-  shownAccs.forEach(a => {
-    const plans = plansOf(a);
-    const items = itemsOf(a)
-      .filter(x => dvShowIncomplete || isFinished(x))
-      .filter(x => !q || dvHit(hayItem(a, x), q))
-      .sort((x, y) => {
-        const kx = DV_KIND_ORDER.indexOf(String(x.it.type)), ky = DV_KIND_ORDER.indexOf(String(y.it.type));
-        return (kx < 0 ? 9 : kx) - (ky < 0 ? 9 : ky) || (Number(x.it.no) || 0) - (Number(y.it.no) || 0);
-      });
-    if (!plans.length && !items.length) return;
-    h += '<div class="dv-grp"><b>' + esc(a.name) + '</b><i></i><span style="font-size:10px;color:#8ea3bd">' + (plans.length + items.length) + '</span></div>';
-    plans.forEach(p => { h += dvPlanCard(a, p); });
-    items.forEach(x => { h += dvBundleHTML(a, x.it); });
+  groups.forEach(g => {
+    if (!g.plans.length && !g.items.length) return;
+    h += '<div class="dv-grp"><b>' + esc(g.a.name) + '</b><i></i><span style="font-size:10px;color:#8ea3bd">' + (g.plans.length + g.items.length) + '</span></div>';
+    g.plans.forEach(p => { h += dvPlanCard(g.a, p); });
+    g.items.sort((x, y) => {
+      const kx = DV_KIND_ORDER.indexOf(String(x.it.type)), ky = DV_KIND_ORDER.indexOf(String(y.it.type));
+      return (kx < 0 ? 9 : kx) - (ky < 0 ? 9 : ky) || (Number(x.it.no) || 0) - (Number(y.it.no) || 0);
+    }).forEach(x => { h += dvBundleHTML(g.a, x.it); });
   });
   h += '<button class="btn ghost" data-act="goroom" style="margin-top:4px">شوف الغرفة في المكتب</button>';
   return h;
@@ -4747,7 +4815,8 @@ async function hydrateDelivBundles(){
       box.textContent = st.done
         ? '✓ العنصر كامل — تصميم وكابشن وهاشتاجات'
         : '✕ ناقص: ' + st.missing.join(' · ');
-      if (was === null && !st.done && !dvShowIncomplete && !window.__dvRefilter){
+      if (was === null && !st.done && !dvShowIncomplete && !DV_RERENDERED.has(id) && !window.__dvRefilter){
+        DV_RERENDERED.add(id);
         window.__dvRefilter = true;
         setTimeout(function(){ window.__dvRefilter = false; renderDrawer(); }, 120);
       }
@@ -7007,6 +7076,13 @@ function demoAccount(){
     setTimeout(() => copyRequest(DB.tasks[0].id), 30);
   }
   setTimeout(() => { paintBrand(); window.__ready = true; }, 30);
+  /* a read that never lands must not leave «بنجهّب الفريق…» on screen forever */
+  setTimeout(function(){
+    if (ROSTER.state === 'loading'){
+      ROSTER.state = 'failed';
+      if (document.querySelector('#drawer').classList.contains('open')) renderDrawer();
+    }
+  }, 15000);
 }
 /* ============================================================
    PER-EMPLOYEE PERMISSIONS (v1)
@@ -7363,6 +7439,24 @@ document.addEventListener('change', function(e){
 
 /* the header carries his company name and nothing else: no descriptor we wrote.
    The name comes from the office row, and the markup text is only the fallback. */
+/* ---- the roster: never show "empty" while the read is still in flight ---- */
+const ROSTER = { state:'loading', at:0 };
+function rosterSave(){
+  try {
+    const rows = (DB.people || []).map(p => ({ id:p.id, name:p.name, role:p.role, deskId:p.deskId, dept:p._dept || '' }));
+    localStorage.setItem('mj-roster', JSON.stringify({ at: Date.now(), rows: rows }));
+  } catch(e){}
+}
+function rosterLoad(){
+  try {
+    const raw = localStorage.getItem('mj-roster');
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    return (o && Array.isArray(o.rows) && o.rows.length) ? o : null;
+  } catch(e){ return null; }
+}
+function rosterMark(){ ROSTER.state = 'ready'; ROSTER.at = Date.now(); rosterSave(); }
+
 function paintBrand(){
   const el = document.getElementById('brand-name');
   if (!el) return;
