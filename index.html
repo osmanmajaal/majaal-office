@@ -628,10 +628,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1805-v5merge18"></script>
-<script src="sync-core.js?v=mj-20261215-1805-v5merge18"></script>
-<script src="v5-core.js?v=mj-20261215-1805-v5merge18"></script>
-<script src="v5-ui.js?v=mj-20261215-1805-v5merge18"></script>
+<script src="supabase.js?v=mj-20261215-1825-v5merge19"></script>
+<script src="sync-core.js?v=mj-20261215-1825-v5merge19"></script>
+<script src="v5-core.js?v=mj-20261215-1825-v5merge19"></script>
+<script src="v5-ui.js?v=mj-20261215-1825-v5merge19"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -734,7 +734,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1805-v5merge18">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1825-v5merge19">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1239,7 +1239,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1805-v5merge18';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1825-v5merge19';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1456,7 +1456,8 @@ async function pull(){
     if (error || !data || !data.length) continue;
     if (t === 'messages'){
       data.forEach(r => { const p = P(r.person_id); if (!p) return; const m = mapMsg(r);
-        const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m); });
+        const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m);
+        try { if (window.__ntMessage) window.__ntMessage(r); } catch(e){} });
     } else if (t === 'office'){
       const o = data[data.length - 1];
       DB.agency = { name:o.name || '', tagline:o.tagline || '', phone:o.phone || '' };
@@ -6619,6 +6620,7 @@ async function afterAuth(){
   if (!ok){ CURRENT = null; return 'مش قادر أجيب بيانات المكتب — جرّب تاني'; }
   lkHide();
   afterLogin();
+  try { if (window.__ensurePush) window.__ensurePush(); } catch(e){}
   if (!DB.accounts.length && !DB.ui.onboarded) showOnboard();
   try { document.body.setAttribute('data-boot', 'ready'); } catch(e){}
   return true;
@@ -7789,8 +7791,10 @@ async function shareChatFile(id){
   'use strict';
   const KEY = 'mj_notifs', MUTE = 'mj_notif_mute';
   /* push sending is OFF until the server half exists. These two stay empty until then, and the screen says so. */
-  const PUSH_PUBLIC_KEY = '';
-  const PUSH_WRITE = false;
+  /* the VAPID public key, read back character by character against the bridge's own line. A single wrong
+     character fails the subscribe silently, which is why it is copied, not retyped from memory. */
+  const PUSH_PUBLIC_KEY = 'BOSWCJxZFkGDmiiAA4vVqZwCZgVwFweUVQbQA141pJoleHuks9d_2wEXOsUQ1LXLe5pWWp-hyl5mm7_dt6mMJHo';
+  const PUSH_WRITE = true;
   let list = [];
   try { list = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch(e){ list = []; }
   let swReg = null, ctx = null, bannerT = 0;
@@ -7798,7 +7802,8 @@ async function shareChatFile(id){
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 60))); } catch(e){} };
   const unread = () => list.filter(n => !n.read).length;
   const muted = () => { try { return localStorage.getItem(MUTE) === '1'; } catch(e){ return false; } };
-  const KIND = { finished: { icon: '✔', tag: 'خلّص' }, delivery: { icon: '▣', tag: 'تسليم' }, alert: { icon: '⚠', tag: 'تنبيه' } };
+  const KIND = { finished: { icon: '✔', tag: 'خلّص' }, delivery: { icon: '▣', tag: 'تسليم' },
+                 alert: { icon: '⚠', tag: 'تنبيه' }, message: { icon: '💬', tag: 'رسالة' } };
 
   /* ---------- tones: one pattern per kind, nudged in pitch per employee so two people do not ring alike ---------- */
   function unlock(){
@@ -7831,8 +7836,8 @@ async function shareChatFile(id){
   }
 
   /* ---------- the list ---------- */
-  function add(kind, personId, title, sub, ref){
-    const n = { id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ts: Date.now(), kind: kind, who: personId || '', title: title, sub: sub || '', ref: ref || '', refKind: kind === 'alert' ? 'alert' : (kind === 'delivery' ? 'delivery' : 'task'), read: false };
+  function add(kind, personId, title, sub, ref, refKind){
+    const n = { id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ts: Date.now(), kind: kind, who: personId || '', title: title, sub: sub || '', ref: ref || '', refKind: refKind || (kind === 'alert' ? 'alert' : (kind === 'delivery' ? 'delivery' : 'task')), read: false };
     list.unshift(n); list = list.slice(0, 60); save(); badge();
     const played = tone(kind, personId);
     banner(n, played);
@@ -7859,6 +7864,63 @@ async function shareChatFile(id){
   const whenLabel = ts => { try { return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ts)); } catch(e){ return ''; } };
 
   /* ---------- the phone-push status: what is on, what is off, and why ---------- */
+  /* ---------- the phone subscription ----------
+     Without a row in push_subscriptions nothing can reach the phone while the app is closed, which is exactly
+     what his phone was showing him. This runs on load, and again after sign-in, and re-subscribes whenever the
+     endpoint is missing or has changed: no enable button to forget. */
+  function urlB64ToUint8Array(base64){
+    const pad = '='.repeat((4 - base64.length % 4) % 4);
+    const raw = atob((base64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  window.__pushState = 'off';
+  async function ensurePush(){
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)){ window.__pushState = 'unsupported'; return 'unsupported'; }
+      if (!/^https?:$/.test(location.protocol)){ window.__pushState = 'nohttps'; return 'nohttps'; }
+      if (!PUSH_PUBLIC_KEY){ window.__pushState = 'nokey'; return 'nokey'; }
+      if (!('Notification' in window)){ window.__pushState = 'unsupported'; return 'unsupported'; }
+      if (Notification.permission === 'default'){
+        try { await Notification.requestPermission(); } catch(e){}
+      }
+      if (Notification.permission !== 'granted'){ window.__pushState = 'perm-' + Notification.permission; return window.__pushState; }
+      const reg = await ensureSW();
+      if (!reg){ window.__pushState = 'nosw'; return 'nosw'; }
+      let sub = null;
+      try { sub = await reg.pushManager.getSubscription(); } catch(e){}
+      if (!sub){
+        try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(PUSH_PUBLIC_KEY) }); }
+        catch(e){ window.__pushState = 'subfail:' + ((e && e.name) || '') + ':' + ((e && e.message) || ''); return window.__pushState; }
+      }
+      const j = sub && sub.toJSON ? sub.toJSON() : {};
+      const keys = j.keys || {};
+      const uid = await myUid();
+      if (!uid){ window.__pushState = 'nouid'; return 'nouid'; }
+      const row = { user_id: uid, endpoint: sub.endpoint, p256dh: keys.p256dh || '', auth: keys.auth || '', platform: 'web' };
+      let rows = [];
+      try { const q = await SB.from('push_subscriptions').select('id,endpoint').eq('user_id', uid); rows = (q && q.data) || []; } catch(e){}
+      const same = rows.find(r => r.endpoint === sub.endpoint);
+      if (!same){
+        const ins = await SB.from('push_subscriptions').insert(row);
+        if (ins && ins.error){ window.__pushState = 'db:' + (ins.error.message || ''); return window.__pushState; }
+      }
+      /* a stale endpoint left behind by a reinstall is removed, so the sender never pushes into the void */
+      for (const r of rows){ if (r.endpoint !== sub.endpoint){ try { await SB.from('push_subscriptions').delete().eq('id', r.id); } catch(e){} } }
+      window.__pushState = 'ok';
+      try { if ($('#notifs').classList.contains('open')) renderList(); } catch(e){}
+      return 'ok';
+    } catch(e){ window.__pushState = 'err:' + ((e && e.message) || ''); return window.__pushState; }
+  }
+  window.__ensurePush = ensurePush;
+  /* Chrome wants a gesture before it will show the permission prompt, so a default state is retried once on
+     the first tap. Nothing is asked twice and a denial is never overridden. */
+  document.addEventListener('pointerdown', function once(){
+    document.removeEventListener('pointerdown', once);
+    if (window.Notification && Notification.permission === 'default') ensurePush();
+  }, { passive: true });
+
   function pushState(){
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const standalone = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
@@ -7867,6 +7929,8 @@ async function shareChatFile(id){
     if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return { k: 'unsupported', msg: 'المتصفح ده مش بيدعم تنبيهات التليفون.', btn: '' };
     if (Notification.permission === 'denied') return { k: 'denied', msg: 'التنبيهات متمنوعة للتطبيق. افتح إعدادات الجهاز ← الإشعارات ← مجال أجنسي وسمح بيها.', btn: '' };
     if (Notification.permission === 'default') return { k: 'ask', msg: 'ضغطة واحدة وإجابة على سؤال الجهاز.', btn: 'فعّل التنبيهات' };
+    if (window.__pushState && window.__pushState.indexOf('ok') !== 0 && window.__pushState !== 'off')
+      return { k: 'granted-off', msg: 'الجهاز مسموح له، بس التسجيل عنده مشية: ' + window.__pushState, btn: 'جرّب تاني', retry: true };
     if (!PUSH_PUBLIC_KEY || !PUSH_WRITE) return { k: 'granted-off', msg: 'الجهاز مسموح له. بس الإرسال وانت مقفل التطبيق لسه مقفول من ناحية السيرفر — مفيش تنبيه هيوصلك وانت خارجه لحد ما يتجهز. وانت فاتح التطبيق، التنبيه شغال.', btn: 'الإرسال مقفول' };
     return { k: 'on', msg: 'شغّال.', btn: 'شغّال' };
   }
@@ -7884,11 +7948,40 @@ async function shareChatFile(id){
     toast(perm === 'granted' ? 'الجهاز اتسمح له' : 'التنبيهات ماتفعّلتش');
   }
 
+  /* «جرّب الإشعار»: the honest version of a test. It makes sure the phone is subscribed, then asks the server
+     half to send a real push if that sender exists; if it does not exist yet it says so instead of showing a
+     local banner and calling that proof. */
+  async function testPush(){
+    toast('بجرّب…');
+    const st = await ensurePush();
+    if (st !== 'ok'){ toast('التسجيل مش مكتمل: ' + st); renderList(); return st; }
+    let sent = false, why = '';
+    try {
+      if (SB && SB.functions && SB.functions.invoke){
+        const r = await SB.functions.invoke('push-test', { body: {} });
+        if (r && !r.error) sent = true; else why = (r && r.error && r.error.message) || 'المرسل مش موجود';
+      } else why = 'المرسل مش موجود';
+    } catch(e){ why = (e && e.message) || 'المرسل مش موجود'; }
+    if (sent){ toast('اتبعت من السيرفر — لو مجالكش إشعار يبقى الجهاز هو المشكلة'); }
+    else {
+      /* no server sender yet: prove the phone side only, and label it as exactly that */
+      try {
+        if (swReg && window.Notification && Notification.permission === 'granted'){
+          await swReg.showNotification('مجال أجنسي', { body: 'دي تجربة من التطبيق نفسه، مش من السيرفر: بتقول إن الجهاز بيستقبل إشعارات.', tag: 'mj-test', lang: 'ar', dir: 'rtl', icon: 'icon192.png' });
+          toast('الجهاز بيستقبل. السيرفر لسه: ' + why);
+        } else toast('مش قادر أعرض إشعار على الجهاز: ' + why);
+      } catch(e){ toast('مش قادر أعرض إشعار: ' + why); }
+    }
+    renderList();
+    return sent ? 'sent' : 'device-only';
+  }
+  window.__ntTestPush = testPush;
+
   function renderList(){
     const st = pushState();
     let h = '<div class="nt-push ' + st.k + '"><p>' + E(st.msg) + '</p>' +
       (st.btn ? '<button class="nt-btn' + (st.k === 'ask' ? '' : ' off') + '" data-ntact="enable"' + (st.k === 'ask' ? '' : ' disabled') + '>' + E(st.btn) + '</button>' : '') + '</div>';
-    h += '<div class="nt-tools"><button class="nt-chip" data-ntact="try" data-k="finished">جرّب صوت «خلّص»</button><button class="nt-chip" data-ntact="try" data-k="delivery">جرّب صوت «تسليم»</button>' +
+    h += '<div class="nt-tools"><button class="nt-chip" data-ntact="trypush">جرّب الإشعار</button><button class="nt-chip" data-ntact="try" data-k="finished">جرّب صوت «خلّص»</button><button class="nt-chip" data-ntact="try" data-k="delivery">جرّب صوت «تسليم»</button>' +
          '<button class="nt-chip' + (muted() ? ' on' : '') + '" data-ntact="mute">' + (muted() ? 'الصوت مقفول' : 'الصوت شغّال') + '</button>' +
          '<button class="nt-chip" data-ntact="readall">علّم الكل مقروء</button></div>';
     h += list.length ? list.map(n => '<div class="nt-row' + (n.read ? '' : ' unread') + '" data-ntid="' + E(n.id) + '"><div class="nt-ic ' + n.kind + '">' + (KIND[n.kind] || KIND.finished).icon + '</div>' +
@@ -7901,6 +7994,9 @@ async function shareChatFile(id){
   async function goTo(n){
     if (!n) return;
     n.read = true; save(); badge();
+    if (n.refKind === 'person' && n.ref){
+      try { if (typeof openConvo === 'function'){ if ($('#notifs').classList.contains('open')) closeNotifs(); openConvo(n.ref); return; } } catch(e){}
+    }
     $('#nt-banner').className = '';
     if (n.refKind === 'alert'){
       let cnt = 0; try { cnt = await window.__pcShowOnly(n.ref); } catch(e){}
@@ -7924,11 +8020,33 @@ async function shareChatFile(id){
   window.closeNotifs = function(){ layerClose($('#notifs'), 'notifs'); };
 
   /* ---------- the triggers: real changes only, nothing generic ---------- */
+  /* A MESSAGE FROM AN EMPLOYEE IS A NOTIFICATION. Until now only a finished task or a new delivery reached
+     add(), so a reply in a thread made no sound and no badge — which is what he was hearing, or not hearing.
+     Old rows are ignored: only messages that arrive after the app started can ring. */
+  const SEEN = {};
+  window.__ntStart = Date.now();
+  function notifyMessage(row){
+    try {
+      if (!row || !row.id || SEEN[row.id]) return;
+      SEEN[row.id] = 1;
+      if (!mjCurrent()) return;
+      if (row.who === 'me') return;                                     /* never his own message */
+      const me = ME();
+      if (row.sender_id && me && row.sender_id === me.id) return;
+      const created = Date.parse(row.created_at || row.ts || '') || 0;
+      if (created && created < (window.__ntStart || 0) - 2000) return;  /* history, not news */
+      const p = P(row.person_id); const who = p ? p.name : '';
+      add('message', row.person_id, (who || 'موظف') + ' رد عليك', String(row.body || '').slice(0, 90), row.person_id, 'person');
+    } catch(e){}
+  }
+  window.__ntMessage = notifyMessage;
   window.__ntEvent = function(t, ev, before, row){
     if (!row) return;
     const who = (P(row.person_id) || {}).name || '';
     if (t === 'tasks' && ev === 'UPDATE' && row.status === 'done' && before && before.status !== 'done'){
       add('finished', row.person_id, (who || 'موظف') + ' خلّص الشغل', row.title || '', row.id);
+    } else if (t === 'messages' && row){
+      notifyMessage(row);
     } else if (t === 'deliveries' && ((ev === 'INSERT') || (ev === 'UPDATE' && before && before.status !== 'ready' && row.status === 'ready')) && row.status !== 'rejected' && row.status !== 'superseded'){
       add('delivery', row.person_id, 'وصل تسليم جديد' + (who ? ' من ' + who : ''), row.title || '', row.id);
     }
@@ -7986,6 +8104,7 @@ async function shareChatFile(id){
       const b = e.target.closest('[data-ntact]'); if (b){
         const a = b.getAttribute('data-ntact');
         if (a === 'enable') return enable();
+        if (a === 'trypush'){ return testPush(); }
         if (a === 'try'){ const ok = tone(b.getAttribute('data-k'), 'p-mj-cnt', true); if (!ok) toast('الجهاز لسه مسمحش بالصوت — اضغط تاني'); return; }
         if (a === 'mute'){ try { localStorage.setItem(MUTE, muted() ? '0' : '1'); } catch(e){} return renderList(); }
         if (a === 'readall'){ list.forEach(n => n.read = true); save(); badge(); return renderList(); }
@@ -7993,7 +8112,7 @@ async function shareChatFile(id){
       const r = e.target.closest('[data-ntid]'); if (r){ const n = list.find(x => x.id === r.getAttribute('data-ntid')); if (n) goTo(n); }
     });
     badge();
-    if ('Notification' in window && Notification.permission === 'granted') ensureSW();
+    if ('Notification' in window && Notification.permission === 'granted'){ ensureSW().then(() => ensurePush()); }
     /* a tap on a phone notification: the service worker sends the target to the open app, or opens the app with it in the address */
     try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.addEventListener('message', ev => { const d = ev.data || {}; if (d.type === 'mj-open') window.__ntOpenRef(d.ref, d.refKind); }); } catch(e){}
     try {
