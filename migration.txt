@@ -1,0 +1,436 @@
+-- Majaal office: review loop, one-card-per-post view, and the per-employee entity tables.
+-- Written by the bridge. Run it top to bottom in one transaction. Idempotent: safe to re-run.
+-- Section 1-4 unblock the deliveries card rebuild. Section 5 is the entity work and is not blocking.
+--
+-- WHY THIS FILE EXISTS: nothing in the app could read a review decision, a note, or a post card,
+-- because the columns and the view never existed. deliveries.data.item_id was also never filled,
+-- so a view could not tell which delivery belongs to which plan item.
+--
+-- GROUPING KEY: plan items live in clients.data.contentPlan.items[] and every one of the 31 items
+-- carries both an id (pi-...) and a taskId (t-...). Deliveries carry task_id. That is the join that
+-- already exists on every row, and it is what section 3 backfills into deliveries.item_id.
+
+BEGIN;
+
+-- ---------------------------------------------------------------------------
+-- 1. Review state on a delivery: the decision, who made it, when, and why we
+--    could not record a real auth user yet.
+-- ---------------------------------------------------------------------------
+ALTER TABLE public.deliveries
+  ADD COLUMN IF NOT EXISTS review_decision    text,
+  ADD COLUMN IF NOT EXISTS reviewed_by        uuid,
+  ADD COLUMN IF NOT EXISTS reviewed_at        timestamptz,
+  ADD COLUMN IF NOT EXISTS reviewed_by_reason text,
+  ADD COLUMN IF NOT EXISTS review_note_id     uuid,
+  ADD COLUMN IF NOT EXISTS item_id            text;
+
+ALTER TABLE public.deliveries DROP CONSTRAINT IF EXISTS deliveries_review_decision_check;
+ALTER TABLE public.deliveries
+  ADD CONSTRAINT deliveries_review_decision_check
+  CHECK (review_decision IS NULL OR review_decision IN ('approved', 'changes', 'rejected'));
+
+COMMENT ON COLUMN public.deliveries.review_decision IS
+  'The owner''s decision on this delivery: approved, changes, rejected. Separate from status.';
+COMMENT ON COLUMN public.deliveries.reviewed_by IS
+  'auth.users id when auth is wired. Nullable on purpose: the decision and its time are still
+   recorded when no real user exists yet, with the reason in reviewed_by_reason.';
+COMMENT ON COLUMN public.deliveries.reviewed_by_reason IS
+  'Why reviewed_by is null, or any caveat about who made the decision.';
+COMMENT ON COLUMN public.deliveries.item_id IS
+  'The plan item (pi-...) this delivery belongs to. Backfilled in section 3 from task_id.';
+
+-- ---------------------------------------------------------------------------
+-- 2. Notes: a change request is its own row, with a target, a body, an author,
+--    a recipient and a fate. It is not a string on the delivery.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.notes (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id          text NOT NULL,
+  target_type        text NOT NULL CHECK (target_type IN ('design', 'caption', 'plan_item')),
+  target_id          text NOT NULL,
+  body               text NOT NULL,
+  author_kind        text NOT NULL DEFAULT 'user' CHECK (author_kind IN ('user', 'manager', 'employee')),
+  author_user_id     uuid,
+  author_person_id   text,
+  for_person_id      text,
+  state              text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'answered', 'closed')),
+  answered_by_version text,
+  answered_at        timestamptz,
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  updated_at         timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS notes_target_idx
+  ON public.notes (client_id, target_type, target_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS notes_open_idx
+  ON public.notes (client_id, state, created_at DESC) WHERE state = 'open';
+
+ALTER TABLE public.notes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS notes_read  ON public.notes;
+DROP POLICY IF EXISTS notes_write ON public.notes;
+CREATE POLICY notes_read  ON public.notes FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY notes_write ON public.notes FOR ALL    TO anon, authenticated USING (true) WITH CHECK (true);
+-- If the other office tables are tighter than this, match theirs instead. This mirrors the
+-- publishable-key access the app already uses; it is not a security boundary on its own.
+
+-- ---------------------------------------------------------------------------
+-- 3. Backfill deliveries.item_id from the plan item that owns the same task.
+--    Today: 8 of 9 deliveries have a task_id, 31 of 31 plan items have a taskId,
+--    and only 1 delivery ever had data.item_id set.
+-- ---------------------------------------------------------------------------
+UPDATE public.deliveries d
+SET item_id = k.item_id
+FROM (
+  SELECT c.id AS client_id,
+         COALESCE(NULLIF(it.value->>'id', ''), NULLIF(it.value->>'taskId', '')) AS item_id,
+         it.value->>'taskId' AS task_id
+  FROM public.clients c
+  CROSS JOIN LATERAL jsonb_array_elements(
+    COALESCE(c.data->'contentPlan'->'items', '[]'::jsonb)) AS it(value)
+) k
+WHERE d.client_id = k.client_id
+  AND d.task_id   = k.task_id
+  AND d.item_id IS DISTINCT FROM k.item_id;
+
+-- ---------------------------------------------------------------------------
+-- 3b. gate_runs: WHO made the verdict and WHAT they read.
+--     run_by is a uuid column and cannot hold an employee id (p-mj-mgr), so the identity
+--     of a reader had nowhere to go. Both are added as new columns rather than widening
+--     run_by: one column holding two kinds of value with nothing saying which is which is
+--     the same defect we spent the night fixing in the card.
+-- ---------------------------------------------------------------------------
+ALTER TABLE public.gate_runs
+  ADD COLUMN IF NOT EXISTS reader_id     text,
+  ADD COLUMN IF NOT EXISTS reader_kind   text,
+  ADD COLUMN IF NOT EXISTS artifact_path text;
+
+ALTER TABLE public.gate_runs DROP CONSTRAINT IF EXISTS gate_runs_reader_kind_check;
+ALTER TABLE public.gate_runs
+  ADD CONSTRAINT gate_runs_reader_kind_check
+  CHECK (reader_kind IS NULL OR reader_kind IN ('manager', 'gate', 'system'));
+
+ALTER TABLE public.gate_runs DROP CONSTRAINT IF EXISTS gate_runs_reader_pair_check;
+ALTER TABLE public.gate_runs
+  ADD CONSTRAINT gate_runs_reader_pair_check
+  CHECK (reader_id IS NULL OR reader_kind IS NOT NULL);
+
+-- Existing rows were all machine runs. run_by keeps its storage uuid; nothing is rewritten.
+UPDATE public.gate_runs
+   SET reader_id   = COALESCE(reader_id, run_by::text),
+       reader_kind = COALESCE(reader_kind, 'gate')
+ WHERE reader_kind IS NULL;
+
+-- A judge verdict with no artifact is an opinion. A CHECK cannot look inside the checks
+-- array (CHECK forbids subqueries), so this is a trigger: it raises on any row that carries
+-- a judge verdict without the file that was read.
+CREATE OR REPLACE FUNCTION public.gate_runs_judge_needs_artifact() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE has_judge boolean;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(COALESCE(NEW.checks, '[]'::jsonb)) c
+     WHERE c->>'kind' = 'judge'
+  ) INTO has_judge;
+  IF has_judge AND (NEW.artifact_path IS NULL OR btrim(NEW.artifact_path) = '') THEN
+    RAISE EXCEPTION 'gate_runs: a judge verdict needs the artifact it read (artifact_path is null)';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS gate_runs_judge_needs_artifact ON public.gate_runs;
+CREATE TRIGGER gate_runs_judge_needs_artifact
+  BEFORE INSERT OR UPDATE ON public.gate_runs
+  FOR EACH ROW EXECUTE FUNCTION public.gate_runs_judge_needs_artifact();
+
+-- ---------------------------------------------------------------------------
+-- 4. THE COPY MODEL. Copy lives on the content delivery, and only there.
+--    The writer is accountable for the caption, the hashtags, the emojis and the
+--    call to action, so those sit on the row she produces. The design keeps the
+--    words burned into the artwork (headline, sub, checklist) plus its text layer,
+--    because that is what the designer produced. One field, one owner, one place.
+--    Today the caption sits on the design delivery (d-ff79d590), which is why a
+--    content delivery could not be gated from its own row. This moves it once and
+--    leaves the design's copy block in place as evidence, inert for the card.
+-- ---------------------------------------------------------------------------
+WITH src AS (
+  SELECT d.id AS design_id, d.client_id, d.item_id, d.data
+  FROM public.deliveries d
+  WHERE d.type = 'design' AND d.data->'copy'->>'caption' IS NOT NULL
+), tgt AS (
+  SELECT c.id AS content_id, c.client_id, c.item_id
+  FROM public.deliveries c
+  WHERE c.type = 'content'
+)
+UPDATE public.deliveries x
+   SET data = x.data || jsonb_build_object(
+                'copy', COALESCE(x.data->'copy', '{}'::jsonb) || jsonb_build_object(
+                          'caption',      s.data->'copy'->'caption',
+                          'caption_flat', s.data->'copy'->'caption_flat'),
+                'hashtags',    COALESCE(x.data->'hashtags', s.data->'hashtags', '[]'::jsonb),
+                'emojis',      COALESCE(x.data->'emojis',   s.data->'emojis',   '[]'::jsonb),
+                'copy_moved_from', s.design_id),
+       updated_at = now()
+  FROM src s
+  JOIN tgt t ON t.client_id = s.client_id AND t.item_id = s.item_id
+ WHERE x.id = t.content_id
+   AND (x.data->'copy'->>'caption') IS NULL;
+
+-- The design row records where its copy went, so nothing looks lost.
+UPDATE public.deliveries d
+   SET data = d.data || jsonb_build_object('copy_moved_to', c.id)
+  FROM public.deliveries c
+ WHERE d.type = 'design' AND c.type = 'content'
+   AND c.client_id = d.client_id AND c.item_id = d.item_id
+   AND d.data->'copy'->>'caption' IS NOT NULL
+   AND d.data->>'copy_moved_to' IS NULL;
+
+-- ---------------------------------------------------------------------------
+-- 5. One row per post. Counting rows of this view IS counting posts, which is
+--    the rule the client row already states in data.count_rules.
+--    designs_ready counts rows where current_md5 is not null, so a post with
+--    three versions counts once.
+--    Copy is read from the content delivery with no fallback: a COALESCE across
+--    two rows is how two screens start disagreeing about the same post.
+--    is_complete keeps the rule already stored in clients.data.completeness_rule
+--    (design + caption + hashtags). The call to action is reported as its own
+--    field, has_cta, rather than folded into the count, so the published number
+--    does not change under the owner's feet.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE VIEW public.v_post_cards AS
+WITH items AS (
+  SELECT c.id AS client_id,
+         it.value AS item,
+         COALESCE(NULLIF(it.value->>'id', ''), NULLIF(it.value->>'taskId', '')) AS item_id,
+         it.value->>'taskId' AS task_id
+  FROM public.clients c
+  CROSS JOIN LATERAL jsonb_array_elements(
+    COALESCE(c.data->'contentPlan'->'items', '[]'::jsonb)) AS it(value)
+),
+dls AS (
+  SELECT d.id, d.client_id, d.type, d.status, d.title, d.person_id, d.updated_at,
+         d.data, d.review_decision, d.reviewed_by, d.reviewed_at, d.review_note_id,
+         COALESCE(NULLIF(d.item_id, ''), NULLIF(d.data->>'item_id', ''),
+                  (SELECT i.item_id FROM items i
+                    WHERE i.task_id = d.task_id AND i.client_id = d.client_id LIMIT 1)) AS item_id
+  FROM public.deliveries d
+  WHERE d.type IN ('design', 'content')
+)
+SELECT
+  i.client_id,
+  i.item_id,
+  (i.item->>'no')::int                                    AS item_no,
+  i.item->>'title'                                        AS title,
+  i.item->>'type'                                         AS item_type,
+  i.item->>'format'                                       AS format,
+  i.item->>'size_label'                                   AS size_label,
+  i.item->>'date'                                         AS publish_date,
+  CASE WHEN jsonb_typeof(i.item->'line') = 'object'
+       THEN i.item->'line'->>'key' ELSE i.item->>'line' END AS line,
+  des.id                                                  AS design_id,
+  des.status                                              AS design_status,
+  des.person_id                                           AS owner_person_id,
+  des.data->'current'->>'md5'                             AS current_md5,
+  des.data->'current'->>'file_name'                       AS current_file_name,
+  des.data->'current'->>'file_path'                       AS current_file_path,
+  jsonb_array_length(COALESCE(des.data->'versions', '[]'::jsonb)) AS version_count,
+  des.data->'copy'->>'headline'                           AS burned_headline,
+  des.data->'copy'->>'sub'                                AS burned_sub,
+  des.data->'copy'->'checklist'                           AS burned_checklist,
+  cnt.id                                                  AS content_id,
+  cnt.status                                              AS content_status,
+  cnt.person_id                                           AS copy_owner_person_id,
+  cnt.data->'copy'->>'caption'                            AS caption,
+  cnt.data->'copy'->>'caption_flat'                       AS caption_flat,
+  cnt.data->'copy'->>'cta'                                AS cta,
+  COALESCE(cnt.data->'hashtags', '[]'::jsonb)             AS hashtags,
+  COALESCE(cnt.data->'emojis',   '[]'::jsonb)             AS emojis,
+  (COALESCE(cnt.data->'copy'->>'cta', '') <> '')          AS has_cta,
+  des.review_decision,
+  des.reviewed_by,
+  des.reviewed_at,
+  des.review_note_id,
+  (
+    des.data->'current'->>'md5' IS NOT NULL
+    AND COALESCE(cnt.data->'copy'->>'caption', '') <> ''
+    AND jsonb_array_length(COALESCE(cnt.data->'hashtags', '[]'::jsonb)) > 0
+  )                                                       AS is_complete
+FROM items i
+LEFT JOIN LATERAL (
+  SELECT * FROM dls
+  WHERE dls.client_id = i.client_id AND dls.item_id = i.item_id AND dls.type = 'design'
+  ORDER BY (dls.status = 'ready') DESC, dls.updated_at DESC
+  LIMIT 1
+) des ON true
+LEFT JOIN LATERAL (
+  SELECT * FROM dls
+  WHERE dls.client_id = i.client_id AND dls.item_id = i.item_id AND dls.type = 'content'
+  ORDER BY (dls.status = 'ready') DESC, dls.updated_at DESC
+  LIMIT 1
+) cnt ON true;
+
+COMMENT ON VIEW public.v_post_cards IS
+  'One row per plan item, so a row count is a post count. A post with several versions is one row.';
+
+GRANT SELECT ON public.v_post_cards TO anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 5. One call that records a decision and, when there is a note, writes the
+--    note row and links it. The app must not have to write three things.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.review_delivery(
+  p_delivery_id  text,
+  p_decision     text,
+  p_note         text  DEFAULT NULL,
+  p_note_target  text  DEFAULT 'design',
+  p_reviewed_by  uuid  DEFAULT NULL,
+  p_reason       text  DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_client  text;
+  v_person  text;
+  v_prev    text;
+  v_note_id uuid;
+BEGIN
+  IF p_decision NOT IN ('approved', 'changes', 'rejected') THEN
+    RAISE EXCEPTION 'review_delivery: bad decision %, expected approved, changes or rejected', p_decision;
+  END IF;
+  IF p_note_target NOT IN ('design', 'caption', 'plan_item') THEN
+    RAISE EXCEPTION 'review_delivery: bad note target %', p_note_target;
+  END IF;
+
+  SELECT client_id, person_id, review_decision
+    INTO v_client, v_person, v_prev
+    FROM public.deliveries WHERE id = p_delivery_id;
+  IF v_client IS NULL THEN
+    RAISE EXCEPTION 'review_delivery: delivery % not found', p_delivery_id;
+  END IF;
+
+  UPDATE public.deliveries
+     SET review_decision    = p_decision,
+         reviewed_by        = p_reviewed_by,
+         reviewed_at        = now(),
+         reviewed_by_reason = COALESCE(
+                                p_reason,
+                                CASE WHEN p_reviewed_by IS NULL
+                                     THEN 'recorded without an auth user: auth not wired yet'
+                                END),
+         updated_at         = now()
+   WHERE id = p_delivery_id;
+
+  IF p_note IS NOT NULL AND btrim(p_note) <> '' THEN
+    INSERT INTO public.notes (client_id, target_type, target_id, body,
+                              author_kind, author_user_id, for_person_id, state)
+    VALUES (v_client, p_note_target, p_delivery_id, btrim(p_note),
+            'user', p_reviewed_by, v_person, 'open')
+    RETURNING id INTO v_note_id;
+
+    UPDATE public.deliveries SET review_note_id = v_note_id WHERE id = p_delivery_id;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'delivery_id', p_delivery_id,
+    'decision',    p_decision,
+    'previous',    v_prev,
+    'note_id',     v_note_id,
+    'reviewed_by', p_reviewed_by,
+    'reviewed_at', now());
+END $$;
+
+GRANT EXECUTE ON FUNCTION public.review_delivery(text, text, text, text, uuid, text)
+  TO anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 6. ENTITY TABLES. Not blocking the card rebuild. Apply in the same file or
+--    later, but apply them before the specialists are given real work.
+-- ---------------------------------------------------------------------------
+ALTER TABLE public.employee_profiles
+  ADD COLUMN IF NOT EXISTS specialty_ar text,
+  ADD COLUMN IF NOT EXISTS refuses      jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS escalates    jsonb NOT NULL DEFAULT '[]'::jsonb;
+
+CREATE TABLE IF NOT EXISTS public.employee_memory (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  employee_id   text NOT NULL,
+  client_id     text,
+  kind          text NOT NULL CHECK (kind IN ('rejection', 'gate_block', 'approval', 'correction', 'hr_reference')),
+  about         jsonb NOT NULL DEFAULT '{}'::jsonb,
+  what_ar       text NOT NULL,
+  why_ar        text,
+  source        text NOT NULL CHECK (source IN ('user', 'gate', 'hr', 'manager')),
+  at            timestamptz NOT NULL DEFAULT now(),
+  applied_to    text[] NOT NULL DEFAULT '{}',
+  superseded_by uuid,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS employee_memory_emp_idx
+  ON public.employee_memory (employee_id, client_id, at DESC);
+
+ALTER TABLE public.employee_memory ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS employee_memory_read  ON public.employee_memory;
+DROP POLICY IF EXISTS employee_memory_write ON public.employee_memory;
+CREATE POLICY employee_memory_read  ON public.employee_memory FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY employee_memory_write ON public.employee_memory FOR ALL    TO anon, authenticated USING (true) WITH CHECK (true);
+
+CREATE TABLE IF NOT EXISTS public.employee_training (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  employee_id    text NOT NULL,
+  client_id      text,
+  from_person_id text,
+  kind           text NOT NULL CHECK (kind IN ('reference', 'rule', 'rejection', 'digest')),
+  payload        jsonb NOT NULL DEFAULT '{}'::jsonb,
+  due_at         timestamptz,
+  delivered_at   timestamptz,
+  read_at        timestamptz,
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS employee_training_emp_idx
+  ON public.employee_training (employee_id, due_at);
+
+ALTER TABLE public.employee_training ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS employee_training_read  ON public.employee_training;
+DROP POLICY IF EXISTS employee_training_write ON public.employee_training;
+CREATE POLICY employee_training_read  ON public.employee_training FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY employee_training_write ON public.employee_training FOR ALL    TO anon, authenticated USING (true) WITH CHECK (true);
+
+COMMIT;
+
+-- ---------------------------------------------------------------------------
+-- VERIFICATION. Run these after the migration and paste the results back.
+-- ---------------------------------------------------------------------------
+-- 1. the columns exist
+--    SELECT column_name, data_type FROM information_schema.columns
+--     WHERE table_name = 'deliveries' AND column_name LIKE 'review%';
+-- 2. item_id is filled
+--    SELECT count(*) FILTER (WHERE item_id IS NULL) AS missing, count(*) AS total FROM deliveries;
+-- 3. one row per post, and the count rule holds
+--    SELECT count(*) AS posts, count(current_md5) AS designs_ready, count(*) FILTER (WHERE is_complete) AS complete
+--      FROM v_post_cards WHERE client_id = 'a-majaal';
+--    Expected for Majaal today: posts 31, designs_ready 1, complete 1.
+-- 4. one row per post, and the copy is read from the content delivery only
+--    SELECT count(*) AS posts, count(current_md5) AS designs_ready,
+--           count(*) FILTER (WHERE is_complete) AS complete,
+--           count(*) FILTER (WHERE has_cta) AS with_cta
+--      FROM v_post_cards WHERE client_id = 'a-majaal';
+--    Expected for Majaal today: posts 31, designs_ready 1, complete 1, with_cta 0.
+--    with_cta 0 is correct and is the honest state: no call to action exists in the post yet.
+-- 4b. the copy really moved to the content row
+--    SELECT id, data->>'copy_moved_from' AS moved_from, length(data->'copy'->>'caption') AS caption_len
+--      FROM deliveries WHERE type = 'content' AND client_id = 'a-majaal';
+-- 5. the function runs end to end on a real row, then undo it
+--    SELECT review_delivery('d-ff79d590', 'approved', NULL, 'design', NULL, 'verification run');
+--    SELECT id, review_decision, reviewed_at, reviewed_by_reason FROM deliveries WHERE id = 'd-ff79d590';
+--    UPDATE deliveries SET review_decision = NULL, reviewed_at = NULL,
+--           reviewed_by_reason = NULL WHERE id = 'd-ff79d590';
+-- 6. the reader columns and the trigger exist and bite
+--    SELECT reader_kind, count(*) FROM gate_runs GROUP BY 1;
+--    Expected: all existing rows 'gate'.
+--    INSERT INTO gate_runs (id, employee_id, checklist_version, passed, artifact_path, checks)
+--    VALUES ('g-verifymej1', 'p-mj-dsg', 3, false, NULL,
+--            '[{"key":"text_layer_read","kind":"judge","result":"pass"}]'::jsonb);
+--    Expected: ERROR gate_runs: a judge verdict needs the artifact it read.
