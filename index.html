@@ -871,10 +871,59 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .rp-rep .st{margin-right:auto;font-size:10.5px;border-radius:7px;padding:2px 7px;background:rgba(255,255,255,.07)}
 .rp-rep .st.ok{background:rgba(47,191,113,.16);color:#2fbf71}
 </style>
-<script src="supabase.js?v=mj-20261215-1912-chatv7"></script>
-<script src="sync-core.js?v=mj-20261215-1912-chatv7"></script>
-<script src="v5-core.js?v=mj-20261215-1912-chatv7"></script>
-<script src="v5-ui.js?v=mj-20261215-1912-chatv7"></script>
+<style>
+/* ===== مكتبة الأعمال ===== */
+.lb-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
+.lb-top b{font-size:13px;color:var(--txt)}
+.lb-top span{font-size:10.5px;color:var(--mut)}
+.lb-tabs{display:flex;gap:4px;margin:0 0 10px;background:rgba(255,255,255,.045);
+  border:1px solid var(--line2);border-radius:12px;padding:3px}
+.lb-tab{flex:1;border:0;background:transparent;color:#b9c9da;font-family:inherit;
+  font-size:11.5px;font-weight:800;padding:8px 6px;border-radius:9px;-webkit-tap-highlight-color:transparent}
+.lb-tab.on{background:var(--gold);color:#12202f}
+.lb-search{margin:2px 0 4px}
+.lb-search input{width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+  border-radius:11px;color:#fff;font-size:12.5px;padding:10px 12px;font-family:inherit}
+.lb-legend{font-size:9.5px;color:#7d92ad;line-height:1.6;margin:0 2px 8px}
+.lb-grp{display:flex;align-items:center;gap:7px;margin:14px 0 6px}
+.lb-grp b{font-size:12px;color:var(--txt)}
+.lb-grp i{flex:1;height:1px;background:var(--line)}
+.lb-grp span{font-size:10px;color:#8ea3bd}
+.lb-card{background:rgba(255,255,255,.045);border:1px solid var(--line2);border-radius:14px;
+  padding:9px 10px;margin-bottom:9px}
+.lb-h{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.lb-h b{font-size:12.5px;color:var(--txt)}
+.lb-st{font-size:9.5px;font-weight:800;border-radius:999px;padding:3px 8px;border:1px solid;white-space:nowrap;font-style:normal}
+.lb-m{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;font-size:9.5px;color:#8ea3bd}
+.lb-m span{background:rgba(255,255,255,.05);border-radius:6px;padding:2px 6px}
+.lb-t{margin-top:6px;font-size:11px;color:#c6d6e8;line-height:1.55;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lb-acts{display:flex;gap:6px;margin-top:8px}
+.lb-open{flex:1;background:rgba(230,182,76,.13);border:1px solid rgba(230,182,76,.45);color:#f0c96a;
+  font-family:inherit;font-size:11px;font-weight:800;border-radius:9px;padding:8px 6px}
+.lb-open.sm{flex:0 0 auto;padding:4px 9px;font-size:10px;background:rgba(255,255,255,.06);
+  border-color:rgba(255,255,255,.16);color:#c6d6e8}
+.lb-more{flex:0 0 auto;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);
+  color:#b9c9da;font-family:inherit;font-size:11px;font-weight:800;border-radius:9px;padding:8px 12px}
+.lb-d{margin-top:8px;border-top:1px dashed rgba(255,255,255,.1);padding-top:8px}
+.lb-d.hide{display:none}
+.lb-p{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:5px 0;
+  border-bottom:1px solid rgba(255,255,255,.05);font-size:10.5px;color:#b9c9da}
+.lb-p b{color:var(--txt);font-size:11px}
+.lb-p em{font-style:normal;font-weight:800;font-size:10px}
+.lb-p i{font-style:normal;font-weight:800;font-size:10px}
+.lb-p i.ok{color:var(--ok)}
+.lb-p i.bad{color:var(--bad)}
+.lb-fn{color:#7d92ad;font-size:9px;word-break:break-all}
+.lb-note{font-size:10px;color:#8ea3bd;line-height:1.7;margin:6px 2px 0}
+.lb-note button{background:none;border:0;color:var(--gold);font-family:inherit;
+  font-size:10px;font-weight:800;padding:0}
+.lb-sec{font-size:10px;color:#7d92ad;margin:6px 0 3px}
+</style>
+<script src="supabase.js?v=mj-20261215-1915-library"></script>
+<script src="sync-core.js?v=mj-20261215-1915-library"></script>
+<script src="v5-core.js?v=mj-20261215-1915-library"></script>
+<script src="v5-ui.js?v=mj-20261215-1915-library"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -977,7 +1026,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1912-chatv7">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1915-library">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1543,7 +1592,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1912-chatv7';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1915-library';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4600,7 +4649,7 @@ function handleTap(cx, cy){
     return;
   }
   const dh = ray.intersectObjects(delivHit.filter(m => m.visible), false);
-  if (dh.length){ closeSheet(); setNav('deliv'); openDrawer('deliv'); return; }
+  if (dh.length){ closeSheet(); setNav('deliv'); openLibrary('deliv'); return; }
   /* the plates were already read at the top of this function; what is left here is the floor */
   /* from the overview, a tap on a department's floor opens that department. Nobody and nothing was
      under the finger by this point, so the floor is the only thing left to read. */
@@ -5174,7 +5223,7 @@ function closeDrawer(){ layerClose($('#drawer'), 'drawer'); }
    THE SIDE MENU — the pages he actually opens, in four groups.
    The team list is one door in it, never the thing that opens first.
    ============================================================ */
-const MENU_TITLE = { team:'الموظفين', tasks:'المهام', deliv:'التسليمات', clients:'العملاء',
+const MENU_TITLE = { team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
   reports:'التقارير', perms:'الصلاحيات', more:'الإعدادات', account:'كارت العميل', intake:'عميل جديد' };
 const MENU_BACK = { account:'clients', intake:'clients' };
 const MENU = [
@@ -5182,7 +5231,7 @@ const MENU = [
     { k:'leads',    l:'الليدز',    s:'الليدز اللي المبيعات جابتها · اتصال وواتساب', go:'page',    ic:'★', n:'leads' },
     { k:'clients',  l:'العملاء',   s:'كل عميل وكارت البراند بتاعه',                go:'section', ic:'▣', n:'clients' },
     { k:'tasks',    l:'المهام',    s:'الشغل المفتوح على الفريق',                   go:'section', ic:'✓', n:'tasks' },
-    { k:'deliv',    l:'التسليمات', s:'اللي اتسلّم واللي لسه ناقص',                 go:'section', ic:'▤', n:'deliv' },
+    { k:'library',  l:'مكتبة الأعمال', s:'كل اللي اتعمل لكل براند — اتعتمد، اترفض، أو من غير رد', go:'section', ic:'▤', n:'library' },
     { k:'posts',    l:'البوستات',  s:'البوستات اللي مستنية قرار',                  go:'page',    ic:'✎' }
   ]},
   { g:'التقارير', items:[
@@ -5227,6 +5276,7 @@ function menuCounts(){
   const c = {};
   try { c.tasks = scopedTasks().filter(function(t){ return t && t.status !== 'done'; }).length; } catch(e){ c.tasks = 0; }
   try { c.deliv = (DB.deliveries || []).length; } catch(e){ c.deliv = 0; }
+  try { c.library = lbAll().total; } catch(e){ c.library = 0; }
   try { c.clients = scopedAccounts().length; } catch(e){ c.clients = 0; }
   try { c.team = (DB.people || []).length; } catch(e){ c.team = 0; }
   try {
@@ -5290,6 +5340,8 @@ function renderDrawer(){
   if (drTab === 'team') b.innerHTML = viewTeam();
   else if (drTab === 'tasks') b.innerHTML = viewTasks();
   else if (drTab === 'deliv'){ b.innerHTML = viewDeliv(); setTimeout(hydrateDelivMedia, 0); setTimeout(hydrateDelivBundles, 30); }
+  else if (drTab === 'library'){ b.innerHTML = viewLibrary();
+    if (LB.tab === 'deliv'){ setTimeout(hydrateDelivMedia, 0); setTimeout(hydrateDelivBundles, 30); } }
   else if (drTab === 'clients') b.innerHTML = viewClients();
   else if (drTab === 'reports') b.innerHTML = viewReports();
   else if (drTab === 'account') b.innerHTML = viewAccount();
@@ -5342,6 +5394,345 @@ function viewReports(){
   });
   return h;
 }
+/* ============================================================
+   مكتبة الأعمال — كل اللي اتعمل لكل براند، في مكان واحد.
+   المكتبة هي البيت، والتسليمات بقت تاب جواها.
+   مفيش حاجة جديدة بتتخزن هنا. العنصر واحد من تلاتة، وكلهم من مفاتيح موجودة في التطبيق:
+     1. بند في بلان المحتوى وله صف تسليم واحد على الأقل (جزء)
+        deliveries.task_id → tasks.data.planId → clients.data.contentPlan.items[].id
+     2. بلان PDF: صف تسليم نوعه plan (أو ملفه PDF) → deliveries.client_id
+     3. ملف اتبعت في محادثة ومبقاش له صف تسليم → messages.data.workspace → صف clients
+   وحالة العنصر بتتحسب كل مرة من حالات أجزائه ومن قرار العميل المسجل عليهم.
+   المرفوض ما بيتشالش: بيبقى عنصر بحالته، والنسخ القديمة بتبان جواه.
+   ============================================================ */
+const LB_STATE = [
+  { k:'approved', l:'اتعتمد',      c:'#2fbf71' },
+  { k:'changes',  l:'مطلوب تعديل', c:'#e6b64c' },
+  { k:'rejected', l:'مرفوض',       c:'#ff6b6b' },
+  { k:'noanswer', l:'من غير رد',   c:'#8fa3bc' },
+  { k:'wip',      l:'لسه بيتعمل',  c:'#4f8df0' }
+];
+const LB_SENDABLE = ['ready', 'approved', 'sent'];
+/* tab: 'all' = كل الأعمال, 'deliv' = التسليمات. acc = براند, state = فلتر الحالة, q = البحث */
+const LB = { tab:'all', acc:'', state:'', q:'' };
+
+function lbStateMeta(k){
+  const hit = LB_STATE.filter(function(s){ return s.k === k; })[0];
+  return hit || { k:k, l:(String(k || '').trim() || 'بدون حالة'), c:'#8fa3bc' };
+}
+/* قرار العميل على الجزء الواحد، من نفس التلات أماكن اللي شريط الموافقة وكارت البوست بيقروا منها:
+   عمود الصف نفسه، data.review، وسجل الصف. */
+function lbDecision(p){
+  const d = p || {};
+  if (d.review_decision) return String(d.review_decision);
+  if (d.review && d.review.decision) return String(d.review.decision);
+  const h = Array.isArray(d.history) ? d.history : [];
+  for (let i = h.length - 1; i >= 0; i--){
+    const x = h[i] || {};
+    const v = x.decision || x.d || x.action;
+    if (v) return String(v);
+  }
+  return '';
+}
+function lbDecisionAt(p){
+  const d = p || {};
+  if (d.review && d.review.at){ const t = Date.parse(d.review.at); if (!isNaN(t)) return t; }
+  if (d.reviewed_at){ const t = Date.parse(d.reviewed_at); if (!isNaN(t)) return t; }
+  const h = Array.isArray(d.history) ? d.history : [];
+  for (let i = h.length - 1; i >= 0; i--){
+    const x = h[i] || {};
+    if (x.decision || x.d || x.action) return Number(x.ts) || 0;
+  }
+  return 0;
+}
+/* جاهز = التصميم والكابشن الاتنين على حالة تتبعت. التقرير استثناء: مفيش له تصميم،
+   فالكابشن لوحده هو الشغل. ده اختبار الحالة بس؛ بورد التسليمات بيزيد عليه
+   قراءة ملف الكابشن نفسه، وده محتاج الملف. */
+function lbReady(parts, it){
+  const pick = dvPick(parts || []);
+  const ok = function(p){ return !!(p && LB_SENDABLE.indexOf(String(p.status)) >= 0); };
+  const v = ok(pick.visual), c = ok(pick.content);
+  const onlyContent = String((it && it.type) || '') === 'report';
+  return { visual:v, caption:c, onlyContent:onlyContent, done:(onlyContent ? c : (v && c)), pick:pick };
+}
+/* قرار العميل على البند: الأحدث هو اللي بيتقرا. لو مفيش قرار خالص:
+   البند الكامل «من غير رد»، والبند اللي كل أجزاءه مرفوضة «مرفوض»، والباقي «لسه بيتعمل». */
+function lbItemState(parts, ready){
+  const decs = [];
+  (parts || []).forEach(function(p){
+    const d = lbDecision(p);
+    if (d === 'approved' || d === 'rejected' || d === 'changes') decs.push({ d:d, at:lbDecisionAt(p) });
+  });
+  if (decs.length){
+    decs.sort(function(x, y){ return (y.at || 0) - (x.at || 0); });
+    return decs[0].d;
+  }
+  if (ready) return 'noanswer';
+  const list = parts || [];
+  const rej = list.filter(function(p){ return String(p.status) === 'rejected'; });
+  if (rej.length && rej.length === list.length) return 'rejected';
+  return 'wip';
+}
+/* البلان: اتعتمد من contentPlan.approved، وإلا مفيش اعتماد متسجل */
+function lbPlanState(a, row){
+  const cp = a && a.contentPlan;
+  if (cp && cp.approved) return 'approved';
+  if (String((row && row.status) || '') === 'rejected') return 'rejected';
+  return 'noanswer';
+}
+/* ملفات اتبعت في المحادثة ومبقى لها صف تسليم. البراند هو workspace الرسالة،
+   وده المفتاح اللي التطبيق بيفلتر بيه المحادثة نفسها. */
+function lbChatEntries(a){
+  const out = [], seen = {};
+  (DB.people || []).forEach(function(p){
+    (p.chat || []).forEach(function(m){
+      if (!m || !m.filePath) return;
+      if (wsOf(m) !== a.id) return;
+      if (dvFor(m)) return;                       /* ليه صف تسليم — بيظهر كعنصر التسليم */
+      if (seen[m.filePath]) return;
+      seen[m.filePath] = 1;
+      const dec = lbDecision(m);
+      out.push({ kind:'chat', a:a, id:m.id, msg:m, person:p,
+        date:(m.ts ? new Date(m.ts).toISOString().slice(0, 10) : ''),
+        label:(m.fileName || 'ملف'), title:(m.title || m.text || ''),
+        state:(dec === 'approved' || dec === 'rejected' || dec === 'changes') ? dec : 'noanswer' });
+    });
+  });
+  return out;
+}
+function lbEntries(a){
+  const out = [];
+  const rows = (DB.deliveries || []).filter(function(d){ return d && d.accountId === a.id; });
+  rows.filter(function(d){ return dvIsPlan(d); }).forEach(function(p){
+    out.push({ kind:'plan', a:a, id:p.id, row:p, date:(p.date || ''),
+      label:'بلان المحتوى', title:(p.title || ''),
+      old:(String(p.stage || '') === 'superseded' || !!p.superseded_by),
+      state:lbPlanState(a, p) });
+  });
+  dvClientItems(a).forEach(function(it){
+    const bag = dvPartsOfItem(it);
+    if (!bag.parts.length) return;                 /* مفيش حاجة اتعملت: البند مكانه البلان والتقارير */
+    const ready = lbReady(bag.parts, it);
+    out.push({ kind:'item', a:a, id:it.id, it:it, parts:bag.parts, ready:ready,
+      date:(it.date || ''), label:dvItemLabel(it), title:(it.title || ''),
+      state:lbItemState(bag.parts, ready.done) });
+  });
+  return out.concat(lbChatEntries(a));
+}
+/* كل البراندات، وكل عدد على الشاشة بيتحسب من نفس الليسته دي */
+function lbAll(){
+  const accs = scopedAccounts();
+  const per = accs.map(function(a){
+    const items = dvClientItems(a);
+    const entries = lbEntries(a);
+    const madeItems = entries.filter(function(e){ return e.kind === 'item'; }).length;
+    return { a:a, entries:entries, planCount:items.length, notMade:Math.max(0, items.length - madeItems) };
+  });
+  let total = 0, deliv = 0;
+  per.forEach(function(x){
+    total += x.entries.length;
+    deliv += x.entries.filter(function(e){ return e.kind !== 'chat'; }).length;
+  });
+  /* total = كل حاجة في المكتبة (بما فيها ملفات المحادثة)
+     deliv = اللي ليه صف تسليم، وهو نفس اللي تاب التسليمات بيعرضه */
+  return { accs:accs, per:per, total:total, deliv:deliv };
+}
+function lbDate(e){ return e.date ? String(e.date).split('-').reverse().join('/') : ''; }
+function lbHay(e){
+  const bits = [e.a && e.a.name, e.label, e.title, e.state, lbStateMeta(e.state).l];
+  if (e.kind === 'item'){
+    (e.parts || []).forEach(function(p){ bits.push(p.title, p.note, (p._file || {}).name); });
+  } else if (e.kind === 'chat'){
+    bits.push((e.msg && e.msg.fileName), (e.person && e.person.name));
+  } else if (e.kind === 'plan'){
+    bits.push((e.row && e.row.title), 'PDF', 'بلان');
+  }
+  return bits.filter(Boolean).join(' ').toLowerCase();
+}
+function lbKindWord(e){
+  if (e.kind === 'item') return dvItemKind(e.it);
+  if (e.kind === 'plan') return 'PDF';
+  const k = delivFileKind((e.msg && e.msg.filePath) || '');
+  return DV_KIND_LABEL[k] || 'ملف';
+}
+function lbPartsWord(e){
+  if (e.kind !== 'item') return '';
+  if (e.ready.onlyContent) return '';
+  const bits = [];
+  bits.push(e.ready.visual ? 'تصميم' : 'مفيش تصميم');
+  bits.push(e.ready.caption ? 'كابشن' : 'مفيش كابشن');
+  return bits.join(' + ');
+}
+function lbPartLine(p){
+  const st = delivStatus(p.status);
+  const dec = lbDecision(p);
+  const decL = dec === 'approved' ? 'العميل وافق' : dec === 'changes' ? 'العميل طلب تعديل' : dec === 'rejected' ? 'العميل رفض' : '';
+  return '<div class="lb-p">' +
+    '<b>' + esc(dvPartLabel(p)) + '</b>' +
+    '<em style="color:' + st.c + '">' + esc(st.l) + '</em>' +
+    (p.date ? '<span>' + esc(String(p.date).split('-').reverse().join('/')) + '</span>' : '') +
+    (decL ? '<i class="' + (dec === 'approved' ? 'ok' : 'bad') + '">' + esc(decL) + '</i>' : '') +
+    ((p._file && p._file.name) ? '<span class="lb-fn">' + esc(p._file.name) + '</span>' : '') +
+    '<button class="lb-open sm" data-act="lb-open" data-dl="' + esc(p.id) + '">افتح</button>' +
+  '</div>';
+}
+function lbDetailsHTML(e){
+  let h = '<div class="lb-d hide" id="lbd-' + esc(e.id) + '">';
+  if (e.kind === 'item'){
+    const chosen = e.ready.pick;
+    const dec = lbDecision(chosen.visual) || lbDecision(chosen.content);
+    h += '<div class="lb-sec">قرار العميل: ' +
+      (dec === 'approved' ? 'اتعتمد' : dec === 'changes' ? 'طلب تعديل' : dec === 'rejected' ? 'رفض' : 'مفيش قرار متسجل') + '</div>';
+    if (chosen.visual) h += lbPartLine(chosen.visual);
+    if (chosen.content) h += lbPartLine(chosen.content);
+    (chosen.history || []).forEach(function(p){
+      h += lbPartLine(p);
+    });
+    if (!chosen.visual && !chosen.content) h += '<div class="lb-note">مفيش ملفات على البند ده.</div>';
+    h += '<div class="lb-note"><button data-act="lb-deliv" data-acc="' + esc(e.a.id) + '">شوفها في التسليمات</button></div>';
+  } else if (e.kind === 'plan'){
+    const st = delivStatus(e.row.status);
+    h += '<div class="lb-sec">حالة الملف: ' + esc(st.l) + (e.old ? ' · نسخة قديمة، اتحل مكانها نسخة أحدث' : '') + '</div>';
+    const bytes = (e.row._file && e.row._file.size) || 0;
+    const pages = (e.row.data && e.row.data.pages) || e.row.pages || 0;
+    const bits = [];
+    if (pages) bits.push(pages + ' صفحة');
+    if (bytes) bits.push(bytes >= 1000000 ? (bytes / 1000000).toFixed(1) + ' م.ب' : Math.round(bytes / 1000) + ' ك.ب');
+    const cp = e.a && e.a.contentPlan;
+    bits.push(cp && cp.approved ? 'الاعتماد متسجل' : 'مفيش اعتماد متسجل على البلان');
+    h += '<div class="lb-note">' + bits.map(esc).join(' · ') + '</div>';
+  } else {
+    const who = (e.person && e.person.name) ? e.person.name : '';
+    h += '<div class="lb-sec">اتبعت في المحادثة' + (who ? ' — ' + esc(who) : '') + '</div>';
+    h += '<div class="lb-note">الملف ده مش متسجل كتسليم على بند في البلان، فمكانه هنا عشان ما يضيعش.</div>';
+    h += '<div class="lb-note"><button data-act="lb-openchat" data-msg="' + esc(e.id) + '">افتح الملف</button></div>';
+  }
+  h += '</div>';
+  return h;
+}
+function lbCardHTML(e, showBrand){
+  const st = lbStateMeta(e.state);
+  const meta = [];
+  const when = lbDate(e);
+  if (when) meta.push('<span>' + esc(when) + '</span>');
+  if (showBrand) meta.push('<span>' + esc(e.a.name || '') + '</span>');
+  meta.push('<span>' + esc(lbKindWord(e)) + '</span>');
+  if (e.kind === 'item' && Array.isArray(e.it.platforms) && e.it.platforms.length){
+    meta.push('<span>' + esc(e.it.platforms.filter(Boolean).join(' · ')) + '</span>');
+  }
+  if (e.kind === 'chat') meta.push('<span>من المحادثة</span>');
+  if (e.old) meta.push('<span>نسخة قديمة</span>');
+  const word = lbPartsWord(e);
+  if (word) meta.push('<span>' + esc(word) + '</span>');
+  let h = '<div class="lb-card">';
+  h += '<div class="lb-h"><b>' + esc(e.label) + '</b>' +
+    '<em class="lb-st" style="color:' + st.c + ';border-color:' + st.c + '55;background:' + st.c + '1f">' + esc(st.l) + '</em></div>';
+  h += '<div class="lb-m">' + meta.join('') + '</div>';
+  if (e.title) h += '<div class="lb-t">' + esc(e.title) + '</div>';
+  h += '<div class="lb-acts">';
+  if (e.kind === 'chat') h += '<button class="lb-open" data-act="lb-openchat" data-msg="' + esc(e.id) + '">افتح الملف</button>';
+  else if (e.kind === 'plan') h += '<button class="lb-open" data-act="lb-open" data-dl="' + esc(e.row.id) + '">افتح البلان</button>';
+  else {
+    const p = e.ready.pick.visual || e.ready.pick.content;
+    h += '<button class="lb-open"' + (p ? ' data-act="lb-open" data-dl="' + esc(p.id) + '"' : '') + '>افتح ' + esc(p ? dvPartLabel(p) : 'الملف') + '</button>';
+  }
+  h += '<button class="lb-more" data-act="lb-more" data-id="' + esc(e.id) + '">التفاصيل</button>';
+  h += '</div>';
+  h += lbDetailsHTML(e);
+  h += '</div>';
+  return h;
+}
+function viewLibrary(){
+  const all = lbAll();
+  /* العدد في الهيدر بيمشي مع التاب: كل الأعمال بيعد كل حاجة، والتسليمات بيعد اللي ليه صف تسليم.
+     كده كل تاب بيجمع لرقمه هو، ومفيش رقمين مختلفين في نفس الإطار. */
+  const headN = LB.tab === 'deliv' ? all.deliv : all.total;
+  const headL = LB.tab === 'deliv' ? 'تسليم في المكتبة' : 'حاجة في المكتبة';
+  let h = '<div class="lb-top"><b>' + headN + ' ' + headL + '</b><span>· ' + all.accs.length + ' براند</span></div>';
+  h += '<div class="lb-tabs">' +
+    '<button class="lb-tab' + (LB.tab === 'deliv' ? '' : ' on') + '" data-act="lb-tab" data-id="all">كل الأعمال</button>' +
+    '<button class="lb-tab' + (LB.tab === 'deliv' ? ' on' : '') + '" data-act="lb-tab" data-id="deliv">التسليمات</button>' +
+  '</div>';
+  if (LB.tab === 'deliv') return h + viewDeliv();
+
+  const q = String(LB.q || '').trim().toLowerCase();
+  const scoped = all.per.filter(function(x){ return !LB.acc || x.a.id === LB.acc; });
+  const inScope = [];
+  scoped.forEach(function(x){ x.entries.forEach(function(e){ inScope.push(e); }); });
+  const byState = {};
+  LB_STATE.forEach(function(s){ byState[s.k] = 0; });
+  inScope.forEach(function(e){ if (byState[e.state] != null) byState[e.state]++; });
+  const shown = inScope.filter(function(e){
+    if (LB.state && e.state !== LB.state) return false;
+    if (q && !lbHit(lbHay(e), q)) return false;
+    return true;
+  });
+
+  h += '<div class="lb-search"><input id="lb-q" value="' + esc(LB.q) + '" placeholder="دوّر: براند، «بوست 3»، اسم ملف، عنوان…" autocomplete="off"></div>';
+  h += '<div class="dv-chips">' +
+    '<button class="dv-chip' + (LB.acc ? '' : ' on') + '" data-act="lb-acc" data-id="">كل البراندات<i>' + inScope.length + '</i></button>' +
+    all.per.map(function(x){
+      const n = x.entries.length;
+      return '<button class="dv-chip' + (LB.acc === x.a.id ? ' on' : '') + '" data-act="lb-acc" data-id="' + esc(x.a.id) + '">' +
+        esc(x.a.name || 'بدون اسم') + '<i>' + n + '</i></button>';
+    }).join('') + '</div>';
+  h += '<div class="dv-chips">' +
+    '<button class="dv-chip' + (LB.state ? '' : ' on') + '" data-act="lb-state" data-id="">الكل<i>' + inScope.length + '</i></button>' +
+    LB_STATE.map(function(s){
+      return '<button class="dv-chip' + (LB.state === s.k ? ' on' : '') + '" data-act="lb-state" data-id="' + s.k + '">' +
+        esc(s.l) + '<i>' + (byState[s.k] || 0) + '</i></button>';
+    }).join('') + '</div>';
+  h += '<div class="lb-legend">«من غير رد» = اتعمل ومفيش قرار من العميل متسجل عليه. المرفوض ما بيتشالش من المكتبة.</div>';
+
+  /* نفس حارس بورد التسليمات: الأعداد على الشاشة لازم تضيف لمجموع العناصر */
+  try {
+    const sum = LB_STATE.reduce(function(n, s){ return n + (byState[s.k] || 0); }, 0);
+    const bad = [];
+    if (sum !== inScope.length) bad.push('حالات ' + sum + ' ≠ عناصر ' + inScope.length);
+    const unknown = inScope.filter(function(e){ return !lbStateMeta(e.state).k || byState[e.state] == null; }).length;
+    if (unknown) bad.push('عناصر من غير حالة ' + unknown);
+    if (bad.length){
+      console.error('[lb] count mismatch', bad);
+      h += '<div class="dv-bad">عدّادات مش متطابقة — ' + esc(bad.join(' · ')) + '</div>';
+    }
+  } catch(e){}
+
+  if (!all.accs.length) return h + '<div class="empty"><b>مفيش براندات لسه</b>لما يبقى فيه عميل، كل اللي اتعمل له بيتجمع هنا — ويفضل موجود حتى لو اترفض أو محدش رد.</div>';
+  if (!all.total) return h + '<div class="empty"><b>المكتبة فاضية</b>مفيش حاجة اتعملت لسه. أول تصميم أو كابشن أو بلان بيتسجل هنا أوتوماتيك، وبيان معاه حالته.</div>';
+  if (!shown.length) return h + '<div class="empty"><b>مفيش حاجة بالفلتر ده</b>جرّب براند تاني، أو شيل فلتر الحالة.</div>';
+
+  const showBrand = !LB.acc;
+  const order = ['approved', 'changes', 'rejected', 'noanswer', 'wip'];
+  scoped.forEach(function(x){
+    const list = shown.filter(function(e){ return e.a.id === x.a.id; });
+    if (!list.length) return;
+    list.sort(function(A, B){
+      if (String(B.date) !== String(A.date)) return String(B.date).localeCompare(String(A.date));
+      const ka = order.indexOf(A.state), kb = order.indexOf(B.state);
+      return (ka < 0 ? 9 : ka) - (kb < 0 ? 9 : kb);
+    });
+    h += '<div class="lb-grp"><b>' + esc(x.a.name || 'بدون اسم') + '</b><i></i><span>' + list.length + '</span></div>';
+    list.forEach(function(e){ h += lbCardHTML(e, showBrand); });
+    if (x.notMade) h += '<div class="lb-note">' + x.notMade + ' بند في بلان الشهر لسه ما اتعملش — مكانهم في التقارير، مش هنا.</div>';
+  });
+  return h;
+}
+/* بحث واحد، نفس اللي بورد التسليمات بيستخدمه */
+function lbHit(hay, q){ return String(hay || '').toLowerCase().indexOf(q) >= 0; }
+async function lbOpenChat(msgId){
+  const hit = msgById(msgId);
+  if (!hit || !hit.m || !hit.m.filePath){ toast('الملف مش موجود'); return; }
+  try {
+    const url = await delivSignedUrl(hit.m.filePath, 600);
+    window.open(url, '_blank', 'noopener');
+  } catch(e){ toast('مش قادر أفتح الملف'); }
+}
+/* الدخول للمكتبة من أي مكان: التاب بيتحدد قبل ما الدرج يفتح */
+function openLibrary(tab){
+  LB.tab = tab || 'all';
+  openDrawer('library');
+}
+
 const DEPT_AR = { ops:'التشغيل', dev:'التطوير', sales:'المبيعات', accounts:'الحسابات', hr:'الموارد البشرية' };
 function deptName(id){
   if (!id) return '';
@@ -7165,7 +7556,7 @@ $('#dr-body').addEventListener('click', e => {
   const row = e.target.closest('[data-menu]');
   if (row){ kitEdit = false; pubEdit = false; menuGo(row.dataset.menu); return; }
   const rep = e.target.closest('[data-act="rep-open"]');
-  if (rep){ delivFilter.acc = rep.dataset.id || ''; openSection('deliv'); return; }
+  if (rep){ delivFilter.acc = rep.dataset.id || ''; LB.tab = 'deliv'; openSection('library'); return; }
 });
 $('#dr-back').addEventListener('click', () => { drawerUp(); });
 $('#dr-close').addEventListener('click', closeDrawer);
@@ -7239,6 +7630,14 @@ $('#dr-body').addEventListener('click', e => {
   if (act === 'dv-open'){ dvOpen(b.dataset.dl); return; }
   if (act === 'dv-more'){ const box = $('#dvm-' + b.dataset.dl); if (box) box.classList.toggle('hide'); return; }
   if (act === 'dv-acc'){ delivFilter.acc = b.dataset.id || ''; renderDrawer(); return; }
+  if (act === 'lb-tab'){ LB.tab = b.dataset.id === 'deliv' ? 'deliv' : 'all'; renderDrawer(); const lbd0 = $('#dr-body'); if (lbd0) lbd0.scrollTop = 0; return; }
+  if (act === 'lb-acc'){ LB.acc = b.dataset.id || ''; renderDrawer(); const lbd1 = $('#dr-body'); if (lbd1) lbd1.scrollTop = 0; return; }
+  if (act === 'lb-state'){ const lsid = b.dataset.id || ''; LB.state = (LB.state === lsid ? '' : lsid); renderDrawer(); return; }
+  if (act === 'lb-more'){ const lbcard = b.closest('.lb-card'); const lbe = lbcard ? lbcard.querySelector('.lb-d') : null;
+    if (lbe){ lbe.classList.toggle('hide'); b.textContent = lbe.classList.contains('hide') ? 'التفاصيل' : 'اقفل'; } return; }
+  if (act === 'lb-open'){ dvOpen(b.dataset.dl); return; }
+  if (act === 'lb-openchat'){ lbOpenChat(b.dataset.msg); return; }
+  if (act === 'lb-deliv'){ LB.tab = 'deliv'; delivFilter.acc = b.dataset.acc || ''; dvKind = ''; dvState = 'all'; dvQ = ''; renderDrawer(); return; }
   if (act === 'dv-kind'){ dvKind = b.dataset.id || ''; renderDrawer(); return; }
   if (act === 'dv-state'){ const sid = b.dataset.id || ''; dvState = (dvState === sid ? 'all' : sid); renderDrawer(); return; }
   if (act === 'kit-edit'){ kitEdit = true; renderDrawer(); return; }
@@ -10293,7 +10692,7 @@ $$('#bottomnav .nav').forEach(b => {
     closeSheet(); closeDrawer();
     if (n === 'office'){ setNav('office'); PRESETS.overview(); }
     if (n === 'map'){ setNav('map'); PRESETS.map(); }
-    if (n === 'deliv'){ setNav('deliv'); openDrawer('deliv'); }
+    if (n === 'deliv'){ setNav('deliv'); openLibrary('deliv'); }
     if (n === 'client'){ setNav(null); closeSheet(); openIntake(null); }
     if (n === 'convo'){ setNav('convo'); openConvo(); }
   });
@@ -11367,7 +11766,18 @@ function viewPerms(){
 /* search as he types, without re-rendering the whole drawer on every keystroke */
 document.addEventListener('input', function(e){
   const el = e.target;
-  if (!el || el.id !== 'dv-q') return;
+  if (!el) return;
+  if (el.id === 'lb-q'){
+    LB.q = el.value || '';
+    clearTimeout(window.__lbqT);
+    window.__lbqT = setTimeout(function(){
+      renderDrawer();
+      const box = document.getElementById('lb-q');
+      if (box){ box.focus(); try { box.setSelectionRange(box.value.length, box.value.length); } catch(err){} }
+    }, 260);
+    return;
+  }
+  if (el.id !== 'dv-q') return;
   dvQ = el.value || '';
   clearTimeout(window.__dvqT);
   window.__dvqT = setTimeout(function(){
