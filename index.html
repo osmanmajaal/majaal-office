@@ -824,7 +824,8 @@ const ROOMS = [
   { id:'meeting',    name:'قاعة الاجتماعات',   x: 6.8, z:-4.8, look:[ 6.8, 0.8, -4.6], r:6.6 },
   { id:'hr',         name:'مكتب HR',           x:-6.8, z: 4.8, look:[-6.8, 0.9,  4.6], r:6.0 },
   { id:'accounting', name:'المحاسبة',          x:-7.2, z: 0.0, look:[-6.2, 0.9,  0.0], r:5.2 },
-  { id:'lounge',     name:'الاستقبال والراحة',  x: 6.9, z: 4.8, look:[ 6.9, 0.7,  4.6], r:6.0 },
+  { id:'garage',     name:'الجراج',            x: 6.8, z: 4.8, look:[ 6.8, 0.9,  4.6], r:6.0 },
+  { id:'reception',  name:'الاستقبال',         x:-2.6, z: 5.3, look:[-2.6, 0.9,  5.0], r:6.0 },
   { id:'deliveries', name:'غرفة التسليمات',     x: 6.8, z: 0.0, look:[ 6.7, 0.85, 0.3], r:5.0, th:-0.62 },
   { id:'open',       name:'مساحة العمل',       x: 0.0, z: 0.0, look:[ 0.0, 0.8,  0.0], r:10.5 }
 ];
@@ -1538,7 +1539,7 @@ const zones = [
   { x:6.8,  z:-4.8, w:4.4, d:4.4, c:0x2b323d, label:'قاعة الاجتماعات' },
   { x:-6.8, z:4.8,  w:4.4, d:4.4, c:0x243733, label:'HR' },
   { x:-6.8, z:0,    w:4.4, d:5.2, c:0x1e2a3c, label:'المحاسبة' },
-  { x:6.8,  z:4.8,  w:4.4, d:4.4, c:0x6d5136, label:'الاستقبال' },
+  { x:6.8,  z:4.8,  w:4.4, d:4.4, c:0x2f353d, label:'' },
   { x:6.8,  z:0,    w:4.4, d:5.2, c:0x12313f, label:'غرفة التسليمات' }
 ];
 const floorGeo = new THREE.PlaneGeometry(1, 1);
@@ -1673,8 +1674,7 @@ function logoPlate(w, h, x, y, z, ry, plate){
   m.position.z = 0.008; g.add(m);
   return g;
 }
-logoPlate(1.45, 1.45, 5.7, 2.06, D / 2 - 0.04, Math.PI);      // wall behind reception
-logoPlate(0.62, 0.62, 5.7, 0.60, 6.62, 0, false);             // reception counter front
+/* the brand plates are on the new reception wall, built by the garage block */
 
 /* ---------- wall art ---------- */
 function mountArt(tex, w, h, x, y, z, ry, framed){
@@ -1921,8 +1921,10 @@ mountArt(texAds,    1.55, 2.06,  3.15, 1.62, -D / 2 + 0.06, 0);
 mountArt(texCode,   1.55, 1.14, -W / 2 + 0.06, 1.86, -3.55, Math.PI / 2);
 mountArt(texSocial, 1.30, 1.65, -W / 2 + 0.06, 1.86,  5.30, Math.PI / 2);
 mountArt(texPlan,   2.45, 1.42, -6.30, 1.80, D / 2 - 0.06, Math.PI, false);
-mountArt(texBrand,  1.25, 1.66, -2.85, 1.78, D / 2 - 0.06, Math.PI);
-mountArt(texReels,  1.05, 1.40,  2.55, 1.80, D / 2 - 0.06, Math.PI);
+/* these two lived on the front wall, which the default camera looks at from outside,
+   so they were seen from behind; they hang on the side wall instead */
+mountArt(texBrand,  1.25, 1.66, -W / 2 + 0.06, 1.78, -1.20, Math.PI / 2);
+mountArt(texReels,  1.05, 1.40, -W / 2 + 0.06, 1.80,  0.60, Math.PI / 2);
 mountArt(texSocial, 1.60, 1.05,  8.94, 2.16,  4.90, -Math.PI / 2);
 
 /* ===== f3.js ===== */
@@ -1988,25 +1990,6 @@ box(0.9, 0.05, 0.6, 0x6b4f33, -5.6, 0.42, 6.2);
 box(0.5, 1.3, 0.6, 0x2a3a52, -8.6, 0.65, 1.95);
 box(0.55, 0.5, 0.45, 0x3a4a63, -5.3, 0.25, 1.7);
 plant(-5.2, -2.1, 0.9);
-
-/* reception + lounge */
-rug(6.9, 4.9, 3.4, 2.6, 0x8a6a44);
-box(1.0, 0.36, 2.2, 0x3a4a63, 8.35, 0.28, 4.9);
-box(0.26, 0.62, 2.2, 0x33445e, 8.7, 0.66, 4.9);
-box(1.0, 0.32, 0.26, 0x33445e, 8.35, 0.62, 3.86);
-box(1.0, 0.32, 0.26, 0x33445e, 8.35, 0.62, 5.94);
-box(0.42, 0.14, 0.42, 0xe6b64c, 8.3, 0.5, 4.4);
-box(0.9, 0.06, 1.3, 0x6b4f33, 7.0, 0.4, 4.9);
-box(0.07, 0.38, 0.07, 0x4a3826, 6.65, 0.2, 4.4);
-box(0.07, 0.38, 0.07, 0x4a3826, 7.35, 0.2, 4.4);
-box(0.07, 0.38, 0.07, 0x4a3826, 6.65, 0.2, 5.4);
-box(0.07, 0.38, 0.07, 0x4a3826, 7.35, 0.2, 5.4);
-box(1.9, 1.02, 0.5, 0x2f4058, 5.7, 0.51, 6.35);
-box(2.0, 0.07, 0.58, 0xc79a37, 5.7, 1.05, 6.35);
-box(0.5, 0.36, 0.03, 0x111a26, 4.9, 0.62, 6.62);
-box(0.46, 0.32, 0.02, 0x2f6fb8, 4.9, 0.62, 6.60);
-plant(8.5, 6.4, 1.15);
-plant(4.95, 3.0, 0.85);
 
 /* entrance hall */
 rug(0, 6.45, 3.0, 0.9, 0x1b3a5e);
@@ -2120,6 +2103,205 @@ function refreshDeliveryRoom(){
   });
   if (delivRefreshUI && $('#drawer').classList.contains('open')) delivRefreshUI();
 }
+
+const GARAGE = (function(){
+  const CX = 6.80, CZ = 4.80;                       /* room centre: x 4.6..9.0, z 2.6..7.0 */
+  const STAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.80, metalness: 0.06 });
+  const V = new THREE.Vector3(0, 1, 0);
+
+  /* ---- part list, baked into a few meshes: the room costs 4 draws, not 60 ---- */
+  function partList(){
+    const L = [];
+    L.box = (w, h, d, c, x, y, z, rx, ry, rz) => L.push({ geo: new THREE.BoxGeometry(w, h, d), color: c, m: pm(x, y, z, 1, 1, 1, rx, ry, rz) });
+    L.cyl = (rt, rb, h, seg, c, x, y, z, rx, ry, rz) => L.push({ geo: new THREE.CylinderGeometry(rt, rb, h, seg), color: c, m: pm(x, y, z, 1, 1, 1, rx, ry, rz) });
+    L.sph = (r, c, x, y, z, sx, sy, sz) => L.push({ geo: new THREE.SphereGeometry(r, 12, 9), color: c, m: pm(x, y, z, sx || 1, sy || 1, sz || 1) });
+    return L;
+  }
+  function bake(list, parent){
+    const m = new THREE.Mesh(bakeParts(list), STAT);
+    m.castShadow = true; m.receiveShadow = true;
+    (parent || scene).add(m); return m;
+  }
+
+  /* ---- 1 · the concrete slab: joints, the car's bay, an oil stain ---- */
+  const concTex = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#3b424b'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2400; i++){
+      const a = Math.random();
+      g.fillStyle = a > 0.5 ? 'rgba(255,255,255,' + (0.02 + a * 0.05) + ')' : 'rgba(0,0,0,' + (0.03 + a * 0.07) + ')';
+      const r = 1 + Math.random() * 2.4;
+      g.fillRect(Math.random() * w, Math.random() * h, r, r);
+    }
+    g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(0, h * 0.5); g.lineTo(w, h * 0.5); g.stroke();
+    /* the bay the car sits in, and the bike's corner */
+    g.strokeStyle = 'rgba(230,182,76,0.80)'; g.lineWidth = 9;
+    g.beginPath();
+    g.moveTo(w * 0.44, h * 0.06); g.lineTo(w * 0.44, h * 0.94);
+    g.moveTo(w * 0.91, h * 0.06); g.lineTo(w * 0.91, h * 0.94);
+    g.moveTo(w * 0.44, h * 0.06); g.lineTo(w * 0.91, h * 0.06);
+    g.stroke();
+    const o = g.createRadialGradient(w * 0.60, h * 0.62, 4, w * 0.60, h * 0.62, 62);
+    o.addColorStop(0, 'rgba(6,8,10,0.50)'); o.addColorStop(1, 'rgba(6,8,10,0)');
+    g.fillStyle = o; g.beginPath(); g.ellipse(w * 0.60, h * 0.62, 66, 46, 0.3, 0, 6.3); g.fill();
+  });
+  const slab = new THREE.Mesh(new THREE.PlaneGeometry(4.28, 4.28), new THREE.MeshStandardMaterial({ map: concTex, roughness: 0.96 }));
+  slab.rotation.x = -Math.PI / 2; slab.position.set(CX, 0.005, CZ); slab.receiveShadow = true; scene.add(slab);
+
+  /* ---- 2 · the drive outside the door, so a car has somewhere to go ---- */
+  const out = partList();
+  out.box(4.40, 0.34, 3.50, 0x3b424b, CX, -0.17, 8.75);          /* apron slab, top at y 0 */
+  out.box(0.14, 0.10, 3.50, 0x2b323b, 4.67, 0.05, 8.75);
+  out.box(0.14, 0.10, 3.50, 0x2b323b, 8.93, 0.05, 8.75);
+  out.box(4.40, 0.10, 0.14, 0x2b323b, CX, 0.05, 10.43);
+  out.box(0.06, 0.014, 1.30, 0x8a7238, 6.95, 0.008, 8.35);       /* bay line on the apron */
+  out.box(0.06, 0.014, 1.30, 0x8a7238, 8.55, 0.008, 8.35);
+
+  /* ---- 3 · the roller shutter, rolled up so the opening is clear ---- */
+  out.cyl(0.17, 0.17, 3.64, 16, 0x4c545f, CX, 2.44, 6.88, 0, 0, Math.PI / 2);
+  out.box(3.64, 0.10, 0.30, 0x3a424c, CX, 2.28, 6.88);            /* the lip of the roll */
+  out.box(0.13, 2.34, 0.20, 0x39414b, 5.00, 1.17, 6.88);          /* side tracks */
+  out.box(0.13, 2.34, 0.20, 0x39414b, 8.60, 1.17, 6.88);
+  out.box(3.86, 0.24, 0.22, 0x2b333c, CX, 2.66, 6.88);            /* lintel */
+  out.box(3.90, 0.05, 0.24, 0xc79a37, CX, 2.80, 6.88);            /* brass line, same as the walls */
+  out.box(3.70, 0.02, 0.18, 0x6b727c, CX, 0.010, 6.86);           /* threshold */
+
+  /* ---- 4 · the workshop: bench, tool board, tyres, drum ---- */
+  out.box(0.46, 0.07, 1.80, 0x6b4f33, 4.98, 0.86, 4.00);          /* bench top */
+  out.box(0.40, 0.04, 1.70, 0x3a4450, 4.98, 0.30, 4.00);          /* shelf */
+  [[4.80, 3.16], [4.80, 4.84], [5.16, 3.16], [5.16, 4.84]].forEach(l => {
+    out.box(0.05, 0.82, 0.05, 0x2b333c, l[0], 0.41, l[1]);
+  });
+  out.box(0.16, 0.14, 0.22, 0x5a636e, 4.98, 0.96, 3.32);          /* vice */
+  out.box(0.34, 0.20, 0.46, 0x8c3b2f, 4.98, 0.99, 4.62);          /* toolbox */
+  out.box(0.36, 0.03, 0.48, 0xa94a3a, 4.98, 1.10, 4.62);
+  out.box(0.04, 0.03, 0.26, 0xb9c2cc, 4.90, 0.91, 3.95);          /* a tool left on the bench */
+  out.box(0.05, 0.92, 1.70, 0x2a3138, 8.94, 1.55, 4.60);          /* tool board */
+  out.box(0.03, 0.30, 0.05, 0xb9c2cc, 8.90, 1.62, 4.10);
+  out.box(0.03, 0.26, 0.06, 0x8d5a3b, 8.90, 1.55, 4.42);
+  out.box(0.03, 0.10, 0.34, 0xb9c2cc, 8.90, 1.74, 4.92);
+  out.box(0.03, 0.22, 0.12, 0xc79a37, 8.90, 1.48, 5.24);
+  [0.10, 0.30, 0.50].forEach(y => out.cyl(0.30, 0.30, 0.19, 14, 0x1a1d22, 4.95, y, 2.88));
+  out.cyl(0.19, 0.19, 0.56, 14, 0x2f6fb8, 5.38, 0.28, 3.55);
+  out.cyl(0.20, 0.20, 0.04, 14, 0x1b2735, 5.38, 0.47, 3.55);
+  out.cyl(0.20, 0.20, 0.04, 14, 0x1b2735, 5.38, 0.12, 3.55);
+  bake(out);
+
+  /* ---- 5 · the car: one bake in its own group, so it can leave and come back ---- */
+  function carGroup(){
+    const p = partList();
+    const PAINT = 0xc3ccd4, GLASS = 0x121c26, TYRE = 0x14171c, TRIM = 0x252c34;
+    p.box(1.60, 0.42, 3.30, PAINT, 0, 0.54, 0);              /* body, 0.33..0.75 */
+    p.box(1.64, 0.16, 3.02, 0x22282f, 0, 0.30, 0);           /* sill */
+    p.box(1.50, 0.09, 1.06, PAINT, 0, 0.79, 1.14);           /* bonnet */
+    p.box(1.50, 0.10, 0.86, PAINT, 0, 0.80, -1.22);          /* boot */
+    p.box(1.46, 0.34, 1.66, GLASS, 0, 0.93, -0.04);          /* glazing, 0.76..1.10 */
+    p.box(1.24, 0.10, 1.30, PAINT, 0, 1.14, -0.04);          /* roof, inset so the glass shows */
+    for (const sx of [-1, 1]){
+      p.box(0.11, 0.36, 0.11, PAINT, sx * 0.68, 0.93, 0.75); /* A pillars */
+      p.box(0.11, 0.36, 0.11, PAINT, sx * 0.68, 0.93, -0.83);/* C pillars */
+      for (const sz of [-1, 1]){
+        p.cyl(0.30, 0.30, 0.20, 14, TYRE, sx * 0.80, 0.30, sz * 1.05, 0, 0, Math.PI / 2);
+        p.cyl(0.13, 0.13, 0.22, 10, 0xb6bfc8, sx * 0.80, 0.30, sz * 1.05, 0, 0, Math.PI / 2);
+        p.box(0.06, 0.30, 0.76, TRIM, sx * 0.815, 0.45, sz * 1.05);   /* wheel arch */
+      }
+      p.box(0.30, 0.10, 0.05, 0xf6f2e2, sx * 0.52, 0.68, 1.65);
+      p.box(0.26, 0.10, 0.05, 0xc0392b, sx * 0.56, 0.70, -1.65);
+      p.box(0.14, 0.06, 0.06, PAINT, sx * 0.84, 0.92, 0.55);
+    }
+    p.box(0.80, 0.13, 0.04, 0x1b2735, 0, 0.58, 1.66);        /* grille */
+    p.box(1.58, 0.14, 0.10, TRIM, 0, 0.42, 1.63);
+    p.box(1.58, 0.14, 0.10, TRIM, 0, 0.42, -1.63);
+    p.box(0.30, 0.10, 0.03, 0xe8e8e8, 0, 0.46, 1.69);
+    const g = new THREE.Group();
+    g.add(bake(p, g));
+    g.position.set(7.75, 0, 4.45);
+    scene.add(g); return g;
+  }
+
+  /* ---- 6 · the scooter: the second set of wheels, for the second errand ---- */
+  function scootGroup(){
+    const p = partList();
+    p.cyl(0.20, 0.20, 0.09, 12, 0x14171c, 0, 0.20, 0.78, 0, 0, Math.PI / 2);
+    p.cyl(0.20, 0.20, 0.09, 12, 0x14171c, 0, 0.20, -0.74, 0, 0, Math.PI / 2);
+    p.box(0.30, 0.06, 0.56, 0x2b333c, 0, 0.34, -0.10);
+    p.box(0.34, 0.30, 0.58, 0x2f6fb8, 0, 0.56, -0.46);
+    p.box(0.30, 0.09, 0.52, 0x1b2735, 0, 0.77, -0.44);
+    p.box(0.07, 0.62, 0.07, 0x5a636e, 0, 0.52, 0.70, 0.16, 0, 0);
+    p.box(0.56, 0.05, 0.05, 0x2b333c, 0, 0.84, 0.63);
+    p.box(0.12, 0.12, 0.08, 0xf4f0e0, 0, 0.74, 0.79);
+    p.box(0.44, 0.38, 0.44, 0xc79a37, 0, 0.96, -0.62);
+    p.box(0.04, 0.30, 0.04, 0x3a424c, -0.16, 0.15, -0.30, 0, 0, 0.25);
+    const g = new THREE.Group();
+    g.add(bake(p, g));
+    g.position.set(5.55, 0, 6.10);
+    scene.add(g); return g;
+  }
+
+  /* ---- 7 · reception, rebuilt in the front strip: counter facing the door,
+             brand wall behind it, waiting sofa to the east ---- */
+  const rec = partList();
+  rec.box(2.60, 1.95, 0.10, 0x14273d, -2.60, 0.98, 4.05);          /* brand wall */
+  rec.box(2.66, 0.04, 0.12, 0xc79a37, -2.60, 1.97, 4.05);
+  rec.box(2.66, 0.04, 0.12, 0xc79a37, -2.60, 0.03, 4.05);
+  rec.box(2.30, 0.92, 0.60, 0x2f4058, -2.60, 0.46, 5.30);          /* counter */
+  rec.box(2.42, 0.07, 0.70, 0xc79a37, -2.60, 0.955, 5.30);
+  rec.box(2.06, 0.62, 0.03, 0x14273d, -2.60, 0.50, 5.62);
+  rec.box(0.42, 0.14, 0.42, 0xe6b64c, -2.02, 1.06, 5.28);          /* tray */
+  rec.box(0.60, 0.36, 0.03, 0x0c1522, -3.12, 1.21, 5.14);          /* monitor */
+  rec.box(0.55, 0.31, 0.02, 0x2f6fb8, -3.12, 1.21, 5.12);
+  rec.box(0.09, 0.22, 0.09, 0x1b2735, -3.12, 1.03, 5.22);
+  /* the receptionist's chair: arms and a shaped back, not a cube */
+  rec.box(0.50, 0.09, 0.50, 0x33445e, -2.60, 0.45, 4.74);
+  rec.box(0.46, 0.46, 0.09, 0x33445e, -2.60, 0.74, 4.99);
+  rec.box(0.44, 0.10, 0.07, 0x3d5070, -2.60, 0.99, 4.98);
+  rec.box(0.07, 0.07, 0.40, 0x2a3a52, -2.36, 0.60, 4.74);
+  rec.box(0.07, 0.07, 0.40, 0x2a3a52, -2.84, 0.60, 4.74);
+  rec.cyl(0.045, 0.045, 0.38, 8, 0x1a2534, -2.60, 0.24, 4.74);
+  rec.box(0.52, 0.04, 0.52, 0x1a2534, -2.60, 0.04, 4.74);
+  /* waiting sofa against the front wall, cushions so it reads from above */
+  rec.box(1.90, 0.40, 0.62, 0x2f4058, 1.70, 0.30, 6.52);
+  rec.box(1.90, 0.66, 0.16, 0x33445e, 1.70, 0.72, 6.80);
+  rec.box(0.16, 0.34, 0.62, 0x33445e, 0.83, 0.60, 6.52);
+  rec.box(0.16, 0.34, 0.62, 0x33445e, 2.57, 0.60, 6.52);
+  rec.box(0.84, 0.10, 0.54, 0x46608a, 1.28, 0.53, 6.50);
+  rec.box(0.84, 0.10, 0.54, 0x46608a, 2.12, 0.53, 6.50);
+  rec.box(0.82, 0.30, 0.10, 0x46608a, 1.28, 0.78, 6.72);
+  rec.box(0.82, 0.30, 0.10, 0x46608a, 2.12, 0.78, 6.72);
+  rec.box(1.92, 0.05, 0.64, 0xc79a37, 1.70, 0.52, 6.52);
+  /* low table and a lamp so the corner is not bare */
+  rec.cyl(0.36, 0.34, 0.06, 16, 0x6b4f33, 1.70, 0.38, 5.55);
+  rec.cyl(0.05, 0.05, 0.36, 8, 0x4a3826, 1.70, 0.18, 5.55);
+  rec.box(0.34, 0.03, 0.26, 0xdfe5ec, 1.62, 0.42, 5.55);
+  rec.cyl(0.03, 0.03, 1.25, 8, 0x2a3a52, 3.05, 0.62, 6.42);
+  rec.cyl(0.20, 0.13, 0.24, 12, 0xe6b64c, 3.05, 1.34, 6.42);
+  rec.cyl(0.15, 0.12, 0.26, 12, 0x8d5a3b, 4.12, 0.13, 4.42);       /* plant by the glass */
+  for (let i = 0; i < 5; i++){
+    const a = (i / 5) * Math.PI * 2;
+    rec.sph(0.17, i % 2 ? 0x2f7d4f : 0x3f9e63, 4.12 + Math.cos(a) * 0.11, 0.46 + (i % 3) * 0.11, 4.42 + Math.sin(a) * 0.11, 1, 0.8, 1);
+  }
+  bake(rec);
+  rug(-2.55, 5.35, 3.90, 2.70, 0x8a6a44);
+  logoPlate(1.05, 1.05, -2.60, 1.34, 4.14, 0, false);             /* brand wall */
+  logoPlate(0.62, 0.62, -2.60, 0.60, 5.645, 0, false);             /* counter front */
+  (function(){
+    const tex = textTexture([{ text: 'الجراج', size: 58, color: '#e6b64c', weight: 900, y: 58 }], { w: 512, h: 110 });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.30), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    m.position.set(6.80, 2.66, 7.010); scene.add(m);
+  })();
+  aoBlob(-2.60, 4.60, 3.40, 2.40, scene, 0.006);
+  aoBlob(6.90, 5.20, 3.60, 3.20, scene, 0.006);
+
+  /* ---- 8 · the two bays the errand state drives ---- */
+  const car = carGroup(), scoot = scootGroup();
+  return {
+    car: car, scooter: scoot,
+    bays: [
+      { grp: car,   home: { x: 7.75, z: 4.45 }, out: { x: 7.75, z: 8.60 }, bay: { x: 6.60, z: 4.45 }, dir: 0, rider: null },
+      { grp: scoot, home: { x: 5.55, z: 6.10 }, out: { x: 5.55, z: 8.60 }, bay: { x: 6.35, z: 6.30 }, dir: 0, rider: null }
+    ]
+  };
+})();
 
 /* ============================================================
    DESKS + EMPTY SLOTS
@@ -2355,6 +2537,7 @@ function placeAll(){
     if (p) buildCharacter(p, d);
     else if (o.empty){ o.empty.label.visible = true; o.empty.plus.visible = true; }
   });
+  if (typeof MOTION !== 'undefined') MOTION.init();
 }
 
 /* ===== f4.js ===== */
@@ -2434,172 +2617,664 @@ function deriveLook(p){
   L.scale = 0.96 + (h % 6) * 0.012;
   return L;
 }
+/* ============================================================
+   CHARACTERS v2 — merged meshes (4 draws each), a head with form,
+   and a real motion system: waypoints, five states, one scheduler.
+   workState(id) is the only source for "working". Nothing else.
+   ============================================================ */
+const CHAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0.02 });
+const CHAR_Y = new THREE.Vector3(0, 1, 0);
+
+/* ---- bake a list of {geo,color,matrix} into one geometry with vertex colours ---- */
+function bakeParts(parts){
+  const pos = [], nor = [], col = [], ranges = [];
+  const c = new THREE.Color();
+  for (let k = 0; k < parts.length; k++){
+    const p = parts[k];
+    const geo = p.geo.index ? p.geo.toNonIndexed() : p.geo;
+    geo.applyMatrix4(p.m);
+    const pa = geo.attributes.position.array;
+    const na = geo.attributes.normal ? geo.attributes.normal.array : null;
+    const v0 = pos.length / 3;
+    c.setHex(p.color);
+    for (let i = 0; i < pa.length; i += 3){
+      pos.push(pa[i], pa[i + 1], pa[i + 2]);
+      if (na) nor.push(na[i], na[i + 1], na[i + 2]); else nor.push(0, 1, 0);
+      col.push(c.r, c.g, c.b);
+    }
+    /* a tagged part can be recoloured later without touching the geometry */
+    if (p.tag) ranges.push({ tag: p.tag, start: v0, count: pos.length / 3 - v0 });
+    geo.dispose(); p.geo.dispose();
+  }
+  const bg = new THREE.BufferGeometry();
+  bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  bg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  bg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  bg.userData.ranges = ranges;
+  bg.computeBoundingSphere();
+  return bg;
+}
+
+/* ---- wardrobe: repaint the tagged vertices of a baked mesh ---- */
+function recolorTag(mesh, tag, hex){
+  const g = mesh && mesh.geometry, ranges = g && g.userData.ranges;
+  if (!ranges || !ranges.length) return;
+  const col = g.attributes.color, c = new THREE.Color(hex);
+  let hit = false;
+  for (let i = 0; i < ranges.length; i++){
+    const r = ranges[i];
+    if (r.tag !== tag) continue;
+    for (let v = r.start; v < r.start + r.count; v++) col.setXYZ(v, c.r, c.g, c.b);
+    hit = true;
+  }
+  if (hit) col.needsUpdate = true;
+}
+/* shirts and jackets a person can come in on another day */
+const WARDROBE = [
+  { shirt: 0xf1f4f8, outer: 0x2b3a52, trouser: 0x232d3d },
+  { shirt: 0xdfe7f2, outer: 0x6b4f7a, trouser: 0x2c3348 },
+  { shirt: 0xf6efe4, outer: 0x2c6d6d, trouser: 0x1e2733 },
+  { shirt: 0xe8eef4, outer: 0x8a5f3c, trouser: 0x2a3242 },
+  { shirt: 0xeef2ec, outer: 0x3c4a63, trouser: 0x232b3d },
+  { shirt: 0xf2e9ee, outer: 0x7a4a52, trouser: 0x2c3348 }
+];
+function pm(x, y, z, sx, sy, sz, rx, ry, rz){
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0));
+  return new THREE.Matrix4().compose(new THREE.Vector3(x || 0, y || 0, z || 0), q,
+    new THREE.Vector3(sx == null ? 1 : sx, sy == null ? 1 : sy, sz == null ? 1 : sz));
+}
+function pmBone(a, b, r1, r2){
+  const A = new THREE.Vector3(a[0], a[1], a[2]), B = new THREE.Vector3(b[0], b[1], b[2]);
+  const dir = new THREE.Vector3().subVectors(B, A), len = dir.length();
+  const geo = new THREE.CylinderGeometry(r2, r1, len, 10, 1, false);
+  const q = new THREE.Quaternion().setFromUnitVectors(CHAR_Y, dir.normalize());
+  const m = new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1));
+  return { geo: geo, m: m };
+}
+
 function buildCharacter(person, desk){
   const L = deriveLook(person);
-  const g = new THREE.Group();
-  g.scale.setScalar(L.scale);
-  const put = (m, parent) => { m.castShadow = true; m.receiveShadow = true; (parent || g).add(m); return m; };
-  const ball = (r, color, x, y, z, sx, sy, sz, parent) => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), mat(color, { roughness: 0.78 }));
-    m.position.set(x, y, z); m.scale.set(sx == null ? 1 : sx, sy == null ? 1 : sy, sz == null ? 1 : sz);
-    return put(m, parent);
-  };
-  const bone = (a, b, r1, r2, color, parent) => {
-    const A = new THREE.Vector3(a[0], a[1], a[2]), B = new THREE.Vector3(b[0], b[1], b[2]);
-    const dir = new THREE.Vector3().subVectors(B, A); const len = dir.length();
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, len, 14, 1, false), mat(color, { roughness: 0.8 }));
-    m.position.copy(A).add(B).multiplyScalar(0.5);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-    return put(m, parent);
-  };
-  const slab = (w, h, d, color, x, y, z, parent) => {
-    const m = new THREE.Mesh(BOX, mat(color, { roughness: 0.8 })); m.scale.set(w, h, d); m.position.set(x, y, z);
-    return put(m, parent);
-  };
-  const tube = (rt, rb, h, color, x, y, z, parent, seg) => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 16), mat(color, { roughness: 0.82 }));
-    m.position.set(x, y, z); return put(m, parent);
-  };
   const fem = L.gender === 'f';
   const SKIN = L.skin, HAIR = L.hair, TROUSER = L.trouser, SHOE = L.shoe, SHIRT = L.shirt;
   const OUTER = L.jacket || L.cardigan || 0;
   const SLEEVE = OUTER || SHIRT;
+  const S = (r, w, h) => new THREE.SphereGeometry(r, w || 14, h || 10);
+  const BX = new THREE.BoxGeometry(1, 1, 1);
+  const CY = (rt, rb, h, seg) => new THREE.CylinderGeometry(rt, rb, h, seg || 12);
+  const push = (list, geo, color, m) => list.push({ geo: geo, color: color, m: m });
+  /* tag by exact colour so the wardrobe can repaint a shirt or a jacket later */
+  const tagFit = (list) => list.forEach(p => {
+    if (p.color === SHIRT) p.tag = 'shirt';
+    else if (OUTER && p.color === OUTER) p.tag = 'outer';
+    else if (p.color === TROUSER) p.tag = 'trouser';
+  });
 
+  /* ---------- torso + head: shared by both poses ---------- */
+  const core = [];
   const hipX = fem ? 0.083 : 0.09;
-  for (const sgn of [-1, 1]){
-    bone([sgn * hipX, 0.53, 0.02], [sgn * (hipX + 0.014), 0.545, -0.33], 0.086, 0.07, TROUSER);
-    ball(0.07, TROUSER, sgn * (hipX + 0.014), 0.545, -0.33);
-    bone([sgn * (hipX + 0.014), 0.545, -0.33], [sgn * (hipX + 0.008), 0.10, -0.41], 0.064, 0.05, TROUSER);
-    ball(0.06, SHOE, sgn * (hipX + 0.008), 0.07, -0.46, 0.9, 0.72, 1.6);
-  }
+  push(core, CY(fem ? 0.135 : 0.128, fem ? 0.15 : 0.138, 0.16), L.skirt ? L.skirt : TROUSER, pm(0, 0.545, 0.005, 1, 1, 0.8));
   if (L.skirt){
-    const sk = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.20, 0.38, 16, 1, true), mat(L.skirt));
-    sk.position.set(0, 0.47, -0.12); sk.rotation.x = Math.PI / 2 - 0.12; sk.scale.z = 0.92;
-    put(sk);
-    slab(0.31, 0.15, 0.28, L.skirt, 0, 0.50, -0.09);
+    push(core, CY(0.165, 0.20, 0.38, 16), L.skirt, pm(0, 0.47, -0.12, 1, 1, 0.92, Math.PI / 2 - 0.12));
+    push(core, BX, L.skirt, pm(0, 0.50, -0.09, 0.31, 0.15, 0.28));
   }
-  const hips = tube(fem ? 0.135 : 0.128, fem ? 0.15 : 0.138, 0.16, L.skirt ? L.skirt : TROUSER, 0, 0.545, 0.005);
-  hips.scale.z = 0.8;
-
-  const torso = new THREE.Group(); torso.position.set(0, 0.60, 0); g.add(torso);
-  const chestR = (fem ? 0.142 : 0.163) * L.build;
-  const waistR = (fem ? 0.126 : 0.142) * L.build;
   const TH = 0.40;
-  const body = tube(chestR, waistR, TH, OUTER || SHIRT, 0, TH / 2, 0, torso, 20);
-  body.scale.z = 0.72;
+  const chestR = (fem ? 0.140 : 0.152) * L.build;
+  const waistR = (fem ? 0.118 : 0.132) * L.build;
+  push(core, CY(chestR, waistR, TH, 16), OUTER || SHIRT, pm(0, 0.60 + TH / 2, 0, 1, 1, 0.64));
+  /* shoulder yoke: a flat wide mass so the body has a shoulder line instead of a barrel top */
+  push(core, S(0.150, 16, 10), SLEEVE, pm(0, 0.985, -0.004, 1.06, 0.30, 0.60));
   if (OUTER){
-    slab(0.042 * L.build, 0.20, 0.016, SHIRT, 0, TH / 2 + 0.055, -0.086, torso);
-    slab(0.038, 0.26, 0.016, OUTER, -0.055 * L.build, TH / 2 - 0.01, -0.092, torso);
-    slab(0.038, 0.26, 0.016, OUTER, 0.055 * L.build, TH / 2 - 0.01, -0.092, torso);
+    push(core, BX, SHIRT, pm(0, 0.60 + TH / 2 + 0.055, -0.086, 0.042 * L.build, 0.20, 0.016));
+    push(core, BX, OUTER, pm(-0.055 * L.build, 0.60 + TH / 2 - 0.01, -0.092, 0.038, 0.26, 0.016));
+    push(core, BX, OUTER, pm(0.055 * L.build, 0.60 + TH / 2 - 0.01, -0.092, 0.038, 0.26, 0.016));
   }
   if (L.tie){
-    slab(0.04, 0.24, 0.016, L.tie, 0, TH / 2 - 0.03, -0.098, torso);
-    slab(0.05, 0.045, 0.02, L.tie, 0, TH / 2 + 0.145, -0.098, torso);
+    push(core, BX, L.tie, pm(0, 0.60 + TH / 2 - 0.03, -0.098, 0.04, 0.24, 0.016));
+    push(core, BX, L.tie, pm(0, 0.60 + TH / 2 + 0.145, -0.098, 0.05, 0.045, 0.02));
   }
-  slab(0.062, 0.034, 0.018, SHIRT, -0.03, TH - 0.014, -0.072, torso).rotation.z = 0.25;
-  slab(0.062, 0.034, 0.018, SHIRT, 0.03, TH - 0.014, -0.072, torso).rotation.z = -0.25;
-  if (fem) ball(0.085, SHIRT, 0, TH - 0.10, -0.045, 1.2, 0.5, 0.5, torso);
+  push(core, BX, SHIRT, pm(-0.03, 0.60 + TH - 0.014, -0.072, 0.062, 0.034, 0.018, 0, 0, 0.25));
+  push(core, BX, SHIRT, pm(0.03, 0.60 + TH - 0.014, -0.072, 0.062, 0.034, 0.018, 0, 0, -0.25));
+  if (fem) push(core, S(0.085), SHIRT, pm(0, 0.60 + TH - 0.10, -0.045, 1.2, 0.5, 0.5));
+  /* neck */
+  push(core, CY(0.052, 0.060, 0.085), SKIN, pm(0, 1.012, 0.005));
 
-  const sw = (fem ? 0.166 : 0.198) * L.build;
-  const shY = 0.972;
-  const arms = [];
+  /* ---------- head, built for form: cranium, cheek, jaw, chin ---------- */
+  const HM = pm(0, 1.128, 0.004, 0.88, 0.88, 0.88);   /* 0.88 keeps the figure at ~6.5 heads */
+  const head = [];
+  const hp = (geo, color, m) => push(head, geo, color, new THREE.Matrix4().multiplyMatrices(HM, m));
+  hp(S(0.094, 18, 12), SKIN, pm(0, 0.014, 0.004, 0.98, 1.05, 1.00));            /* cranium */
+  hp(S(0.086, 16, 12), SKIN, pm(0, -0.022, -0.028, 0.90, 0.88, 0.82));          /* face mass */
+  hp(S(0.068, 14, 10), SKIN, pm(0, -0.062, -0.012, 0.96, 0.60, 0.90));          /* jaw */
+  hp(S(0.027, 10, 8), SKIN, pm(0, -0.082, -0.046, 1.15, 0.62, 0.92));           /* chin */
   for (const sgn of [-1, 1]){
-    ball(0.05 * L.build, SLEEVE, sgn * (sw - 0.018), shY - 0.005, -0.004, 1.0, 1.05, 1);
-    bone([sgn * (sw - 0.02), shY - 0.02, -0.008], [sgn * (sw + 0.005), 0.78, -0.185], 0.048 * L.build, 0.04, SLEEVE);
-    ball(0.036, SLEEVE, sgn * (sw + 0.005), 0.78, -0.185);
-    const fore = (L.role === 'content' || L.role === 'video') ? SKIN : SLEEVE;
-    bone([sgn * (sw + 0.01), 0.78, -0.185], [sgn * (sw - 0.032), 0.775, -0.47], 0.04, 0.032, fore);
-    const hand = ball(0.042, SKIN, sgn * (sw - 0.042), 0.772, -0.515, 1.0, 0.6, 1.55);
-    arms.push({ hand, side: sgn, y: 0.772 });
+    hp(S(0.026, 10, 8), SKIN, pm(sgn * 0.046, -0.024, -0.038, 1.00, 0.68, 0.70)); /* cheekbone */
+    hp(S(0.021, 10, 8), SKIN, pm(sgn * 0.091, -0.004, 0.004, 0.55, 1.00, 0.85));  /* ear */
+    hp(S(0.019, 10, 8), 0xf7f3ef, pm(sgn * 0.036, 0.006, -0.082, 1, 0.8, 0.5));   /* eye white */
+    hp(S(0.0095, 8, 6), 0x2a1c14, pm(sgn * 0.036, 0.006, -0.093, 1, 1, 0.7));     /* pupil */
+    hp(BX, HAIR, pm(sgn * 0.036, 0.032, -0.088, 0.040, 0.009, 0.012, 0, 0, sgn * 0.13)); /* brow */
   }
-
-  tube(0.04, 0.047, 0.10, SKIN, 0, 1.02, 0.005);
-  const head = new THREE.Group(); head.position.set(0, 1.145, 0.004); g.add(head);
-  ball(0.098, SKIN, 0, 0, 0, 0.95, 1.07, 0.99, head);
-  ball(0.082, SKIN, 0, -0.038, -0.008, 0.9, 0.8, 0.94, head);
-  ball(0.022, SKIN, -0.089, -0.002, 0.006, 0.55, 1.0, 0.85, head);
-  ball(0.022, SKIN, 0.089, -0.002, 0.006, 0.55, 1.0, 0.85, head);
-  for (const sgn of [-1, 1]){
-    ball(0.019, 0xf7f3ef, sgn * 0.036, 0.008, -0.083, 1, 0.8, 0.5, head);
-    ball(0.0095, 0x2a1c14, sgn * 0.036, 0.008, -0.094, 1, 1, 0.7, head);
-    slab(0.038, 0.008, 0.011, HAIR, sgn * 0.036, 0.041, -0.088, head).rotation.z = sgn * 0.13;
-  }
-  slab(0.016, 0.028, 0.024, SKIN, 0, -0.012, -0.095, head);
-  slab(0.032, 0.008, 0.012, fem ? 0xb2626a : 0x9c5a55, 0, -0.05, -0.086, head);
-  if (L.beard){
-    ball(0.086, HAIR, 0, -0.042, -0.002, 0.95, 0.66, 0.96, head);
-    slab(0.042, 0.011, 0.018, 0x8a4f4a, 0, -0.047, -0.083, head);
-  }
+  hp(BX, SKIN, pm(0, -0.014, -0.098, 0.019, 0.036, 0.030));                     /* nose */
+  hp(BX, fem ? 0xb2626a : 0x9c5a55, pm(0, -0.052, -0.086, 0.032, 0.008, 0.012)); /* mouth */
+  if (L.beard) hp(S(0.082, 14, 10), HAIR, pm(0, -0.062, -0.006, 0.95, 0.50, 0.94));
   if (L.glasses){
     for (const sgn of [-1, 1]){
-      const t = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.0048, 8, 18), mat(0x2b2f36, { metalness: 0.5, roughness: 0.4 }));
-      t.position.set(sgn * 0.036, 0.008, -0.09); head.add(t); t.castShadow = false;
-      slab(0.005, 0.005, 0.09, 0x2b2f36, sgn * 0.084, 0.01, -0.045, head);
+      const t = new THREE.TorusGeometry(0.031, 0.0048, 6, 14);
+      hp(t, 0x2b2f36, pm(sgn * 0.036, 0.006, -0.089));
+      hp(BX, 0x2b2f36, pm(sgn * 0.084, 0.008, -0.044, 0.005, 0.005, 0.09));
     }
-    slab(0.02, 0.005, 0.005, 0x2b2f36, 0, 0.01, -0.092, head);
+    hp(BX, 0x2b2f36, pm(0, 0.008, -0.091, 0.02, 0.005, 0.005));
   }
   if (L.headset){
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.104, 0.011, 8, 24, Math.PI), mat(0x22262e));
-    band.position.set(0, 0.006, 0.004); band.rotation.x = Math.PI / 2; band.rotation.z = Math.PI;
-    head.add(band); band.castShadow = false;
-    ball(0.032, 0x22262e, -0.096, -0.012, 0.008, 0.55, 1, 1, head);
-    ball(0.032, 0x22262e, 0.096, -0.012, 0.008, 0.55, 1, 1, head);
+    hp(new THREE.TorusGeometry(0.104, 0.011, 6, 20, Math.PI), 0x22262e, pm(0, 0.006, 0.004, 1, 1, 1, Math.PI / 2, 0, Math.PI));
+    for (const sgn of [-1, 1]) hp(S(0.032, 10, 8), 0x22262e, pm(sgn * 0.096, -0.012, 0.008, 0.55, 1, 1));
   }
+  /* hair: a cap with a bevel rim and a small overhang, never a ball over the face */
   const st = L.hairStyle;
-  if (st === 'scarf'){
-    const scarfCol = [0x8c5f6d, 0x5d6b8a, 0x7a6a52, 0x6d5f7a][hash(person.id) % 4];
-    ball(0.107, scarfCol, 0, 0.012, 0.034, 1.05, 1.1, 1.04, head);
-    const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.175, 0.24, 18, 1, true), mat(scarfCol));
-    drape.position.set(0, -0.145, 0.03); drape.scale.z = 0.82; put(drape, head);
-    ball(0.085, scarfCol, 0, -0.20, 0.045, 1.5, 0.5, 0.75, head);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.071, 0.015, 10, 26), mat(scarfCol));
-    rim.position.set(0, -0.004, -0.058); rim.scale.set(1.0, 1.18, 1); rim.castShadow = false;
-    head.add(rim);
-  } else if (st === 'long' || st === 'wavy'){
-    ball(0.103, HAIR, 0, 0.018, 0.008, 1.02, 0.98, 1.04, head);
-    ball(0.11, HAIR, 0, -0.02, 0.05, 1.0, 1.15, 0.8, head);
-    ball(0.112, HAIR, 0, -0.14, 0.042, 0.92, 0.95, 0.66, head);
-    if (st === 'wavy'){
-      ball(0.062, HAIR, -0.082, -0.10, 0.018, 0.85, 1.4, 0.9, head);
-      ball(0.062, HAIR, 0.082, -0.10, 0.018, 0.85, 1.4, 0.9, head);
-    } else {
-      bone([-0.086, -0.02, -0.006], [-0.09, -0.18, 0.008], 0.036, 0.03, HAIR, head);
-      bone([0.086, -0.02, -0.006], [0.09, -0.18, 0.008], 0.036, 0.03, HAIR, head);
+  const capR = st === 'scarf' ? 0.104 : 0.100;
+  const capCol = st === 'scarf' ? [0x8c5f6d, 0x5d6b8a, 0x7a6a52, 0x6d5f7a][hash(person.id) % 4] : HAIR;
+  const capY = st === 'fade' ? 0.040 : 0.030;
+  hp(new THREE.SphereGeometry(capR, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), capCol,
+     pm(0, capY, 0.004, 1.02, 1.00, 1.04));
+  /* bevel: a torus sitting on the cap edge so the hairline has thickness */
+  hp(new THREE.TorusGeometry(capR * 0.985, 0.0068, 6, 22), capCol,
+     pm(0, capY - capR * 0.052, 0.004, 1.02, 1, 1.04, Math.PI / 2));
+  /* overhang over the brow */
+  hp(BX, capCol, pm(0, capY + 0.020, -0.086, 0.150, 0.024, 0.030, -0.20));
+  if (st === 'long' || st === 'wavy'){
+    hp(S(0.104, 14, 10), HAIR, pm(0, -0.020, 0.052, 1.00, 1.15, 0.80));
+    hp(S(0.104, 14, 10), HAIR, pm(0, -0.140, 0.044, 0.92, 0.95, 0.66));
+    for (const sgn of [-1, 1]){
+      if (st === 'wavy') hp(S(0.060, 10, 8), HAIR, pm(sgn * 0.082, -0.100, 0.018, 0.85, 1.40, 0.90));
+      else { const b = pmBone([sgn * 0.086, -0.020, -0.006], [sgn * 0.090, -0.180, 0.008], 0.036, 0.030); push(head, b.geo, HAIR, new THREE.Matrix4().multiplyMatrices(HM, b.m)); }
     }
-    slab(0.15, 0.03, 0.04, HAIR, 0, 0.072, -0.062, head).rotation.x = -0.26;
   } else if (st === 'bun'){
-    ball(0.103, HAIR, 0, 0.02, 0.006, 1.02, 0.94, 1.04, head);
-    ball(0.05, HAIR, 0, 0.038, 0.098, 1, 1, 1, head);
-    slab(0.17, 0.042, 0.045, HAIR, 0, 0.068, -0.072, head).rotation.x = -0.22;
+    hp(S(0.052, 12, 10), HAIR, pm(0, 0.040, 0.100));
+    hp(S(0.104, 14, 10), HAIR, pm(0, -0.020, 0.050, 1.00, 1.10, 0.82));
   } else if (st === 'fade'){
-    ball(0.102, HAIR, 0, 0.032, 0.006, 1.0, 0.74, 1.02, head);
-    ball(0.086, HAIR, 0, 0.008, 0.046, 1.0, 0.82, 0.72, head);
+    hp(S(0.084, 14, 10), HAIR, pm(0, 0.006, 0.048, 1.00, 0.82, 0.72));
   } else if (st === 'curly'){
-    ball(0.104, HAIR, 0, 0.024, 0.006, 1.03, 0.97, 1.04, head);
     for (let i = 0; i < 7; i++){
       const a = (i / 7) * Math.PI * 2;
-      ball(0.036, HAIR, Math.cos(a) * 0.064, 0.064 + (i % 2) * 0.016, Math.sin(a) * 0.05 + 0.008, 1, 0.9, 1, head);
+      hp(S(0.036, 8, 6), HAIR, pm(Math.cos(a) * 0.064, 0.062 + (i % 2) * 0.016, Math.sin(a) * 0.050 + 0.008, 1, 0.9, 1));
     }
   } else if (st === 'side'){
-    ball(0.103, HAIR, 0, 0.02, 0.008, 1.02, 0.97, 1.04, head);
-    slab(0.13, 0.028, 0.04, HAIR, -0.022, 0.077, -0.06, head).rotation.x = -0.2;
-    slab(0.05, 0.07, 0.05, HAIR, 0.082, 0.02, -0.01, head);
-  } else {
-    ball(0.103, HAIR, 0, 0.02, 0.006, 1.01, 0.92, 1.03, head);
-    slab(0.155, 0.028, 0.04, HAIR, 0, 0.076, -0.068, head).rotation.x = -0.22;
+    hp(S(0.100, 14, 10), HAIR, pm(0, -0.024, 0.048, 1.00, 1.00, 0.80));
+    hp(BX, HAIR, pm(0.086, 0.014, -0.012, 0.020, 0.058, 0.048));
+  } else if (st === 'scarf'){
+    hp(CY(0.10, 0.175, 0.24, 14), capCol, pm(0, -0.145, 0.030, 1, 1, 0.82));
+    hp(S(0.085, 14, 10), capCol, pm(0, -0.200, 0.045, 1.5, 0.5, 0.75));
   }
 
-  const lb = makeLabel(person.name, (ROLES[person.role] || {}).short || '');
-  const label = lb.main; label.position.set(0, 1.54, 0); g.add(label);
-  const label2 = lb.name; label2.position.set(0, 1.54, 0); g.add(label2);
+  /* ---------- legs: two poses ---------- */
+  const legsSit = [], legsStand = [];
+  for (const sgn of [-1, 1]){
+    const a = pmBone([sgn * hipX, 0.545, 0.02], [sgn * (hipX + 0.014), 0.545, -0.33], 0.086, 0.070);
+    push(legsSit, a.geo, TROUSER, a.m);
+    push(legsSit, S(0.070, 10, 8), TROUSER, pm(sgn * (hipX + 0.014), 0.545, -0.33));
+    const b = pmBone([sgn * (hipX + 0.014), 0.545, -0.33], [sgn * (hipX + 0.008), 0.10, -0.41], 0.064, 0.050);
+    push(legsSit, b.geo, TROUSER, b.m);
+    push(legsSit, S(0.060, 10, 8), SHOE, pm(sgn * (hipX + 0.008), 0.070, -0.46, 0.9, 0.72, 1.6));
 
-  g.position.set(0, 0, 0.72);
+    const c = pmBone([sgn * hipX, 0.545, 0.005], [sgn * (hipX + 0.004), 0.300, -0.010], 0.084, 0.066);
+    push(legsStand, c.geo, TROUSER, c.m);
+    push(legsStand, S(0.066, 10, 8), TROUSER, pm(sgn * (hipX + 0.004), 0.300, -0.010));
+    const d = pmBone([sgn * (hipX + 0.004), 0.300, -0.010], [sgn * (hipX + 0.002), 0.075, -0.020], 0.062, 0.048);
+    push(legsStand, d.geo, TROUSER, d.m);
+    push(legsStand, S(0.058, 10, 8), SHOE, pm(sgn * (hipX + 0.002), 0.052, -0.055, 0.9, 0.70, 1.65));
+  }
+
+  /* ---------- two contact poses for the walk: legs apart, opposite sides ---------- */
+  function contactLegs(front){   /* front = -1 : left leg forward */
+    const list = [];
+    for (const sgn of [-1, 1]){
+      const fwd = (sgn === front);
+      const hip = [sgn * hipX, 0.545, 0.005];
+      const knee = fwd ? [sgn * hipX, 0.300, -0.165] : [sgn * hipX, 0.310, 0.140];
+      const ankle = fwd ? [sgn * hipX, 0.075, -0.105] : [sgn * hipX, 0.090, 0.255];
+      const a = pmBone(hip, knee, 0.084, 0.066);
+      push(list, a.geo, TROUSER, a.m);
+      push(list, S(0.066, 10, 8), TROUSER, pm(knee[0], knee[1], knee[2]));
+      const b = pmBone(knee, ankle, 0.062, 0.048);
+      push(list, b.geo, TROUSER, b.m);
+      push(list, S(0.058, 10, 8), SHOE, pm(ankle[0], ankle[1] - 0.020, ankle[2] - 0.045, 0.9, 0.70, 1.65));
+    }
+    tagFit(list);
+    return bakeParts(list);
+  }
+  const walkA = contactLegs(-1), walkB = contactLegs(1);
+
+  /* ---------- arms: one merged mesh each, pivot at the shoulder ---------- */
+  const sw = (fem ? 0.160 : 0.188) * L.build;
+  const shY = 0.972;
+  const arms = [];
+  const armGeos = [];
+  for (const sgn2 of [-1, 1]) push(core, S(0.044 * L.build, 12, 10), SLEEVE, pm(sgn2 * (sw - 0.016), shY - 0.008, -0.004, 1.0, 1.02, 1));
+  for (const sgn of [-1, 1]){
+    const px = sgn * (sw - 0.016), py = shY - 0.008, pz = -0.004;
+    const parts = [];
+    const ap = (geo, color, m) => push(parts, geo, color, new THREE.Matrix4().multiplyMatrices(pm(-px, -py, -pz), m));
+    const up = pmBone([sgn * (sw - 0.02), shY - 0.02, -0.008], [sgn * (sw + 0.005), 0.78, -0.185], 0.048 * L.build, 0.040);
+    ap(up.geo, SLEEVE, up.m);
+    ap(S(0.036, 10, 8), SLEEVE, pm(sgn * (sw + 0.005), 0.78, -0.185));
+    const fore = (L.role === 'content' || L.role === 'video') ? SKIN : SLEEVE;
+    const fo = pmBone([sgn * (sw + 0.01), 0.78, -0.185], [sgn * (sw - 0.032), 0.775, -0.47], 0.040, 0.032);
+    ap(fo.geo, fore, fo.m);
+    /* hand, curled for the keyboard */
+    const hx = sgn * (sw - 0.040), hy = 0.772, hz = -0.512;
+    ap(S(0.040, 12, 10), SKIN, pm(hx, hy, hz, 1.15, 0.55, 1.35));
+    for (let i = 0; i < 4; i++){
+      ap(S(0.011, 8, 6), SKIN, pm(hx + (i - 1.5) * 0.0165, hy - 0.012, hz - 0.030, 1, 1, 1.7));
+    }
+    ap(S(0.013, 8, 6), SKIN, pm(hx - sgn * 0.040, hy - 0.006, hz + 0.010, 1.4, 1, 1.1));
+    tagFit(parts);
+    const geo = bakeParts(parts);
+    armGeos.push(geo);
+  }
+
+  const g = new THREE.Group();
+  g.scale.setScalar(L.scale);
+  tagFit(core); tagFit(head); tagFit(legsSit); tagFit(legsStand);
+  const coreMesh = new THREE.Mesh(bakeParts(core.concat(head)), CHAR_MAT);
+  const sitMesh = new THREE.Mesh(bakeParts(legsSit), CHAR_MAT);
+  const standMesh = new THREE.Mesh(bakeParts(legsStand), CHAR_MAT);
+  standMesh.visible = false;
+  const armL = new THREE.Mesh(armGeos[0], CHAR_MAT);
+  const armR = new THREE.Mesh(armGeos[1], CHAR_MAT);
+  armL.position.set(-(sw - 0.016), shY - 0.008, -0.004);
+  armR.position.set(sw - 0.016, shY - 0.008, -0.004);
+  const walkMeshA = new THREE.Mesh(walkA, CHAR_MAT), walkMeshB = new THREE.Mesh(walkB, CHAR_MAT);
+  walkMeshA.visible = false; walkMeshB.visible = false;
+  [coreMesh, sitMesh, standMesh, walkMeshA, walkMeshB, armL, armR].forEach(m => { m.castShadow = false; m.receiveShadow = false; g.add(m); });
+
+  const lb = makeLabel(person.name, (ROLES[person.role] || {}).short || '');
+  const label = lb.main; label.position.set(0, 1.60, 0); g.add(label);
+  const label2 = lb.name; label2.position.set(0, 1.60, 0); label2.visible = false; g.add(label2);
+
+  /* world seat transform, computed from the desk, not inherited from it */
+  const seat = new THREE.Vector3(0, 0, 0.72).applyAxisAngle(CHAR_Y, desk.rot).add(new THREE.Vector3(desk.x, 0, desk.z));
+  g.position.copy(seat); g.rotation.y = desk.rot;
   g.userData.personId = person.id;
-  g.traverse(o => { if (o.isMesh){ o.userData.personId = person.id; o.castShadow = true; } });
-  deskObjects[desk.id].group.add(g);
-  charObjects[person.id] = { group: g, torso, head, label, label2, ring: deskObjects[desk.id].ring, deskId: desk.id, phase: Math.random() * 6.28, arms, baseY: 0.60 };
+  g.traverse(o => { if (o.isMesh) o.userData.personId = person.id; });
+  scene.add(g);
+
+  charObjects[person.id] = {
+    group: g, core: coreMesh, sit: sitMesh, stand: standMesh, walkA: walkMeshA, walkB: walkMeshB,
+    armL: armL, armR: armR,
+    label: label, label2: label2, ring: deskObjects[desk.id].ring, deskId: desk.id,
+    phase: Math.random() * 6.28, state: 'desk', path: null, pi: 0, t: 0,
+    working: false, heading: desk.rot, swing: 0, timer: 0, partner: null,
+    wardT: 45 + Math.random() * 120, wardI: 0
+  };
   return g;
 }
+
+/* ============================================================
+   NAV — waypoint graph built from DESKS and the room doors.
+   Nodes are joined by straight edges that never cross a divider,
+   a room wall or a desk, so nothing walks through the furniture.
+   ============================================================ */
+const NAV = (function(){
+  const nodes = [], edges = [], deskNode = {};
+  const refs = { water: null, meeting: null, manager: null, hr: null, spine: null };
+  const DIVX = [-2.325, 2.325];
+  function add(x, z){ nodes.push(new THREE.Vector3(x, 0, z)); return nodes.length - 1; }
+  function link(a, b){ if (a == null || b == null || a === b) return; edges.push([a, b]); }
+  function ok(x, z){
+    /* reject a node that sits inside a desk footprint */
+    for (let i = 0; i < DESKS.length; i++){
+      const d = DESKS[i];
+      if (Math.abs(x - d.x) < 0.80 && Math.abs(z - d.z) < 0.42) return false;
+    }
+    return true;
+  }
+  function build(){
+    nodes.length = 0; edges.length = 0;
+    /* corridor spine down the walkway, between the two desk rows */
+    const spine = [];
+    for (let x = -4.0; x <= 4.01; x += 1.0) spine.push(add(x, 0));
+    for (let i = 0; i < spine.length - 1; i++) link(spine[i], spine[i + 1]);
+    const near = (x) => spine.reduce((best, id, i) => Math.abs(nodes[id].x - x) < Math.abs(nodes[spine[best]].x - x) ? i : best, 0);
+    /* one approach node behind each chair, joined to the spine */
+    DESKS.forEach(d => {
+      const back = new THREE.Vector3(0, 0, 1.42).applyAxisAngle(CHAR_Y, d.rot).add(new THREE.Vector3(d.x, 0, d.z));
+      let nb = null;
+      if (ok(back.x, back.z)) nb = add(back.x, back.z);
+      if (nb == null){
+        const alt = new THREE.Vector3(0, 0, 1.15).applyAxisAngle(CHAR_Y, d.rot).add(new THREE.Vector3(d.x, 0, d.z));
+        nb = add(alt.x, alt.z);
+      }
+      const seat = new THREE.Vector3(0, 0, 0.72).applyAxisAngle(CHAR_Y, d.rot).add(new THREE.Vector3(d.x, 0, d.z));
+      const ns = add(seat.x, seat.z);
+      link(nb, ns);
+      link(nb, spine[near(back.x)]);
+      deskNode[d.id] = { back: nb, seat: ns };
+    });
+    /* water station in the back corridor */
+    const w = add(-1.30, -5.30);
+    const wj = add(-0.60, -2.90);
+    link(w, wj); link(wj, spine[near(-0.60)]);
+    refs.water = w;
+    /* meeting room: round the back of the block and in through the west door */
+    const m1 = add(3.85, -1.60), m2 = add(4.30, -3.60), m3 = add(4.30, -6.30),
+          m4 = add(5.30, -6.35), m5 = add(6.30, -5.60), m6 = add(6.70, -4.10);
+    link(spine[near(3.85)], m1); link(m1, m2); link(m2, m3); link(m3, m4); link(m4, m5); link(m5, m6);
+    refs.meeting = m6;
+    /* manager office: through the accounting room and the door at x -9.0..-7.9 */
+    const g1 = add(-5.20, 0.60), g2 = add(-7.30, -1.30), g3 = add(-8.45, -2.20),
+          g4 = add(-8.45, -3.10), g5 = add(-7.60, -4.30);
+    link(spine[near(-4.0)], g1); link(g1, g2); link(g2, g3); link(g3, g4); link(g4, g5);
+    refs.manager = g5;
+    /* hr office: door at x -9.0..-7.9 on z 2.6 */
+    const h1 = add(-6.20, 1.30), h2 = add(-8.45, 2.20), h3 = add(-8.45, 3.10), h4 = add(-7.20, 4.10);
+    link(spine[near(-4.0)], h1); link(h1, h2); link(h2, h3); link(h3, h4);
+    refs.hr = h4;
+    /* garage: out through the delivery-room door, north past its counter, in under the
+       shutter, then the lane between the bench and the car to a bay beside each vehicle */
+    const k1 = add(4.15, -0.90), k2 = add(4.95, -0.90), k3 = add(5.90, 1.15),
+          k4 = add(5.90, 2.95), k5 = add(6.50, 3.60), k6 = add(6.60, 4.60), k7 = add(6.45, 5.80);
+    link(spine[near(3.85)], k1); link(k1, k2); link(k2, k3); link(k3, k4);
+    link(k4, k5); link(k5, k6); link(k6, k7);
+    refs.garage = [];
+    (typeof GARAGE !== 'undefined' ? GARAGE.bays : []).forEach(b => {
+      const id = add(b.bay.x, b.bay.z);
+      link(k6, id); link(k7, id);
+      refs.garage.push(id);
+    });
+    refs.spine = spine;
+  }
+  function path(a, b){
+    if (a == null || b == null) return null;
+    if (a === b) return [nodes[a].clone()];
+    const prev = new Array(nodes.length).fill(-1), seen = new Array(nodes.length).fill(false);
+    const q = [a]; seen[a] = true;
+    while (q.length){
+      const cur = q.shift();
+      if (cur === b) break;
+      for (let i = 0; i < edges.length; i++){
+        const e = edges[i];
+        let nxt = -1;
+        if (e[0] === cur) nxt = e[1]; else if (e[1] === cur) nxt = e[0];
+        if (nxt >= 0 && !seen[nxt]){ seen[nxt] = true; prev[nxt] = cur; q.push(nxt); }
+      }
+    }
+    if (!seen[b]) return null;
+    const out = []; let c = b;
+    while (c !== -1){ out.unshift(nodes[c].clone()); c = prev[c]; }
+    return out;
+  }
+  return { build: build, path: path, node: i => nodes[i], deskNode: () => deskNode,
+    get water(){ return refs.water; }, get meeting(){ return refs.meeting; },
+    get manager(){ return refs.manager; }, get hr(){ return refs.hr; },
+    get garage(){ return refs.garage || []; } };
+})();
+
+/* debug hooks for the test harness */
+setTimeout(function(){ window.__nav = NAV; window.__motion = MOTION; window.__garage = GARAGE; }, 0);
+
+/* ============================================================
+   MOTION — five states, one scheduler, at most three movers.
+   working comes from workState(id) and from nothing else.
+   ============================================================ */
+/* one instanced contact shadow for every character: 1 draw call for the whole floor */
+const CH_SHADOW = (function(){
+  const geo = new THREE.PlaneGeometry(0.86, 0.86);
+  const mesh = new THREE.InstancedMesh(geo, AO_MAT, 28);
+  mesh.frustumCulled = false; mesh.renderOrder = 2; scene.add(mesh);
+  const mtx = new THREE.Matrix4();
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+  const one = new THREE.Vector3(1, 1, 1);
+  return { update(pts){
+    let i = 0;
+    for (let k = 0; k < pts.length && i < 28; k++){
+      mtx.compose(new THREE.Vector3(pts[k].x, 0.007, pts[k].z), q, one);
+      mesh.setMatrixAt(i++, mtx);
+    }
+    mesh.count = i; mesh.instanceMatrix.needsUpdate = true;
+  } };
+})();
+
+const MOTION = {
+  movers: 0,
+  away: 0,
+  next: 3.0,
+  seats: {},
+  deskOf(id){ const d = this.seats[id]; return d; },
+  init(){
+    NAV.build();
+    const dn = NAV.deskNode();
+    Object.keys(charObjects).forEach(id => {
+      const c = charObjects[id];
+      const d = DESKS.find(x => x.id === c.deskId);
+      if (d) this.seats[id] = d;
+      c.node = dn[c.deskId] ? dn[c.deskId].seat : null;
+      c.backNode = dn[c.deskId] ? dn[c.deskId].back : null;
+      c.seatNode = c.node;
+      c.veh = -1;
+      c.state = 'desk';
+    });
+  },
+  /* pose helpers */
+  sitDown(c){
+    c.stand.visible = false; c.sit.visible = true;
+    const d = this.seats[Object.keys(charObjects).find(k => charObjects[k] === c)];
+    const seat = new THREE.Vector3(0, 0, 0.72).applyAxisAngle(CHAR_Y, c.deskRot != null ? c.deskRot : 0);
+    c.state = 'desk';
+  },
+  goTo(c, node, onArrive){
+    const from = c.node;
+    const p = NAV.path(from, node);
+    if (!p || p.length < 2) return false;
+    c.path = p; c.pi = 1; c.onArrive = onArrive || null; c.destNode = node;
+    c.state = 'walk';
+    c.sit.visible = false; c.stand.visible = false;
+    this.movers++;
+    return true;
+  },
+  tick(dt, now){
+    const ids = Object.keys(charObjects);
+    /* --- vehicles: a bay drives out or back on its own, the rider goes with it --- */
+    if (typeof GARAGE !== 'undefined'){
+      for (let i = 0; i < GARAGE.bays.length; i++){
+        const b = GARAGE.bays[i];
+        if (!b.dir) continue;
+        const tz = b.dir > 0 ? b.out.z : b.home.z;
+        const dz = tz - b.grp.position.z;
+        const step = 2.3 * dt;
+        if (Math.abs(dz) <= step){ b.grp.position.z = tz; b.dir = 0; }
+        else b.grp.position.z += (dz > 0 ? step : -step);
+      }
+    }
+    /* --- per character --- */
+    for (let i = 0; i < ids.length; i++){
+      const c = charObjects[ids[i]];
+      const ws = (window.__app && typeof window.__app.workState === 'function') ? window.__app.workState(ids[i]) : null;
+      const working = !!(ws && ws.working);
+      if (working !== c.working){
+        c.working = working;
+        if (working){
+          /* takes a task: drop any errand at once and come back to the desk */
+          if (c.veh >= 0 && c.state !== 'away'){
+            GARAGE.bays[c.veh].rider = null; c.veh = -1;
+            if (c.path){ c.path = null; this.movers = Math.max(0, this.movers - 1); }
+            c.state = 'stand'; c.timer = 0;
+            c.walkA.visible = false; c.walkB.visible = false;
+          }
+          if (c.state !== 'desk' && c.state !== 'walk' && c.state !== 'board' && c.state !== 'away' && !c.path) this.goTo(c, c.backNode, 'desk');
+        }
+      }
+      /* --- wardrobe: the same person turns up in a different shirt another day --- */
+      c.wardT -= dt;
+      if (c.wardT <= 0){
+        c.wardT = 110 + Math.random() * 150;
+        c.wardI = ((c.wardI || 0) + 1) % WARDROBE.length;
+        const w = WARDROBE[c.wardI];
+        recolorTag(c.core, 'shirt', w.shirt);
+        recolorTag(c.core, 'outer', w.outer);
+        recolorTag(c.core, 'trouser', w.trouser);
+        recolorTag(c.sit, 'trouser', w.trouser);
+        recolorTag(c.stand, 'trouser', w.trouser);
+        recolorTag(c.walkA, 'trouser', w.trouser);
+        recolorTag(c.walkB, 'trouser', w.trouser);
+        [c.armL, c.armR].forEach(a => { recolorTag(a, 'outer', w.outer); recolorTag(a, 'shirt', w.shirt); });
+      }
+      if (c.state === 'walk' && c.path){
+        const target = c.path[c.pi];
+        const dx = target.x - c.group.position.x, dz = target.z - c.group.position.z;
+        const dist = Math.hypot(dx, dz);
+        const speed = 0.95 * dt;
+        if (dist <= speed){
+          c.group.position.x = target.x; c.group.position.z = target.z;
+          c.pi++;
+          if (c.pi >= c.path.length){
+            c.path = null; this.movers = Math.max(0, this.movers - 1);
+            if (c.destNode != null) c.node = c.destNode;
+            c.state = c.onArrive || 'stand';
+            c.walkA.visible = false; c.walkB.visible = false;
+            if (c.state === 'desk'){
+              const d = this.seats[ids[i]];
+              const seat = new THREE.Vector3(0, 0, 0.72).applyAxisAngle(CHAR_Y, d.rot).add(new THREE.Vector3(d.x, 0, d.z));
+              c.group.position.copy(seat); c.group.rotation.y = d.rot; c.heading = d.rot;
+              c.stand.visible = false; c.sit.visible = true;
+            }
+          }
+        } else {
+          c.group.position.x += dx / dist * speed;
+          c.group.position.z += dz / dist * speed;
+          c.heading = Math.atan2(-dx, -dz);   /* the model faces -z, so face the way we are going */
+        }
+        c.swing += dt * 6.5;
+      }
+      /* --- errand: board, drive out, and come back when the task or the clock says so --- */
+      if (c.veh >= 0 && (c.state === 'board' || c.state === 'away')){
+        const b = GARAGE.bays[c.veh];
+        const homeNow = !b.dir && Math.abs(b.grp.position.z - b.home.z) < 0.06;
+        if (c.state === 'board'){
+          c.timer -= dt;
+          if (c.timer <= 0){
+            if (homeNow){
+              c.group.visible = false; c.state = 'away';
+              b.dir = 1; this.away++;
+              c.timer = 18 + Math.random() * 26;
+            } else if (!b.dir){
+              b.rider = null; c.veh = -1; this.goTo(c, c.backNode, 'desk');
+            }
+          }
+        } else {
+          if (c.working) c.timer = 0;
+          if (c.timer <= 0){
+            if (homeNow){
+              c.group.visible = true;
+              c.group.position.set(b.bay.x, 0, b.bay.z);
+              c.heading = -Math.PI / 2; c.group.rotation.y = -Math.PI / 2;
+              b.rider = null; c.veh = -1;
+              this.away = Math.max(0, this.away - 1);
+              this.goTo(c, c.backNode, 'desk');
+            } else if (!b.dir){
+              b.dir = -1;
+            }
+          }
+        }
+      }
+      /* pose */
+      const g2 = c.group;
+      if (c.state === 'walk'){
+        g2.rotation.y += ((c.heading - g2.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 8);
+        const s2 = Math.sin(c.swing);
+        const left = s2 > 0;                       /* left leg forward on the first half of the step */
+        c.walkA.visible = left; c.walkB.visible = !left;
+        c.sit.visible = false; c.stand.visible = false;
+        g2.position.y = 0.004 + Math.abs(Math.cos(c.swing)) * 0.018;   /* rise and fall through the step */
+        c.armL.rotation.x = -1.05 + (left ? -0.34 : 0.34);
+        c.armR.rotation.x = -1.05 + (left ? 0.34 : -0.34);
+      } else if (c.state === 'desk'){
+        g2.position.y = 0;
+        c.sit.visible = true; c.stand.visible = false; c.walkA.visible = false; c.walkB.visible = false;
+        const typing = c.working ? (0.10 + Math.sin(now * 0.011 + c.phase) * 0.10) : 0;
+        c.armL.rotation.x = -0.02 + typing;
+        c.armR.rotation.x = -0.02 - typing;
+        /* turn in the chair towards whoever came over to talk, and back again */
+        const seat = this.seats[ids[i]];
+        let want = seat ? seat.rot : g2.rotation.y;
+        if (c.turnTo && charObjects[c.turnTo]){
+          const o = charObjects[c.turnTo].group.position;
+          const a = Math.atan2(g2.position.x - o.x, g2.position.z - o.z);
+          const d = ((a - want + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          want += Math.max(-0.85, Math.min(0.85, d));
+        }
+        g2.rotation.y += ((((want - g2.rotation.y) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 4);
+      } else {
+        g2.position.y = 0;
+        c.sit.visible = false; c.stand.visible = true; c.walkA.visible = false; c.walkB.visible = false;
+        c.armL.rotation.x = -0.95 + Math.sin(now * 0.0016 + c.phase) * 0.03;
+        c.armR.rotation.x = -0.95 - Math.sin(now * 0.0016 + c.phase) * 0.03;
+        /* a conversation: both of them face each other, no two people staring at a wall */
+        if (c.state === 'talk' && c.partner && charObjects[c.partner]){
+          const o = charObjects[c.partner].group.position;
+          const a = Math.atan2(g2.position.x - o.x, g2.position.z - o.z);
+          g2.rotation.y += ((((a - g2.rotation.y) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 5);
+        }
+      }
+    }
+    /* --- scheduler: at most three movers, one event every 4-9 s --- */
+    this.next -= dt;
+    if (this.next <= 0){
+      this.next = 4 + Math.random() * 5;
+      if (this.movers < 3){
+        const idle = ids.filter(id => {
+          const c = charObjects[id];
+          return c.state === 'desk' && !c.working && !c.path;
+        });
+        if (idle.length){
+          const id = idle[Math.floor(Math.random() * idle.length)];
+          const c = charObjects[id];
+          const roll = Math.random();
+          const bay = (typeof GARAGE !== 'undefined')
+            ? GARAGE.bays.map((b, i) => i).filter(i => !GARAGE.bays[i].rider && !GARAGE.bays[i].dir && NAV.garage[i] != null)
+            : [];
+          if (roll < 0.28 && this.away < 2 && bay.length){
+            /* an errand: two out at most, and only for someone with no task */
+            const vi = bay[0];
+            if (this.goTo(c, NAV.garage[vi], 'board')){
+              GARAGE.bays[vi].rider = id; c.veh = vi; c.timer = 0.7;
+            }
+          } else if (roll < 0.52 && idle.length > 1){
+            /* go and talk to someone */
+            const other = idle.filter(o => {
+              if (o === id) return false;
+              const d = this.seats[o];
+              return d && d.room === 'open';
+            })[0];
+            const oc = charObjects[other];
+            if (other && this.goTo(c, oc.backNode, 'talk')){
+              c.partner = other; c.timer = 5 + Math.random() * 5;
+              charObjects[other].turnTo = id;
+            }
+          } else if (roll < 0.78){
+            if (this.goTo(c, NAV.water, 'stand')) c.timer = 4 + Math.random() * 4;
+          } else {
+            if (this.goTo(c, NAV.meeting, 'stand')) c.timer = 5 + Math.random() * 5;
+          }
+        }
+      }
+    }
+    CH_SHADOW.update(ids.filter(id => charObjects[id].group.visible).map(id => charObjects[id].group.position));
+    /* send standers home */
+    for (let i = 0; i < ids.length; i++){
+      const c = charObjects[ids[i]];
+      if ((c.state === 'stand' || c.state === 'talk') && !c.path){
+        c.timer -= dt;
+        if (c.timer <= 0 && this.movers < 3){
+          const back = this.goTo(c, c.backNode, 'desk');
+          if (back){
+            c.timer = 0;
+            if (c.partner && charObjects[c.partner]) charObjects[c.partner].turnTo = null;
+            c.partner = null;
+          }
+        }
+      }
+    }
+  }
+};
 
 /* ============================================================
    CAMERA + POINTER
@@ -5106,19 +5781,17 @@ applyCam();
 
 const clock = new THREE.Clock();
 const tmpV = new THREE.Vector3();
+let __lastTickMs = 0;
 function tick(){
   const t = clock.getElapsedTime();
-  stepCam(performance.now());
+  const nowMs = performance.now();
+  const dt = __lastTickMs ? Math.min(50, nowMs - __lastTickMs) : 16;
+  __lastTickMs = nowMs;
+  stepCam(nowMs);
   applyCam();
-  for (const id in charObjects){
-    const c = charObjects[id], ph = c.phase;
-    const br = Math.sin(t * 1.4 + ph);
-    c.torso.scale.y = 1 + br * 0.013;
-    c.torso.position.y = (c.baseY || 0.60) + br * 0.004;
-    c.head.rotation.y = Math.sin(t * 0.5 + ph) * 0.22;
-    c.head.rotation.x = 0.05 + Math.sin(t * 0.8 + ph * 1.7) * 0.045;
-    if (c.arms) for (const a of c.arms) a.hand.position.y = a.y + Math.sin(t * 5.5 + ph + a.side) * 0.007;
-  }
+  /* the merged character is animated by MOTION.tick above; the old torso/head breathing
+     loop belonged to the replaced buildCharacter and has no parts to drive */
+  if (typeof MOTION !== 'undefined') MOTION.tick(dt, nowMs);
   const mapMode = camState.phi < 0.42;
   const cand = [];
   for (const id2 in charObjects){
