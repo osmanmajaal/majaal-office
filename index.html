@@ -440,6 +440,9 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 #convo{position:fixed;inset:0;z-index:34;background:var(--bg);display:none;flex-direction:column}
 #convo.open{display:flex}
 
+.ld-wa{display:flex;align-items:center;justify-content:center;margin:0 0 6px;padding:11px;border-radius:12px;background:#1f6f4a;color:#eafaf1;font-weight:700;font-size:14px;text-decoration:none}
+.ld-wa.off{background:transparent;border:1px dashed var(--line);color:var(--tx);opacity:.62;font-weight:400;font-size:12px}
+.ld-wa-note{font-size:11.5px;opacity:.7;margin:0 0 8px;line-height:1.45}
 #leads{position:fixed;inset:0;z-index:36;background:var(--bg);display:none;flex-direction:column}
 #leads.open{display:flex}
 #ld-top{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);flex:0 0 auto}
@@ -956,7 +959,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0350';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0302-a1a5bf';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -5473,6 +5476,43 @@ function leadsFiltersHTML(){
   leadsCities().forEach(c => { h += chip('city', c, c); });
   return h;
 }
+
+/* the WhatsApp button: it opens WhatsApp with the message already written and HE taps send.
+   The text comes from the lead row itself; the app writes no copy of its own. */
+function leadWaText(l){
+  /* one field only: the bridge writes the prepared message into leads.wa_message.
+     No guessing at other columns, because a wrong column would put words he never
+     approved into a chat with a stranger. */
+  const v = l && l.wa_message;
+  return (v && String(v).trim()) ? String(v).trim() : '';
+}
+/* His phones are stored the way he writes them: 01127207524, 01112745777, 01043562257.
+   wa.me needs the country code with no plus and no leading zero, so a local 0… becomes 20…
+   The country is not hard-coded into the shape test: a number that does not match one of the
+   forms below returns ok:false and the button is disabled with the reason, because a chat
+   opened on a wrong number is a message to a stranger that cannot be taken back. */
+function leadWaNumber(raw){
+  const shown = String(raw == null ? '' : raw).trim();
+  if (!shown) return { ok:false, why:'مفيش رقم' };
+  const digits = shown.replace(/[^0-9]/g, '');
+  if (!digits) return { ok:false, why:'مفيش رقم' };
+  let intl = '';
+  if (/^0[0-9]{10}$/.test(digits)) intl = '20' + digits.slice(1);        /* 01127207524  -> 201127207524 */
+  else if (/^20[0-9]{10}$/.test(digits)) intl = digits;                  /* 201127207524 -> unchanged */
+  else if (/^0020[0-9]{10}$/.test(digits)) intl = digits.slice(2);       /* 0020…        -> 20… */
+  if (!intl) return { ok:false, why:'الرقم «' + shown + '» مش في صيغة أعرف أفتحها' };
+  if (!/^20(10|11|12|15)[0-9]{8}$/.test(intl)) return { ok:false, why:'الرقم «' + shown + '» مش موبايل مصري' };
+  return { ok:true, intl:intl };
+}
+function leadWhatsAppHTML(l){
+  const num = leadWaNumber(l && l.phone);
+  const text = leadWaText(l);
+  if (!num.ok) return '<div class="ld-wa off">واتساب: ' + esc(num.why) + '</div>';
+  if (!text) return '<div class="ld-wa off">واتساب: مفيش رسالة جاهزة على الليد ده لسه</div>';
+  const href = 'https://wa.me/' + num.intl + '?text=' + encodeURIComponent(text);
+  return '<a class="ld-wa" href="' + esc(href) + '" target="_blank" rel="noopener" data-wa="' + esc(l.id) + '">' +
+    'ابعت على واتساب</a><div class="ld-wa-note">' + esc(text.slice(0, 120)) + (text.length > 120 ? '…' : '') + '</div>';
+}
 function leadCardHTML(l){
   const conf = leadConf(l);
   const pri = String(l.priority || '').toUpperCase();
@@ -5484,6 +5524,7 @@ function leadCardHTML(l){
     '<div class="ld-h"><div class="nm"><b>' + esc(l.name || '') + '</b><i>' + esc([l.business_type, l.city].filter(Boolean).join(' · ')) + '</i></div>' +
     (pri ? '<span class="ld-pri ' + esc(pri) + '">' + esc(pri) + '</span>' : '') + '</div>' +
     (tel ? '<a class="ld-call" href="tel:' + esc(tel) + '">اتصل · ' + esc(l.phone || '') + '</a>' : '<div class="ld-call" style="background:transparent;border:1px solid var(--line);color:var(--tx)">مفيش رقم</div>') +
+    leadWhatsAppHTML(l) +
     '<div class="ld-conf' + (conf.warn ? ' warn' : '') + '">' + esc(conf.text) + '</div>' +
     '<div class="ld-meta">' +
       (l.followers ? '<span>' + esc(l.followers) + ' متابع</span>' : '') +
@@ -5584,6 +5625,23 @@ function deptThreadHTML(d){
   });
   return h;
 }
+
+/* what a person is doing, only from rows that exist: their open task, a message of his they
+   have not answered, and the last time they actually did something. No spinners, no guesses. */
+function personStateLine(p){
+  if (!p) return '';
+  const w = workState(p.id);
+  const fem = p.gender === 'f' || p.gender === 'female';
+  const chat = (p.chat || []).slice().sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  const last = chat[chat.length - 1];
+  const waiting = !!(last && convoIsMine(last));
+  let line = '';
+  if (w.open > 0 && w.current) line = (fem ? 'شغالة على: ' : 'شغال على: ') + w.current;
+  else if (waiting) line = fem ? 'وصلتها رسالتك — مستنية تفتحها' : 'وصلته رسالتك — مستني يفتحها';
+  else line = 'مفيش مهام';
+  if (last && last.ts) line += ' · آخر شغل: ' + fmtClock(last.ts);
+  return line;
+}
 function deptBoardHTML(d){
   const ppl = (DB.people || []).filter(p => (DB.deptOf || {})[p.id] === d.id);
   const m = d.manager ? P(d.manager) : null;
@@ -5597,7 +5655,7 @@ function deptBoardHTML(d){
     const w = workState(p.id);
     const role = (ROLES[p.role] || {}).short || '';
     h += '<div class="bd-row" data-act="person" data-id="' + p.id + '">' +
-      '<div class="nm"><b>' + esc(p.name) + '</b><i>' + esc(role) + (w.current ? ' · ' + esc(w.current) : ' · مفيش مهام') + '</i></div>' +
+      '<div class="nm"><b>' + esc(p.name) + '</b><i>' + esc(role) + ' · ' + esc(personStateLine(p)) + '</i></div>' +
       '<span class="bd-o">' + w.open + '</span><span class="bd-n">' + w.done + '</span></div>';
   });
   if (d.id === 'sales'){
