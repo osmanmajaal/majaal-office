@@ -628,10 +628,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1840-v5merge20"></script>
-<script src="sync-core.js?v=mj-20261215-1840-v5merge20"></script>
-<script src="v5-core.js?v=mj-20261215-1840-v5merge20"></script>
-<script src="v5-ui.js?v=mj-20261215-1840-v5merge20"></script>
+<script src="supabase.js?v=mj-20261215-1855-v5merge21"></script>
+<script src="sync-core.js?v=mj-20261215-1855-v5merge21"></script>
+<script src="v5-core.js?v=mj-20261215-1855-v5merge21"></script>
+<script src="v5-ui.js?v=mj-20261215-1855-v5merge21"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -734,7 +734,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1840-v5merge20">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1855-v5merge21">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1239,7 +1239,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1840-v5merge20';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1855-v5merge21';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -7805,9 +7805,23 @@ async function shareChatFile(id){
   'use strict';
   const KEY = 'mj_notifs', MUTE = 'mj_notif_mute';
   /* push sending is OFF until the server half exists. These two stay empty until then, and the screen says so. */
-  /* the VAPID public key, read back character by character against the bridge's own line. A single wrong
-     character fails the subscribe silently, which is why it is copied, not retyped from memory. */
-  const PUSH_PUBLIC_KEY = 'BOSWCJxZFkGDmiiAA4vVqZwCZgVwFweUVQbQA141pJoleHuks9d_2wEXOsUQ1LXLe5pWWp-hyl5mm7_dt6mMJHo';
+  /* No key is carried in the app any more. The sender generates its own pair and publishes the public half in
+     push_public_key, which an authenticated user can read, so nobody handles a secret and a rotation needs no
+     release. Until that row exists the app simply does not subscribe, and it tries again on the next load. */
+  let PUSH_PUBLIC_KEY = '';
+  let PUSH_KEY_STATE = 'unknown';   /* unknown | ok | missing | error */
+  async function loadPublicKey(){
+    if (PUSH_PUBLIC_KEY) return PUSH_PUBLIC_KEY;
+    try {
+      const q = await SB.from('push_public_key').select('public_key').limit(1);
+      if (q && q.error){ PUSH_KEY_STATE = 'missing'; return ''; }        /* table not created yet: not an error */
+      const row = (q && q.data && q.data[0]) || null;
+      const k = row && (row.public_key || row.key || row.value);
+      if (k){ PUSH_PUBLIC_KEY = String(k).trim(); PUSH_KEY_STATE = 'ok'; return PUSH_PUBLIC_KEY; }
+      PUSH_KEY_STATE = 'missing';
+      return '';
+    } catch(e){ PUSH_KEY_STATE = 'error'; return ''; }
+  }
   const PUSH_WRITE = true;
   let list = [];
   try { list = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch(e){ list = []; }
@@ -7894,7 +7908,8 @@ async function shareChatFile(id){
     try {
       if (!('serviceWorker' in navigator) || !('PushManager' in window)){ window.__pushState = 'unsupported'; return 'unsupported'; }
       if (!/^https?:$/.test(location.protocol)){ window.__pushState = 'nohttps'; return 'nohttps'; }
-      if (!PUSH_PUBLIC_KEY){ window.__pushState = 'nokey'; return 'nokey'; }
+      const key = await loadPublicKey();
+      if (!key){ window.__pushState = 'nokey-yet'; return 'nokey-yet'; }   /* no key published: leave everything as it is */
       if (!('Notification' in window)){ window.__pushState = 'unsupported'; return 'unsupported'; }
       if (Notification.permission === 'default'){
         try { await Notification.requestPermission(); } catch(e){}
@@ -7905,8 +7920,25 @@ async function shareChatFile(id){
       let sub = null;
       try { sub = await reg.pushManager.getSubscription(); } catch(e){}
       if (!sub){
-        try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(PUSH_PUBLIC_KEY) }); }
+        try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(key) }); }
         catch(e){ window.__pushState = 'subfail:' + ((e && e.name) || '') + ':' + ((e && e.message) || ''); return window.__pushState; }
+      }
+      /* THE KEY MISMATCH WINDOW. A device that subscribed under an older key cannot be reached by a sender
+         signing with the new one, and because its endpoint does not change it would never re-subscribe on its
+         own. So the key the browser reports is compared with the key just read, and a mismatch re-subscribes. */
+      let mismatch = false;
+      try {
+        const cur = sub && sub.options && sub.options.applicationServerKey;
+        if (cur){
+          const a = new Uint8Array(cur), b = urlB64ToUint8Array(key);
+          if (a.length !== b.length) mismatch = true;
+          else for (let i = 0; i < a.length; i++){ if (a[i] !== b[i]){ mismatch = true; break; } }
+        }
+      } catch(e){}
+      if (sub && mismatch){
+        try { await sub.unsubscribe(); } catch(e){}
+        try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(key) }); }
+        catch(e){ window.__pushState = 'resubfail:' + ((e && e.name) || ''); return window.__pushState; }
       }
       const j = sub && sub.toJSON ? sub.toJSON() : {};
       const keys = j.keys || {};
@@ -7917,11 +7949,17 @@ async function shareChatFile(id){
       try { const q = await SB.from('push_subscriptions').select('id,endpoint').eq('user_id', uid); rows = (q && q.data) || []; } catch(e){}
       const same = rows.find(r => r.endpoint === sub.endpoint);
       if (!same){
-        const ins = await SB.from('push_subscriptions').insert(row);
+        /* ONE ROW PER ENDPOINT, AND NOTHING ELSE TOUCHED. The first version deleted every other endpoint for
+           this user, which silently unsubscribed his phone the moment he opened the app on a second device.
+           Dropping a device is a deliberate act, never a side effect of subscribing this one. */
+        let ins = await SB.from('push_subscriptions').insert(Object.assign({}, row, { vapid_key: key }));
+        if (ins && ins.error && /column|schema|PGRST204/i.test(String(ins.error.message || ins.error.code || ''))){
+          ins = await SB.from('push_subscriptions').insert(row);      /* the table has no key column: the row still stands */
+        }
         if (ins && ins.error){ window.__pushState = 'db:' + (ins.error.message || ''); return window.__pushState; }
+      } else if (mismatch){
+        try { await SB.from('push_subscriptions').update({ p256dh: row.p256dh, auth: row.auth }).eq('id', same.id); } catch(e){}
       }
-      /* a stale endpoint left behind by a reinstall is removed, so the sender never pushes into the void */
-      for (const r of rows){ if (r.endpoint !== sub.endpoint){ try { await SB.from('push_subscriptions').delete().eq('id', r.id); } catch(e){} } }
       window.__pushState = 'ok';
       try { if ($('#notifs').classList.contains('open')) renderList(); } catch(e){}
       return 'ok';
@@ -7941,11 +7979,17 @@ async function shareChatFile(id){
     if (!/^https?:$/.test(location.protocol)) return { k: 'nohttps', msg: 'التنبيهات محتاجة رابط https — مش شغالة وانت فاتح الملف من الجهاز.', btn: '' };
     if (ios && !standalone) return { k: 'ios-install', msg: 'على الآيفون لازم تضيف التطبيق على الشاشة الرئيسية الأول: زرار المشاركة ← «إضافة إلى الشاشة الرئيسية»، وتفتحه من الأيقونة. بعدها ارجع هنا.', btn: '' };
     if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return { k: 'unsupported', msg: 'المتصفح ده مش بيدعم تنبيهات التليفون.', btn: '' };
+    if (Notification.permission === 'denied' && !window.__askedPerm)
+      return { k: 'denied', msg: 'المتصفح رافض الإشعارات من غير ما نسأل: ده بيحصل في متصفح آلي أو لو الجهاز قافل التنبيهات للتطبيق كله. على الموبايل افتح إعدادات الجهاز ← التطبيق ← الإشعارات.', btn: 'جرّب تاني', retry: true };
     if (Notification.permission === 'denied') return { k: 'denied', msg: 'التنبيهات متمنوعة للتطبيق. افتح إعدادات الجهاز ← الإشعارات ← مجال أجنسي وسمح بيها.', btn: '' };
     if (Notification.permission === 'default') return { k: 'ask', msg: 'ضغطة واحدة وإجابة على سؤال الجهاز.', btn: 'فعّل التنبيهات' };
+    if (window.__pushState === 'nokey-yet')
+      return { k: 'granted-off', msg: 'الجهاز مسموح له. مفتاح الإرسال لسه مش منشور على السيرفر، فالتسجيل هيبدأ لوحده أول ما ينشر.', btn: 'جرّب تاني', retry: true };
     if (window.__pushState && window.__pushState.indexOf('ok') !== 0 && window.__pushState !== 'off')
       return { k: 'granted-off', msg: 'الجهاز مسموح له، بس التسجيل عنده مشية: ' + window.__pushState, btn: 'جرّب تاني', retry: true };
-    if (!PUSH_PUBLIC_KEY || !PUSH_WRITE) return { k: 'granted-off', msg: 'الجهاز مسموح له. بس الإرسال وانت مقفل التطبيق لسه مقفول من ناحية السيرفر — مفيش تنبيه هيوصلك وانت خارجه لحد ما يتجهز. وانت فاتح التطبيق، التنبيه شغال.', btn: 'الإرسال مقفول' };
+    if (!PUSH_WRITE) return { k: 'granted-off', msg: 'الجهاز مسموح له. بس الإرسال وانت مقفل التطبيق لسه مقفول من ناحية السيرفر — مفيش تنبيه هيوصلك وانت خارجه لحد ما يتجهز. وانت فاتح التطبيق، التنبيه شغال.', btn: 'الإرسال مقفول' };
+    if (!PUSH_PUBLIC_KEY && PUSH_KEY_STATE !== 'ok')
+      return { k: 'granted-off', msg: 'الجهاز مسموح له. مفتاح الإرسال لسه مش منشور على السيرفر، والتسجيل هيبدأ لوحده أول ما ينشر.', btn: 'جرّب تاني', retry: true };
     return { k: 'on', msg: 'شغّال.', btn: 'شغّال' };
   }
   async function ensureSW(){
@@ -7956,6 +8000,7 @@ async function shareChatFile(id){
   async function enable(){
     const st = pushState(); if (st.k !== 'ask') return;
     let perm = 'default';
+    window.__askedPerm = true;                       /* from here on a denial is his answer, not a browser's default */
     try { perm = await Notification.requestPermission(); } catch(e){}
     if (perm === 'granted') await ensureSW();
     renderList();
@@ -8117,6 +8162,7 @@ async function shareChatFile(id){
       const b = e.target.closest('[data-ntact]'); if (b){
         const a = b.getAttribute('data-ntact');
         if (a === 'enable') return enable();
+        if (a === 'retrypush'){ toast('بجرّب التسجيل…'); return ensurePush().then(st => { renderList(); toast(st === 'ok' ? 'اتسجل' : ('لسه: ' + st)); }); }
         if (a === 'trypush'){ return testPush(); }
         if (a === 'try'){ const ok = tone(b.getAttribute('data-k'), 'p-mj-cnt', true); if (!ok) toast('الجهاز لسه مسمحش بالصوت — اضغط تاني'); return; }
         if (a === 'mute'){ try { localStorage.setItem(MUTE, muted() ? '0' : '1'); } catch(e){} return renderList(); }
