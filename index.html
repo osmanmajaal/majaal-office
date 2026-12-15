@@ -923,10 +923,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261215-2012-v6fix46"></script>
-<script src="sync-core.js?v=mj-20261215-2012-v6fix46"></script>
-<script src="v5-core.js?v=mj-20261215-2012-v6fix46"></script>
-<script src="v5-ui.js?v=mj-20261215-2012-v6fix46"></script>
+<script src="supabase.js?v=mj-20261215-2022-v6walk47"></script>
+<script src="sync-core.js?v=mj-20261215-2022-v6walk47"></script>
+<script src="v5-core.js?v=mj-20261215-2022-v6walk47"></script>
+<script src="v5-ui.js?v=mj-20261215-2022-v6walk47"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1029,7 +1029,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-2012-v6fix46">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-2022-v6walk47">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1320,7 +1320,9 @@ const ROLES = {
   video:      { label:'فيديو إديتور',            short:'فيديو',         color:0xc94f8f, dept:'الإبداع' },
   content:    { label:'كونتنت كريتور',           short:'كونتنت',        color:0x24b3b3, dept:'الإبداع' },
   media:      { label:'ميديا باير',              short:'ميديا باير',    color:0x4f8df0, dept:'الأداء' },
-  social:     { label:'سوشيال ميديا سبيشياليست', short:'سوشيال',        color:0x8bc34a, dept:'الأداء' }
+  social:     { label:'سوشيال ميديا سبيشياليست', short:'سوشيال',        color:0x8bc34a, dept:'الأداء' },
+  reception:  { label:'استقبال',                short:'استقبال',       color:0x4aa3c9, dept:'التشغيل' },
+  buffet:     { label:'بوفيه',                  short:'بوفيه',         color:0xc98b4a, dept:'التشغيل' }
 };
 const ROLE_KEYS = Object.keys(ROLES);
 /* A role key that is not in the map used to print itself, so a new employee's card read «developer» in
@@ -1614,7 +1616,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-2012-v6fix46';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-2022-v6walk47';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3867,6 +3869,10 @@ const HEAD_MOUNT = new THREE.Vector3(0, 0.9834, 0.005);
    parents to it at local (0,0,0) and may rotate about it freely. The placeholder head below is built
    to their box: 180 wide, 211 tall chin to crown, ~196 deep, rescaled from the older skull. */
 const SWING_RATE = 2.30;      /* step cadence matched to the ground speed, so the legs never moonwalk */
+/* metres per second along a character's path. This name was USED inside tick() and declared nowhere in
+   the file, so the first frame in which a character walked threw a ReferenceError, the frame loop
+   stopped, and the office froze with nothing on screen to say why. */
+const WALK_SPEED = 0.9;
 
 function pm(x, y, z, sx, sy, sz, rx, ry, rz){
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0));
@@ -5847,6 +5853,7 @@ function lbItemState(parts, ready){
 /* مفتاح القطعة: النسخة اللي بعدها بتحل محل اللي قبلها. لو المحادثة كتبت verdict.piece بنستخدمه،
    وإلا الاسم والعنوان من غير أرقام النسخ. */
 function lbPieceKey(row){
+  if (row && row.piece) return String(row.piece);
   const v = row && row.verdict;
   if (v && v.piece) return String(v.piece);
   return String((row && (row.title || row.note)) || '').replace(/\s+/g, ' ').trim().toLowerCase()
@@ -5867,14 +5874,17 @@ function lbChatEntries(a){
   /* أي قطعة ليها صف تسليم بتتحسب مرة واحدة، من الصف مش من الرسالة */
   const dvPieceSeen = {};
   (DB.deliveries || []).forEach(function(d){
-    if (d && d.accountId === a.id && d.verdict && d.verdict.piece) dvPieceSeen[String(d.verdict.piece)] = 1;
+    const dp = d && d.accountId === a.id && (d.piece || (d.verdict && d.verdict.piece));
+    if (dp) dvPieceSeen[String(dp)] = 1;
   });
   (DB.people || []).forEach(function(p){
     (p.chat || []).forEach(function(m){
       if (!m || !m.filePath) return;
       if (wsOf(m) !== a.id) return;
       if (dvFor(m)) return;                       /* ليه صف تسليم — بيظهر كعنصر التسليم */
-      const vp = m.verdict && m.verdict.piece;
+      /* a piece is a piece whether or not he has judged it: data.piece counts too, so two files of
+         one unjudged piece group as one entry instead of two */
+      const vp = m.piece || (m.verdict && m.verdict.piece);
       if (vp && dvPieceSeen[vp]) return;          /* نفس القطعة ليها صف تسليم — ما تتعدش مرتين */
       const piece = vp ? ('p:' + vp) : ('f:' + m.filePath);
       if (!groups[piece]){ groups[piece] = []; order.push(piece); }
@@ -11702,10 +11712,19 @@ function sceneHidden(){
   return false;
 }
 let frames = 0;
+let __tickErrs = 0, __tickErrMsg = '';
+function __tickGuard(e){
+  /* one bad frame is a bug; an office that stops moving with no error he can read is the end of his
+     evening. Count it, keep the first message, and let the next frame run. */
+  __tickErrs++;
+  const msg = String((e && (e.message || e)) || '');
+  if (__tickErrs === 1){ __tickErrMsg = msg; try { console.error('tick failed:', msg); } catch(x){} }
+  try { window.__tickErrors = { n: __tickErrs, first: __tickErrMsg }; } catch(x){}
+}
 function loop(){
   /* while an opaque panel is up the office is not on screen: skip the frame rather than drawing a scene
      nobody can see. The loop keeps its slot, so it resumes the moment the panel closes. */
-  if (!sceneHidden()) tick();
+  if (!sceneHidden()){ try { tick(); } catch(e){ __tickGuard(e); } }
   frames++;
   if (FRAMES && frames >= FRAMES) return;
   requestAnimationFrame(loop);
@@ -12486,6 +12505,7 @@ function paintBrand(){
 
 window.__app = {
   zones: deptZones,
+  ROLES, ROLE_KEYS, DEPT_AR,
   DB, save, P, A, T, loadAll, flush, pull, SB, emailFor, MajaalSync,
   planOf, planLogOf, planSet, planLogAdd, cpLogAdd, canEditPlan, applyPlanEdit, liveApply, liveRender, liveStart, liveStop,
   get LIVE(){ return LIVE; },
