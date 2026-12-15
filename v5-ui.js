@@ -175,7 +175,7 @@
         out += '<div class="v5-rows">' + l.lateTasks.slice(0, 12).map(x => {
           const who = (c.people.find(p => p.id === x.t.person) || {}).name || '—';
           return '<div class="v5-row"><span class="main"><span class="t">' + esc(x.t.title) + '</span>' +
-            '<span class="s">' + esc(who) + ' · ' + esc(root.V5.TASK_ST[x.t.status] || x.t.status || '') +
+            '<span class="s">' + esc(who) + ' · ' + esc(root.V5.TASK_ST[x.t.status] || 'مفتوحة') +
             ' · كان ' + esc(U.fmtDay(x.t.due)) + '</span></span>' +
             '<span class="end"><b style="color:#f0857b">' + x.days + '</b><span style="font-size:10.5px;color:#6b7f99">يوم</span></span></div>';
         }).join('') + '</div>';
@@ -294,7 +294,7 @@
       out += '<div class="v5-sec">كل عميل<span class="ln"></span></div>';
       out += '<div class="v5-rows">' + m.withFee.map(r =>
         '<div class="v5-row"><span class="main"><span class="t">' + esc(r.name) + '</span>' +
-        '<span class="s">' + esc(r.status || '') + '</span></span><span class="end"><b>' + esc(money(r.fee)) + '</b></span></div>').join('') +
+        '<span class="s">' + esc(CLIENT_ST[r.status] || '') + '</span></span><span class="end"><b>' + esc(money(r.fee)) + '</b></span></div>').join('') +
         (m.noFee ? '<div class="v5-row"><span class="main"><span class="t">' + m.noFee + ' عميل من غير رقم</span>' +
           '<span class="s">fee فاضي في clients</span></span></div>' : '') + '</div>';
       out += gapCard('ده المتعاقد عليه، مش المحصّل', esc(m.note));
@@ -551,6 +551,26 @@
     if (!m) return { body: String(text || ''), path: '' };
     return { body: String(text || '').replace(REF_RE, ''), path: m[1].replace(/^office-files\//, '') };
   }
+  /* a note names a person, not an enum: resolve the id against the same people list the
+     النهاردة rows use, and if it will not resolve say a role in Arabic — never 'employee' */
+  const CLIENT_ST = { active: 'شغال', paused: 'واقف', done: 'خلص', churned: 'مش معانا', lead: 'لسه عميل محتمل' };
+  const DEC_AR = { approved: 'اتعتمد', changes: 'مطلوب تعديل', rejected: 'مرفوض', pending: 'مستنية قرار' };
+  const ROLE_AR = { manager: 'المدير', employee: 'فريق مجال', staff: 'فريق مجال', designer: 'التصميم',
+                    copywriter: 'الكابتن', system: 'النظام', bot: 'النظام', agency: 'مجال' };
+  function personName(id){
+    if (!id) return '';
+    const db = safeDB();
+    const p = ((db && db.people) || []).find(x => x && (x.id === id || x.person_id === id));
+    return p ? String(p.name || p.display_name || '').trim() : '';
+  }
+  function noteWho(n){
+    const nm = n.author_name || personName(n.author_person_id || n.author_id || n.person_id);
+    if (nm) return String(nm);
+    const k = String(n.author_kind || '');
+    if (ROLE_AR[k]) return ROLE_AR[k];
+    if (k === 'user' || k === 'owner' || k === 'client') return 'إنت';
+    return 'مش معروف';
+  }
   function noteIsMine(n){
     const k = String(n.author_kind || '');
     return k === 'user' || k === 'owner' || k === 'client' || n.author_name === 'إنت';
@@ -572,7 +592,7 @@
     const u = nr.path ? (urls[nr.path] || '') : '';
     return '<div class="v5-note-row' + (noteIsMine(n) ? ' mine' : '') + '">' +
       '<div class="v5-note-meta">' + (noteIsMine(n) ? '<span class="v5-who-mine">إنت</span>'
-        : '<b>' + esc(n.author_name || n.author_kind || 'مش معروف') + '</b>') +
+        : '<b>' + esc(noteWho(n)) + '</b>') +
       (noteWhen(n) ? ' · ' + esc(noteWhen(n)) : '') + '</div>' +
       '<div class="v5-note-body">' + esc(nr.body).replace(/\n/g, '<br>') + '</div>' +
       (u ? '<img class="v5-note-ref" src="' + esc(u) + '" alt="المرجع" data-note-ref="' + esc(nr.path) + '">' : '') +
@@ -725,8 +745,8 @@
 
     out += '<div class="v5-card"><div style="display:flex;align-items:center;gap:8px">' +
       '<span style="flex:1;font-size:12px;color:var(--mut)">' +
-      esc(card.review_decision ? 'مراجعة: ' + card.review_decision : 'لسه ما اتراجعش') + '</span>' +
-      (deliv ? '<span class="v5-pill grey">' + esc(root.V5.DELIV_ST[deliv.status] || deliv.status) + '</span>' : '') +
+      esc(card.review_decision ? 'المراجعة: ' + (DEC_AR[card.review_decision] || 'مسجلة') : 'لسه ما اتراجعش') + '</span>' +
+      (deliv && root.V5.DELIV_ST[deliv.status] ? '<span class="v5-pill grey">' + esc(root.V5.DELIV_ST[deliv.status]) + '</span>' : '') +
       '</div></div>';
     out += srcNote('v_post_cards', 'item_id, title, item_type, publish_date, design_id, design_status, ' +
       'current_file_name, captions{facebook,instagram,tiktok}');
