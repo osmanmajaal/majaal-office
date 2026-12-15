@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#08182c">
@@ -923,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261215-2030-v6hire48"></script>
-<script src="sync-core.js?v=mj-20261215-2030-v6hire48"></script>
-<script src="v5-core.js?v=mj-20261215-2030-v6hire48"></script>
-<script src="v5-ui.js?v=mj-20261215-2030-v6hire48"></script>
+<script src="supabase.js?v=mj-20261215-2130-v6cast49"></script>
+<script src="sync-core.js?v=mj-20261215-2130-v6cast49"></script>
+<script src="v5-core.js?v=mj-20261215-2130-v6cast49"></script>
+<script src="v5-ui.js?v=mj-20261215-2130-v6cast49"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1029,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-2030-v6hire48">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-2130-v6cast49">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1616,7 +1617,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-2030-v6hire48';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-2130-v6cast49';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1815,6 +1816,9 @@ async function loadMessages(){
   return { data: out, error: null };
 }
 async function loadAll(){
+  /* TEST SEED: ?v6=1 is a screenshot fixture, so it must not be unioned with the account's rows */
+  if (/[?&]v6=1/.test(location.search)){ try { normalize(); } catch(e){} return; }
+
   const res = await Promise.all(TABLES.filter(t => t !== 'messages').map(t => SB.from(t).select('*'))
     .concat([loadMessages(), SB.from('office').select('*').eq('id', 1).maybeSingle()]));
   const bad = res.find(r => r.error && !r.partial);
@@ -2276,7 +2280,10 @@ const slotPerson = deskId => {
     const pinned = (DB.people || []).find(p => p.id === d.person);
     if (pinned) return pinned;
   }
-  return DB.people.find(p => p.deskId === deskId);
+  /* A SEAT'S PERSON IS THE PERSON THE DESK PINS. There is deliberately no fallback to a stored
+     desk_id: his rows carry d-1..d-7 and d-s2, which are not seats, so matching on desk_id put a
+     name at somebody else's seat and gave six of sixteen the wrong job. */
+  return null;
 };
 function personTasks(id){ return DB.tasks.filter(t => t.person === id); }
 function openTasks(id){ return personTasks(id).filter(t => t.status !== 'done'); }
@@ -2396,15 +2403,15 @@ function cairoNow(){
 }
 /* one curve for the whole day: sun colour and strength, fill light, and the fog that sets depth */
 const LIGHT_KEYS = [
-  { h: 0,  sun: 0x5f79ad, si: 0.06, hemi: 0.07, amb: 0.035, pl: 0.55, fog: 0x050a14, s1: 0x02040a, s2: 0x050a16, s3: 0x0a1220 },
-  { h: 5,  sun: 0x6b81b4, si: 0.10, hemi: 0.10, amb: 0.05,  pl: 0.60, fog: 0x081420, s1: 0x03060d, s2: 0x081220, s3: 0x0f1c2c },
+  { h: 0,  sun: 0x9aa6d4, si: 0.30, hemi: 0.30, amb: 0.15, pl: 1.05, fog: 0x141c2c, s1: 0x080c16, s2: 0x10182a, s3: 0x1c2436 },
+  { h: 5,  sun: 0x9aa6d4, si: 0.30, hemi: 0.30, amb: 0.15, pl: 1.05, fog: 0x141c2c, s1: 0x080c16, s2: 0x10182a, s3: 0x1c2436 },
   { h: 7,  sun: 0xffd7a4, si: 0.62, hemi: 0.24, amb: 0.09,  pl: 0.80, fog: 0x2a4a5e, s1: 0x1a3048, s2: 0x3a6076, s3: 0x6a8a96 },
   { h: 10, sun: 0xfff0d4, si: 0.98, hemi: 0.33, amb: 0.10,  pl: 0.92, fog: 0x2c5c85, s1: 0x1c3c5c, s2: 0x356b96, s3: 0x74a0bc },
   { h: 13, sun: 0xfffaf0, si: 1.06, hemi: 0.37, amb: 0.11,  pl: 1.00, fog: 0x2f6a94, s1: 0x1f4468, s2: 0x3a78a4, s3: 0x82b0c8 },
   { h: 16, sun: 0xffe9c4, si: 0.94, hemi: 0.32, amb: 0.10,  pl: 0.95, fog: 0x2b5c82, s1: 0x1d3e5c, s2: 0x356a92, s3: 0x769cb4 },
   { h: 18, sun: 0xffa860, si: 0.58, hemi: 0.22, amb: 0.08,  pl: 0.85, fog: 0x53344a, s1: 0x2e1e34, s2: 0x6a3f52, s3: 0xb0706a },
-  { h: 20, sun: 0x8f7fb8, si: 0.20, hemi: 0.12, amb: 0.06,  pl: 0.68, fog: 0x141c2e, s1: 0x070a12, s2: 0x0e1626, s3: 0x1a2436 },
-  { h: 24, sun: 0x5f79ad, si: 0.06, hemi: 0.07, amb: 0.035, pl: 0.55, fog: 0x050a14, s1: 0x02040a, s2: 0x050a16, s3: 0x0a1220 }
+  { h: 20, sun: 0xb9a8d8, si: 0.36, hemi: 0.34, amb: 0.17, pl: 1.15, fog: 0x1a2438, s1: 0x0b1220, s2: 0x141e30, s3: 0x24304a },
+  { h: 24, sun: 0x9aa6d4, si: 0.30, hemi: 0.30, amb: 0.15, pl: 1.05, fog: 0x141c2c, s1: 0x080c16, s2: 0x10182a, s3: 0x1c2436 }
 ];
 const _cA = new THREE.Color(), _cB = new THREE.Color(), _cMix = new THREE.Color();
 function applyCairoLight(forceHour){
@@ -2880,8 +2887,10 @@ function plant(x, z, s){
 function chair(x, z, rot, color){
   const g = new THREE.Group();
   const c = color || 0x2a3a52;
-  box(0.5, 0.08, 0.5, c, 0, 0.45, 0, g);
-  box(0.5, 0.52, 0.09, c, 0, 0.72, 0.23, g);
+  /* seat top 0.426 instead of 0.49: the real cast's seated clip puts the hip joint at 0.426 m,
+     and the clip is right, so the furniture moves rather than the people sinking into the seat. */
+  box(0.5, 0.08, 0.5, c, 0, 0.386, 0, g);
+  box(0.5, 0.52, 0.09, c, 0, 0.656, 0.23, g);
   cyl(0.04, 0.04, 0.4, 8, 0x1a2534, 0, 0.24, 0, g);
   box(0.5, 0.04, 0.5, 0x1a2534, 0, 0.04, 0, g);
   g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
@@ -2908,6 +2917,7 @@ const WT = 0.16;                       /* partition thickness */
 const slotHit = [];          /* the tap targets over each workstation */
 const deskObjects = {};      /* desk id -> its group, chair and ring */
 const charObjects = {};      /* person id -> the built character */
+window.__scene = scene; window.__chars = charObjects;   /* TEMP: cast integration probe */
 const delivHit = [];         /* the delivery screen's tap target (v6: none in the scene yet) */
 const GARAGE = { bays: [] }; /* the two bays the errand state drives; filled by the garage block */
 /* the delivery room screen is a v6 placeholder: finished work now waits on the reception shelf */
@@ -12673,7 +12683,227 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261215-2030-v6hire48">
-<script src="mh-hire.js?v=mj-20261215-2030-v6hire48"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261215-2130-v6cast49">
+<script src="mh-hire.js?v=mj-20261215-2130-v6cast49"></script>
+
+
+
+
+
+
+<script type="importmap">{"imports":{"three":"./assets/three-global-shim.js"}}</script>
+<script type="module">
+/* ============================================================
+   THE CAST — real rigged bodies in place of the primitive figures
+   ============================================================
+   The app's three is r149 and is a classic script; the cast's loader is r16x ES modules.
+   assets/three-global-shim.js bridges them with live bindings, so there is exactly one three
+   instance in the page and the loader builds its objects with the app's own classes.
+   Nothing here owns the camera or the render loop: the app keeps both. This adds meshes to the
+   character groups the app already places, seats and animates, and drives their mixers itself. */
+const HAIR = {"mgr":[1.093,1.427,2.062],"hr":[0.288,0.313,0.438],"acc":[1.071,1.36,2.014],"cnt":[0.223,0.235,0.348],"data":[0.269,0.33,0.541],"dev":[0.848,1.028,1.438],"dsg":[0.647,0.796,1.151],"med":[0.714,0.863,1.247],"prog":[0.714,0.829,1.199],"qa":[0.22,0.22,0.283],"sales":[0.22,0.22,0.283],"sec":[1.138,1.161,1.486],"sls":[0.22,0.22,0.283],"soc":[0.236,0.261,0.373],"uiux":[0.614,0.763,1.103],"vid":[0.669,0.863,1.295]};
+const CAST = [
+  ['mgr','m','male-adult-08',1,'أحمد فتحي'],
+  ['hr','f','female-adult-01',1,'منى عبد الرحمن'],
+  ['acc','m','male-adult-20',1,'نادر لطفي'],
+  ['dsg','m','male-adult-03',1,'مصطفى حسن'],
+  ['cnt','f','female-adult-02',1,'دينا رمضان'],
+  ['soc','f','female-adult-03',1,'ياسمين فؤاد'],
+  ['med','m','male-adult-13',1,'عمر شريف'],
+  ['vid','m','male-adult-05',1,'كريم عبد الله'],
+  ['dev','m','male-adult-06',1,'طارق عبد العزيز'],
+  ['prog','m','male-adult-07',1,'محمود صابر'],
+  ['uiux','m','male-adult-09',1,'يوسف عادل'],
+  ['qa','f','female-adult-04',1,'سلمى مراد'],
+  ['data','f','female-adult-05',1,'هاجر إبراهيم'],
+  ['sec','m','male-adult-10',1,'زياد منصور'],
+  ['sales','f','female-adult-06',1,'هالة سمير'],
+  ['sls','f','female-adult-07',1,'سارة منصور']
+];
+const RIG = { height: 1.75, bodies: {}, ready: false, placed: [], errors: [] };
+window.__cast = RIG;
+(async function(){
+  try {
+    const shim = await import('three');
+    if (!shim.__bind()) throw new Error('THREE not available');
+    const T = window.THREE;
+    const { GLTFLoader } = await import('./assets/jsm/loaders/GLTFLoader.js');
+    const { MeshoptDecoder } = await import('./assets/jsm/libs/meshopt_decoder.module.js');
+    const { clone: skClone } = await import('./assets/jsm/utils/SkeletonUtils.js');
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    const texLoader = new T.TextureLoader();
+    const tex = (url) => new Promise((res, rej) => texLoader.load(url, t => {
+      /* r149 has no texture.colorSpace: the same thing here is encoding. Leaving the cast's
+         r16x assignment in place would silently do nothing and the faces would read washed out. */
+      if ('encoding' in t && T.sRGBEncoding !== undefined) t.encoding = T.sRGBEncoding;
+      else if ('colorSpace' in t && T.SRGBColorSpace !== undefined) t.colorSpace = T.SRGBColorSpace;
+      t.flipY = false;
+      t.needsUpdate = true;
+      res(t);
+    }, undefined, rej));
+
+    const [walk, idle, sitM, sitF] = await Promise.all([
+      loader.loadAsync('./assets/walk.glb'),
+      loader.loadAsync('./assets/idle.glb'),
+      loader.loadAsync('./assets/sit_m.glb'),
+      loader.loadAsync('./assets/sit_f.glb')
+    ]);
+    const faces = {};
+    await Promise.all(CAST.filter(c => c[3]).map(([k]) => tex('./assets/faces/' + k + '_head.webp').then(t => faces[k] = t)));
+
+    /* the app builds its people on boot; wait for them rather than assume */
+    let chars = null;
+    for (let i = 0; i < 60; i++){
+      chars = window.__chars;
+      if (chars && Object.keys(chars).length) break;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    if (!chars) throw new Error('no character groups');
+    const people = (window.__app && window.__app.DB && window.__app.DB.people) || [];
+    /* a seat can exist more than once (the harness list and the account's own rows), so a name maps to
+       every character that carries it rather than to the last one seen */
+    const byName = {};
+    people.forEach(p => { if (p && p.name){ const k = String(p.name).trim(); (byName[k] = byName[k] || []).push(p.id); } });
+    const nameOf = {};
+    people.forEach(p => { if (p && p.id) nameOf[p.id] = String(p.name || '').trim(); });
+
+    const bodies = {};
+    for (const row of CAST){
+      const [key, , bodyFile] = row;
+      bodies[key] = await loader.loadAsync('./assets/bodies/' + bodyFile + '.glb');
+    }
+
+    const mixers = [];
+    for (const [key, sex, bodyFile, hasPhoto, name] of CAST){
+      let ids = byName[String(name).trim()] || [];
+      /* anything else in the scene carrying the same name, in case its id is not in the people list */
+      Object.keys(chars).forEach(cid => { if (nameOf[cid] === String(name).trim() && ids.indexOf(cid) < 0) ids.push(cid); });
+      if (!ids.length){ RIG.errors.push('no character for ' + name); continue; }
+      for (const id of ids){
+      const c = chars[id];
+      if (!c || !c.group) continue;
+      const obj = skClone(bodies[key].scene);
+      /* life size, feet on the floor: measured, not assumed */
+      const bb = new T.Box3().setFromObject(obj);
+      const h = Math.max(0.01, bb.max.y - bb.min.y);
+      const gs = c.group.scale.x || 1;
+      const k = (RIG.height / h) / gs;
+      obj.scale.setScalar(k);
+      obj.position.set(0, -bb.min.y * k, 0);
+      obj.rotation.y = Math.PI;  /* faces the monitor: at 0 his back is to it (proved in cast12) */
+      obj.traverse(m => {
+        if (!m.isMesh) return;
+        m.frustumCulled = false;
+        m.castShadow = true; m.receiveShadow = true;
+        const mn = (m.material && m.material.name) || '';
+        const mat = m.material.clone();
+        if (/head|face/i.test(mn) && hasPhoto && faces[key]) mat.map = faces[key];
+        else if (mn.indexOf('_opacity') >= 0 && HAIR[key]) mat.color = new T.Color(HAIR[key][0], HAIR[key][1], HAIR[key][2]);
+        mat.needsUpdate = true;
+        m.material = mat;
+      });
+      /* hide every primitive mesh the character group holds, and nothing else: the name plate is a
+         Sprite and stays, and so does any group that carries it. Hiding by property name missed the
+         baked body meshes, which is why the real head was sitting on the old teal shoulders. */
+      const prim = [];
+      c.group.traverse(o => { if (o && o.isMesh) prim.push(o); });
+      prim.forEach(o => o.visible = false);
+      /* and by property name as well: the baked torso and head are held on the character object, not
+         always under its group, and one pass was not enough to hide them. */
+      ['core','sit','stand','walkA','walkB','armL','armR','torso','head'].forEach(k => { try { if (c[k]) c[k].visible = false; } catch(e){} });
+      c.group.add(obj);
+      const mx = new T.AnimationMixer(obj);
+      const aW = mx.clipAction(walk.animations[0]);
+      const aI = mx.clipAction(idle.animations[0]);
+      const sitGltf = String(bodyFile).indexOf('female') === 0 ? sitF : sitM;
+      const aS = sitGltf.animations[0] ? mx.clipAction(sitGltf.animations[0]) : null;
+      [aW, aI, aS].forEach(a => { if (a){ a.play(); a.setEffectiveWeight(0); } });
+      const st0 = c.state || '';
+      const seated0 = !!aS && (st0 === 'desk' || st0 === 'station' || st0 === 'board' || st0 === '');
+      if (seated0) aS.setEffectiveWeight(1); else if (st0 === 'walk') aW.setEffectiveWeight(1); else aI.setEffectiveWeight(1);
+      mx.setTime(Math.random() * 2);
+      mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, bb: { minY: bb.min.y, h: h } });
+      RIG.placed.push(name + ':' + id);
+      if (!RIG.mats) RIG.mats = [];
+      obj.traverse(mm => { if (mm.isMesh) RIG.mats.push(((mm.material && mm.material.name) || '?') + (mm.material && mm.material.map ? '+' : '-')); });
+      }
+    }
+    RIG.ready = true;
+    RIG.diag = mixers.slice(0,3).map(m => ({ n:m.name, st:(m.c&&m.c.state)||'?', sit:!!m.aS,
+      wS: m.aS? m.aS.getEffectiveWeight() : -1, wW: m.aW? m.aW.getEffectiveWeight() : -1,
+      tracks: m.aS? m.aS.getClip().tracks.length : 0, dur: m.aS? m.aS.getClip().duration : -1 }));
+    /* SETTLE EVERY SEATED BODY ONTO ITS CHAIR.
+       The seated clips pose the legs but do not drop the root, so a body placed with its feet on
+       the floor stands at seat height with the hips at ~1.02 m while the seat top is 0.426 m.
+       Measure each body's own pelvis after one clip frame and lower it until the hip is on the seat.
+       Measured per body, not assumed: the spread across the sixteen was 0.985 to 1.034. */
+    try {
+      const SEAT_TOP = 0.426;
+      for (const m of mixers){
+        const st = (m.c && m.c.state) || '';
+        if (!(m.aS && (st === 'desk' || st === 'board' || st === ''))) continue;
+        const obj = m.mx && m.mx.getRoot && m.mx.getRoot();
+        if (!obj) continue;
+        if (m.aW) m.aW.setEffectiveWeight(0);
+        if (m.aI) m.aI.setEffectiveWeight(0);
+        m.aS.setEffectiveWeight(1);
+        let pel = null;
+        obj.traverse(function(o){ if (!pel && o.name === 'Bip01_Pelvis') pel = o; });
+        if (!pel) continue;
+        const dur = m.aS.getClip().duration;
+        const V = new T.Vector3(), samples = [];
+        for (const tt of [0, dur * 0.25, dur * 0.5, dur * 0.75, dur]){
+          m.aS.time = tt; m.mx.update(0);
+          obj.updateMatrixWorld(true);
+          pel.getWorldPosition(V); samples.push(+V.y.toFixed(3));
+        }
+        m.aS.time = 0; m.mx.update(0);
+        m.hipSamples = samples;
+        if (!RIG.hipTrace) RIG.hipTrace = (m.name || '') + ' ' + samples.join('/');
+        m.settleDrop = +(samples[samples.length - 1] - SEAT_TOP).toFixed(4);
+        /* converge rather than trust one subtraction: measure the pelvis, correct, repeat */
+        let it = 0, err = 9;
+        for (; it < 6 && Math.abs(err) > 0.002; it++){
+          obj.updateMatrixWorld(true);
+          pel.getWorldPosition(V);
+          err = V.y - SEAT_TOP;
+          obj.position.y -= err;
+        }
+        obj.updateMatrixWorld(true);
+        pel.getWorldPosition(V);
+        if (!RIG.settleLog) RIG.settleLog = (m.name || '') + ' hipBefore=' + samples[0]
+          + ' objY=' + obj.position.y.toFixed(3) + ' hipAfter=' + V.y.toFixed(3) + ' iters=' + it;
+      }
+    } catch(e){ RIG.settleErr = e.message; }
+    setTimeout(function(){ document.title = 'CAST n=' + RIG.placed.length + ' err=' + RIG.errors.join(';') + ' ' + JSON.stringify(RIG.diag); }, 2500);
+    const tickMix = () => {
+      const now = performance.now();
+      for (const m of mixers){
+        /* three states, not two: walking gets the walk clip, sitting gets the seated clip, and
+           everything else gets the standing idle. Feeding a still figure the walk clip leaves it in
+           the clip's first frame, which reads as a T-pose — that is what the open floor looked like. */
+        const st = (m.c && m.c.state) || '';
+        const walking = st === 'walk';
+        const seated = !!m.aS && (st === 'desk' || st === 'station' || st === 'board' || st === '');
+        if (m.aW) m.aW.setEffectiveWeight(walking ? 1 : 0);
+        if (m.aS) m.aS.setEffectiveWeight((!walking && seated) ? 1 : 0);
+        if (m.aI) m.aI.setEffectiveWeight((!walking && !seated) ? 1 : 0);
+        /* the app's own loop re-shows the primitive meshes every frame as it switches pose sets,
+           so the hide has to happen after it, every frame, not once at placement */
+        if (m.prim) for (let i = 0; i < m.prim.length; i++) m.prim[i].visible = false;
+        m.mx.update(0.016);
+      }
+      requestAnimationFrame(tickMix);
+    };
+    tickMix();
+  } catch (e){
+    RIG.errors.push(String(e && e.message || e));
+    try { console.error('cast failed', e); } catch(x){}
+  }
+})();
+</script>
+
+
 </body>
 </html>
