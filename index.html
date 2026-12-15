@@ -1057,7 +1057,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0337-e52f12';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0344-a41337';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4410,6 +4410,10 @@ const DV_ITEM_KIND = { post:'بوست', story:'ستوري', reel:'ريل', repor
 const DV_KIND_ORDER = ['post', 'story', 'reel', 'report'];
 
 let dvQ = '', dvKind = '';
+/* his rule, twice: the list shows finished work only. Incomplete items live behind the «ناقص»
+   chip and are never in the default view. dvDone remembers what the caption check found. */
+let dvShowIncomplete = false;
+const dvDone = new Map();
 
 /* the part's kind is read from the file's own mime when there is one, because type is the
    part kind and 'plan' is its own kind, not a design and not a caption */
@@ -4581,9 +4585,13 @@ function dvPartCard(a, p){
 }
 function dvPlanCard(a, p){
   const st = delivStatus(p.status);
-  const pages = p.pages || (p.data && p.data.pages) || null;
+  /* the current file is the row's top-level file_* columns plus data.pages. versions is
+     history, oldest first, and is never read here. */
+  const pages = (p.data && p.data.pages) || p.pages || null;
   const when = p.date ? String(p.date).split('-').reverse().join('/') : '';
-  const size = (p._file && p._file.size) ? (Math.round(p._file.size / 1024) + ' ك.ب') : '';
+  const bytes = (p._file && p._file.size) || 0;
+  /* decimal, the way a phone's file browser reports it: 1,285,225 bytes reads 1.3 م.ب */
+  const size = bytes ? (bytes >= 1000000 ? (bytes / 1000000).toFixed(1) + ' م.ب' : Math.round(bytes / 1000) + ' ك.ب') : '';
   let h = '<div class="dv-bundle dv-plan">';
   h += '<div class="dv-bh"><b>' + esc(p.title || 'البلان') + '</b><span>' + esc(when) + '</span></div>';
   h += '<div class="dv-meta"><span>' + esc(a ? a.name : '') + '</span><span>PDF</span>' +
@@ -4603,6 +4611,13 @@ function viewDeliv(){
   const shownAccs = acc ? accts.filter(a => a.id === acc) : accts;
 
   const itemsOf = a => dvClientItems(a).map(it => ({ it: it, pick: dvPartsOfItem(it) })).filter(x => x.pick.parts.length);
+  /* finished means: a visual and a caption are both there, and the caption check has not said no */
+  const isFinished = x => {
+    const has = { visual:false, caption:false };
+    x.pick.parts.forEach(p => { const k = dvKindOfPart(p); if (k === 'visual') has.visual = true; if (k === 'content') has.caption = true; });
+    if (!has.visual || !has.caption) return false;
+    return dvDone.has(x.it.id) ? dvDone.get(x.it.id) : true;
+  };
   const plansOf = a => all.filter(d => d && d.accountId === a.id && dvIsPlan(d));
   const hayItem = (a, x) => [a && a.name, dvItemLabel(x.it), x.it.title,
     x.pick.parts.map(p => p.title).join(' '), x.pick.parts.map(p => p.note).join(' '),
@@ -4612,11 +4627,16 @@ function viewDeliv(){
   const countKind = k => shownAccs.reduce((n, a) => n + all.filter(d => d && d.accountId === a.id && (!k || dvPartKind(d) === k)).length, 0);
   const totalItems = shownAccs.reduce((n, a) => n + itemsOf(a).length, 0);
 
-  let h = '<div class="dv-search"><input id="dv-q" value="' + esc(dvQ) + '" placeholder="دوّر: اسم عميل، «بوست 3»، PDF…" autocomplete="off"></div>';
+  const finishedCount = shownAccs.reduce((n, a) => n + itemsOf(a).filter(isFinished).length, 0);
+  const unfinishedCount = shownAccs.reduce((n, a) => n + itemsOf(a).filter(x => !isFinished(x)).length, 0);
+  let h = '<div class="dv-top"><b>' + finishedCount + ' عنصر جاهز</b>' +
+    (unfinishedCount ? '<span>· ' + unfinishedCount + ' ناقص (في فلتر «ناقص»)</span>' : '') + '</div>';
+  h += '<div class="dv-search"><input id="dv-q" value="' + esc(dvQ) + '" placeholder="دوّر: اسم عميل، «بوست 3»، PDF…" autocomplete="off"></div>';
   h += '<div class="dv-search-note">البحث بيدوّر في اسم العميل، ورقم العنصر وعنوانه، وعنوان الجزء وملاحظته واسم الملف. مش بيدوّر جوه نص الكابشن — الكابشن ملف في التخزين ومش مفهرس.</div>';
   h += '<div class="dv-chips">' + ['', 'image', 'video', 'text', 'pdf'].map(k =>
     '<button class="dv-chip' + (dvKind === k ? ' on' : '') + '" data-act="dv-kind" data-id="' + k + '">' +
-    (k ? DV_KIND_LABEL[k] : 'الكل') + '<i>' + countKind(k) + '</i></button>').join('') + '</div>';
+    (k ? DV_KIND_LABEL[k] : 'الكل') + '<i>' + countKind(k) + '</i></button>').join('') +
+    '<button class="dv-chip' + (dvShowIncomplete ? ' on' : '') + '" data-act="dv-incomplete">ناقص</button></div>';
   h += '<div class="dv-chips">' +
     '<button class="dv-chip' + (acc ? '' : ' on') + '" data-act="dv-acc" data-id="">كل العملاء<i>' + totalItems + '</i></button>' +
     accts.map(a => '<button class="dv-chip' + (acc === a.id ? ' on' : '') + '" data-act="dv-acc" data-id="' + esc(a.id) + '">' +
@@ -4640,10 +4660,12 @@ function viewDeliv(){
 
   if (!accts.length) return h + '<div class="empty"><b>مفيش عملاء لسه</b>لما يبقى فيه عميل وخطة، العناصر بتبان هنا.</div>';
   if (!totalItems) return h + '<div class="empty"><b>مفيش حاجة اتعملت لسه</b>مفيش جزء متسلّم على أي عنصر في الخطة.</div>';
+  if (!finishedCount && !dvShowIncomplete) return h + '<div class="empty"><b>مفيش عنصر كامل لسه</b>في ' + unfinishedCount + ' عنصر شغال عليه بس لسه ناقص. اضغط «ناقص» تشوفهم.</div>';
 
   shownAccs.forEach(a => {
     const plans = plansOf(a);
     const items = itemsOf(a)
+      .filter(x => dvShowIncomplete || isFinished(x))
       .filter(x => !q || dvHit(hayItem(a, x), q))
       .sort((x, y) => {
         const kx = DV_KIND_ORDER.indexOf(String(x.it.type)), ky = DV_KIND_ORDER.indexOf(String(y.it.type));
@@ -4671,9 +4693,15 @@ async function hydrateDelivBundles(){
       const pick = dvPick(dvPartsOfItem(it).parts);
       const st = await dvComplete(it, pick);
       box.className = 'dv-done ' + (st.done ? 'ok' : 'bad');
+      const was = dvDone.has(id) ? dvDone.get(id) : null;
+      dvDone.set(id, st.done);
       box.textContent = st.done
         ? '✓ العنصر كامل — تصميم وكابشن وهاشتاجات'
         : '✕ ناقص: ' + st.missing.join(' · ');
+      if (was === null && !st.done && !dvShowIncomplete && !window.__dvRefilter){
+        window.__dvRefilter = true;
+        setTimeout(function(){ window.__dvRefilter = false; renderDrawer(); }, 120);
+      }
       /* an incomplete item must not wear a live send button: he would press it and nothing
          would happen, which is exactly how a page loses his trust */
       const wrap = box.closest('.dv-bundle');
@@ -5818,6 +5846,7 @@ $('#dr-body').addEventListener('click', e => {
   if (act === 'dv-more'){ const box = $('#dvm-' + b.dataset.dl); if (box) box.classList.toggle('hide'); return; }
   if (act === 'dv-acc'){ delivFilter.acc = b.dataset.id || ''; renderDrawer(); return; }
   if (act === 'dv-kind'){ dvKind = b.dataset.id || ''; renderDrawer(); return; }
+  if (act === 'dv-incomplete'){ dvShowIncomplete = !dvShowIncomplete; renderDrawer(); return; }
   if (act === 'kit-edit'){ kitEdit = true; renderDrawer(); return; }
   if (act === 'kit-cancel'){ kitEdit = false; renderDrawer(); return; }
   if (act === 'kit-save'){
