@@ -166,7 +166,7 @@ body.v5-on #bottomnav{display:none}
 
 /* ---- department screen: who is in it, what it owes ---- */
 .v5-seats{display:flex; flex-direction:column; gap:2px}
-.v5-seat{display:flex; align-items:center; gap:10px; padding:10px 2px; width:100%; box-sizing:border-box; text-align:right}
+.v5-seat{display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; column-gap:10px; padding:9px 2px; width:100%; box-sizing:border-box; text-align:right}
 .v5-seat:active{background:rgba(255,255,255,.04); border-radius:10px}
 .v5-seat .go{flex:0 0 auto; width:7px; height:7px;
   border-left:1.6px solid var(--dim); border-bottom:1.6px solid var(--dim);
