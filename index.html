@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261215-2130-v6cast49"></script>
-<script src="sync-core.js?v=mj-20261215-2130-v6cast49"></script>
-<script src="v5-core.js?v=mj-20261215-2130-v6cast49"></script>
-<script src="v5-ui.js?v=mj-20261215-2130-v6cast49"></script>
+<script src="supabase.js?v=mj-20261215-2150-v6cast51"></script>
+<script src="sync-core.js?v=mj-20261215-2150-v6cast51"></script>
+<script src="v5-core.js?v=mj-20261215-2150-v6cast51"></script>
+<script src="v5-ui.js?v=mj-20261215-2150-v6cast51"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-2130-v6cast49">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-2150-v6cast51">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1617,7 +1617,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-2130-v6cast49';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-2150-v6cast51';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4188,8 +4188,8 @@ function buildCharacter(person, desk){
   bodyMeshes.forEach(m => { m.castShadow = false; m.receiveShadow = false; g.add(m); });
 
   const lb = makeLabel(person.name, (roleOf(person).short || ''));
-  const label = lb.main; label.position.set(0, 2.03 / CHAR_K, 0); label.scale.multiplyScalar(1 / CHAR_K); g.add(label);
-  const label2 = lb.name; label2.position.set(0, 2.03 / CHAR_K, 0); label2.scale.multiplyScalar(1 / CHAR_K); label2.visible = false; g.add(label2);
+  const label = lb.main; label.position.set(0, 1.45 / CHAR_K, 0); label.scale.multiplyScalar(0.86 / CHAR_K); g.add(label);
+  const label2 = lb.name; label2.position.set(0, 1.45 / CHAR_K, 0); label2.scale.multiplyScalar(0.86 / CHAR_K); label2.visible = false; g.add(label2);
 
   /* world seat transform, computed from the desk, not inherited from it */
   const seat = new THREE.Vector3(0, 0, 0.72).applyAxisAngle(CHAR_Y, desk.rot).add(new THREE.Vector3(desk.x, 0, desk.z));
@@ -12683,8 +12683,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261215-2130-v6cast49">
-<script src="mh-hire.js?v=mj-20261215-2130-v6cast49"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261215-2150-v6cast51">
+<script src="mh-hire.js?v=mj-20261215-2150-v6cast51"></script>
 
 
 
@@ -12776,10 +12776,17 @@ window.__cast = RIG;
 
     const mixers = [];
     for (const [key, sex, bodyFile, hasPhoto, name] of CAST){
-      let ids = byName[String(name).trim()] || [];
-      /* anything else in the scene carrying the same name, in case its id is not in the people list */
-      Object.keys(chars).forEach(cid => { if (nameOf[cid] === String(name).trim() && ids.indexOf(cid) < 0) ids.push(cid); });
-      if (!ids.length){ RIG.errors.push('no character for ' + name); continue; }
+      /* BY ID, NOT BY NAME. The scene keys every character group by person id and the plan pins
+         p-mj-<key> to its seat, so this path cannot miss on a spelling. A name match is kept only
+         as a recorded fallback, because names are his to spell and ours to get wrong. */
+      let ids = [], byId = false;
+      if (chars['p-mj-' + key]){ ids = ['p-mj-' + key]; byId = true; }
+      if (!ids.length){
+        ids = (byName[String(name).trim()] || []).slice();
+        Object.keys(chars).forEach(cid => { if (nameOf[cid] === String(name).trim() && ids.indexOf(cid) < 0) ids.push(cid); });
+        if (ids.length) RIG.nameFallbacks = (RIG.nameFallbacks || []).concat([name]);
+      }
+      if (!ids.length){ RIG.errors.push('no character for ' + name + ' (' + key + ')'); continue; }
       for (const id of ids){
       const c = chars[id];
       if (!c || !c.group) continue;
@@ -12791,7 +12798,12 @@ window.__cast = RIG;
       const k = (RIG.height / h) / gs;
       obj.scale.setScalar(k);
       obj.position.set(0, -bb.min.y * k, 0);
-      obj.rotation.y = Math.PI;  /* faces the monitor: at 0 his back is to it (proved in cast12) */
+      /* the body's yaw comes from the seat's own rotation plus the clip's 180 degree offset, so a
+         desk turned 90 degrees (d-sec) or any future desk is right without a per-seat special case */
+      const gw = new T.Quaternion(); c.group.getWorldQuaternion(gw);
+      const gf = new T.Vector3(0, 0, 1).applyQuaternion(gw);
+      const groupYaw = Math.atan2(gf.x, gf.z);
+      obj.rotation.y = Math.PI + ((c.baseYaw || 0) - groupYaw);
       obj.traverse(m => {
         if (!m.isMesh) return;
         m.frustumCulled = false;
@@ -12829,6 +12841,23 @@ window.__cast = RIG;
       obj.traverse(mm => { if (mm.isMesh) RIG.mats.push(((mm.material && mm.material.name) || '?') + (mm.material && mm.material.map ? '+' : '-')); });
       }
     }
+    /* SILENCE IS NOT AN ANSWER: a missing roster used to leave an empty office and one line in the
+       page title that nobody reads. Say it on screen instead. */
+    try {
+      const lockEl = document.getElementById('lock');
+      const onLock = !!(lockEl && lockEl.classList.contains('open'));
+      const missing = CAST.length - mixers.length;
+      if (missing > 0 && !onLock){
+        const n = document.createElement('div');
+        n.id = 'cast-notice';
+        n.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:9998;'
+          + 'background:rgba(226,86,74,.95);color:#fff;font:700 13px/1.6 system-ui,sans-serif;'
+          + 'padding:10px 14px;border-radius:12px;max-width:88vw;text-align:center;direction:rtl';
+        n.textContent = 'مش قادر أحمّل بيانات الموظفين — المكتب فاضي مؤقتًا. اسحب الصفحة لتحديثها.';
+        document.body.appendChild(n);
+        setTimeout(function(){ try { n.style.transition = 'opacity .6s'; n.style.opacity = '0'; } catch(e){} }, 9000);
+      }
+    } catch(e){}
     RIG.ready = true;
     RIG.diag = mixers.slice(0,3).map(m => ({ n:m.name, st:(m.c&&m.c.state)||'?', sit:!!m.aS,
       wS: m.aS? m.aS.getEffectiveWeight() : -1, wW: m.aW? m.aW.getEffectiveWeight() : -1,
