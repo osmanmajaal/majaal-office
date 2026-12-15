@@ -658,6 +658,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
     <div class="bt"><b id="brand-name">مجال أجنسي</b></div>
   </div>
   <div class="sp"></div>
+  <button class="ibtn" id="btn-bell" aria-label="التنبيهات"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><i id="bell-n"></i></button>
   <button class="ibtn" id="btn-menu" aria-label="القائمة">☰</button>
 </header>
 
@@ -689,6 +690,11 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
   </div>
 </div>
 
+<div id="nt-banner"></div>
+<div id="notifs">
+  <div id="nt-top"><b>التنبيهات</b><button id="nt-close" aria-label="close">&#10005;</button></div>
+  <div id="nt-body"></div>
+</div>
 <div id="posts">
   <div id="pc-top"><b>كروت البوستات</b><span id="pc-count"></span><button id="pc-close" aria-label="close">&#10005;</button></div>
   <div id="pc-chips"></div>
@@ -1098,7 +1104,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1114-294ce2';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1126-109b26';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1326,7 +1332,7 @@ function liveApply(t, payload){
       let before = null;
       try { before = (MajaalSync.toRows(DB)[t] || []).find(r => r.id === row.id) || null; } catch(e){}
       const full = ev === 'UPDATE' ? liveRowPatch(t, row) : row;
-      mergeRow(t, full);
+      mergeRow(t, full); try { if (window.__ntEvent) window.__ntEvent(t, ev, before, full); } catch(e){}
       livePatchSnap(t, full, false);
       if (t === 'clients') liveAdoptPlan(full.id, before, full);
     }
@@ -4386,6 +4392,7 @@ function closeTopLayer(){
   else if (id === 'sheet') closeSheet();
   else if (id === 'convo') closeConvo();
   else if (id === 'posts') closePosts();
+  else if (id === 'notifs') closeNotifs();
   else if (id === 'drawer'){ closeDrawer(); setNav('office'); }
   return true;
 }
@@ -6993,6 +7000,154 @@ async function shareChatFile(id){
   } catch(e){ toast('الشير مش متاح هنا'); }
 }
 
+/* ---------- notifications ---------- */
+/* ===== notifications: in-app banner and tone, bell and unread list, phone push status ===== */
+(function(){
+  'use strict';
+  const KEY = 'mj_notifs', MUTE = 'mj_notif_mute';
+  /* push sending is OFF until the server half exists. These two stay empty until then, and the screen says so. */
+  const PUSH_PUBLIC_KEY = '';
+  const PUSH_WRITE = false;
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch(e){ list = []; }
+  let swReg = null, ctx = null, bannerT = 0;
+  const E = s => esc(s);
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 60))); } catch(e){} };
+  const unread = () => list.filter(n => !n.read).length;
+  const muted = () => { try { return localStorage.getItem(MUTE) === '1'; } catch(e){ return false; } };
+  const KIND = { finished: { icon: '✔', tag: 'خلّص' }, delivery: { icon: '▣', tag: 'تسليم' } };
+
+  /* ---------- tones: one pattern per kind, nudged in pitch per employee so two people do not ring alike ---------- */
+  function unlock(){
+    try {
+      if (!ctx){ const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ctx = new AC(); }
+      if (ctx.state === 'suspended') ctx.resume();
+    } catch(e){}
+  }
+  ['pointerdown', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, unlock, { passive: true }));
+  function semis(id){ let h = 0; const s = String(id || ''); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) & 0x7fffffff; return [0, 2, 4, 5, 7, 9][h % 6]; }
+  const PATTERN = {
+    finished: [[659.25, 0, 0.16], [880, 0.15, 0.16], [1108.7, 0.30, 0.34]],      /* rising: something got done */
+    delivery: [[784, 0, 0.20], [587.33, 0.22, 0.20], [784, 0.44, 0.34]]          /* a two-note doorbell: something arrived */
+  };
+  function tone(kind, personId, force){
+    window.__ntSoundLog = window.__ntSoundLog || [];
+    window.__ntSoundLog.push({ kind: kind, who: personId || '', ctx: ctx ? ctx.state : 'none', at: Date.now() });
+    if (muted() && !force) return false;
+    unlock(); if (!ctx || ctx.state !== 'running') return false;       /* the phone has not allowed sound yet: say so, do not pretend */
+    const k = Math.pow(2, semis(personId) / 12), t0 = ctx.currentTime + 0.02;
+    (PATTERN[kind] || PATTERN.finished).forEach(n => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = n[0] * k;
+      g.gain.setValueAtTime(0.0001, t0 + n[1]); g.gain.exponentialRampToValueAtTime(0.28, t0 + n[1] + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[2]);
+      o.connect(g); g.connect(ctx.destination); o.start(t0 + n[1]); o.stop(t0 + n[1] + n[2] + 0.05);
+    });
+    try { if (navigator.vibrate) navigator.vibrate(kind === 'finished' ? [90, 50, 90] : [160]); } catch(e){}
+    return true;
+  }
+
+  /* ---------- the list ---------- */
+  function add(kind, personId, title, sub, ref){
+    const n = { id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ts: Date.now(), kind: kind, who: personId || '', title: title, sub: sub || '', ref: ref || '', read: false };
+    list.unshift(n); list = list.slice(0, 60); save(); badge();
+    const played = tone(kind, personId);
+    banner(n, played);
+    /* the app is alive but hidden (an Android tab in the background): a real phone notification through the service worker */
+    try {
+      if (document.hidden && swReg && window.Notification && Notification.permission === 'granted')
+        swReg.showNotification(n.title, { body: n.sub, tag: n.id, lang: 'ar', dir: 'rtl', icon: 'icon192.png', data: { url: './' } });
+    } catch(e){}
+    if ($('#notifs').classList.contains('open')) renderList();
+    return n;
+  }
+  function badge(){
+    const n = unread(), b = $('#bell-n'); if (!b) return;
+    b.textContent = n > 99 ? '99+' : String(n); b.style.display = n ? 'grid' : 'none';
+    try { if (navigator.setAppBadge){ n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch(e){}
+  }
+  function banner(n, played){
+    const el = $('#nt-banner'); if (!el) return;
+    el.innerHTML = '<div class="nt-ic ' + n.kind + '">' + (KIND[n.kind] || KIND.finished).icon + '</div><div class="nt-tx"><b>' + E(n.title) + '</b><span>' + E(n.sub) + '</span></div>' +
+      (played ? '' : '<i class="nt-mute">بدون صوت</i>');
+    el.className = 'show'; el.setAttribute('data-id', n.id);
+    clearTimeout(bannerT); bannerT = setTimeout(() => { el.className = ''; }, 6000);
+  }
+  const whenLabel = ts => { try { return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ts)); } catch(e){ return ''; } };
+
+  /* ---------- the phone-push status: what is on, what is off, and why ---------- */
+  function pushState(){
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const standalone = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+    if (!/^https?:$/.test(location.protocol)) return { k: 'nohttps', msg: 'التنبيهات محتاجة رابط https — مش شغالة وانت فاتح الملف من الجهاز.', btn: '' };
+    if (ios && !standalone) return { k: 'ios-install', msg: 'على الآيفون لازم تضيف التطبيق على الشاشة الرئيسية الأول: زرار المشاركة ← «إضافة إلى الشاشة الرئيسية»، وتفتحه من الأيقونة. بعدها ارجع هنا.', btn: '' };
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return { k: 'unsupported', msg: 'المتصفح ده مش بيدعم تنبيهات التليفون.', btn: '' };
+    if (Notification.permission === 'denied') return { k: 'denied', msg: 'التنبيهات متمنوعة للتطبيق. افتح إعدادات الجهاز ← الإشعارات ← مجال أجنسي وسمح بيها.', btn: '' };
+    if (Notification.permission === 'default') return { k: 'ask', msg: 'ضغطة واحدة وإجابة على سؤال الجهاز.', btn: 'فعّل التنبيهات' };
+    if (!PUSH_PUBLIC_KEY || !PUSH_WRITE) return { k: 'granted-off', msg: 'الجهاز مسموح له. بس الإرسال وانت مقفل التطبيق لسه مقفول من ناحية السيرفر — مفيش تنبيه هيوصلك وانت خارجه لحد ما يتجهز. وانت فاتح التطبيق، التنبيه شغال.', btn: 'الإرسال مقفول' };
+    return { k: 'on', msg: 'شغّال.', btn: 'شغّال' };
+  }
+  async function ensureSW(){
+    if (swReg || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return swReg;
+    try { swReg = await navigator.serviceWorker.register('sw.js'); } catch(e){ swReg = null; }
+    return swReg;
+  }
+  async function enable(){
+    const st = pushState(); if (st.k !== 'ask') return;
+    let perm = 'default';
+    try { perm = await Notification.requestPermission(); } catch(e){}
+    if (perm === 'granted') await ensureSW();
+    renderList();
+    toast(perm === 'granted' ? 'الجهاز اتسمح له' : 'التنبيهات ماتفعّلتش');
+  }
+
+  function renderList(){
+    const st = pushState();
+    let h = '<div class="nt-push ' + st.k + '"><p>' + E(st.msg) + '</p>' +
+      (st.btn ? '<button class="nt-btn' + (st.k === 'ask' ? '' : ' off') + '" data-ntact="enable"' + (st.k === 'ask' ? '' : ' disabled') + '>' + E(st.btn) + '</button>' : '') + '</div>';
+    h += '<div class="nt-tools"><button class="nt-chip" data-ntact="try" data-k="finished">جرّب صوت «خلّص»</button><button class="nt-chip" data-ntact="try" data-k="delivery">جرّب صوت «تسليم»</button>' +
+         '<button class="nt-chip' + (muted() ? ' on' : '') + '" data-ntact="mute">' + (muted() ? 'الصوت مقفول' : 'الصوت شغّال') + '</button>' +
+         '<button class="nt-chip" data-ntact="readall">علّم الكل مقروء</button></div>';
+    h += list.length ? list.map(n => '<div class="nt-row' + (n.read ? '' : ' unread') + '" data-ntid="' + E(n.id) + '"><div class="nt-ic ' + n.kind + '">' + (KIND[n.kind] || KIND.finished).icon + '</div>' +
+      '<div class="nt-tx"><b>' + E(n.title) + '</b><span>' + E(n.sub) + '</span><small>' + E(whenLabel(n.ts)) + '</small></div></div>').join('')
+      : '<div class="nt-empty">مفيش تنبيهات لسه. هيظهر هنا لما موظف يخلّص شغل أو يوصل تسليم جديد.</div>';
+    $('#nt-body').innerHTML = h;
+  }
+  function openList(){ layerOpen($('#notifs'), 'notifs'); renderList(); }
+  window.closeNotifs = function(){ layerClose($('#notifs'), 'notifs'); };
+
+  /* ---------- the triggers: real changes only, nothing generic ---------- */
+  window.__ntEvent = function(t, ev, before, row){
+    if (!row) return;
+    const who = (P(row.person_id) || {}).name || '';
+    if (t === 'tasks' && ev === 'UPDATE' && row.status === 'done' && before && before.status !== 'done'){
+      add('finished', row.person_id, (who || 'موظف') + ' خلّص الشغل', row.title || '', row.id);
+    } else if (t === 'deliveries' && ((ev === 'INSERT') || (ev === 'UPDATE' && before && before.status !== 'ready' && row.status === 'ready')) && row.status !== 'rejected' && row.status !== 'superseded'){
+      add('delivery', row.person_id, 'وصل تسليم جديد' + (who ? ' من ' + who : ''), row.title || '', row.id);
+    }
+  };
+  window.__nt = function(){ return { count: list.length, unread: unread(), muted: muted(), push: pushState().k, first: list[0] || null, sounds: window.__ntSoundLog || [] }; };
+
+  function init(){
+    const bell = $('#btn-bell'); if (bell) bell.addEventListener('click', openList);
+    $('#nt-close').addEventListener('click', window.closeNotifs);
+    $('#nt-banner').addEventListener('click', () => { $('#nt-banner').className = ''; openList(); });
+    $('#notifs').addEventListener('click', e => {
+      const b = e.target.closest('[data-ntact]'); if (b){
+        const a = b.getAttribute('data-ntact');
+        if (a === 'enable') return enable();
+        if (a === 'try'){ const ok = tone(b.getAttribute('data-k'), 'p-mj-cnt', true); if (!ok) toast('الجهاز لسه مسمحش بالصوت — اضغط تاني'); return; }
+        if (a === 'mute'){ try { localStorage.setItem(MUTE, muted() ? '0' : '1'); } catch(e){} return renderList(); }
+        if (a === 'readall'){ list.forEach(n => n.read = true); save(); badge(); return renderList(); }
+      }
+      const r = e.target.closest('[data-ntid]'); if (r){ const n = list.find(x => x.id === r.getAttribute('data-ntid')); if (n){ n.read = true; save(); badge(); renderList(); } }
+    });
+    badge();
+    if ('Notification' in window && Notification.permission === 'granted') ensureSW();
+  }
+  init();
+})();
+
 /* ---------- post cards (v_post_cards) ---------- */
 /* ===== post cards: one card per row of v_post_cards. The view is the only source: no joins here. ===== */
 (function(){
@@ -8180,6 +8335,32 @@ window.__app = {
 .pc-due{margin-top:8px;font-size:12px;font-weight:700;color:var(--mut2)} .pc-due.soon{color:var(--warn)} .pc-due.ok{color:var(--ok)} .pc-due.late{color:#ff8b80}
 .pc-card.pc-late{border-color:rgba(226,86,74,.7);box-shadow:0 0 0 1px rgba(226,86,74,.25) inset}
 .pc-chip.late{border-color:rgba(226,86,74,.5)} .pc-chip.late.on{background:rgba(226,86,74,.28)}
+</style>
+<style>
+#btn-bell{position:relative}
+#bell-n{position:absolute;top:-4px;inset-inline-end:-4px;min-width:18px;height:18px;border-radius:9px;padding:0 4px;background:#e2564a;color:#fff;font-size:10.5px;font-weight:800;display:none;place-items:center}
+#nt-banner{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 58px);z-index:45;display:flex;gap:10px;align-items:center;padding:11px 12px;border-radius:16px;
+  background:rgba(11,28,50,.97);border:1px solid rgba(230,182,76,.5);box-shadow:0 12px 30px rgba(0,0,0,.5);transform:translateY(-140%);opacity:0;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .28s;pointer-events:none}
+#nt-banner.show{transform:none;opacity:1;pointer-events:auto}
+.nt-ic{flex:0 0 40px;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:rgba(47,191,113,.2);color:#6fe3a2}
+.nt-ic.delivery{background:rgba(230,182,76,.2);color:var(--gold)}
+.nt-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px} .nt-tx b{font-size:13.5px} .nt-tx span{font-size:12px;color:var(--mut2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .nt-tx small{font-size:10.5px;color:var(--mut)}
+.nt-mute{font-size:10px;color:var(--warn);font-style:normal}
+#notifs{position:fixed;inset:0;z-index:36;background:var(--bg);display:none;flex-direction:column}
+#notifs.open{display:flex}
+#nt-top{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 8px;border-bottom:1px solid var(--line)}
+#nt-top b{flex:1;font-size:15px}
+#nt-close{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:#fff;font-size:16px}
+#nt-body{flex:1;overflow-y:auto;padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 24px)}
+.nt-push{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px} .nt-push p{margin:0 0 8px;font-size:12.5px;line-height:1.8;color:var(--mut2)}
+.nt-push.granted-off,.nt-push.ios-install,.nt-push.denied{border-color:rgba(240,162,58,.5)}
+.nt-btn{width:100%;min-height:48px;border-radius:13px;border:0;background:linear-gradient(150deg,var(--gold),var(--gold2));color:#1a1204;font-size:14.5px;font-weight:800;font-family:var(--fh)} .nt-btn.off{background:rgba(255,255,255,.08);color:var(--mut);border:1px solid var(--line)}
+.nt-tools{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.nt-chip{min-height:40px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:999px;color:#c6d6e8;font-size:12px;padding:6px 12px;font-weight:700} .nt-chip.on{background:var(--goldsoft);border-color:rgba(230,182,76,.5)}
+.nt-row{display:flex;gap:10px;align-items:center;padding:11px 10px;border-radius:14px;border:1px solid var(--line2);margin-bottom:8px}
+.nt-row.unread{background:rgba(230,182,76,.08);border-color:rgba(230,182,76,.35)}
+.nt-empty{padding:30px 12px;text-align:center;color:var(--mut);font-size:12.5px;line-height:1.8}
+
 </style>
 </body>
 </html>
