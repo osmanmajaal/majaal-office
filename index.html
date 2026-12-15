@@ -546,6 +546,62 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 </style>
 <script src="supabase.js"></script>
 <script src="sync-core.js"></script>
+<style>
+/* ===== deliveries v2: the work is the card ===== */
+.dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
+.dv-top b{font-size:13px}
+.dv-top span{font-size:10.5px;color:#8ea3bd}
+.dv-chips{display:flex;gap:6px;overflow-x:auto;padding:1px 0 7px;margin-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.dv-chips::-webkit-scrollbar{display:none}
+.dv-chip{flex:0 0 auto;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:999px;
+  color:#c6d6e8;font-size:11.5px;padding:6px 11px;font-weight:700}
+.dv-chip i{font-style:normal;opacity:.65;font-size:10px;margin-inline-start:4px}
+.dv-chip.on{background:#e6b64c;border-color:#e6b64c;color:#12202f}
+.dv-grp{display:flex;align-items:center;gap:7px;margin:12px 0 6px}
+.dv-grp b{font-size:11.5px;color:#dfe9f5}
+.dv-grp i{flex:1;height:1px;background:rgba(255,255,255,.1);font-style:normal}
+.dv-card{position:relative;background:rgba(255,255,255,.045);border:1px solid var(--line2);border-radius:14px;
+  padding:9px;margin-bottom:10px;overflow:hidden}
+.dv-media{display:block;width:100%;border-radius:10px;background:#0b1622;border:1px solid rgba(255,255,255,.08);
+  overflow:hidden;position:relative;padding:0;margin:0 0 8px}
+.dv-media img{display:block;width:100%;max-height:260px;object-fit:contain;background:#0b1622}
+.dv-media video{display:block;width:100%;max-height:260px;background:#000}
+.dv-loading{display:block;padding:26px 10px;text-align:center;font-size:11px;color:#7d92ad}
+.dv-none{display:block;padding:22px 10px;text-align:center;font-size:11.5px;color:#8ea3bd;
+  border:1px dashed rgba(255,255,255,.16);border-radius:10px;margin-bottom:8px;background:rgba(255,255,255,.02)}
+.dv-paper{border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#0e1a27;padding:9px 10px;margin-bottom:8px}
+.dv-tag{display:inline-block;font-size:9.5px;font-weight:800;color:#12202f;background:#c9d8ea;border-radius:5px;padding:2px 6px;margin-bottom:6px}
+.dv-paper pre{margin:0;white-space:pre-wrap;word-break:break-word;font-size:11.5px;line-height:1.6;color:#e7eef7;
+  font-family:inherit;max-height:150px;overflow:hidden}
+.dv-state{position:absolute;z-index:3;top:15px;inset-inline-start:15px;font-size:9.5px;font-weight:800;padding:3px 8px;
+  border-radius:999px;background:rgba(8,18,30,.86);border:1px solid currentColor;backdrop-filter:blur(3px)}
+.dv-h b{display:block;font-size:12.5px;line-height:1.45;font-weight:800}
+.dv-meta{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;font-size:10px;color:#93a8c4}
+.dv-meta span{background:rgba(255,255,255,.06);border-radius:6px;padding:2px 6px}
+.dv-gate{display:inline-flex;align-items:center;gap:5px;margin-top:7px;font-size:10.5px;font-weight:800;
+  border-radius:7px;padding:3px 8px}
+.dv-gate.ok{color:#8ff0bd;background:rgba(47,191,113,.14);border:1px solid rgba(47,191,113,.35)}
+.dv-gate.bad{color:#ffb0a8;background:rgba(255,90,80,.13);border:1px solid rgba(255,90,80,.35)}
+.dv-acts{display:flex;gap:6px;margin-top:9px}
+.dv-main{flex:1;background:#2fbf71;color:#07200f;border:0;border-radius:10px;font-size:12px;font-weight:800;padding:10px 8px}
+.dv-main.share{background:#e6b64c;color:#12202f}
+.dv-main.step{background:#4f8df0;color:#04121f}
+.dv-more-btn{flex:0 0 44px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+  border-radius:10px;color:#c6d6e8;font-size:15px;font-weight:800;padding:0}
+.dv-sent{margin-top:9px;font-size:11.5px;color:#e6b64c;font-weight:800;text-align:center;
+  border:1px dashed rgba(230,182,76,.45);border-radius:10px;padding:8px}
+.dv-detail{margin-top:9px;border-top:1px solid rgba(255,255,255,.1);padding-top:8px}
+.dv-detail .dl{display:block;font-size:10px;color:#93a8c4;margin:7px 0 3px}
+.dv-detail textarea{width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
+  border-radius:8px;color:#fff;font-size:11.5px;padding:7px 8px;resize:vertical}
+.dv-detail p{font-size:11px;line-height:1.65;color:#c2d2e6;margin:6px 0 0;white-space:pre-wrap;word-break:break-word}
+.dv-ladder{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.dv-ladder button{font-size:9.5px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);
+  border-radius:7px;color:#c6d6e8;padding:5px 8px;font-weight:700}
+.dv-ladder button.cur{border-color:currentColor}
+.dv-open{display:inline-block;margin-top:8px;font-size:11px;font-weight:800;color:#9fc6ff}
+
+</style>
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -771,6 +827,7 @@ const DELIV = [
   { k:'draft',    l:'مسودة',  c:'#8fa3bc', hex:0x8fa3bc },
   { k:'review',   l:'مراجعة', c:'#7b6cf6', hex:0x7b6cf6 },
   { k:'approved', l:'معتمد',  c:'#2fbf71', hex:0x2fbf71 },
+  { k:'ready',    l:'جاهز',   c:'#2fbf71', hex:0x2fbf71 },   /* what the bridge writes today */
   { k:'sent',     l:'اتبعت',  c:'#e6b64c', hex:0xe6b64c }
 ];
 const DAYS = ['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
@@ -959,7 +1016,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0302-a1a5bf';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0308-b3d487';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1423,7 +1480,12 @@ function delivList(){
   return arr;
 }
 function delivOfTask(id){ return (DB.deliveries || []).find(d => d.taskId === id); }
-function delivStatus(k){ return DELIV.find(s => s.k === k) || DELIV[0]; }
+function delivStatus(k){
+  const hit = DELIV.find(s => s.k === k);
+  if (hit) return hit;
+  /* never dress an unknown status as a known one: show the row's own word */
+  return { k:k, l:(String(k || '').trim() || 'بدون حالة'), c:'#8fa3bc', hex:0x8fa3bc };
+}
 function ensureDelivery(task){
   if (!task) return null;
   const had = delivOfTask(task.id);
@@ -3962,7 +4024,7 @@ function renderDrawer(){
   $$('#dr-tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === drTab));
   if (drTab === 'team') b.innerHTML = viewTeam();
   else if (drTab === 'tasks') b.innerHTML = viewTasks();
-  else if (drTab === 'deliv') b.innerHTML = viewDeliv();
+  else if (drTab === 'deliv'){ b.innerHTML = viewDeliv(); setTimeout(hydrateDelivMedia, 0); }
   else if (drTab === 'clients') b.innerHTML = viewClients();
   else if (drTab === 'account') b.innerHTML = viewAccount();
   else if (drTab === 'intake') b.innerHTML = viewIntake();
@@ -4097,34 +4159,258 @@ function viewAccount(){
   h += '<button class="btn ghost" data-act="back-clients">رجوع للعملاء</button>';
   return h;
 }
-function viewDeliv(){
-  const all = scopedDeliv();
-  const f = all.filter(d => (!delivFilter.acc || d.accountId === delivFilter.acc) && (!delivFilter.person || d.personId === delivFilter.person));
-  let h = '<div class="dstat">' + DELIV.map(s =>
-    '<div class="ds"><b style="color:' + s.c + '">' + all.filter(d => d.status === s.k).length + '</b><i>' + s.l + '</i></div>').join('') + '</div>';
-  h += '<div class="filters"><select id="dl-acc"><option value="">كل العملاء</option>' +
-    scopedAccounts().map(a => '<option value="' + a.id + '"' + (delivFilter.acc === a.id ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select>' +
-    '<select id="dl-person"><option value="">كل الفريق</option>' +
-    scopedPeople().map(p => '<option value="' + p.id + '"' + (delivFilter.person === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></div>';
-  h += '<div class="sec"><b>' + f.length + ' تسليم</b><span>' + f.filter(d => d.status === 'approved' || d.status === 'sent').length + ' جاهز</span></div>';
-  if (!f.length) h += '<div class="empty"><b>مفيش تسليمات بالفلتر ده</b>أول تاسك يوصل «خلص» بينزل هنا كمسودة.</div>';
-  f.forEach(d => { h += delivCard(d); });
-  h += '<button class="btn ghost" data-act="goroom" style="margin-top:4px">شوف الغرفة في المكتب</button>';
-  return h;
+/* ===== deliveries v2 — the work is the card =====
+   Rules this block keeps:
+   - nothing is drawn that a row does not say. No status is invented: an unknown status shows
+     its own word, never a label borrowed from another state.
+   - the file is shown from a short-lived signed URL minted on read, parsed out of the row's
+     stored link. The stored link stays the fallback and is what a message to the client uses.
+   - a text deliverable never looks like a design. It gets a paper card with its own copy visible
+     and a tag that says so.
+   - the app never claims a send. The share button opens the phone's share sheet or copies the
+     message; he taps send himself. */
+TYPES.content = 'محتوى';
+
+const DV_URL_CACHE = new Map();   /* path -> {url, exp} */
+const DV_TXT_CACHE = new Map();   /* path -> text */
+
+function delivStoragePath(link){
+  const m = String(link || '').match(/\/storage\/v1\/object\/(?:sign|public|authenticated)\/office-files\/([^?]+)/);
+  if (!m) return '';
+  try { return decodeURIComponent(m[1]); } catch(e){ return m[1]; }
 }
+function delivFileName(link){
+  const p = delivStoragePath(link);
+  return p ? (p.split('/').pop() || '') : '';
+}
+function delivFileKind(link){
+  const n = delivFileName(link).toLowerCase();
+  if (/\.(png|jpe?g|webp|gif|avif|bmp)$/.test(n)) return 'image';
+  if (/\.(mp4|webm|mov|m4v|ogv)$/.test(n)) return 'video';
+  if (/\.(txt|md|csv|json)$/.test(n)) return 'text';
+  if (/\.pdf$/.test(n)) return 'pdf';
+  if (!n) return String(link || '') ? 'other' : 'none';
+  return 'other';
+}
+function delivTypeLabel(d){
+  const k = String(d.type || '');
+  return TYPES[k] || k || 'بدون نوع';
+}
+
+/* a gate line is only read out of a note that is actually a gate report */
+function delivGate(note){
+  const n = String(note || '');
+  if (!n) return null;
+  if (!/بواب|عدّت|عدت|gate|رجع|مرفوض/i.test(n)) return null;
+  const back = n.match(/(?:^|\n)\s*(?:رجع|مرتجع|مرفوض)\s*[:：]?\s*([^\n.]{0,70})/);
+  if (back) return { ok:false, text:'رجع: ' + back[1].trim() };
+  const m = n.match(/(\d+)\s*من\s*(\d+)/) || n.match(/(\d+)\s*\/\s*(\d+)/);
+  if (m) return { ok:true, text:'عدّى ' + m[1] + '/' + m[2] };
+  return null;
+}
+
+async function delivSignedUrl(path, secs){
+  const life = secs || 600, now = Date.now();
+  const hit = DV_URL_CACHE.get(path);
+  if (hit && hit.exp - 30000 > now) return hit.url;
+  const r = await SB.storage.from(CHAT_BUCKET).createSignedUrl(path, life);
+  if (r && r.error) throw new Error(r.error.message || 'signed url failed');
+  const url = (r && r.data && r.data.signedUrl) || (r && r.signedUrl) || '';
+  if (!url) throw new Error('signed url failed');
+  DV_URL_CACHE.set(path, { url:url, exp: now + life * 1000 });
+  return url;
+}
+async function delivTextOf(path){
+  if (DV_TXT_CACHE.has(path)) return DV_TXT_CACHE.get(path);
+  const url = await delivSignedUrl(path, 600);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const t = await res.text();
+  DV_TXT_CACHE.set(path, t);
+  return t;
+}
+
+/* ---- media, minted per card after the list is in the DOM ---- */
+function delivMediaHTML(d){
+  const kind = delivFileKind(d.link), path = delivStoragePath(d.link);
+  if (!String(d.link || '').trim()) return '<div class="dv-none">مفيش ملف لسه</div>';
+  if (kind === 'image' && path)
+    return '<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
+      '<span class="dv-loading">بيحمّل الصورة…</span>' +
+      '<img data-dvimg="' + esc(path) + '" alt="" style="display:none"></button>';
+  if (kind === 'video' && path)
+    return '<div class="dv-media"><span class="dv-loading">بيحمّل الفيديو…</span>' +
+      '<video data-dvvid="' + esc(path) + '" controls playsinline preload="metadata" style="display:none"></video></div>';
+  if (kind === 'text' && path)
+    return '<div class="dv-paper"><span class="dv-tag">نص — مش تصميم</span>' +
+      '<pre data-dvtext="' + esc(path) + '">…</pre>' +
+      '<button class="dv-open" data-act="dv-open" data-dl="' + esc(d.id) + '">افتح النص كامل</button></div>';
+  if (kind === 'pdf')
+    return '<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
+      '<span class="dv-loading">PDF · اضغط تفتحه</span></button>';
+  return '<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
+    '<span class="dv-loading">ملف · اضغط تفتحه</span></button>';
+}
+
+function delivPrimaryHTML(d){
+  const k = String(d.status || '');
+  if (k === 'draft')
+    return '<button class="dv-main step" data-act="dstat" data-dl="' + esc(d.id) + '" data-k="review">قدّمها للمراجعة</button>';
+  if (k === 'review')
+    return '<button class="dv-main" data-act="dstat" data-dl="' + esc(d.id) + '" data-k="approved">اعتمدها</button>';
+  if (k === 'approved' || k === 'ready')
+    return '<button class="dv-main share" data-act="dv-share" data-dl="' + esc(d.id) + '">ابعت للعميل</button>';
+  if (k === 'sent') return '<div class="dv-sent">اتبعت للعميل</div>';
+  return '';
+}
+
 function delivCard(d){
-  const st = delivStatus(d.status), p = P(d.personId), a = A(d.accountId);
-  let h = '<div class="dcard">';
-  h += '<div class="dh"><b>' + esc(d.title) + '</b><em style="color:' + st.c + '">' + st.l + '</em></div>';
-  h += '<div class="dmeta"><span>' + esc(a ? a.name : 'بدون عميل') + '</span><span>' + esc(p ? p.name : '—') +
-    '</span><span>' + (d.date ? d.date.split('-').reverse().join('/') : '') + '</span><span>' + (TYPES[d.type] || 'أخرى') + '</span></div>';
-  h += '<div class="steps dsteps">' + DELIV.map(s =>
-    '<button data-act="dstat" data-dl="' + d.id + '" data-k="' + s.k + '" class="' + (d.status === s.k ? 'cur' : '') + '">' + s.l + '</button>').join('') + '</div>';
-  h += '<label class="dl">اللي اتسلّم</label><textarea data-dlnote="' + d.id + '" rows="2" placeholder="اكتب اللي اتسلّم بالظبط">' + esc(d.note || '') + '</textarea>';
-  h += '<label class="dl">لينك الملف (اختياري)</label><input data-dllink="' + d.id + '" value="' + esc(d.link || '') + '" placeholder="لينك الدرايف أو الملف">';
+  const st = delivStatus(d.status), a = A(d.accountId), p = P(d.personId);
+  const gate = delivGate(d.note);
+  const when = d.date ? String(d.date).split('-').reverse().join('/') : '';
+  let h = '<div class="dv-card" data-dv="' + esc(d.id) + '">';
+  h += '<span class="dv-state" style="color:' + st.c + '">' + esc(st.l) + '</span>';
+  h += delivMediaHTML(d);
+  h += '<div class="dv-h"><b>' + esc(d.title || 'تسليم بدون عنوان') + '</b></div>';
+  h += '<div class="dv-meta">' +
+    '<span>' + esc(a ? a.name : 'بدون عميل') + '</span>' +
+    '<span>' + esc(p ? p.name : '—') + '</span>' +
+    (when ? '<span>' + esc(when) + '</span>' : '') +
+    '<span>' + esc(delivTypeLabel(d)) + '</span></div>';
+  if (gate) h += '<div class="dv-gate ' + (gate.ok ? 'ok' : 'bad') + '">' + (gate.ok ? '✓ ' : '✕ ') + esc(gate.text) + '</div>';
+  h += '<div class="dv-acts">' + delivPrimaryHTML(d) +
+    '<button class="dv-more-btn" data-act="dv-more" data-dl="' + esc(d.id) + '">⋯</button></div>';
+  h += '<div class="dv-detail hide" id="dvm-' + esc(d.id) + '">' +
+    '<label class="dl">ملاحظة التسليم (بتتحفظ)</label>' +
+    '<textarea data-dlnote="' + esc(d.id) + '" rows="3">' + esc(d.note || '') + '</textarea>' +
+    (d.note && d.note.length > 60 ? '<p>' + esc(d.note) + '</p>' : '') +
+    (d.link ? '<button class="dv-open" data-act="dv-open" data-dl="' + esc(d.id) + '">افتح الملف من التخزين</button>' : '') +
+    '<div class="dv-ladder">' + DELIV.map(s =>
+      '<button data-act="dstat" data-dl="' + esc(d.id) + '" data-k="' + esc(s.k) + '"' +
+      (String(d.status) === s.k ? ' class="cur" style="color:' + s.c + '"' : '') + '>' + esc(s.l) + '</button>').join('') +
+    '</div></div>';
   h += '</div>';
   return h;
 }
+
+function viewDeliv(){
+  const all = scopedDeliv();
+  const acc = delivFilter.acc || '';
+  const RANK = { review:0, ready:1, approved:1, draft:2, sent:3 };
+  const rk = d => (RANK[String(d.status)] === undefined ? 2 : RANK[String(d.status)]);
+  const list = (acc ? all.filter(d => d.accountId === acc) : all)
+    .slice().sort((x, y) => rk(x) - rk(y) || String(y.date || '').localeCompare(String(x.date || '')));
+  const cnt = k => all.filter(d => String(d.status) === k).length;
+  const nReview = cnt('review'), nReady = cnt('ready') + cnt('approved'), nDraft = cnt('draft'), nSent = cnt('sent');
+  let lead = '', rest = [];
+  if (nReview) lead = '<b style="color:#7b6cf6">' + nReview + ' مستنية اعتمادك</b>';
+  else if (nReady) lead = '<b style="color:#2fbf71">' + nReady + ' جاهزة للإرسال</b>';
+  else if (nDraft) lead = '<b>' + nDraft + ' مسودة</b>';
+  else lead = '<b>مفيش تسليمات</b>';
+  if (nReview && nReady) rest.push(nReady + ' جاهزة للإرسال');
+  if (nDraft) rest.push(nDraft + ' مسودة');
+  if (nSent) rest.push(nSent + ' اتبعتت');
+  let h = '<div class="dv-top">' + lead + (rest.length ? '<span>· ' + rest.join(' · ') + '</span>' : '') + '</div>';
+
+  const accts = scopedAccounts();
+  h += '<div class="dv-chips">' +
+    '<button class="dv-chip' + (acc ? '' : ' on') + '" data-act="dv-acc" data-id="">كل العملاء<i>' + all.length + '</i></button>' +
+    accts.map(a => {
+      const n = all.filter(d => d.accountId === a.id).length;
+      if (!n) return '';
+      return '<button class="dv-chip' + (acc === a.id ? ' on' : '') + '" data-act="dv-acc" data-id="' + esc(a.id) + '">' +
+        esc(a.name) + '<i>' + n + '</i></button>';
+    }).join('') + '</div>';
+
+  if (!all.length){
+    h += '<div class="empty"><b>مفيش تسليمات لسه</b>أول تاسك يوصل «خلص» بينزل هنا، والملف بتاعه بيظهر على الكارت.</div>';
+    return h;
+  }
+  if (!list.length){
+    h += '<div class="empty"><b>مفيش تسليمات للعميل ده</b>العميل ده لسه من غير شغل مسلَّم.</div>';
+    return h;
+  }
+
+  if (acc){
+    list.forEach(d => { h += delivCard(d); });
+  } else {
+    const order = accts.map(a => a.id).filter(id => list.some(d => d.accountId === id));
+    list.forEach(d => { if (!d.accountId && order.indexOf('') < 0) order.push(''); });
+    order.forEach(id => {
+      const rows = list.filter(d => (d.accountId || '') === id);
+      if (!rows.length) return;
+      const a = id ? A(id) : null;
+      h += '<div class="dv-grp"><b>' + esc(a ? a.name : 'بدون عميل') + '</b><i></i><span style="font-size:10px;color:#8ea3bd">' + rows.length + '</span></div>';
+      rows.forEach(d => { h += delivCard(d); });
+    });
+  }
+  h += '<button class="btn ghost" data-act="goroom" style="margin-top:4px">شوف الغرفة في المكتب</button>';
+  return h;
+}
+
+/* mint and attach the media after the cards are in the DOM */
+async function hydrateDelivMedia(){
+  const root = $('#dr-body'); if (!root) return;
+  root.querySelectorAll('[data-dvimg]').forEach(async el => {
+    const path = el.getAttribute('data-dvimg'); if (!path) return;
+    try {
+      const url = await delivSignedUrl(path, 600);
+      el.src = url; el.style.display = 'block';
+      const l = el.parentNode.querySelector('.dv-loading'); if (l) l.remove();
+    } catch(e){
+      el.parentNode.innerHTML = '<div class="dv-none">مش قادر أعرض الصورة — ' + esc((e && e.message) || '') + '</div>';
+    }
+  });
+  root.querySelectorAll('[data-dvvid]').forEach(async el => {
+    const path = el.getAttribute('data-dvvid'); if (!path) return;
+    try {
+      const url = await delivSignedUrl(path, 600);
+      el.src = url; el.style.display = 'block';
+      const l = el.parentNode.querySelector('.dv-loading'); if (l) l.remove();
+    } catch(e){
+      el.parentNode.innerHTML = '<div class="dv-none">مش قادر أعرض الفيديو — ' + esc((e && e.message) || '') + '</div>';
+    }
+  });
+  root.querySelectorAll('[data-dvtext]').forEach(async el => {
+    const path = el.getAttribute('data-dvtext'); if (!path) return;
+    try {
+      const t = await delivTextOf(path);
+      el.textContent = t.slice(0, 900) + (t.length > 900 ? '\n…' : '');
+    } catch(e){
+      el.textContent = 'مش قادر أقرا النص — ' + ((e && e.message) || '');
+    }
+  });
+}
+
+async function dvOpen(id){
+  const d = DB.deliveries.find(x => x.id === id); if (!d) return;
+  let url = String(d.link || '');
+  const path = delivStoragePath(url);
+  if (!url && path){ try { url = await delivSignedUrl(path, 600); } catch(e){ toast('مش قادر أفتح الملف'); return; } }
+  if (!url){ toast('مفيش ملف على التسليم ده لسه'); return; }
+  try { window.open(url, '_blank', 'noopener'); } catch(e){ toast('مش قادر أفتح الملف'); }
+}
+
+/* he sends it himself: this opens the share sheet or copies the message. It never sends. */
+async function dvShare(id){
+  const d = DB.deliveries.find(x => x.id === id); if (!d) return;
+  const link = String(d.link || '');
+  if (!link){ toast('مفيش ملف على التسليم ده لسه'); return; }
+  const path = delivStoragePath(link), kind = delivFileKind(link);
+  let body = '';
+  if (kind === 'text' && path){ try { body = (await delivTextOf(path)).slice(0, 900); } catch(e){} }
+  const msg = (body ? body + '\n\n' : '') + (d.title || '') + '\n' + link;
+  try {
+    if (navigator.share){
+      await navigator.share({ title: d.title || '', text: msg, url: link });
+      toast('اتفتحت قايمة المشاركة — ابعت من عندك');
+      return;
+    }
+  } catch(e){ if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(msg); toast('الرسالة اتنسخت — الصقها في محادثة العميل'); }
+  catch(e){ toast('مش قادر أنسخ — افتح الملف وابعت اللينك'); }
+}
+
 function viewMore(){
   let h = '<div class="sec"><b>بيانات الشركة</b><span></span></div><div class="card">' +
     '<div class="field"><label>اسم الشركة</label><input id="ag-name" value="' + esc(DB.agency.name) + '"></div>' +
@@ -5155,6 +5441,10 @@ $('#dr-body').addEventListener('click', e => {
     toast('التسليم بقى ' + delivStatus(d.status).l);
     return;
   }
+  if (act === 'dv-share'){ dvShare(b.dataset.dl); return; }
+  if (act === 'dv-open'){ dvOpen(b.dataset.dl); return; }
+  if (act === 'dv-more'){ const box = $('#dvm-' + b.dataset.dl); if (box) box.classList.toggle('hide'); return; }
+  if (act === 'dv-acc'){ delivFilter.acc = b.dataset.id || ''; renderDrawer(); return; }
   if (act === 'kit-edit'){ kitEdit = true; renderDrawer(); return; }
   if (act === 'kit-cancel'){ kitEdit = false; renderDrawer(); return; }
   if (act === 'kit-save'){
@@ -6593,6 +6883,19 @@ function viewPerms(){
   }
   return h;
 }
+
+/* the delivery note now saves when he leaves the field. It used to be a dead input:
+   the old card drew it and nothing ever read it back. */
+document.addEventListener('change', function(e){
+  const el = e.target;
+  if (!el || !el.getAttribute) return;
+  const id = el.getAttribute('data-dlnote');
+  if (!id) return;
+  const d = DB.deliveries.find(x => x.id === id); if (!d) return;
+  if (d.note === el.value) return;
+  d.note = el.value; save();
+  toast('الملاحظة اتحفظت');
+});
 
 window.__app = {
   zones: deptZones,
