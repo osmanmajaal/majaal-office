@@ -349,7 +349,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-2145-v6cast52';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-2205-v6cast53';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -2394,6 +2394,8 @@ function placeAll(){
     const c = charObjects[p.id];
     if (c && seat.station){ c.sit.visible = false; c.stand.visible = true; c.station = true; c.state = 'station'; c.working = true; }
   });
+  /* a rebuild replaces every character group, so the cast is told to put its bodies on the new ones */
+  if (typeof window.__castAttach === 'function'){ try { window.__castAttach(); } catch(e){} }
   if (typeof MOTION !== 'undefined') MOTION.init();
 }
 
@@ -2932,8 +2934,13 @@ function buildCharacter(person, desk){
   bodyMeshes.forEach(m => { m.castShadow = false; m.receiveShadow = false; g.add(m); });
 
   const lb = makeLabel(person.name, (roleOf(person).short || ''));
-  const label = lb.main; label.position.set(0, 1.45 / CHAR_K, 0); label.scale.multiplyScalar(0.86 / CHAR_K); g.add(label);
-  const label2 = lb.name; label2.position.set(0, 1.45 / CHAR_K, 0); label2.scale.multiplyScalar(0.86 / CHAR_K); label2.visible = false; g.add(label2);
+  /* THE TAG CLEARS THE HEAD, SEATED OR STANDING. 1.45 m is the top of a SEATED head, which is why it
+     read correctly on the sixteen and buried the two counter people in their own hair: measured on
+     نورهان, the tag sat at world y 1.392 with her head bone at 1.369, two centimetres apart. A person
+     on their feet needs it above a standing crown, so a station gets 1.85 m. */
+  const tagY = (desk && desk.station) ? 1.85 : 1.45;
+  const label = lb.main; label.position.set(0, tagY / CHAR_K, 0); label.scale.multiplyScalar(0.86 / CHAR_K); g.add(label);
+  const label2 = lb.name; label2.position.set(0, tagY / CHAR_K, 0); label2.scale.multiplyScalar(0.86 / CHAR_K); label2.visible = false; g.add(label2);
 
   /* world seat transform, computed from the desk, not inherited from it. A counter has no chair to
      sit behind, so the person stands on the station point itself. */

@@ -85,6 +85,18 @@ window.__cast = RIG;
     }
 
     const mixers = [];
+    /* THE BODIES FOLLOW THE GROUPS. placeAll is a rebuild, not a diff: it deletes every character group
+       and makes new ones, so a body hung on the old group is orphaned and the person reverts to the
+       primitive figure. This pass therefore runs again on demand — after every rebuild, not once on a
+       timer — and it is idempotent because the mark lives on the character object, which placeAll
+       recreates. That is the difference between a fix and a retry. */
+    const attachAll = async function(){
+      const chars = window.__chars || {};
+      const people = (window.__app && window.__app.DB && window.__app.DB.people) || [];
+      const byName = {}, nameOf = {};
+      people.forEach(p => { if (p && p.name){ const k = String(p.name).trim(); (byName[k] = byName[k] || []).push(p.id); } });
+      people.forEach(p => { if (p && p.id) nameOf[p.id] = String(p.name || '').trim(); });
+      RIG.errors = []; RIG.placed = [];
     for (const [key, sex, bodyFile, hasPhoto, name] of CAST){
       /* BY ID, NOT BY NAME. The scene keys every character group by person id and the plan pins
          p-mj-<key> to its seat, so this path cannot miss on a spelling. A name match is kept only
@@ -100,6 +112,7 @@ window.__cast = RIG;
       for (const id of ids){
       const c = chars[id];
       if (!c || !c.group) continue;
+      if (c.__castBody) continue;                     /* already wearing a body on this group */
       const obj = skClone(bodies[key].scene);
       /* life size, feet on the floor: measured, not assumed */
       const bb = new T.Box3().setFromObject(obj);
@@ -134,7 +147,7 @@ window.__cast = RIG;
       /* and by property name as well: the baked torso and head are held on the character object, not
          always under its group, and one pass was not enough to hide them. */
       ['core','sit','stand','walkA','walkB','armL','armR','torso','head'].forEach(k => { try { if (c[k]) c[k].visible = false; } catch(e){} });
-      c.group.add(obj);
+      c.group.add(obj); c.__castBody = obj;
       const mx = new T.AnimationMixer(obj);
       const aW = mx.clipAction(walk.animations[0]);
       const aI = mx.clipAction(idle.animations[0]);
@@ -153,6 +166,8 @@ window.__cast = RIG;
       obj.traverse(mm => { if (mm.isMesh) RIG.mats.push(((mm.material && mm.material.name) || '?') + (mm.material && mm.material.map ? '+' : '-')); });
       }
     }
+    };
+    await attachAll();
     /* SILENCE IS NOT AN ANSWER: a missing roster used to leave an empty office and one line in the
        page title that nobody reads. Say it on screen instead. */
     try {
@@ -161,7 +176,10 @@ window.__cast = RIG;
       /* the notice is for a roster that did not load, not for a role nobody has been hired into yet:
          the two counters are in the cast table before their rows exist, and that is not a fault */
       const missing = CAST.length - mixers.length;
-      if ((!people.length || mixers.length === 0) && !onLock){
+      /* THE BAR NAMES THE ROSTER, SO ONLY A MISSING ROSTER MAY RAISE IT. It used to fire on a body
+         count, which meant it could say «مش قادر أحمّل بيانات الموظفين» when the roster had loaded
+         perfectly and a body had merely not attached. Silent is better than wrong. */
+      if (!people.length && !onLock){
         const n = document.createElement('div');
         n.id = 'cast-notice';
         n.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:9998;'
@@ -181,6 +199,7 @@ window.__cast = RIG;
        the floor stands at seat height with the hips at ~1.02 m while the seat top is 0.426 m.
        Measure each body's own pelvis after one clip frame and lower it until the hip is on the seat.
        Measured per body, not assumed: the spread across the sixteen was 0.985 to 1.034. */
+    const settleSeated = function(){
     try {
       const SEAT_TOP = 0.426;
       for (const m of mixers){
@@ -219,6 +238,10 @@ window.__cast = RIG;
           + ' objY=' + obj.position.y.toFixed(3) + ' hipAfter=' + V.y.toFixed(3) + ' iters=' + it;
       }
     } catch(e){ RIG.settleErr = e.message; }
+    };
+    settleSeated();
+    /* the app calls this after every placeAll rebuild */
+    window.__castAttach = async function(){ await attachAll(); settleSeated(); };
     setTimeout(function(){ document.title = 'CAST n=' + RIG.placed.length + ' err=' + RIG.errors.join(';') + ' ' + JSON.stringify(RIG.diag); }, 2500);
     const tickMix = () => {
       const now = performance.now();
