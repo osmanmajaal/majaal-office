@@ -628,10 +628,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1735-v5merge16"></script>
-<script src="sync-core.js?v=mj-20261215-1735-v5merge16"></script>
-<script src="v5-core.js?v=mj-20261215-1735-v5merge16"></script>
-<script src="v5-ui.js?v=mj-20261215-1735-v5merge16"></script>
+<script src="supabase.js?v=mj-20261215-1750-v5merge17"></script>
+<script src="sync-core.js?v=mj-20261215-1750-v5merge17"></script>
+<script src="v5-core.js?v=mj-20261215-1750-v5merge17"></script>
+<script src="v5-ui.js?v=mj-20261215-1750-v5merge17"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -734,7 +734,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1735-v5merge16">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1750-v5merge17">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1239,7 +1239,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1735-v5merge16';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1750-v5merge17';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3590,7 +3590,7 @@ function buildCharacter(person, desk){
   walkMeshA.visible = false; walkMeshB.visible = false;
   [coreMesh, sitMesh, standMesh, walkMeshA, walkMeshB, armL, armR].forEach(m => { m.castShadow = false; m.receiveShadow = false; g.add(m); });
 
-  const lb = makeLabel(person.name, (ROLES[person.role] || {}).short || '');
+  const lb = makeLabel(person.name, (roleOf(person).short || ''));
   const label = lb.main; label.position.set(0, 2.03 / CHAR_K, 0); label.scale.multiplyScalar(1 / CHAR_K); g.add(label);
   const label2 = lb.name; label2.position.set(0, 2.03 / CHAR_K, 0); label2.scale.multiplyScalar(1 / CHAR_K); label2.visible = false; g.add(label2);
 
@@ -4391,7 +4391,7 @@ function refreshPerson(p){
   if (d) buildCharacter(p, d);
 }
 function renderSheet(p){
-  const role = ROLES[p.role] || { label:'—', short:'—', color:0x8899aa };
+  const role = roleOf(p);   /* one labeller for every surface: the card, the row and the header cannot disagree */
   /* the portrait: an image when one exists for this person, an obvious placeholder until then.
      Read from the employee record (p.portrait / p.photo), so a portrait that arrives swaps in with no other change. */
   const src = portraitOf(p);
@@ -4522,7 +4522,7 @@ function sheetChat(p){
 
 /* ---------- method ---------- */
 function sheetMethod(p){
-  const role = ROLES[p.role] || { label:'—' };
+  const role = roleOf(p);   /* same labeller as the row and the header */
   let h = '<div class="chat-hint"><span>⚙</span><div><b>طريقة تشغيل ' + esc(p.name.split(' ')[0]) + ' — ' + esc(role.label) + '</b><br>' +
     'دي الطريقة اللي بيمشي عليها في كل شغل. بتتحفظ مع الموظف، وبتتحط تلقائي في أي طلب بيتولّد.</div></div>';
   h += '<div class="sec"><b>' + p.method.length + ' بنود</b><span>' + (methodEdit ? 'بتعدّل دلوقتي' : 'محفوظة') + '</span></div>';
@@ -7185,7 +7185,7 @@ function assignmentsBoardHTML(){
   let h = '<div class="bd-h"><b>التوزيع على الفريق</b><span>' + totalOpen + ' شغال · ' + rows.length + ' موظف</span></div>';
   if (!DB.people.length) h += '<div class="empty"><b>مفيش فريق</b>سمّي الناس على المكاتب الأول.</div>';
   rows.forEach(r => {
-    const role = (ROLES[r.p.role] || {}).short || '';
+    const role = (roleOf(r.p).short || '');
     h += '<div class="bd-row" data-act="person" data-id="' + r.p.id + '">' +
       '<div class="nm"><b>' + esc(r.p.name) + '</b><i>' + esc(role) + (r.last ? ' · ' + esc(r.last.title) : ' · مفيش مهام') + '</i></div>' +
       '<span class="bd-o">' + r.open + '</span><span class="bd-n">' + r.done + '</span></div>';
