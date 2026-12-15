@@ -332,6 +332,7 @@
       const ts = last ? (Number(last.ts) || Date.parse(last.ts) || 0) : 0;
       return {
         personId: p.id, name: p.name, role: p.role || '', roleAr: p.role_ar || (p.data && p.data.role_ar) || '',
+        dept: p.department_id || p._dept || '',
         text: last ? String(last.text || '').slice(0, 80) : '',
         hasFile: !!(last && last.filePath), minutes: ts ? mins(ts, c.now) : null,
         mine: last ? !!c.isMine(last) : null, waiting: last ? !c.isMine(last) : false,

@@ -317,7 +317,9 @@
       if (!role){
         try {
           if (EXT.roleOf){
-            const got = EXT.roleOf({ id: r.personId, role: r.role, role_ar: r.roleAr });
+            /* the same record the header uses: id, role and the department, so the department-manager
+               rule resolves here too and the list never disagrees with the header */
+            const got = EXT.roleOf({ id: r.personId, role: r.role, role_ar: r.roleAr, _dept: r.dept });
             role = typeof got === 'string' ? got : ((got && got.label) || '');
           }
         } catch (e) {}

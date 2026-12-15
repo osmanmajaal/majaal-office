@@ -618,10 +618,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1645-v5merge14"></script>
-<script src="sync-core.js?v=mj-20261215-1645-v5merge14"></script>
-<script src="v5-core.js?v=mj-20261215-1645-v5merge14"></script>
-<script src="v5-ui.js?v=mj-20261215-1645-v5merge14"></script>
+<script src="supabase.js?v=mj-20261215-1715-v5merge15"></script>
+<script src="sync-core.js?v=mj-20261215-1715-v5merge15"></script>
+<script src="v5-core.js?v=mj-20261215-1715-v5merge15"></script>
+<script src="v5-ui.js?v=mj-20261215-1715-v5merge15"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -724,7 +724,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1645-v5merge14">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1715-v5merge15">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1229,7 +1229,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1645-v5merge14';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1715-v5merge15';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3182,6 +3182,46 @@ const PLATES = (function(){
   });
   return out;
 })();
+/* ---------- the department's NAME is the target ----------
+   Free floor is not a hit target: at overview zoom three of the seven zones have almost none, and two have
+   none at all, so a tap could never enter them. The plate that already names the room is what a person aims
+   at anyway, so each department gets a plate of its own with a hit area far larger than its glyphs, and the
+   floor tap stays as a second way in where the floor is free. */
+const ROOM_ZONE = { manager:'manager', meeting:'meeting', hr:'hr', accounting:'accounts' };
+const ZONE_PLATE = [
+  { zone:'operations',  x:-0.05, z: 0 },
+  { zone:'development', x: 3.375, z: 0 },
+  { zone:'sales',       x:-3.375, z: 0 }
+];
+const PLATE_HIT = [];
+(function(){
+  const make = (zone, x, z, w, h) => {
+    /* a local copy of the names: ZONE_LABEL is declared further down this same script, and reading it
+       here would be a temporal-dead-zone error before the first frame */
+    const NAME = { operations:'التشغيل', development:'التطوير', sales:'المبيعات', accounts:'الحسابات',
+                   hr:'الموارد البشرية', manager:'مكتب المدير', meeting:'قاعة الاجتماعات' };
+    const tex = textTexture([{ text: NAME[zone] || zone, size: 50, color: '#ffe1a3', weight: 900, y: 72 }],
+      { w: 512, h: 148, bg: 'rgba(9,22,40,.92)', border: 'rgba(230,182,76,.85)', lw: 6, r: 26 });
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: true }));
+    sp.scale.set(w, h, 1); sp.renderOrder = 22; sp.visible = false;
+    sp.position.set(x, 2.6, z); scene.add(sp); PLATES.push(sp);
+    /* the finger target: bigger than the plate, invisible, and the thing the ray actually reads */
+    const hit = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
+    hit.scale.set(w * 2.1, h * 2.4, 1); hit.visible = false; hit.position.set(x, 2.6, z);
+    hit.userData.zone = zone; scene.add(hit); PLATE_HIT.push(hit);
+    return sp;
+  };
+  ZONE_PLATE.forEach(z => make(z.zone, z.x, z.z, 2.0, 0.58));
+  PLATES.forEach((sp, i) => {
+    const room = ROOMS[i]; const zone = room ? ROOM_ZONE[room.id] : null;
+    if (!zone) return;
+    const hit = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
+    hit.scale.set(sp.scale.x * 2.1, sp.scale.y * 2.4, 1);
+    hit.visible = false; hit.position.copy(sp.position);
+    hit.userData.zone = zone; hit.userData.follows = sp;
+    scene.add(hit); PLATE_HIT.push(hit);
+  });
+})();
 const MALE_FIRST = ['أحمد','محمد','محمود','كريم','عمر','عمرو','مينا','مصطفى','زياد','علي','حسن','حسين','خالد','طارق','يوسف','أيمن','شريف','سامي','فتحي','مراد','عادل','عبدالله','حسام','إسلام','وليد','رامي','أمير','سيف','مازن','أنس','باسم','مروان','ياسر','هشام','تامر','جمال','سيد','رضا','علاء','نادر','شادي','فادي','ميلاد','بيشوي','جرجس','أندرو','جون','بيتر'];
 const FEM_FIRST = ['سارة','ساره','هبة','ياسمين','دينا','مريم','فاطمة','أمنية','منى','رانيا','سلمى','ليلى','شيرين','هدى','أميرة','بسمة','غادة','مي','ندى','نهى','نورهان','شيماء','إيمان','جميلة','حنان','سوزان','مادلين','مارينا','ماريا','ساندرا','نسرين','بوسي','دنيا','حبيبة','لمار','ملك','رودينا','نرمين','أمل','إنجي','يارة','تسنيم','حنين','سمر','ريهام','دعاء','آية','إسراء','فرح','جنى','لينا','مايا','نادين','هند','وفاء','سناء','صفاء','علا','شهد','رنا','ريم','داليدا','كارمن'];
 function guessGender(name){
@@ -4241,6 +4281,13 @@ function handleTap(cx, cy){
   }
   const dh = ray.intersectObjects(delivHit.filter(m => m.visible), false);
   if (dh.length){ closeSheet(); setNav('deliv'); openDrawer('deliv'); return; }
+  /* the department's name plate, with its generous hit area, before any floor maths */
+  PLATE_HIT.forEach(h => { h.visible = h.userData.follows ? h.userData.follows.visible : (camState.radius > 11); });
+  const ph = ray.intersectObjects(PLATE_HIT.filter(h => h.visible), false);
+  if (ph.length){
+    const zid = ph[0].object.userData.zone;
+    if (zid && enterZone(zid)) return;
+  }
   /* from the overview, a tap on a department's floor opens that department. Nobody and nothing was
      under the finger by this point, so the floor is the only thing left to read. */
   if (camState.radius > 11){
@@ -8269,8 +8316,19 @@ async function shareChatFile(id){
   async function review(deliveryId, decision, note, target){
     const args = { p_delivery_id: deliveryId, p_decision: decision, p_note_target: target };
     if (note) args.p_note = note;
-    const r = await SB.rpc('review_delivery', args);
-    if (r && r.error) throw new Error(r.error.message || 'review failed');
+    /* review_delivery_v2 records WHO decided and keeps the history entry; the old function recorded the
+       decision and the time only, so the archive could not answer «who approved this». v2 takes the same
+       four arguments and returns the same previous-decision field, so nothing else on the card changes.
+       Until the paste that creates v2 is run it does not exist, so a missing function falls back to the old
+       one: a card must never become unusable in the window between this build and that paste. */
+    let r = null;
+    try { r = await SB.rpc('review_delivery_v2', args); } catch(e){ r = { error: e }; }
+    const missing = r && r.error && /does not exist|not find|404|PGRST202|42883/i.test(String(r.error.message || r.error.code || ''));
+    if (!r || r.error){
+      if (!missing) throw new Error((r && r.error && r.error.message) || 'review failed');
+      r = await SB.rpc('review_delivery', args);
+      if (r && r.error) throw new Error(r.error.message || 'review failed');
+    }
     return (r && r.data) || {};
   }
   const prevOf = r => r ? (r.previous_decision != null ? r.previous_decision : (r.prev_decision != null ? r.prev_decision : (r.previous != null ? r.previous : null))) : null;
