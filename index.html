@@ -923,10 +923,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261215-1955-v6update45"></script>
-<script src="sync-core.js?v=mj-20261215-1955-v6update45"></script>
-<script src="v5-core.js?v=mj-20261215-1955-v6update45"></script>
-<script src="v5-ui.js?v=mj-20261215-1955-v6update45"></script>
+<script src="supabase.js?v=mj-20261215-2012-v6fix46"></script>
+<script src="sync-core.js?v=mj-20261215-2012-v6fix46"></script>
+<script src="v5-core.js?v=mj-20261215-2012-v6fix46"></script>
+<script src="v5-ui.js?v=mj-20261215-2012-v6fix46"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1029,7 +1029,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1955-v6update45">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-2012-v6fix46">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1614,7 +1614,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1955-v6update45';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-2012-v6fix46';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -6020,12 +6020,28 @@ function lbKindWord(e){
   const k = delivFileKind((e.msg && e.msg.filePath) || '');
   return DV_KIND_LABEL[k] || 'ملف';
 }
+/* الكابشن له تلات حالات مش اتنين: مش موجود خالص، موجود ولسه ما اتبعتش، ومتبعت.
+   الكارت كان بيقول «مفيش كابشن» على كابشن موجود بس لسه ما اتبعتش، ودي كانت كدبة على الشاشة. */
+function lbCapsOf(e){
+  const pick = (e && e.ready && e.ready.pick) || {};
+  const ids = {}; const out = [];
+  const add = function(p){ if (p && p.id && !ids[p.id]){ ids[p.id] = 1; out.push(p); } };
+  add(pick.content);
+  ((pick.history) || []).forEach(function(p){ if (String(dvPartKind(p) || '') === 'text') add(p); });
+  return out;
+}
+function lbCapWord(e){
+  const caps = lbCapsOf(e);
+  if (!caps.length) return 'مفيش كابشن';
+  if (caps.length > 1) return caps.length + ' كابشنات';
+  return e.ready.caption ? 'كابشن' : 'كابشن لسه ما اتبعتش';
+}
 function lbPartsWord(e){
   if (e.kind !== 'item') return '';
   if (e.ready.onlyContent) return '';
   const bits = [];
   bits.push(e.ready.visual ? 'تصميم' : 'مفيش تصميم');
-  bits.push(e.ready.caption ? 'كابشن' : 'مفيش كابشن');
+  bits.push(lbCapWord(e));
   return bits.join(' + ');
 }
 function lbSrcWord(src){
@@ -6109,7 +6125,9 @@ function lbCardHTML(e, showBrand){
     /* The button reads the SAME gate the chips read. It used to take the raw pick, which falls back
        to a draft, so a card could say «مفيش كابشن» and offer «افتح كابشن» on the next line. Nothing
        is offered that the card does not say it has. */
-    const p = (e.ready.visual && e.ready.pick.visual) || (e.ready.caption && e.ready.pick.content) || null;
+    /* A caption that exists opens whether or not it has been sent yet; only a card with no caption
+       at all offers nothing. The chip above says which of the two it is, so the two agree. */
+    const p = (e.ready.visual && e.ready.pick.visual) || (e.ready.pick.content && lbCapsOf(e)[0]) || null;
     if (p) h += '<button class="lb-open" data-act="lb-open" data-dl="' + esc(p.id) + '">افتح ' + esc(dvPartLabel(p)) + '</button>';
   }
   h += '<button class="lb-more" data-act="lb-more" data-id="' + esc(e.id) + '">التفاصيل</button>';
@@ -8504,8 +8522,24 @@ function dvFor(m){ try { return delivForMsg(m); } catch(e){ return null; } }
    reads and writes the delivery (review_delivery_v2, the same call the post card makes). A message with no
    delivery row reads and writes messages.data.review. For any given item exactly one of the two exists,
    so the two can never disagree about the same thing. */
+/* ONE HOME FOR A DECISION. data.verdict on the row that represents the piece, joined by piece id:
+   the message row for a piece delivered in chat, the delivery row for a piece that has one.
+   {state, note, msg_id, at, by, piece} with by 'chat' for his words and 'button' for a tap.
+   Everything else is legacy and is only read when this is absent, so nothing written before
+   tonight disappears. When a message and a delivery both carry one, the newer `at` wins. */
+function verdictOfRow(r){
+  if (!r) return null;
+  const v = (r.data && r.data.verdict) || r.verdict;
+  if (!v) return null;
+  const map = {approved:'approved','تمام':'approved','معتمد':'approved',
+    changes:'changes','مطلوب تعديل':'changes','تعديل':'changes',
+    rejected:'rejected','مرفوض':'rejected','رفض':'rejected'};
+  return { decision: map[String(v.state || '').trim()] || 'changes', note: v.note || '', at: v.at || '' };
+}
 function apprOf(m, dv){
   if (APPR[m.id]) return APPR[m.id];
+  const vr = verdictOfRow(dv) || verdictOfRow(m);
+  if (vr && (vr.decision === 'approved' || vr.decision === 'changes' || vr.decision === 'rejected')) return vr;
   if (dv){
     const meta = DMETA[dv.id];
     if (meta && meta.decision) return { decision: meta.decision, note: meta.note || '', at: '' };
@@ -8530,6 +8564,10 @@ async function messageReview(msgId, decision, note){
   if (!cur || !cur.data) throw new Error('الصف مش موجود');
   const data = JSON.parse(JSON.stringify(cur.data.data || {}));
   data.review = { decision: decision, note: note || '', at: new Date().toISOString(), by: 'owner' };
+  /* the same decision, in the field the library reads, so a word in the chat and a tap on a card
+     land in one place instead of two */
+  data.verdict = { state: decision, note: note || '', msg_id: msgId, at: data.review.at,
+    by: 'chat', piece: (cur.data.data && cur.data.data.piece) || null };
   const up = await SB.from('messages').update({ data: data }).eq('id', msgId).select();
   if (up && up.error) throw new Error(up.error.message || 'update failed');
   const row = up && up.data && up.data[0];
@@ -8578,6 +8616,17 @@ async function chatReview(deliveryId, decision, note, target){
     r = await SB.rpc('review_delivery', args);
     if (r && r.error) throw new Error(r.error.message || 'review failed');
   }
+  /* a tap on the bar and a word in the chat now write the same field on the same piece */
+  try {
+    const dr = await SB.from('deliveries').select('id,data').eq('id', deliveryId).maybeSingle();
+    if (dr && dr.data){
+      const dd = JSON.parse(JSON.stringify(dr.data.data || {}));
+      const piece = (dd.verdict && dd.verdict.piece) || dd.piece || null;
+      dd.verdict = { state: decision, note: note || '', msg_id: null,
+        at: new Date().toISOString(), by: 'button', piece: piece };
+      await SB.from('deliveries').update({ data: dd }).eq('id', deliveryId);
+    }
+  } catch(e){}
   return (r && r.data) || {};
 }
 function focusReason(id){
@@ -11662,6 +11711,40 @@ function loop(){
   requestAnimationFrame(loop);
 }
 loop();
+/* ---------- coming back to the app must never show a black room ----------
+   Three ways the canvas goes blank, and only a pinch used to fix it: the tab is backgrounded and the
+   frame loop stops, the page is restored from the back/forward cache, and the WebGL context is lost.
+   All three now end in a redraw, so he never has to touch the screen to see the office again. */
+function __kick(){
+  try {
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    if (typeof tick === 'function') tick();
+    renderer.render(scene, camera);
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', function(){ if (!document.hidden){ __kick(); setTimeout(__kick, 300); } });
+window.addEventListener('pageshow', function(){ __kick(); setTimeout(__kick, 300); });
+window.addEventListener('focus', function(){ __kick(); });
+(function(){
+  const cv = renderer.domElement;
+  cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); }, false);
+  cv.addEventListener('webglcontextrestored', function(){
+    try { renderer.setSize(window.innerWidth, window.innerHeight, false); } catch (e) {}
+    __kick();
+  }, false);
+})();
+/* watchdog: if a visible page has not advanced a frame in two seconds the loop has stalled, restart it */
+if (!FRAMES){
+  let __f0 = -1;
+  setInterval(function(){
+    if (document.hidden) return;
+    if (frames === __f0) __kick();
+    __f0 = frames;
+  }, 2000);
+}
 if (TEST){ const l0 = $('#loading'); if (l0) l0.classList.add('hide'); }
 setTimeout(() => {
   const l = $('#loading');
