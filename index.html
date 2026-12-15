@@ -604,6 +604,13 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
   background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);color:#e8eef7}
 .cv-newproj .row button.ok{background:linear-gradient(160deg,#e6b64c,#c9972a);color:#20160a;border-color:rgba(230,182,76,.9)}
 /* where the next message is filed, said before he types it */
+.cv-kind{display:flex;gap:6px;overflow-x:auto;padding:6px 10px 2px;scrollbar-width:none}
+.cv-kind.hide{display:none}
+.cv-kind::-webkit-scrollbar{display:none}
+.cv-kind button{flex:none;font:inherit;font-size:11.5px;font-weight:700;padding:6px 11px;border-radius:999px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);color:#b9c8d9;white-space:nowrap}
+.cv-kind button.on{background:rgba(230,182,76,.16);border-color:rgba(230,182,76,.6);color:#f0d79b}
+.cv-kind button.plain.on{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3);color:#e8eef7}
 .cv-fileto{padding:5px 12px 3px;font-size:10.5px;color:#8ea4bb;text-align:center;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cv-fileto.warn{color:#e6c68a}
@@ -747,10 +754,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1612-v5merge30"></script>
-<script src="sync-core.js?v=mj-20261215-1612-v5merge30"></script>
-<script src="v5-core.js?v=mj-20261215-1612-v5merge30"></script>
-<script src="v5-ui.js?v=mj-20261215-1612-v5merge30"></script>
+<script src="supabase.js?v=mj-20261215-1614-v5merge31"></script>
+<script src="sync-core.js?v=mj-20261215-1614-v5merge31"></script>
+<script src="v5-core.js?v=mj-20261215-1614-v5merge31"></script>
+<script src="v5-ui.js?v=mj-20261215-1614-v5merge31"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -853,7 +860,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1612-v5merge30">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1614-v5merge31">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -891,6 +898,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
   <div id="cv-status"></div>
   <button id="cv-newmsg" class="hide">رسالة جديدة ↓</button>
   <div id="cv-voice"></div>
+  <div id="cv-kind" class="cv-kind hide"></div>
   <div id="cv-fileto" class="cv-fileto hide"></div>
   <div id="cv-composer">
     <button id="cv-attach" aria-label="مرفق">＋</button>
@@ -1370,7 +1378,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1612-v5merge30';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1614-v5merge31';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -7747,6 +7755,24 @@ function projRailHTML(p){
   }
   return h;
 }
+/* ===== the kind of work, picked before sending =====
+   The five values written to messages.data.kind are exactly these strings, and a plain message carries NO
+   kind key at all: design | video | research | report | plan. They are not translated for storage, so the
+   bridge reads one vocabulary. The label is Arabic and lives only here. */
+const KINDS = [
+  { k: '',         l: 'عادي' },
+  { k: 'design',   l: 'تصميم',  ph: 'اكتب طلب تصميم…' },
+  { k: 'video',    l: 'فيديو',  ph: 'اكتب طلب فيديو…' },
+  { k: 'research', l: 'بحث',    ph: 'اكتب اللي عايز تبحث عنه…' },
+  { k: 'report',   l: 'تقرير',  ph: 'اكتب التقرير المطلوب…' },
+  { k: 'plan',     l: 'خطة',    ph: 'اكتب الخطة المطلوبة…' }
+];
+let cvKind = '';
+function kindLabel(k){ const h = KINDS.find(x => x.k === k); return h ? h.l : ''; }
+function kindHTML(p){
+  if (cvDept || !p) return '';
+  return KINDS.map(x => '<button data-kind="' + x.k + '"' + (cvKind === x.k ? ' class="on' + (x.k ? '' : ' plain') + '"' : (x.k ? '' : ' class="plain"')) + '>' + x.l + '</button>').join('');
+}
 /* the composer says where the next message lands, before he types a word */
 function filingLine(p){
   const el = $('#cv-fileto'); if (!el) return;
@@ -8159,6 +8185,7 @@ function convoRender(){
     const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = !canWrite;
     const prd = $('#cv-proj'); if (prd){ prd.innerHTML = ''; prd.classList.add('hide'); }
     const fld = $('#cv-fileto'); if (fld){ fld.classList.add('hide'); fld.textContent = ''; }
+    const krd = $('#cv-kind'); if (krd){ krd.innerHTML = ''; krd.classList.add('hide'); }
     return;
   }
   const p = convoPeer();
@@ -8183,7 +8210,10 @@ function convoRender(){
   if (cp) cp.style.display = '';
   const inp = $('#cv-in');
   const at = activeTask();
-  if (inp) inp.placeholder = at ? ('اكتب في «' + (at.title || 'المشروع') + '»…') : 'اكتب للمدير…';
+  const kd = KINDS.find(x => x.k === cvKind);
+  if (inp) inp.placeholder = (kd && kd.ph) ? kd.ph : (at ? ('اكتب في «' + (at.title || 'المشروع') + '»…') : 'اكتب للمدير…');
+  const kr = $('#cv-kind');
+  if (kr){ const kh = kindHTML(p); kr.innerHTML = kh; kr.classList.toggle('hide', !kh); }
   try { filingLine(p); } catch(e){}
   const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = false;
 }
@@ -8215,8 +8245,12 @@ async function convoSend(){
   awaitMark();                                  /* the screen says something before the network answers */
   /* where this message is filed is decided here, once, from the project he is standing in */
   const fileTask = (dept || !cvProj || cvProj === '__general') ? null : cvProj;
-  const sent = await insertMessage(p, { text: text, threadId: dth ? dth.id : '', taskId: fileTask });
+  const kindNow = dept ? '' : cvKind;
+  const sent = await insertMessage(p, { text: text, threadId: dth ? dth.id : '', taskId: fileTask,
+    data: kindNow ? { kind: kindNow } : {} });
   if (!sent) { awaitClear(); if (inp) inp.value = text; toast('الرسالة مابعتتش — النص لسه عندك، جرّب تاني'); return; }
+  /* the choice belongs to the message he just sent, not to the next one */
+  if (cvKind){ cvKind = ''; convoRender(); }
 }
 function shareLink(url, title, text){
   const payload = { title: title || '', text: (text ? text + '\n' : '') + (url || '') };
@@ -9571,6 +9605,11 @@ $('#cv-send').addEventListener('click', convoSend);
     if (m && !m.contains(e.target)) msgMenuClose();
   }, true);
 })();
+$('#cv-kind').addEventListener('click', e => {
+  const b = e.target.closest('[data-kind]'); if (!b) return;
+  cvKind = b.getAttribute('data-kind') || '';
+  convoRender();
+});
 $('#cv-attach').addEventListener('click', () => { const sh = $('#cv-sheet'); if (sh) sh.classList.remove('hide'); });
 /* THE SHEET. Four rows, and every one of them ends in the same place: the file input, then uploadChatFile,
    then one message row with the attachment columns filled. There is no second upload path.
