@@ -927,6 +927,31 @@ function deptZones(){
   });
   return out;
 }
+/* department_id as the database spells it, to the floor rectangle that department owns */
+const DEPT_ZONE_OF = { ops:'operations', dev:'development', sales:'sales', accounts:'accounts', hr:'hr', manager:'manager' };
+/* A person with no desk_id gets a free desk inside their own department, not a desk chosen by
+   their role: the department decides where somebody sits. Falls back to the role slot only when
+   the department's strip is full, and to any free desk after that, so nobody is ever seatless. */
+function pickSeatFor(p, taken){
+  taken = taken || {};
+  const dept = (p && p._dept) || '';
+  const zk = DEPT_ZONE_OF[dept] || dept;
+  let z = null;
+  try { z = deptZones()[zk] || null; } catch (e) {}
+  if (z){
+    const free = z.desks.filter(id => !taken[id]);
+    if (free.length) return free[0];
+  }
+  const s = ORG.find(o => o.role === p.role);
+  if (s && !taken[s.desk]) return s.desk;
+  /* never park somebody in a manager's or an accountant's room as a last resort: the open
+     block first, then anywhere that is free */
+  const open = DESKS.filter(d => d.room === 'open' && !taken[d.id]).map(d => d.id);
+  if (open.length) return open[0];
+  const any = DESKS.map(d => d.id).filter(id => !taken[id]);
+  return any.length ? any[0] : null;
+}
+
 const ORG = [
   { role:'manager',    desk:'d-mgr' },
   { role:'hr',         desk:'d-hr'  },
@@ -1066,7 +1091,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0951-78f12c';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0954-93fd46';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1348,10 +1373,16 @@ function normalize(){
   if (!Array.isArray(DB.tasks)) DB.tasks = [];
   if (!Array.isArray(DB.deliveries)) DB.deliveries = [];
   if (!DB.ui) DB.ui = { onboarded:false };
+  /* who already has a seat, before anybody without one is placed */
+  const takenSeats = {};
+  DB.people.forEach(p => { if (p && p.deskId) takenSeats[p.deskId] = true; });
   DB.people.forEach(p => {
     if (!Array.isArray(p.chat)) p.chat = [];
     if (!Array.isArray(p.method) || !p.method.length) p.method = defaultMethod(p.role);
-    if (!p.deskId) { const s = ORG.find(o => o.role === p.role); if (s) p.deskId = s.desk; }
+    if (!p.deskId){
+      const seat = pickSeatFor(p, takenSeats);
+      if (seat){ p.deskId = seat; takenSeats[seat] = true; }
+    }
     if (p.age == null) p.age = '';
     if (p.bio == null) p.bio = '';
   });
@@ -3333,6 +3364,7 @@ const NAV = (function(){
 /* debug hooks for the test harness */
 setTimeout(function(){ window.__nav = NAV; window.__motion = MOTION; window.__garage = GARAGE;
   window.__chars = charObjects; window.__clock = function(){ return cairoNow(); };
+  window.__seatTest = function(dept, role, taken){ return pickSeatFor({ _dept: dept, role: role || 'design', id: 'test' }, taken || {}); };
   window.__wardrobe = function(){ return { day: WARD_DATE_KEY, idx: Object.keys(charObjects).map(k => charObjects[k].wardI) }; };
 }, 0);
 
