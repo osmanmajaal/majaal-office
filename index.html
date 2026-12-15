@@ -1091,7 +1091,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0954-93fd46';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1012-b80b76';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3066,11 +3066,11 @@ function buildCharacter(person, desk){
     push(core, BX, L.skirt, pm(0, 0.50, -0.09, 0.31, 0.15, 0.28));
   }
   const TH = 0.40;
-  const chestR = (fem ? 0.140 : 0.152) * L.build;
-  const waistR = (fem ? 0.118 : 0.132) * L.build;
+  const chestR = (fem ? 0.146 : 0.160) * L.build;
+  const waistR = (fem ? 0.110 : 0.122) * L.build;
   push(core, CY(chestR, waistR, TH, 16), OUTER || SHIRT, pm(0, 0.60 + TH / 2, 0, 1, 1, 0.64));
   /* shoulder yoke: a flat wide mass so the body has a shoulder line instead of a barrel top */
-  push(core, S(0.150, 16, 10), SLEEVE, pm(0, 0.985, -0.004, 1.06, 0.30, 0.60));
+  push(core, S(0.150, 16, 10), SLEEVE, pm(0, 0.978, -0.004, 1.02, 0.30, 0.62));
   if (OUTER){
     push(core, BX, SHIRT, pm(0, 0.60 + TH / 2 + 0.055, -0.086, 0.042 * L.build, 0.20, 0.016));
     push(core, BX, OUTER, pm(-0.055 * L.build, 0.60 + TH / 2 - 0.01, -0.092, 0.038, 0.26, 0.016));
@@ -3084,10 +3084,10 @@ function buildCharacter(person, desk){
   push(core, BX, SHIRT, pm(0.03, 0.60 + TH - 0.014, -0.072, 0.062, 0.034, 0.018, 0, 0, -0.25));
   if (fem) push(core, S(0.085), SHIRT, pm(0, 0.60 + TH - 0.10, -0.045, 1.2, 0.5, 0.5));
   /* neck */
-  push(core, CY(0.052, 0.060, 0.085), SKIN, pm(0, 1.012, 0.005));
+  push(core, CY(0.047, 0.056, 0.098), SKIN, pm(0, 1.018, 0.005));
 
   /* ---------- head, built for form: cranium, cheek, jaw, chin ---------- */
-  const HM = pm(0, 1.128, 0.004, 0.88, 0.88, 0.88);   /* 0.88 keeps the figure at ~6.5 heads */
+  const HM = pm(0, 1.126, 0.004, 0.795, 0.795, 0.795);   /* ~7.5 heads: a person, not a doll */
   const head = [];
   const hp = (geo, color, m) => push(head, geo, color, new THREE.Matrix4().multiplyMatrices(HM, m));
   hp(S(0.094, 18, 12), SKIN, pm(0, 0.014, 0.004, 0.98, 1.05, 1.00));            /* cranium */
@@ -3192,8 +3192,8 @@ function buildCharacter(person, desk){
   const walkA = contactLegs(-1), walkB = contactLegs(1);
 
   /* ---------- arms: one merged mesh each, pivot at the shoulder ---------- */
-  const sw = (fem ? 0.160 : 0.188) * L.build;
-  const shY = 0.972;
+  const sw = (fem ? 0.166 : 0.196) * L.build;
+  const shY = 0.968;
   const arms = [];
   const armGeos = [];
   for (const sgn2 of [-1, 1]) push(core, S(0.044 * L.build, 12, 10), SLEEVE, pm(sgn2 * (sw - 0.016), shY - 0.008, -0.004, 1.0, 1.02, 1));
@@ -3201,15 +3201,21 @@ function buildCharacter(person, desk){
     const px = sgn * (sw - 0.016), py = shY - 0.008, pz = -0.004;
     const parts = [];
     const ap = (geo, color, m) => push(parts, geo, color, new THREE.Matrix4().multiplyMatrices(pm(-px, -py, -pz), m));
-    const up = pmBone([sgn * (sw - 0.02), shY - 0.02, -0.008], [sgn * (sw + 0.005), 0.78, -0.185], 0.048 * L.build, 0.040);
+    ap(S(0.056 * L.build, 14, 10), SLEEVE, pm(px, py, pz, 1.02, 1.06, 1.02));   /* deltoid, in the sleeve */
+    const up = pmBone([sgn * (sw - 0.02), shY - 0.02, -0.008], [sgn * (sw + 0.005), 0.78, -0.185], 0.052 * L.build, 0.037);
     ap(up.geo, SLEEVE, up.m);
     ap(S(0.036, 10, 8), SLEEVE, pm(sgn * (sw + 0.005), 0.78, -0.185));
     const fore = (L.role === 'content' || L.role === 'video') ? SKIN : SLEEVE;
-    const fo = pmBone([sgn * (sw + 0.01), 0.78, -0.185], [sgn * (sw - 0.032), 0.775, -0.47], 0.040, 0.032);
+    const fo = pmBone([sgn * (sw + 0.01), 0.78, -0.185], [sgn * (sw - 0.032), 0.775, -0.47], 0.037, 0.026);
     ap(fo.geo, fore, fo.m);
     /* hand, curled for the keyboard */
     const hx = sgn * (sw - 0.040), hy = 0.772, hz = -0.512;
-    ap(S(0.040, 12, 10), SKIN, pm(hx, hy, hz, 1.15, 0.55, 1.35));
+    /* a cuff: a thin band a shade darker than the sleeve, so the arm ends instead of fading out */
+    const cuff = new THREE.Color(SLEEVE).multiplyScalar(0.72).getHex();
+    ap(CY(0.030, 0.032, 0.030, 12), cuff, pm(sgn * (sw - 0.028), 0.776, -0.452, 1, 1, 1, Math.PI / 2));
+    ap(BX, SKIN, pm(hx, hy, hz, 0.062, 0.036, 0.092));                 /* palm: a block, not a ball */
+    ap(S(0.024, 10, 8), SKIN, pm(hx - sgn * 0.030, hy - 0.002, hz + 0.012, 0.85, 0.75, 1.15)); /* thumb */
+    ap(S(0.030, 10, 8), SKIN, pm(hx, hy - 0.002, hz - 0.052, 1.0, 0.72, 0.90));  /* knuckles */
     for (let i = 0; i < 4; i++){
       ap(S(0.011, 8, 6), SKIN, pm(hx + (i - 1.5) * 0.0165, hy - 0.012, hz - 0.030, 1, 1, 1.7));
     }
@@ -3230,6 +3236,7 @@ function buildCharacter(person, desk){
   const armR = new THREE.Mesh(armGeos[1], CHAR_MAT);
   armL.position.set(-(sw - 0.016), shY - 0.008, -0.004);
   armR.position.set(sw - 0.016, shY - 0.008, -0.004);
+
   const walkMeshA = new THREE.Mesh(walkA, CHAR_MAT), walkMeshB = new THREE.Mesh(walkB, CHAR_MAT);
   walkMeshA.visible = false; walkMeshB.visible = false;
   [coreMesh, sitMesh, standMesh, walkMeshA, walkMeshB, armL, armR].forEach(m => { m.castShadow = false; m.receiveShadow = false; g.add(m); });
@@ -3307,9 +3314,9 @@ const NAV = (function(){
     link(rs, spine[near(0)]);
     refs.research = rs;
     /* meeting room: round the back of the block and in through the west door */
-    const m1 = add(3.85, -1.60), m2 = add(4.30, -3.60), m3 = add(4.30, -6.30),
+    const m1 = add(4.25, -2.30), m2 = add(4.30, -3.60), m3 = add(4.30, -6.30),
           m4 = add(5.30, -6.35), m5 = add(6.30, -5.60), m6 = add(6.70, -4.10);
-    link(spine[near(3.85)], m1); link(m1, m2); link(m2, m3); link(m3, m4); link(m4, m5); link(m5, m6);
+    link(spine[near(4.25)], m1); link(m1, m2); link(m2, m3); link(m3, m4); link(m4, m5); link(m5, m6);
     refs.meeting = m6;
     /* manager office: through the accounting room and the door at x -9.0..-7.9 */
     const g1 = add(-5.20, 0.60), g2 = add(-7.30, -1.30), g3 = add(-8.45, -2.20),
@@ -3364,6 +3371,21 @@ const NAV = (function(){
 /* debug hooks for the test harness */
 setTimeout(function(){ window.__nav = NAV; window.__motion = MOTION; window.__garage = GARAGE;
   window.__chars = charObjects; window.__clock = function(){ return cairoNow(); };
+  window.__navAudit = function(){
+    const out = [];
+    DESKS.forEach(d => {
+      let best = 1e9, bi = -1;
+      for (let i = 0; i < 400; i++){
+        let n = null;
+        try { n = NAV.node(i); } catch (e) { n = null; }
+        if (!n) break;
+        const dist = Math.hypot(n.x - d.x, n.z - d.z);
+        if (dist < best){ best = dist; bi = i; }
+      }
+      out.push({ desk: d.id, x: d.x, z: d.z, nearest: +best.toFixed(3), node: bi });
+    });
+    return out;
+  };
   window.__seatTest = function(dept, role, taken){ return pickSeatFor({ _dept: dept, role: role || 'design', id: 'test' }, taken || {}); };
   window.__wardrobe = function(){ return { day: WARD_DATE_KEY, idx: Object.keys(charObjects).map(k => charObjects[k].wardI) }; };
 }, 0);
@@ -3538,14 +3560,17 @@ const MOTION = {
       const g2 = c.group;
       if (c.state === 'walk'){
         g2.rotation.y += ((c.heading - g2.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 8);
+        g2.rotation.x += (-0.085 - g2.rotation.x) * Math.min(1, dt * 5);   /* a walk leans into the step */
         const s2 = Math.sin(c.swing);
         const left = s2 > 0;                       /* left leg forward on the first half of the step */
         c.walkA.visible = left; c.walkB.visible = !left;
         c.sit.visible = false; c.stand.visible = false;
         g2.position.y = 0.004 + Math.abs(Math.cos(c.swing)) * 0.018;   /* rise and fall through the step */
-        c.armL.rotation.x = -1.05 + (left ? -0.34 : 0.34);
-        c.armR.rotation.x = -1.05 + (left ? 0.34 : -0.34);
+        /* the arms swing with the stride, opposite to the legs, and further than a shuffle */
+        c.armL.rotation.x = -1.02 + (left ? -0.46 : 0.46);
+        c.armR.rotation.x = -1.02 + (left ? 0.46 : -0.46);
       } else if (c.state === 'desk'){
+        g2.rotation.x += (0 - g2.rotation.x) * Math.min(1, dt * 6);
         g2.position.y = 0;
         c.sit.visible = true; c.stand.visible = false; c.walkA.visible = false; c.walkB.visible = false;
         const typing = c.working ? (0.10 + Math.sin(now * 0.011 + c.phase) * 0.10) : 0;
@@ -3562,6 +3587,7 @@ const MOTION = {
         }
         g2.rotation.y += ((((want - g2.rotation.y) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 4);
       } else {
+        g2.rotation.x += (0 - g2.rotation.x) * Math.min(1, dt * 6);
         g2.position.y = 0;
         c.sit.visible = false; c.stand.visible = true; c.walkA.visible = false; c.walkB.visible = false;
         c.armL.rotation.x = -0.95 + Math.sin(now * 0.0016 + c.phase) * 0.03;
@@ -3588,18 +3614,27 @@ const MOTION = {
     /* --- scheduler: at most three movers, one event every 4-9 s --- */
     this.next -= dt;
     if (this.next <= 0){
-      this.next = 4 + Math.random() * 5;
+      this.next = 2.5 + Math.random() * 3.5;
       if (this.movers < 3){
         const idle = ids.filter(id => {
           const c = charObjects[id];
           return c.state === 'desk' && !c.working && !c.path && (c.rest || 0) <= 0 && id !== this.lastMover;
         });
         const studying = ids.filter(id => charObjects[id].state === 'study').length;
-        if (idle.length){
-          const id = idle[Math.floor(Math.random() * idle.length)];
+        /* if everyone has a live task the office goes silent, which reads as dead rather than busy:
+           one of them now and then steps away for water or a look at the research corner, briefly */
+        let pool = idle;
+        if (!pool.length && Math.random() < 0.55){
+          const working = ids.filter(id => { const c = charObjects[id];
+            return c.state === 'desk' && c.working && !c.path && (c.rest || 0) <= 0 && id !== this.lastMover; });
+          if (working.length) pool = [working[Math.floor(Math.random() * working.length)]];
+        }
+        if (pool.length){
+          const id = pool[Math.floor(Math.random() * pool.length)];
           const c = charObjects[id];
+          const onBreak = !idle.length;
           this.lastMover = id;                       /* never the same person twice running */
-          c.rest = 6 + Math.random() * 8;            /* and a pause before their next errand */
+          c.rest = 3 + Math.random() * 5;            /* a short pause before their next errand */
           const roll = Math.random();
           const bay = (typeof GARAGE !== 'undefined')
             ? GARAGE.bays.map((b, i) => i).filter(i => !GARAGE.bays[i].rider && !GARAGE.bays[i].dir && NAV.garage[i] != null)
@@ -3627,7 +3662,7 @@ const MOTION = {
             /* the research corner: reading up on our own work and on the clients we run */
             if (this.goTo(c, NAV.research, 'study')) c.timer = 9 + Math.random() * 8;
           } else if (roll < 0.89){
-            if (this.goTo(c, NAV.water, 'stand')) c.timer = 4 + Math.random() * 4;
+            if (this.goTo(c, NAV.water, 'stand')) c.timer = (onBreak ? 2.5 : 4) + Math.random() * 3;
           } else {
             if (this.goTo(c, NAV.meeting, 'stand')) c.timer = 5 + Math.random() * 5;
           }
@@ -3644,7 +3679,7 @@ const MOTION = {
           const back = this.goTo(c, c.backNode, 'desk');
           if (back){
             c.timer = 0;
-            c.rest = 8 + Math.random() * 10;
+            c.rest = 4 + Math.random() * 6;
             if (c.partner && charObjects[c.partner]) charObjects[c.partner].turnTo = null;
             c.partner = null;
           }
@@ -7231,6 +7266,42 @@ function demoAccount(){
         }, 260);
       }, 260);
     }, 120);
+  }
+  /* a character at floor distance, framed the same way for every before/after comparison */
+  if (TEST === 'model'){
+    const idx = Number(Q.get('i') || 3);
+    const pp = DB.people[idx] || DB.people[0];
+    const c = charObjects[pp.id];
+    const rr = Number(Q.get('r') || 2.30), ph = Number(Q.get('ph') || 1.22);
+    if (c) setTimeout(() => {
+      c.state = 'stand'; c.path = null; c.timer = 99999; c.partner = null;
+      c.group.position.set(0, 0, 0);
+      c.group.rotation.y = Math.PI;
+      c.heading = Math.PI;
+      c.sit.visible = false; c.stand.visible = true; c.walkA.visible = false; c.walkB.visible = false;
+      [c.label, c.label2].forEach(l => { if (l){ l.visible = false; l.position.set(0, -80, 0); } });
+      if (c.ring) c.ring.visible = false;
+      /* nothing else in the frame, so the figure is judged on its own shape and the same view is
+         reproducible in any build */
+      scene.children.forEach(o => { if (o !== c.group && (o.isMesh || o.isGroup)) o.visible = false; });
+      jump(0, 0.86, 0, rr, 0, ph);
+      document.body.setAttribute('data-model-shot', String(idx) + ':' + (pp.name || ''));
+    }, 2200);
+  }
+  if (TEST === 'person'){
+    const idx = Number(Q.get('i') || 3);
+    const pp = DB.people[idx] || DB.people[0];
+    const c = charObjects[pp.id];
+    if (c){
+      const pos = new THREE.Vector3(); c.group.getWorldPosition(pos);
+      const th = Number(Q.get('th') || 0);
+      const rr = Number(Q.get('r') || 2.60);
+      const ph = Number(Q.get('ph') || 0.86);
+      setTimeout(() => {
+        jump(pos.x + Math.sin(th) * rr, 0.95, pos.z + Math.cos(th) * rr, rr, th, ph);
+        document.body.setAttribute('data-person-shot', String(idx) + ':' + (pp.name || ''));
+      }, 900);
+    }
   }
   if (TEST === 'face' || TEST === 'face2'){
     let pp = DB.people[5];
