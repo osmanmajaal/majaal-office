@@ -803,10 +803,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1655-v5merge34"></script>
-<script src="sync-core.js?v=mj-20261215-1655-v5merge34"></script>
-<script src="v5-core.js?v=mj-20261215-1655-v5merge34"></script>
-<script src="v5-ui.js?v=mj-20261215-1655-v5merge34"></script>
+<script src="supabase.js?v=mj-20261215-1705-v5merge35"></script>
+<script src="sync-core.js?v=mj-20261215-1705-v5merge35"></script>
+<script src="v5-core.js?v=mj-20261215-1705-v5merge35"></script>
+<script src="v5-ui.js?v=mj-20261215-1705-v5merge35"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -909,7 +909,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1655-v5merge34">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1705-v5merge35">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -956,7 +956,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
     <button id="cv-dictate" aria-label="اتكلم والكلام ينزل مكتوب"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/><path d="M19.5 11.5v3"/></svg></button>
     <button id="cv-mic" aria-label="سجّل رسالة صوتية"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button id="cv-send" aria-label="إرسال"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M11 5l-7 7 7 7"/></svg></button>
-    <input id="cv-file" type="file" class="hide">
+    <input id="cv-file" type="file" class="hide" multiple>
   </div>
   <div id="cv-light" class="hide">
     <div class="in">
@@ -1442,7 +1442,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1655-v5merge34';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1705-v5merge35';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -8544,12 +8544,18 @@ function shrinkImage(file){
           const c = document.createElement('canvas');
           c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
           c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          /* THE FORMAT IS KEPT. A PNG is re-encoded as a PNG, so a logo or a cut-out keeps its alpha; only a
+             photo (jpeg) becomes a smaller jpeg. Turning a PNG into a JPEG is what replaces transparency with
+             black, and this app does not do that to his design work. */
+          const src = String(file.type || '').toLowerCase();
+          const outType = /png/.test(src) ? 'image/png' : (/webp/.test(src) ? 'image/webp' : 'image/jpeg');
+          const ext = outType === 'image/png' ? '.png' : (outType === 'image/webp' ? '.webp' : '.jpg');
           c.toBlob(blob => {
             URL.revokeObjectURL(url);
             if (!blob){ resolve(file); return; }
-            const nm = String(file.name || 'image').replace(/\.[^.]+$/, '') + '.jpg';
-            resolve(new File([blob], nm, { type: 'image/jpeg' }));
-          }, 'image/jpeg', 0.82);
+            const nm = String(file.name || 'image').replace(/\.[^.]+$/, '') + ext;
+            resolve(new File([blob], nm, { type: outType }));
+          }, outType, outType === 'image/jpeg' ? 0.82 : undefined);
         } catch(e){ URL.revokeObjectURL(url); resolve(file); }
       };
       im.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
@@ -8560,7 +8566,7 @@ function shrinkImage(file){
 function askLight(total, cb){
   const el = $('#cv-light'); if (!el){ cb(false); return; }
   const t = $('#cv-light-t');
-  if (t) t.textContent = 'المكتب قرب يمتلي. الـ' + total + ' صورة (' + mb(total) + ') ممكن تتبعت أخف — نفس الصور بأطول ضلع 1600، وحجمها يبقى حوالي عشر الحجم.';
+  if (t) t.textContent = 'المكتب قرب يمتلي. الـ' + total + ' صورة (' + mb(total) + ') ممكن تتبعت أخف — نفس الصور بأطول ضلع 1600، وبنفس الصيغة (الـPNG يفضل PNG بشفافيته).';
   el.classList.remove('hide');
   const once = ev => {
     const b = ev.target.closest('[data-light]'); if (!b) return;
@@ -9983,9 +9989,14 @@ $('#cv-sheet').addEventListener('click', e => {
   if (k === 'close') return;
   if (k === 'voice'){ if (REC) recStop(false); else recStart(); return; }
   const f = $('#cv-file'); if (!f) return;
-  if (k === 'cam'){ f.setAttribute('accept', 'image/*,video/*'); f.setAttribute('capture', 'environment'); }
-  else if (k === 'lib'){ f.setAttribute('accept', 'image/*,video/*'); f.removeAttribute('capture'); }
-  else { f.removeAttribute('accept'); f.removeAttribute('capture'); }
+  /* MULTIPLE IS THE POINT OF THIS BUILD, and it was missing: the input was single-select in every build,
+     which is exactly what he hit. It is on the element now and set per row:
+       - الكاميرا: one shot, so no multiple (a camera hands back one picture at a time)
+       - معرض الصور والفيديو: multiple, up to the browser's own limit
+       - ملفات: multiple, so a folder's worth of files can be picked in one go */
+  if (k === 'cam'){ f.setAttribute('accept', 'image/*,video/*'); f.setAttribute('capture', 'environment'); f.removeAttribute('multiple'); }
+  else if (k === 'lib'){ f.setAttribute('accept', 'image/*,video/*'); f.removeAttribute('capture'); f.setAttribute('multiple', ''); }
+  else { f.removeAttribute('accept'); f.removeAttribute('capture'); f.setAttribute('multiple', ''); }
   f.value = '';
   f.click();
 });
