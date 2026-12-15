@@ -551,7 +551,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
 .dv-top b{font-size:13px}
 .dv-top span{font-size:10.5px;color:#8ea3bd}
-.dv-chips{display:flex;gap:6px;overflow-x:auto;padding:1px 0 7px;margin-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.dv-chips{display:flex;flex-wrap:wrap;gap:6px;overflow:visible;padding:1px 0 7px;margin-bottom:2px}
 .dv-chips::-webkit-scrollbar{display:none}
 .dv-chip{flex:0 0 auto;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:999px;
   color:#c6d6e8;font-size:11.5px;padding:6px 11px;font-weight:700}
@@ -1064,7 +1064,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0436-e19ab4';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0445-64d78d';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4492,9 +4492,10 @@ const DV_ITEM_KIND = { post:'بوست', story:'ستوري', reel:'ريل', repor
 const DV_KIND_ORDER = ['post', 'story', 'reel', 'report'];
 
 let dvQ = '', dvKind = '';
-/* his rule, twice: the list shows finished work only. Incomplete items live behind the «ناقص»
-   chip and are never in the default view. dvDone remembers what the caption check found. */
-let dvShowIncomplete = false;
+/* The board opens on «الكل» and shows everything: nothing is hidden until he narrows it.
+   «جاهز» and «ناقص» are separate chips and neither is selected on open. dvDone remembers what
+   the caption check found. */
+let dvState = 'all';                 /* 'all' | 'ready' | 'incomplete' */
 const dvDone = new Map();
 const DV_RERENDERED = new Set();   /* an item may cause at most one re-render, ever */
 
@@ -4741,6 +4742,10 @@ function viewDeliv(){
     if (!vOk || !cOk) return false;
     return dvDone.has(x.it.id) ? dvDone.get(x.it.id) : true;
   };
+  /* the state chips narrow the board; a plan card is a finished deliverable, so it belongs to
+     الكل and to جاهز, never to ناقص */
+  const dvItemVisible = x => dvState === 'all' ? true : dvState === 'ready' ? isFinished(x) : !isFinished(x);
+  const plansShown = () => dvState !== 'incomplete';
   const hayItem = (a, x) => [a && a.name, dvItemLabel(x.it), x.it.title,
     x.pick.parts.map(p => p.title).join(' '), x.pick.parts.map(p => p.note).join(' '),
     x.pick.parts.map(p => (p._file || {}).name).join(' ')].join(' ');
@@ -4748,51 +4753,61 @@ function viewDeliv(){
 
   /* ONE grouped array, and every number on the screen is counted from it. The old chips counted
      delivery rows for kinds and plan items for totals, which is how «الكل 3» sat beside «تصميم 4». */
-  const groups = shownAccs.map(a => {
-    const plans = plansOf(a).filter(p => !q || dvHit(hayPlan(a, p), q));
-    const items = itemsOf(a)
-      .filter(x => dvShowIncomplete || isFinished(x))
-      .filter(x => hasKind(x, dvKind))
-      .filter(x => !q || dvHit(hayItem(a, x), q));
-    return { a: a, plans: plans, items: items };
-  });
+  /* ONE pass, ONE array. Everything the screen says about numbers is a length of what this
+     produced: the cards are drawn from build.groups, الكل is build.total, each kind chip is
+     build.kinds[k], the client chips are build.byAcc, and جاهز / ناقص are build.ready and
+     build.incomplete. Nothing below computes a number of its own. */
+  const build = (function(){
+    const kinds = { image:0, video:0, text:0, pdf:0 };
+    let ready = 0, incomplete = 0, inScope = 0, total = 0;
+    const byAcc = {};
+    const groups = shownAccs.map(a => {
+      const allPlans = plansOf(a).filter(p => !q || dvHit(hayPlan(a, p), q));
+      const allItems = itemsOf(a).filter(x => !q || dvHit(hayItem(a, x), q));
+      inScope += allItems.length + allPlans.length;
+      allItems.forEach(x => { if (isFinished(x)) ready++; else incomplete++; });
+      ready += allPlans.length;                     /* a plan is a finished deliverable */
+      const visItems = allItems.filter(dvItemVisible);
+      visItems.forEach(x => { ['image','video','text'].forEach(k => { if (hasKind(x, k)) kinds[k]++; }); });
+      const plans = plansShown() ? allPlans : [];
+      kinds.pdf += plans.length;
+      const items = visItems.filter(x => hasKind(x, dvKind));
+      total += plans.length + items.length;
+      byAcc[a.id] = plans.length + items.length;
+      return { a: a, plans: plans, items: items };
+    });
+    return { kinds: kinds, ready: ready, incomplete: incomplete, inScope: inScope, total: total, byAcc: byAcc, groups: groups };
+  })();
 
-  const visiblePosts = groups.reduce((n, g) => n + g.items.length, 0);
-  const visiblePlans = groups.reduce((n, g) => n + g.plans.length, 0);
-  const visibleTotal = visiblePosts + visiblePlans;
-  const finishedCount = shownAccs.reduce((n, a) => n + itemsOf(a).filter(isFinished).length, 0);
-  const unfinishedCount = shownAccs.reduce((n, a) => n + itemsOf(a).filter(x => !isFinished(x)).length, 0);
-
-  /* counts for the chips, all from the same arrays */
-  const countKind = k => shownAccs.reduce((n, a) => {
-    if (k === '') return n + itemsOf(a).filter(x => dvShowIncomplete || isFinished(x)).length + plansOf(a).length;
-    if (k === 'pdf') return n + plansOf(a).length;
-    const items = itemsOf(a).filter(x => dvShowIncomplete || isFinished(x));
-    return n + items.filter(x => hasKind(x, k)).length;
-  }, 0);
-  const countClient = a => itemsOf(a).filter(x => dvShowIncomplete || isFinished(x)).length + plansOf(a).length;
-
-  const onScreen = countKind('');
+  const visibleTotal = build.total;
+  const finishedCount = build.ready;
+  const unfinishedCount = build.incomplete;
+  const onScreen = build.total;
   let h = '<div class="dv-top"><b>' + onScreen + ' في الشاشة</b>' +
-    (unfinishedCount ? '<span>· ' + unfinishedCount + ' لسه مش جاهزين</span>' : '') + '</div>';
+    '<span>· ' + finishedCount + ' جاهز · ' + unfinishedCount + ' لسه مش جاهزين</span></div>';
   h += '<div class="dv-search"><input id="dv-q" value="' + esc(dvQ) + '" placeholder="دوّر: اسم عميل، «بوست 3»، PDF…" autocomplete="off"></div>';
   h += '<div class="dv-search-note">البحث بيدوّر في اسم العميل، ورقم العنصر وعنوانه، وعنوان الجزء وملاحظته واسم الملف. مش بيدوّر جوه نص الكابشن — الكابشن ملف في التخزين ومش مفهرس.</div>';
   h += '<div class="dv-chips">' + ['', 'image', 'video', 'text', 'pdf'].map(k =>
     '<button class="dv-chip' + (dvKind === k ? ' on' : '') + '" data-act="dv-kind" data-id="' + k + '">' +
-    (k ? DV_KIND_LABEL[k] : 'الكل') + '<i>' + countKind(k) + '</i></button>').join('') +
-    '<button class="dv-chip' + (dvShowIncomplete ? ' on' : '') + '" data-act="dv-incomplete">ناقص</button></div>';
+    (k ? DV_KIND_LABEL[k] : 'الكل') + '<i>' + (k === '' ? build.total : build.kinds[k]) + '</i></button>').join('') +
+    '<button class="dv-chip' + (dvState === 'ready' ? ' on' : '') + '" data-act="dv-state" data-id="ready">جاهز<i>' + finishedCount + '</i></button>' +
+    '<button class="dv-chip' + (dvState === 'incomplete' ? ' on' : '') + '" data-act="dv-state" data-id="incomplete">ناقص<i>' + unfinishedCount + '</i></button></div>';
   h += '<div class="dv-chips">' +
-    '<button class="dv-chip' + (acc ? '' : ' on') + '" data-act="dv-acc" data-id="">كل العملاء<i>' + accts.reduce((n, a) => n + countClient(a), 0) + '</i></button>' +
+    '<button class="dv-chip' + (acc ? '' : ' on') + '" data-act="dv-acc" data-id="">كل العملاء<i>' + build.total + '</i></button>' +
     accts.map(a => '<button class="dv-chip' + (acc === a.id ? ' on' : '') + '" data-act="dv-acc" data-id="' + esc(a.id) + '">' +
-      esc(a.name) + '<i>' + countClient(a) + '</i></button>').join('') + '</div>';
+      esc(a.name) + '<i>' + (build.byAcc[a.id] || 0) + '</i></button>').join('') + '</div>';
 
-  /* guard: the All chip must equal the cards drawn, and no chip may exceed it */
+  /* guard, three parts, all read off the same build: الكل equals the cards drawn, no kind chip
+     promises more than الكل while no kind is selected, and جاهز + ناقص add up to everything in
+     scope. A failure is loud on the screen and readable from the DOM. */
   try {
-    const allChip = countKind('');
-    const maxKind = Math.max.apply(null, ['', 'image', 'video', 'text', 'pdf'].map(countKind));
-    if (allChip !== visibleTotal || maxKind > allChip){
-      console.error('[dv] count mismatch', { all: allChip, drawn: visibleTotal, max: maxKind });
-      h = '<div class="dv-bad">عدّادات مش متطابقة — الكل ' + allChip + ' والكروت ' + visibleTotal + '</div>' + h;
+    const kindMax = dvKind ? 0 : Math.max(build.kinds.image, build.kinds.video, build.kinds.text, build.kinds.pdf);
+    const bad = [];
+    if (kindMax > build.total) bad.push('نوع ' + kindMax + ' > الكل ' + build.total);
+    if (build.ready + build.incomplete !== build.inScope) bad.push('جاهز ' + build.ready + ' + ناقص ' + build.incomplete + ' ≠ ' + build.inScope);
+    if (bad.length){
+      console.error('[dv] count mismatch', bad);
+      h = '<div class="dv-bad">عدّادات مش متطابقة — ' + esc(bad.join(' · ')) + '</div>' + h;
       document.body.setAttribute('data-dv-count-bad', '1');
     } else {
       document.body.removeAttribute('data-dv-count-bad');
@@ -4802,7 +4817,7 @@ function viewDeliv(){
   if (!accts.length) return h + '<div class="empty"><b>مفيش عملاء لسه</b>لما يبقى فيه عميل وخطة، العناصر بتبان هنا.</div>';
   if (!visibleTotal) return h + '<div class="empty"><b>مفيش حاجة بالبحث ده</b>جرّب كلمة تانية، أو شيل الفلتر.</div>';
 
-  groups.forEach(g => {
+  build.groups.forEach(g => {
     if (!g.plans.length && !g.items.length) return;
     h += '<div class="dv-grp"><b>' + esc(g.a.name) + '</b><i></i><span style="font-size:10px;color:#8ea3bd">' + (g.plans.length + g.items.length) + '</span></div>';
     g.plans.forEach(p => { h += dvPlanCard(g.a, p); });
@@ -4818,6 +4833,24 @@ function viewDeliv(){
 /* completeness runs after the bundle is in the DOM, because it reads the caption file */
 async function hydrateDelivBundles(){
   const root = $('#dr-body'); if (!root) return;
+  /* independent check, from the DOM: the cards that actually landed against what الكل says.
+     Every other guard counts arrays; this one counts the screen. */
+  try {
+    const chip = root.querySelector('[data-act="dv-kind"][data-id=""] i');
+    const drawn = root.querySelectorAll('.dv-bundle').length;
+    const said = chip ? Number(chip.textContent) : NaN;
+    if (!isNaN(said) && said !== drawn){
+      console.error('[dv] الكل says ' + said + ' but ' + drawn + ' cards are drawn');
+      if (!root.querySelector('.dv-bad-dom')){
+        const bar = document.createElement('div'); bar.className = 'dv-bad dv-bad-dom';
+        bar.textContent = 'عدّادات مش متطابقة — الكل ' + said + ' والكروت ' + drawn;
+        root.insertBefore(bar, root.firstChild);
+      }
+      document.body.setAttribute('data-dv-count-bad', '1');
+    } else {
+      const old = root.querySelector('.dv-bad-dom'); if (old) old.remove();
+    }
+  } catch(e){}
   const boxes = Array.from(root.querySelectorAll('[data-dvdone]'));
   await Promise.all(boxes.map(async box => {
     const id = box.getAttribute('data-dvdone');
@@ -4833,7 +4866,7 @@ async function hydrateDelivBundles(){
       box.textContent = st.done
         ? '✓ العنصر كامل — تصميم وكابشن وهاشتاجات'
         : '✕ ناقص: ' + st.missing.join(' · ');
-      if (was === null && !st.done && !dvShowIncomplete && !DV_RERENDERED.has(id) && !window.__dvRefilter){
+      if (was === null && !st.done && dvState !== 'incomplete' && !DV_RERENDERED.has(id) && !window.__dvRefilter){
         DV_RERENDERED.add(id);
         window.__dvRefilter = true;
         setTimeout(function(){ window.__dvRefilter = false; renderDrawer(); }, 120);
@@ -5817,17 +5850,30 @@ async function lkTry(){
   lkErr(typeof result === 'string' ? result : 'اسم المستخدم أو كلمة السر مش مظبوطين');
 }
 async function afterAuth(){
+  /* The open has to be as short as the network allows. The session already holds the user, so
+     the server round trip to getUser is only a fallback, and the three independent reads after
+     the profile - the team list, the office data and the permissions - go out together instead
+     of one after another. Three waves instead of five, and nothing is drawn before its data. */
   let user = null;
-  try { const r = await SB.auth.getUser(); user = r && r.data ? r.data.user : null; } catch (e) {}
+  try {
+    const s0 = await SB.auth.getSession();
+    user = (s0 && s0.data && s0.data.session) ? s0.data.session.user : null;
+  } catch (e) {}
+  if (!user){
+    try { const r = await SB.auth.getUser(); user = r && r.data ? r.data.user : null; } catch (e) {}
+  }
   if (!user) return false;
   const { data: prof, error } = await SB.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (error) return 'مش قادر أقرا الحساب — جرّب تاني';
   if (!prof) return 'الحساب مش متفعّل — كلّم مدير المكتب';
   if (prof.active === false) return 'الحساب موقوف — كلّم مدير المكتب';
   CURRENT = { id: prof.id, name: prof.display_name || prof.username, role: prof.role, personId: prof.employee_id || '' };
-  await refreshProfiles();
-  if (!(await loadAll())){ CURRENT = null; return 'مش قادر أجيب بيانات المكتب — جرّب تاني'; }
-  try { await loadPerms(); } catch(e){}
+  const [, ok] = await Promise.all([
+    refreshProfiles().catch(function(){ return false; }),
+    loadAll().catch(function(){ return false; }),
+    loadPerms().catch(function(){ return false; })
+  ]);
+  if (!ok){ CURRENT = null; return 'مش قادر أجيب بيانات المكتب — جرّب تاني'; }
   lkHide();
   afterLogin();
   if (!DB.accounts.length && !DB.ui.onboarded) showOnboard();
@@ -5982,7 +6028,7 @@ $('#dr-body').addEventListener('click', e => {
   if (act === 'dv-more'){ const box = $('#dvm-' + b.dataset.dl); if (box) box.classList.toggle('hide'); return; }
   if (act === 'dv-acc'){ delivFilter.acc = b.dataset.id || ''; renderDrawer(); return; }
   if (act === 'dv-kind'){ dvKind = b.dataset.id || ''; renderDrawer(); return; }
-  if (act === 'dv-incomplete'){ dvShowIncomplete = !dvShowIncomplete; renderDrawer(); return; }
+  if (act === 'dv-state'){ const sid = b.dataset.id || ''; dvState = (dvState === sid ? 'all' : sid); renderDrawer(); return; }
   if (act === 'kit-edit'){ kitEdit = true; renderDrawer(); return; }
   if (act === 'kit-cancel'){ kitEdit = false; renderDrawer(); return; }
   if (act === 'kit-save'){
