@@ -889,7 +889,8 @@ const DESKS = [
   { id:'d-2',   x:-1.2, z:-1.6, rot:0,            room:'open'       },
   { id:'d-3',   x: 1.2, z:-1.6, rot:0,            room:'open'       },
   { id:'d-4',   x: 3.5, z:-1.6, rot:0,            room:'open'       },
-  { id:'d-5',   x:-3.5, z: 1.6, rot:Math.PI,      room:'open'       },
+  { id:'d-5',   x: 0.0, z: 0.0, rot:Math.PI,      room:'open'       },
+  { id:'d-s2',  x:-3.5, z: 0.0, rot:0,            room:'open'       },
   { id:'d-6',   x:-1.2, z: 1.6, rot:Math.PI,      room:'open'       },
   { id:'d-7',   x: 1.2, z: 1.6, rot:Math.PI,      room:'open'       }
 ];
@@ -902,11 +903,11 @@ const DESKS = [
    existing floor patches. Nothing here invents space: each rectangle is a patch that exists. */
 const DEPT_ZONES = {
   operations:  { x:-0.05, z: 0,    w: 4.50, d: 5.20, room:'open',
-                 note:'الشرايط الوسطى. d-5 (مصطفى، تشغيل) قاعد في شريط المبيعات دلوقتي — بيتحسب هنا في القسم مش في الرسم.' },
+                 note:'الشريط الأوسط: d-2، d-3، d-5 (مصطفى، تشغيل)، d-6، d-7 — خمس كراسي جوه حدود القسم.' },
   development: { x: 3.375, z: 0,    w: 2.05, d: 5.20, room:'open',
-                 note:'d-4 فاضي دلوقتي؛ مفيش حد من التطوير على الأرض لسه.' },
+                 note:'شريط التطوير: d-4 — كرسي واحد، وده اللي عليه طارق.' },
   sales:       { x:-3.375, z: 0,   w: 2.05, d: 5.20, room:'open',
-                 note:'فيه d-1 (سارة، مبيعات) و d-5 (مصطفى، تشغيل) — الكرسي بيتحرك لما التقسيم يتنفذ.' },
+                 note:'شريط المبيعات: d-1 (سارة) و d-s2 (الكرسي التاني للمبيعات) — كل واحد كرسي لوحده، مفيش مشاركة.' },
   accounts:    { x:-6.80, z: 0,    w: 4.40, d: 5.20, room:'accounting' },
   hr:          { x:-6.80, z: 4.80, w: 4.40, d: 4.40, room:'hr' },
   manager:     { x:-6.80, z:-4.80, w: 4.40, d: 4.40, room:'manager' },
@@ -932,6 +933,7 @@ const ORG = [
   { role:'accounting', desk:'d-acc' },
   { role:'saleslead',  desk:'d-4'   },
   { role:'sales',      desk:'d-1'   },
+  { role:'sales',      desk:'d-s2'  },
   { role:'design',     desk:'d-5'   },
   { role:'video',      desk:'d-6'   },
   { role:'content',    desk:'d-2'   },
@@ -1064,7 +1066,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0445-64d78d';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0448-64afd4';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
