@@ -923,10 +923,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261215-1938-v6touch44"></script>
-<script src="sync-core.js?v=mj-20261215-1938-v6touch44"></script>
-<script src="v5-core.js?v=mj-20261215-1938-v6touch44"></script>
-<script src="v5-ui.js?v=mj-20261215-1938-v6touch44"></script>
+<script src="supabase.js?v=mj-20261215-1955-v6update45"></script>
+<script src="sync-core.js?v=mj-20261215-1955-v6update45"></script>
+<script src="v5-core.js?v=mj-20261215-1955-v6update45"></script>
+<script src="v5-ui.js?v=mj-20261215-1955-v6update45"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1029,7 +1029,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1938-v6touch44">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1955-v6update45">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1614,7 +1614,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1938-v6touch44';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1955-v6update45';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -2580,7 +2580,17 @@ function mountArt(tex, w, h, x, y, z, ry, framed){
   }
   const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
   p.position.z = 0.004; g.add(p);
+  /* a 2.4 m board read from a metre away fills the screen with a single headline, which reads as a
+     broken page rather than a poster. The board steps aside when the lens is closer than this. */
+  WALL_ART.push({ grp: g, at: new THREE.Vector3(x, y, z) });
   return g;
+}
+const WALL_ART = [];
+function wallArtFade(){
+  for (let i = 0; i < WALL_ART.length; i++){
+    const a = WALL_ART[i];
+    a.grp.visible = camera.position.distanceTo(a.at) > 1.9;
+  }
 }
 /* ---------- the wall clock: Cairo time and date, hung on the back wall ---------- */
 let WARD_DATE_KEY = cairoNow().dateKey;      /* the day the wardrobe is dressed for */
@@ -6096,8 +6106,11 @@ function lbCardHTML(e, showBrand){
   else if (e.kind === 'plan') h += '<button class="lb-open" data-act="lb-open" data-dl="' + esc(e.row.id) + '">افتح البلان</button>';
   else if (e.kind === 'delivery') h += '<button class="lb-open" data-act="lb-open" data-dl="' + esc(e.row.id) + '">افتح الملف</button>';
   else {
-    const p = e.ready.pick.visual || e.ready.pick.content;
-    h += '<button class="lb-open"' + (p ? ' data-act="lb-open" data-dl="' + esc(p.id) + '"' : '') + '>افتح ' + esc(p ? dvPartLabel(p) : 'الملف') + '</button>';
+    /* The button reads the SAME gate the chips read. It used to take the raw pick, which falls back
+       to a draft, so a card could say «مفيش كابشن» and offer «افتح كابشن» on the next line. Nothing
+       is offered that the card does not say it has. */
+    const p = (e.ready.visual && e.ready.pick.visual) || (e.ready.caption && e.ready.pick.content) || null;
+    if (p) h += '<button class="lb-open" data-act="lb-open" data-dl="' + esc(p.id) + '">افتح ' + esc(dvPartLabel(p)) + '</button>';
   }
   h += '<button class="lb-more" data-act="lb-more" data-id="' + esc(e.id) + '">التفاصيل</button>';
   h += '</div>';
@@ -7052,12 +7065,34 @@ async function hydrateDelivMedia(){
 }
 
 async function dvOpen(id){
-  const d = DB.deliveries.find(x => x.id === id); if (!d) return;
-  let url = String(d.link || '');
-  const path = delivStoragePath(url);
+  /* The id can be a delivery row OR a plan part: the library offers both through this one button.
+     It used to search DB.deliveries only and return silently for anything else, which is why
+     «افتح كابشن» and «افتح فيديو» did nothing while «افتح تصميم» worked. */
+  let src = DB.deliveries.find(x => x.id === id) || null;
+  if (!src){ (DB.accounts || []).forEach(a => (a.plan || []).forEach(p => { if (p && p.id === id) src = p; })); }
+  if (!src){ toast('مش لاقي الحاجة دي'); return; }
+  let url = String(src.link || '');
+  const path = delivStoragePath(url) || String((src._file && src._file.path) || '');
   if (!url && path){ try { url = await delivSignedUrl(path, 600); } catch(e){ toast('مش قادر أفتح الملف'); return; } }
-  if (!url){ toast('مفيش ملف على التسليم ده لسه'); return; }
-  try { window.open(url, '_blank', 'noopener'); } catch(e){ toast('مش قادر أفتح الملف'); }
+  if (url){ try { window.open(url, '_blank', 'noopener'); return; } catch(e){ toast('مش قادر أفتح الملف'); return; } }
+  /* a caption has no file: it is text, so show the text instead of doing nothing */
+  const text = String(src.caption || src.text || src.body || '');
+  if (text.trim()){ showTextSheet(src.title || dvPartLabel(src), text); return; }
+  toast('مفيش ملف على الجزء ده لسه');
+}
+function showTextSheet(title, text){
+  try {
+    const old = document.getElementById('lb-text'); if (old) old.remove();
+    const w = document.createElement('div');
+    w.id = 'lb-text';
+    w.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(3,7,12,.86);display:flex;align-items:flex-end';
+    w.innerHTML = '<div style="width:100%;max-height:82vh;overflow:auto;background:#0c2240;border-radius:18px 18px 0 0;padding:16px 14px calc(env(safe-area-inset-bottom,0px) + 18px);direction:rtl">' +
+      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><b style="flex:1;font-size:15px;color:#f3d79a">' + esc(title || '') + '</b>' +
+      '<button id="lb-text-x" style="width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;font-size:18px">×</button></div>' +
+      '<div style="white-space:pre-wrap;font-size:15px;line-height:1.9;color:#eaf1fa">' + esc(text) + '</div></div>';
+    w.addEventListener('click', ev => { if (ev.target === w || (ev.target && ev.target.id === 'lb-text-x')) w.remove(); });
+    document.body.appendChild(w);
+  } catch(e){}
 }
 
 /* he sends it himself: this opens the share sheet or copies the message. It never sends. */
@@ -8025,15 +8060,39 @@ async function checkBuild(){
     const j = await r.json();
     const srv = String((j && j.build) || '');
     if (!srv || srv === BUILD) return;
-    let done = '';
-    try { done = sessionStorage.getItem('zz-build-reload') || ''; } catch(e){}
-    if (done === srv) return;
-    try { sessionStorage.setItem('zz-build-reload', srv); } catch(e){}
+    /* One reload per build, but the record EXPIRES. It used to last forever, so a reload that did not
+       land, or an app closed while it was happening, stranded the phone on the old build with no way
+       back except clearing site data. That is how his device sat on an old bar for hours. */
+    let done = '', at = 0;
+    try { done = sessionStorage.getItem('zz-build-reload') || ''; at = Number(sessionStorage.getItem('zz-build-at') || 0) || 0; } catch(e){}
+    const retry = (done !== srv) || (Date.now() - at > 45000);
+    try { sessionStorage.setItem('zz-build-reload', srv); sessionStorage.setItem('zz-build-at', String(Date.now())); } catch(e){}
+    if (!retry){ showBuildChip(srv); return; }
+    try { const reg = await navigator.serviceWorker.getRegistration(); if (reg && reg.update) reg.update(); } catch(e){}
     const u = location.pathname + '?v=' + encodeURIComponent(srv) + (location.hash || '');
     location.replace(u);
   } catch(e){}
 }
+/* If the page has tried to move to the new build and is still on the old one, it says so with a
+   button instead of staying quietly stale. This chip is the WHOLE recovery: no site-data clearing,
+   no uninstall, no second hard reload from him. */
+function showBuildChip(srv){
+  try {
+    if (document.getElementById('build-chip')) return;
+    const b = document.createElement('button');
+    b.id = 'build-chip'; b.type = 'button'; b.textContent = 'تحديث';
+    b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 96px);z-index:99;font:inherit;font-size:13.5px;font-weight:800;color:#0b1622;background:#e6b64c;border:0;border-radius:999px;padding:11px 18px;box-shadow:0 10px 24px rgba(0,0,0,.45)';
+    b.addEventListener('click', async () => {
+      try { const reg = await navigator.serviceWorker.getRegistration(); if (reg && reg.update) reg.update(); } catch(e){}
+      try { sessionStorage.removeItem('zz-build-reload'); sessionStorage.removeItem('zz-build-at'); } catch(e){}
+      /* a URL that has never been requested cannot come out of a cache */
+      location.replace(location.pathname + '?v=' + encodeURIComponent(srv) + '&r=' + Date.now());
+    });
+    document.body.appendChild(b);
+  } catch(e){}
+}
 setTimeout(checkBuild, 1200);
+setTimeout(() => { try { checkBuild(); } catch(e){} }, 12000);
 
 boot();
 SB.auth.onAuthStateChange(evt => {
@@ -11506,6 +11565,7 @@ function tick(){
   __lastTickMs = nowMs;
   stepCam(nowMs);
   applyCam();
+  wallArtFade();
   /* the merged character is animated by MOTION.tick above; the old torso/head breathing
      loop belonged to the replaced buildCharacter and has no parts to drive */
   if (typeof MOTION !== 'undefined') MOTION.tick(dt, nowMs);
