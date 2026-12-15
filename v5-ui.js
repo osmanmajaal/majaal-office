@@ -415,10 +415,15 @@
   }
 
   /* ---------- send: hand the photo and the caption to the phone's share sheet ---------- */
-  function safeDB() { try { return DB; } catch (e) { return null; } }
+  /* The app's own storage helpers live in a closure inside index.html, so nothing here may
+     reach for them as globals: they are handed in at mount. A missing hook is a loud, named
+     failure, not a silent one. */
+  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null };
+  function safeDB() { try { if (EXT.db) return EXT.db(); return DB; } catch (e) { return null; } }
   function safeSB() { try { return SB; } catch (e) { return null; } }
 
   function pathOf(link, own) {
+    try { if (EXT.pathOf) return EXT.pathOf(link, own); } catch (e) {}
     try { if (typeof delivPathOf === 'function') return delivPathOf(link, own); } catch (e) {}
     let raw = String(own || '').trim();
     if (!raw && link) { const m = String(link).match(/\/office-files\/([^?]+)/); if (m) raw = m[1]; }
@@ -465,11 +470,20 @@
     /* the stored object decides first: a row whose name says mp4 but whose path is a png is a png */
     const extOf = s => String(s || '').split('?')[0].split('.').pop().toLowerCase();
     const byMime = mime || MIME[extOf(path)] || MIME[extOf(fname)] || 'application/octet-stream';
-    return { path: path, name: fname, mime: byMime, kind: kindOf(byMime) };
+    /* every path this card can name: the delivery row's own file, the row's link, and the card's
+       current_file_path. A stale row must not be the only thing we try. */
+    const paths = [];
+    [own, card.current_file_path, path].forEach(function(x){
+      const q = x ? pathOf('', x) || String(x).replace(/^\/+/, '').split('?')[0] : '';
+      if (q && paths.indexOf(q) === -1) paths.push(q);
+    });
+    if (path && paths.indexOf(path) === -1) paths.unshift(path);
+    return { path: path, paths: paths, name: fname, mime: byMime, kind: kindOf(byMime) };
   }
 
   function freshSignedUrl(path) {
     return new Promise(function (resolve, reject) {
+      try { if (EXT.signedUrl) { resolve(EXT.signedUrl(path, 60)); return; } } catch (e) {}
       try { if (typeof delivSignedUrl === 'function') { resolve(delivSignedUrl(path, 60)); return; } } catch (e) {}
       const sb = safeSB();
       if (!sb) { reject(new Error('no storage client')); return; }
@@ -527,6 +541,90 @@
     const m = /(\d+)\s*[×x]\s*(\d+)/.exec(String(card.size_label || ''));
     if (m && +m[1] > 0 && +m[2] > 0) return (+m[1]) + '/' + (+m[2]);
     return '4/5';
+  }
+
+  /* ---------- the notes on an item ----------
+     The app reads them (its notes table, its RLS) and hands them back; this only draws them. */
+  const REF_RE = /\n?\[\[ref:(office-files\/[^\]]+)\]\]\s*$/;
+  function noteRef(text){
+    const m = REF_RE.exec(String(text || ''));
+    if (!m) return { body: String(text || ''), path: '' };
+    return { body: String(text || '').replace(REF_RE, ''), path: m[1].replace(/^office-files\//, '') };
+  }
+  function noteIsMine(n){
+    const k = String(n.author_kind || '');
+    return k === 'user' || k === 'owner' || k === 'client' || n.author_name === 'إنت';
+  }
+  function noteWhen(n){
+    const t = n.created_at || n.ts || n.at || '';
+    if (!t) return '';
+    const s = String(t), d = s.slice(0, 10).split('-'), hm = s.slice(11, 16);
+    if (d.length === 3 && d[0].length === 4 && hm) return d[2] + '/' + d[1] + ' · ' + hm;
+    return s.slice(0, 16);
+  }
+  function noteParent(n){
+    const keys = ['reply_to', 'reply_to_id', 'parent_id', 'in_reply_to', 'answers'];
+    for (let i = 0; i < keys.length; i++){ const v = n[keys[i]]; if (v) return String(v); }
+    return '';
+  }
+  function noteHTML(n, urls){
+    const nr = noteRef(n.body || '');
+    const u = nr.path ? (urls[nr.path] || '') : '';
+    return '<div class="v5-note-row' + (noteIsMine(n) ? ' mine' : '') + '">' +
+      '<div class="v5-note-meta">' + (noteIsMine(n) ? '<span class="v5-who-mine">إنت</span>'
+        : '<b>' + esc(n.author_name || n.author_kind || 'مش معروف') + '</b>') +
+      (noteWhen(n) ? ' · ' + esc(noteWhen(n)) : '') + '</div>' +
+      '<div class="v5-note-body">' + esc(nr.body).replace(/\n/g, '<br>') + '</div>' +
+      (u ? '<img class="v5-note-ref" src="' + esc(u) + '" alt="المرجع" data-note-ref="' + esc(nr.path) + '">' : '') +
+      '</div>';
+  }
+  function notesInner(card){
+    const st = NOTES[card.item_id];
+    if (!st || st.state === 'loading') return '<div class="v5-sec">الملاحظات<span class="ln"></span></div>' +
+      '<div class="v5-card"><div class="v5-note-empty">بيحمّل الملاحظات…</div></div>';
+    if (st.state === 'err') return '<div class="v5-sec">الملاحظات<span class="ln"></span></div>' +
+      '<div class="v5-card"><div class="v5-note-empty bad">الملاحظات مش مقروءة دلوقتي — ' + esc(st.msg || 'الصلاحية مش مفتوحة') + '</div></div>';
+    if (!st.rows.length) return '';
+    const byParent = {};
+    st.rows.forEach(n => { const p = noteParent(n); if (p) (byParent[p] = byParent[p] || []).push(n); });
+    const tops = st.rows.filter(n => !noteParent(n) || !st.rows.some(x => String(x.id) === noteParent(n)));
+    return '<div class="v5-sec">الملاحظات<span class="ln"></span><span class="n">' + st.rows.length + '</span></div>' +
+      '<div class="v5-card v5-notes">' + tops.map(n => {
+        const kids = byParent[String(n.id)] || [];
+        return '<div class="v5-note-thread">' + noteHTML(n, st.urls || {}) +
+          (kids.length ? '<div class="v5-note-kids">' + kids.map(k => noteHTML(k, st.urls || {})).join('') + '</div>' : '') + '</div>';
+      }).join('') + '</div>';
+  }
+
+  /* the notes arrive after the card is drawn: paint them into their own slot, never re-render the
+     whole screen, because a full render would throw away an image or a share already in flight */
+  function paintNotes(card){
+    const slot = document.querySelector('[data-notes-for="' + card.item_id + '"]');
+    if (slot) slot.innerHTML = notesInner(card);
+  }
+  function notesBlock(card){
+    return '<div class="v5-notes-slot" data-notes-for="' + esc(card.item_id) + '">' + notesInner(card) + '</div>';
+  }
+
+  const NOTES = {};
+  function loadNotes(card){
+    const id = card.item_id;
+    if (NOTES[id]) return;
+    NOTES[id] = { state: 'loading', rows: [], urls: {} };
+    if (!EXT.notes) return;
+    EXT.notes(card).then(function(res){
+      if (!res || !res.ok){ NOTES[id] = { state: 'err', rows: [], urls: {}, msg: (res && res.msg) || '' }; }
+      else NOTES[id] = { state: 'ok', rows: (res.rows || []), urls: {} };
+      paintNotes(card);
+      (NOTES[id].rows || []).forEach(function(n){
+        const p = noteRef(n.body || '').path;
+        if (!p) return;
+        freshSignedUrl(p).then(function(u){ NOTES[id].urls[p] = u; paintNotes(card); }, function(){});
+      });
+    }, function(e){
+      NOTES[id] = { state: 'err', rows: [], urls: {}, msg: (e && e.message) || '' };
+      paintNotes(card);
+    });
   }
 
   function countHTML(cap) {
@@ -622,6 +720,9 @@
     if (!img) out += '<div style="font-size:11.5px;color:var(--mut2);margin-top:10px">النسخ مقفول لحد ما الصورة تتعمل.</div>';
     out += '</div>';
 
+    loadNotes(card);
+    out += notesBlock(card);
+
     out += '<div class="v5-card"><div style="display:flex;align-items:center;gap:8px">' +
       '<span style="flex:1;font-size:12px;color:var(--mut)">' +
       esc(card.review_decision ? 'مراجعة: ' + card.review_decision : 'لسه ما اتراجعش') + '</span>' +
@@ -653,6 +754,12 @@
 
   function mount(opts) {
     const o = opts || {};
+    /* the app hands its own helpers in: they are closure-scoped on its side, not globals */
+    EXT.db = typeof o.DB === 'function' ? o.DB : function () { return o.DB; };
+    EXT.pathOf = typeof o.pathOf === 'function' ? o.pathOf : null;
+    EXT.signedUrl = typeof o.signedUrl === 'function' ? o.signedUrl : null;
+    EXT.notes = typeof o.notes === 'function' ? o.notes : null;
+    EXT.render = null;
     /* the app replaces its DB object on every load, so the data comes through getters */
     const getDB = typeof o.DB === 'function' ? o.DB : function () { return o.DB; };
     const getCards = typeof o.cards === 'function' ? o.cards : function () { return o.cards; };
@@ -718,8 +825,19 @@
         try {
           const v = await cardVisual(card);
           kind = v.kind;
-          if (!v.path) { say('مفيش ملف تصميم على العنصر'); return; }
-          const url = await freshSignedUrl(v.path);
+          if (!v.path && !(v.paths && v.paths.length)) { say('مفيش ملف تصميم على العنصر'); return; }
+          /* mint and load every path we have before giving up: a stale delivery row used to be enough
+             to make a design that exists look broken */
+          const cands = (v.paths && v.paths.length) ? v.paths : [v.path];
+          let url = '', lastErr = '';
+          for (let ci = 0; ci < cands.length; ci++){
+            try { url = await freshSignedUrl(cands[ci]); break; } catch (e) { lastErr = (e && e.message) || 'refused'; url = ''; }
+          }
+          if (!url) {
+            /* the path is there but no signed URL came back: say that, not «الصورة مش بتفتح» */
+            if (box.isConnected) say('مفيش رابط للصورة — ' + (lastErr || 'الصلاحية مش مفتوحة'));
+            return;
+          }
           if (!box.isConnected) return;
           if (kind === 'other') {
             box.innerHTML = '<span class="v5-shot-msg">التصميم ملف ' + esc(v.mime || 'مش معروف') +
@@ -762,6 +880,7 @@
     }
 
     function render() {
+      EXT.render = render;
       const tp = topFor(route);
       const onScene = route === 'scene';
       el.innerHTML =
