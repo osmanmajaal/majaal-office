@@ -264,3 +264,22 @@ body.v5-on #bottomnav{display:none}
 .v5-shot-msg{font-size:12px; color:var(--mut2); padding:0 16px; text-align:center; line-height:1.6}
 
 .v5-shot-vid{width:100%; height:100%; object-fit:contain; display:block; background:#0a1420}
+
+/* the notes on an item: his voice is a gold card, the other side is plain */
+.v5-notes{padding:6px 14px}
+.v5-note-thread{padding:9px 0; border-bottom:1px solid var(--line)}
+.v5-note-thread:last-child{border-bottom:0}
+.v5-note-row.mine{background:rgba(230,182,76,.07); border:1px solid rgba(230,182,76,.28);
+  border-radius:12px; padding:9px 11px; margin:3px 0}
+.v5-note-meta{font-size:11px; color:var(--mut)}
+.v5-note-meta b{color:var(--txt); font-weight:600}
+.v5-note-body{font-size:13px; line-height:1.7; color:var(--txt); margin-top:3px;
+  white-space:normal; overflow-wrap:anywhere}
+.v5-note-row.mine .v5-note-body{color:#fff; font-weight:500}
+.v5-who-mine{display:inline-block; background:rgba(230,182,76,.2); color:var(--gold);
+  border-radius:8px; padding:0 7px; font-size:11px; font-weight:700}
+.v5-note-kids{margin:8px 12px 0 0; padding-right:10px; border-right:2px solid rgba(230,182,76,.35)}
+.v5-note-ref{display:block; width:88px; height:88px; border-radius:10px; object-fit:cover;
+  border:1px solid rgba(255,255,255,.2); margin-top:7px}
+.v5-note-empty{font-size:12px; color:var(--mut); padding:6px 0}
+.v5-note-empty.bad{color:var(--gold)}
