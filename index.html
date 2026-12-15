@@ -697,6 +697,18 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .cv-msgmenu button{background:none;border:0;color:#e8eef7;font:inherit;font-size:13px;text-align:right;
   padding:10px 12px;border-radius:10px}
 .cv-msgmenu button:active{background:rgba(230,182,76,.14)}
+.cv-rxmenu{position:fixed;z-index:9999;display:flex;gap:2px;padding:5px 6px;background:rgba(8,18,30,.97);
+  border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.cv-rxmenu button{background:none;border:0;font-size:19px;line-height:1;padding:6px 8px;border-radius:9px;color:#e8eef7}
+.cv-rxmenu button:active{background:rgba(230,182,76,.18)}
+.cv-rxs{display:flex;gap:4px;margin-top:5px;justify-content:flex-end;flex-wrap:wrap}
+.cv-rx{font-size:11px;line-height:1.5;background:rgba(255,255,255,.07);border:1px solid transparent;border-radius:999px;padding:0 7px}
+.cv-rx.me{background:rgba(230,182,76,.16);border-color:rgba(230,182,76,.55)}
+.cv-rxb{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-top:5px;
+  border-radius:50%;border:1px solid var(--line2);background:transparent;color:var(--mut);font-size:11px;padding:0}
+.cv-rxb:active{background:rgba(230,182,76,.18);color:var(--gold)}
+.cv-rxrow{display:flex;gap:1px;padding:2px 2px 5px;margin-bottom:4px;border-bottom:1px solid var(--line2)}
+.cv-rxrow button{font-size:17px;padding:4px 6px;border-radius:8px;text-align:center}
 #cv-thread .cv-typing .dots{display:inline-flex;gap:3px;margin:0 4px;vertical-align:middle}
 #cv-thread .cv-typing .dots i{width:5px;height:5px;border-radius:50%;background:var(--tx);opacity:.35;animation:cvdot 1.2s infinite}
 #cv-thread .cv-typing .dots i:nth-child(2){animation-delay:.18s}
@@ -799,10 +811,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1718-v5merge37"></script>
-<script src="sync-core.js?v=mj-20261215-1718-v5merge37"></script>
-<script src="v5-core.js?v=mj-20261215-1718-v5merge37"></script>
-<script src="v5-ui.js?v=mj-20261215-1718-v5merge37"></script>
+<script src="supabase.js?v=mj-20261215-1738-v5merge38"></script>
+<script src="sync-core.js?v=mj-20261215-1738-v5merge38"></script>
+<script src="v5-core.js?v=mj-20261215-1738-v5merge38"></script>
+<script src="v5-ui.js?v=mj-20261215-1738-v5merge38"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -905,7 +917,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1718-v5merge37">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1738-v5merge38">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1445,7 +1457,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1718-v5merge37';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1738-v5merge38';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1498,7 +1510,7 @@ function paintPortraits(root){
     });
   } catch(e){}
 }
-const mapMsg = r => ({ ...(r.data || {}), id:r.id, who:r.who || 'me', ts:r.ts ? new Date(r.ts).getTime() : Date.now(),
+const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who:r.who || 'me', ts:r.ts ? new Date(r.ts).getTime() : Date.now(),
   text:r.body || '', taskId:r.task_id || undefined, title:r.title || undefined,
   senderId:r.sender_id || '', readAt:r.read_at || null,
   filePath:r.attachment_path || '', fileName:r.attachment_name || '',
@@ -7212,7 +7224,8 @@ function msgMenuOpen(el, id, x, y){
   const box = document.createElement('div');
   box.id = 'cv-msgmenu';
   box.className = 'cv-msgmenu';
-  box.innerHTML = '<button data-mm="copy">نسخ النص</button>' +
+  box.innerHTML = '<div class="cv-rxrow">' + RX.map(x => '<button data-rx="' + x.k + '" aria-label="' + x.k + '">' + x.g + '</button>').join('') + '</div>' +
+    '<button data-mm="copy">نسخ النص</button>' +
     (typeof navigator !== 'undefined' && navigator.share ? '<button data-mm="share">شير</button>' : '') +
     '<button data-mm="close">إلغاء</button>';
   document.body.appendChild(box);
@@ -7222,6 +7235,8 @@ function msgMenuOpen(el, id, x, y){
   box.style.left = left + 'px'; box.style.top = top + 'px';
   __pressEl = el;
   box.addEventListener('click', async ev => {
+    const rb = ev.target.closest('[data-rx]');
+    if (rb){ const k = rb.getAttribute('data-rx'); msgMenuClose(); rxToggle(id, k); return; }
     const b = ev.target.closest('[data-mm]'); if (!b) return;
     const act = b.getAttribute('data-mm');
     if (act === 'close'){ msgMenuClose(); return; }
@@ -7295,6 +7310,7 @@ async function messageReview(msgId, decision, note){
   return data.review;
 }
 function apprHTML(m, dv){
+  if (m && m.bar === 'off') return '';   /* marked not-an-approval: the file stays, the bar does not */
   if (!dv && !isDeliverable(m)) return '';
   const st = apprOf(m, dv);
   if (st.decision === 'approved'){
@@ -7356,6 +7372,7 @@ async function delivAction(id, what){
   if (what === 'cancel'){ delete APPR[m.id]; convoRender(); return; }
   if (what === 'reset'){ APPR[m.id] = { decision: '' }; convoRender(); return; }
   if (what === 'approved'){
+    if (m && m.bar === 'off'){ toast('الصف ده مش قابل للاعتماد'); return; }
     if (!dv && !isDeliverable(m)){ toast('مفيش حاجة على الرسالة دي تتاعتمد'); return; }
     if (APPR[m.id] && APPR[m.id].busy) return;
     APPR[m.id] = { decision: '', busy: true };
@@ -7376,6 +7393,7 @@ async function delivAction(id, what){
 async function delivReject(id){
   const hit = msgById(id); if (!hit) return;
   const m = hit.m, dv = dvFor(m);
+  if (m && m.bar === 'off'){ toast('الصف ده مش قابل للرفض'); return; }
   const st = APPR[m.id] || {};
   let ta = null; try { ta = $('#cv-thread').querySelector('[data-reason="' + id + '"]'); } catch(e){}
   const note = String((ta && ta.value) || st.draft || '').trim();
@@ -7991,10 +8009,69 @@ function kindHTML(p){
   if (!p) return '';
   return KINDS.map(x => '<button data-kind="' + x.k + '"' + (cvKind === x.k ? ' class="on' + (x.k ? '' : ' plain') + '"' : (x.k ? '' : ' class="plain"')) + '>' + x.l + '</button>').join('');
 }
+/* ===== reactions =====
+   One array on the message row: messages.data.reactions = [{by, k, at}]. He writes his own employee id, the
+   employee writes its own through the bridge, and both read the same shape. The vocabulary is fixed and the
+   token is what is stored; the glyph exists only here, so an unknown token renders nothing instead of a
+   broken character. A reaction is never a read: read_at stays the only read fact. */
+const RX = [ {k:'heart', g:'♥'}, {k:'like', g:'👍'}, {k:'laugh', g:'😂'}, {k:'fire', g:'🔥'}, {k:'check', g:'✓'}, {k:'question', g:'؟'} ];
+function rxGlyph(k){ const h = RX.find(x => x.k === k); return h ? h.g : ''; }
+function rxOf(m){ return Array.isArray(m && m.reactions) ? m.reactions.filter(x => x && x.by && rxGlyph(x.k)) : []; }
+function rxMine(m){ const me = meEmployeeId(); return !!(me && rxOf(m).some(x => x.by === me)); }
+function rxHTML(m){
+  const rows = rxOf(m); if (!rows.length) return '';
+  const count = {}; rows.forEach(x => { count[x.k] = (count[x.k] || 0) + 1; });
+  const me = meEmployeeId();
+  const mineK = {}; rows.forEach(x => { if (me && x.by === me) mineK[x.k] = 1; });
+  return '<div class="cv-rxs">' + RX.filter(x => count[x.k]).map(x =>
+    '<span class="cv-rx' + (mineK[x.k] ? ' me' : '') + '">' + x.g + (count[x.k] > 1 ? ' ' + count[x.k] : '') + '</span>').join('') + '</div>';
+}
+/* the row of six, opened by the small button on the bubble's edge and by the long press menu, one builder */
+function rxMenuOpen(anchor, id, x, y){
+  msgMenuClose();
+  const hit = msgById(id); if (!hit) return;
+  const box = document.createElement('div');
+  box.id = 'cv-rxmenu'; box.className = 'cv-rxmenu';
+  box.innerHTML = RX.map(x => '<button data-rx="' + x.k + '" aria-label="' + x.k + '">' + x.g + '</button>').join('');
+  document.body.appendChild(box);
+  const r = box.getBoundingClientRect();
+  box.style.left = Math.min(Math.max(8, x - r.width / 2), window.innerWidth - r.width - 8) + 'px';
+  box.style.top  = Math.min(Math.max(8, y - r.height - 10), window.innerHeight - r.height - 8) + 'px';
+  box.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-rx]'); if (!b) return;
+    const k = b.getAttribute('data-rx');
+    box.remove();
+    rxToggle(id, k);
+  });
+}
+async function rxToggle(id, k){
+  const hit = msgById(id); if (!hit || !hit.m) return;
+  const me = meEmployeeId();
+  if (!me){ toast('مش عارف حسابك — التفاعل محتاج حساب موظف'); return; }
+  const m = hit.m;
+  const before = rxOf(m).slice();
+  const mine = before.filter(x => x.by === me);
+  let after;
+  if (mine.length === 1 && mine[0].k === k) after = before.filter(x => x.by !== me);   /* same glyph again takes it off */
+  else after = before.filter(x => x.by !== me).concat([{ by: me, k: k, at: new Date().toISOString() }]);
+  m.reactions = after;
+  try { convoRender(); } catch(e){}
+  try {
+    const nd = Object.assign({}, m.__raw || {}, { reactions: after });
+    const r = await SB.from('messages').update({ data: nd }).eq('id', id).select('id');
+    if (r && r.error) throw new Error(r.error.message || '');
+    m.__raw = nd;
+  } catch(e){
+    m.reactions = before;                 /* refused: the screen goes back to what the row really says */
+    try { convoRender(); } catch(e2){}
+    toast('التفاعل مابعتش — مش متسجل');
+  }
+}
+
 /* ===== the side panel: projects and chats, one tap each =====
    It slides OVER the chat and does not re-render it, so opening it never moves the conversation he was
    reading. The current row is marked, and a row with something new carries a count. */
-function unreadOf(list){ return (list || []).filter(m => m && m.who !== 'me' && !m.readAt).length; }
+function unreadOf(list){ return (list || []).filter(m => m && m.who !== 'me' && !m.readAt && !rxMine(m)).length; }
 function listBodyHTML(){
   const peer = convoPeer();
   const pid = peer ? peer.id : '';
@@ -8157,6 +8234,8 @@ function convoThreadHTML(p){
     h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + '" data-msg="' + esc(m.id) + '">' +
       (mine ? '' : '<span class="who">' + esc(nm || '') + '</span>') +
       (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner + uploadHTML(m) + work +
+      rxHTML(m) +
+      '<button class="cv-rxb" data-act="rx" data-msg="' + esc(m.id) + '" aria-label="تفاعل">♥</button>' +
       '<span class="when">' + fmtClock(m.ts) + '</span>' +
       apprHTML(m, dv) +
       '</div>';
@@ -9105,7 +9184,7 @@ async function shareChatFile(id){
     if (swReg || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return swReg;
     /* the version string is part of the URL, so a new sw.js is fetched and activated instead of a cached
        worker being run forever: a stale worker with no push listener is invisible from the page */
-    const SW_V = 'v3-20261215-1728';
+    const SW_V = 'v3-20261215-1738';
     try { swReg = await navigator.serviceWorker.register('sw.js?v=' + SW_V); } catch(e){
       try { swReg = await navigator.serviceWorker.register('sw.js'); } catch(e2){ swReg = null; }
     }
@@ -9224,7 +9303,11 @@ async function shareChatFile(id){
       const created = Date.parse(row.created_at || row.ts || '') || 0;
       if (created && created < (window.__ntStart || 0) - 2000) return;  /* history, not news */
       const p = P(row.person_id); const who = p ? p.name : '';
-      add('message', row.person_id, (who || 'موظف') + ' رد عليك', String(row.body || '').slice(0, 90), row.person_id, 'person');
+      /* the workspace belongs in the title: a name alone does not tell him which of his projects is talking */
+      const wsId = (row.data && row.data.workspace) || '';
+      const ws = wsId ? ((DB.accounts || []).find(a => a && a.id === wsId) || {}).name || '' : '';
+      const title = who ? (who + (ws ? ' · ' + ws : '  رد عليك')) : ((ws || 'موظف') + ' رد عليك');
+      add('message', row.person_id, title, String(row.body || '').slice(0, 90), row.person_id, 'person');
     } catch(e){}
   }
   window.__ntMessage = notifyMessage;
@@ -10013,6 +10096,7 @@ $('#cv-newmsg').addEventListener('click', () => { threadBottom($('#cv-thread'));
 $('#cv-thread').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.msg;
+  if (b.dataset.act === 'rx'){ const r0 = b.getBoundingClientRect(); rxMenuOpen(b, id, r0.left + r0.width / 2, r0.top); return; }
   if (b.dataset.act === 'fopen') openChatFile(id, false);
   if (b.dataset.act === 'fdown') openChatFile(id, true);
   if (b.dataset.act === 'fshare') shareChatFile(id);
