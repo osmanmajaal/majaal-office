@@ -63,8 +63,10 @@ input,select,textarea,button{font-family:inherit}
   transition:transform .26s cubic-bezier(.2,.8,.2,1),opacity .26s}
 body.sheet-open #bottomnav{transform:translateY(130%);opacity:0}
 /* the card is the thing to look at: the office behind it dims and stops competing */
-#scene{transition:filter .25s}
-body.sheet-open #scene{filter:brightness(.42) saturate(.8)}
+/* dimming the office behind the card: a plain overlay the compositor draws for free, instead of a
+   full-screen brightness filter, which forces an extra pass over every frame on Android */
+#scene-dim{position:fixed;inset:0;z-index:31;background:#03101f;opacity:0;pointer-events:none;transition:opacity .25s}
+body.sheet-open #scene-dim{opacity:.58}
 .nav{flex:1;min-width:0;border:0;background:transparent;color:var(--mut2);border-radius:13px;
   padding:6px 2px 5px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9.5px;line-height:1}
 .nav span{font-size:15px;line-height:1.1}
@@ -710,6 +712,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 </head>
 <body>
 <canvas id="scene"></canvas>
+<div id="scene-dim"></div>
 
 <header id="topbar">
   <div class="brand">
@@ -1185,7 +1188,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1220-v5merge';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1225-v5merge2';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1263,6 +1266,9 @@ function assemble(pe, cl, ta, de, ms, of){
 
 /* ---------- department shell: departments, their threads, who sits where, the training library ---------- */
 let cvDept = null;
+/* a conversation opened on one person from the today screen; null means the ops manager */
+let cvPerson = null;
+function convoPeer(){ return cvPerson ? P(cvPerson) : opsManager(); }
 async function loadShell(){
   DB.threadsState = 'loading';
   try{
@@ -1740,7 +1746,10 @@ function ensureDelivery(task){
    ============================================================ */
 const canvas = $('#scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+/* one place to change: 1.5 is the balance between sharpness on a 6.7 inch screen and the fill rate a
+   mid-range phone can afford. Raise to 1.75 if it ever reads soft; nothing else needs touching. */
+const MAX_PIXEL_RATIO = 1.5;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 if ('outputEncoding' in renderer) renderer.outputEncoding = THREE.sRGBEncoding;
 if ('toneMapping' in renderer){
@@ -7105,9 +7114,9 @@ function convoRender(){
     const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = !canWrite;
     return;
   }
-  const p = opsManager();
+  const p = convoPeer();
   if (nm) nm.textContent = p ? p.name : 'المدير';
-  if (rl) rl.textContent = p ? ((ROLES[p.role] || {}).label || 'مدير التشغيل') : 'مدير التشغيل';
+  if (rl) rl.textContent = p ? ((ROLES[p.role] || {}).label || (cvPerson ? 'فريق مجال' : 'مدير التشغيل')) : 'مدير التشغيل';
   if (av){ av.textContent = p ? (p.name || '؟').trim().charAt(0) : 'م'; const s1 = portraitOf(p); if (s1){ av.style.backgroundImage = 'url("' + s1 + '")'; av.style.backgroundSize = 'cover'; av.style.backgroundPosition = 'center 28%'; av.textContent = ''; } else av.style.backgroundImage = ''; }
   const th = $('#cv-thread');
   if (th){
@@ -7124,13 +7133,15 @@ function convoRender(){
   if (inp) inp.placeholder = 'اكتب للمدير…';
   const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = false;
 }
-function openConvo(){
+function openConvo(personId){
+  cvPerson = personId || null;
+  if (personId) cvDept = null;
   layerOpen($('#convo'), 'convo');
   convoRender();
   if (!DB.depts || !DB.depts.length) loadShell().then(() => convoRender());
   paintPortraits();
 }
-function closeConvo(){ layerClose($('#convo'), 'convo'); setNav('office'); }
+function closeConvo(){ cvPerson = null; layerClose($('#convo'), 'convo'); setNav('office'); }
 /* the single source of truth for whether someone is working: DB.tasks and nothing else */
 function workState(id){
   const t = (DB.tasks || []).filter(x => x.person === id);
@@ -7145,7 +7156,7 @@ async function convoSend(){
   if (!text) return;
   const dept = cvDept ? (DB.depts || []).find(x => x.id === cvDept) : null;
   const dth = dept ? deptThread(dept) : null;
-  const p = dept ? (dept.manager ? P(dept.manager) : null) : opsManager();
+  const p = dept ? (dept.manager ? P(dept.manager) : null) : convoPeer();
   if (!p) { toast('مفيش مدير للقسم ده'); return; }
   if (inp) inp.value = '';
   const sent = await insertMessage(p, { text: text, threadId: dth ? dth.id : '' });
@@ -8009,13 +8020,13 @@ $('#cv-thread').addEventListener('click', e => {
 });
 $('#cv-depts').addEventListener('click', e => {
   const b = e.target.closest('[data-dept]'); if (!b) return;
-  cvDept = b.dataset.dept || null; convoRender();
+  cvDept = b.dataset.dept || null; cvPerson = null; convoRender();
 });
 $('#cv-send').addEventListener('click', convoSend);
 $('#cv-attach').addEventListener('click', () => { const f = $('#cv-file'); if (f) f.click(); });
 $('#cv-file').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0];
-  const p = opsManager();
+  const p = convoPeer();
   if (!f || !p) return;
   const btn = $('#cv-attach'); if (btn) btn.textContent = '…';
   const info = await uploadChatFile(f);
@@ -8147,16 +8158,19 @@ function tick(){
   if (typeof MOTION !== 'undefined') MOTION.tick(dt, nowMs);
   const mapMode = camState.phi < 0.42;
   const cand = [];
+  /* the sheet's state is asked once a frame, not once per character: 11 querySelector calls a frame is
+     pure main-thread cost on a phone for a value that cannot change inside the loop */
+  const sheetOpenNow = $('#sheet').classList.contains('open');
   for (const id2 in charObjects){
     const c2 = charObjects[id2];
-    const hideMe = selectedId === id2 && $('#sheet').classList.contains('open');
+    const hideMe = selectedId === id2 && sheetOpenNow;
     c2.label.visible = false; c2.label2.visible = false;
     if (hideMe) continue;
     const lbl = mapMode ? c2.label2 : c2.label;
     const w = lbl.getWorldPosition(tmpV);
     const d2 = camera.position.distanceTo(w);
-    /* a name tag is a fixed size ON THE SCREEN (26 px tall), not a size in the world: it must not grow when he zooms.
-       Closer than about 4 units it fades out altogether, so a name can never fill the phone. */
+    /* a name tag is a fixed size ON THE SCREEN (26 px, 22 px close in), not a size in the world: it never grows
+       with the zoom and it is never transparent. A tag that would be cut by the edge of the phone is not drawn. */
     const pxH = mapMode ? 30 : (d2 < 8 ? 22 : 26), aspect = mapMode ? 2.5 / 0.76 : 1.5 / 0.46;   /* close in a tag shrinks slightly so it fits the frame; it never grows */
     const lh = 2 * d2 * Math.tan(camera.fov * Math.PI / 360) * (pxH / window.innerHeight), lw = lh * aspect;
     /* names are never transparent: constant screen size already stops them growing, and he does not want
@@ -8187,9 +8201,23 @@ function tick(){
   }
   renderer.render(scene, camera);
 }
+/* Panels that cover the whole screen with a solid background. Only these stop the scene: anything translucent,
+   or anything we are not sure about, keeps rendering, because a frozen office behind a see-through sheet
+   would look broken. Add a selector here only after checking its background is opaque. */
+const OPAQUE_COVERS = ['#convo.open', '#leads.open'];
+function sceneHidden(){
+  try {
+    if (document.hidden) return true;
+    for (let i = 0; i < OPAQUE_COVERS.length; i++){ if (document.querySelector(OPAQUE_COVERS[i])) return true; }
+  } catch(e){}
+  return false;
+}
 let frames = 0;
 function loop(){
-  tick(); frames++;
+  /* while an opaque panel is up the office is not on screen: skip the frame rather than drawing a scene
+     nobody can see. The loop keeps its slot, so it resumes the moment the panel closes. */
+  if (!sceneHidden()) tick();
+  frames++;
   if (FRAMES && frames >= FRAMES) return;
   requestAnimationFrame(loop);
 }
