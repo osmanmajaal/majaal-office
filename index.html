@@ -1016,7 +1016,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0308-b3d487';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0310-795c14';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4254,10 +4254,13 @@ function delivMediaHTML(d){
 
 function delivPrimaryHTML(d){
   const k = String(d.status || '');
+  /* three states, as decided: draft failed the gate, ready is his to send, sent is gone.
+     A draft gets no primary button at all, because there is no honest next step for him to
+     press here — the card says it did not pass the gate and stops. */
   if (k === 'draft')
-    return '<button class="dv-main step" data-act="dstat" data-dl="' + esc(d.id) + '" data-k="review">قدّمها للمراجعة</button>';
+    return '<div class="dv-sent" style="color:#8fa3bc;border-color:rgba(255,255,255,.18)">مسودة — لسه ما عدّتش البوابة</div>';
   if (k === 'review')
-    return '<button class="dv-main" data-act="dstat" data-dl="' + esc(d.id) + '" data-k="approved">اعتمدها</button>';
+    return '<div class="dv-sent" style="color:#a99cf8;border-color:rgba(123,108,246,.45)">مراجعة — مستنية قراره</div>';
   if (k === 'approved' || k === 'ready')
     return '<button class="dv-main share" data-act="dv-share" data-dl="' + esc(d.id) + '">ابعت للعميل</button>';
   if (k === 'sent') return '<div class="dv-sent">اتبعت للعميل</div>';
