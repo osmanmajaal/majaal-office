@@ -609,6 +609,17 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .cv-fileto.warn{color:#e6c68a}
 .cv-fileto button{font:inherit;font-size:10.5px;font-weight:700;color:#20160a;background:#e6b64c;
   border:0;border-radius:999px;padding:5px 11px}
+/* the attach sheet: the four ways to send something, one row each */
+.cv-sheet{position:fixed;inset:0;z-index:10030;background:rgba(3,7,12,.55);display:flex;
+  align-items:flex-end;justify-content:center}
+.cv-sheet.hide{display:none}
+.cv-sheet-in{width:100%;max-width:520px;background:#0e1c2c;border-top:1px solid rgba(230,182,76,.35);
+  border-radius:18px 18px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));display:grid;gap:8px}
+.cv-sheet-in b{font-size:12px;color:#9fb2c8;font-weight:700;padding:2px 4px 4px}
+.cv-sheet-in button{font:inherit;font-size:14px;font-weight:700;padding:14px 12px;border-radius:13px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);color:#e8eef7;text-align:right}
+.cv-sheet-in button:active{background:rgba(230,182,76,.16);border-color:rgba(230,182,76,.4)}
+.cv-sheet-in button.x{background:none;border:0;color:#9fb2c8;font-weight:400;font-size:13px;padding:10px}
 @keyframes cvstep{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes cvpulse{0%,100%{box-shadow:0 0 0 0 rgba(230,182,76,.35)}50%{box-shadow:0 0 0 5px rgba(230,182,76,0)}}
 /* a picture at full size */
@@ -736,10 +747,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1600-v5merge29"></script>
-<script src="sync-core.js?v=mj-20261215-1600-v5merge29"></script>
-<script src="v5-core.js?v=mj-20261215-1600-v5merge29"></script>
-<script src="v5-ui.js?v=mj-20261215-1600-v5merge29"></script>
+<script src="supabase.js?v=mj-20261215-1612-v5merge30"></script>
+<script src="sync-core.js?v=mj-20261215-1612-v5merge30"></script>
+<script src="v5-core.js?v=mj-20261215-1612-v5merge30"></script>
+<script src="v5-ui.js?v=mj-20261215-1612-v5merge30"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -842,7 +853,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1600-v5merge29">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1612-v5merge30">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -887,7 +898,17 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
     <button id="cv-dictate" aria-label="اتكلم والكلام ينزل مكتوب"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/><path d="M19.5 11.5v3"/></svg></button>
     <button id="cv-mic" aria-label="سجّل رسالة صوتية"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button id="cv-send" aria-label="إرسال"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M11 5l-7 7 7 7"/></svg></button>
-    <input id="cv-file" type="file" accept="image/*,application/pdf" class="hide">
+    <input id="cv-file" type="file" class="hide">
+  </div>
+  <div id="cv-sheet" class="cv-sheet hide">
+    <div class="cv-sheet-in">
+      <b>هتبعت إيه؟</b>
+      <button data-pick="cam">الكاميرا</button>
+      <button data-pick="lib">معرض الصور والفيديو</button>
+      <button data-pick="files">ملفات</button>
+      <button data-pick="voice">رسالة صوتية</button>
+      <button data-pick="close" class="x">إلغاء</button>
+    </div>
   </div>
   <div id="cv-rec" class="hide">
     <button id="rec-x" aria-label="إلغاء">✕</button>
@@ -1349,7 +1370,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1600-v5merge29';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1612-v5merge30';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -8230,8 +8251,7 @@ function safeName(name){
 }
 async function uploadChatFile(file){
   if (!file) return null;
-  if (file.size > CHAT_MAX){ toast('الملف أكبر من 50 ميجا'); return null; }
-  if (/^video\//i.test(file.type || '')){ toast('الفيديو مش بيترفع — ابعت لينك بدله'); return null; }
+  if (file.size > CHAT_MAX){ toast('الملف أكبر من 50 ميجا — جرّب فيديو أقصر'); return null; }
   const uid = await myUid();
   if (!uid){ toast('مش عارف أتأكد من الحساب — جرّب تاني'); return null; }
   const path = uid + '/' + Date.now() + '-' + safeName(file.name);
@@ -9551,7 +9571,27 @@ $('#cv-send').addEventListener('click', convoSend);
     if (m && !m.contains(e.target)) msgMenuClose();
   }, true);
 })();
-$('#cv-attach').addEventListener('click', () => { const f = $('#cv-file'); if (f) f.click(); });
+$('#cv-attach').addEventListener('click', () => { const sh = $('#cv-sheet'); if (sh) sh.classList.remove('hide'); });
+/* THE SHEET. Four rows, and every one of them ends in the same place: the file input, then uploadChatFile,
+   then one message row with the attachment columns filled. There is no second upload path.
+   - الكاميرا: capture=environment, so the phone opens the camera instead of a picker. A camera can hand back
+     a photo or a video, so the accept covers both.
+   - معرض الصور والفيديو: no capture, so it opens the gallery. Video comes from here or from the camera.
+   - ملفات: no accept at all, so anything the phone can hand over.
+   - رسالة صوتية: the page's own recorder, with the permission prompt and the recording bar he can stop. */
+$('#cv-sheet').addEventListener('click', e => {
+  const b = e.target.closest('[data-pick]'); if (!b) return;
+  const k = b.getAttribute('data-pick');
+  $('#cv-sheet').classList.add('hide');
+  if (k === 'close') return;
+  if (k === 'voice'){ if (REC) recStop(false); else recStart(); return; }
+  const f = $('#cv-file'); if (!f) return;
+  if (k === 'cam'){ f.setAttribute('accept', 'image/*,video/*'); f.setAttribute('capture', 'environment'); }
+  else if (k === 'lib'){ f.setAttribute('accept', 'image/*,video/*'); f.removeAttribute('capture'); }
+  else { f.removeAttribute('accept'); f.removeAttribute('capture'); }
+  f.value = '';
+  f.click();
+});
 $('#cv-file').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0];
   const p = convoPeer();
@@ -9606,6 +9646,8 @@ async function recStart(){
     REC_CH = []; REC_TX = '';
     REC.ondataavailable = e => { if (e.data && e.data.size) REC_CH.push(e.data); };
     REC.start(); REC_T0 = Date.now(); recShow(true); recTick(); REC_TIMER = setInterval(recTick, 500);
+    /* five minutes is the ceiling: past it the recorder stops itself and sends what it has */
+    setTimeout(() => { if (REC && (Date.now() - REC_T0) > 300000){ toast('التسجيل وقف عند 5 دقايق'); recStop(false); } }, 301000);
     /* the transcript runs alongside the recording; if it fails the audio still goes */
     try {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
