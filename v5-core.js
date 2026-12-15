@@ -417,7 +417,7 @@
       const dueToday = mine.filter(t => t.status !== 'done' && dOnly(t.due) === c.today).length;
       return {
         id: d.id, name: d.name, manager: d.manager || null, hasRow: d.hasRow !== false,
-        seats, open: open.length, late: canCountLate ? lateN : null, lateCounted: canCountLate,
+        seats, seated: seats.filter(s => s.deskId).length, open: open.length, late: canCountLate ? lateN : null, lateCounted: canCountLate,
         today: { done: doneToday, due: dueToday, late: canCountLate ? lateN : null, doneCounted: anyDone },
         current: seats.map(s => {
           const t = mine.filter(x => x.status !== 'done' && x.person === s.id)[0];
