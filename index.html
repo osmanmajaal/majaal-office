@@ -670,14 +670,14 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .cv-up button{margin-top:7px;font:inherit;font-size:11px;font-weight:700;color:#20160a;background:#e6b64c;
   border:0;border-radius:999px;padding:6px 12px}
 /* the lighter-upload offer */
-#cv-light{position:fixed;inset:0;z-index:10035;background:rgba(3,7,12,.6);display:flex;align-items:flex-end}
-#cv-light.hide{display:none}
-#cv-light .in{width:100%;max-width:520px;background:#0e1c2c;border-top:1px solid rgba(230,182,76,.35);
+#cv-light,#cv-ws{position:fixed;inset:0;z-index:10035;background:rgba(3,7,12,.6);display:flex;align-items:flex-end}
+#cv-light.hide,#cv-ws.hide{display:none}
+#cv-light .in,#cv-ws .in{width:100%;max-width:520px;background:#0e1c2c;border-top:1px solid rgba(230,182,76,.35);
   border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));display:grid;gap:9px}
-#cv-light p{margin:0;font-size:12.5px;line-height:1.7;color:#dbe6f2}
-#cv-light button{font:inherit;font-size:13px;font-weight:700;padding:13px;border-radius:12px;
+#cv-light p,#cv-ws p{margin:0;font-size:12.5px;line-height:1.7;color:#dbe6f2}
+#cv-light button,#cv-ws button{font:inherit;font-size:13px;font-weight:700;padding:13px;border-radius:12px;
   background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);color:#e8eef7}
-#cv-light button.ok{background:linear-gradient(160deg,#e6b64c,#c9972a);color:#20160a;border-color:rgba(230,182,76,.9)}
+#cv-light button.ok,#cv-ws button.ok{background:linear-gradient(160deg,#e6b64c,#c9972a);color:#20160a;border-color:rgba(230,182,76,.9)}
 /* a picture at full size */
 #cv-viewer{position:fixed;inset:0;z-index:10020;background:rgba(3,7,12,.97);display:none;
   touch-action:none;overscroll-behavior:contain}
@@ -803,10 +803,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1705-v5merge35"></script>
-<script src="sync-core.js?v=mj-20261215-1705-v5merge35"></script>
-<script src="v5-core.js?v=mj-20261215-1705-v5merge35"></script>
-<script src="v5-ui.js?v=mj-20261215-1705-v5merge35"></script>
+<script src="supabase.js?v=mj-20261215-1714-v5merge36"></script>
+<script src="sync-core.js?v=mj-20261215-1714-v5merge36"></script>
+<script src="v5-core.js?v=mj-20261215-1714-v5merge36"></script>
+<script src="v5-ui.js?v=mj-20261215-1714-v5merge36"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -909,7 +909,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1705-v5merge35">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1714-v5merge36">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -957,6 +957,14 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
     <button id="cv-mic" aria-label="سجّل رسالة صوتية"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button id="cv-send" aria-label="إرسال"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M11 5l-7 7 7 7"/></svg></button>
     <input id="cv-file" type="file" class="hide" multiple>
+  </div>
+  <div id="cv-ws" class="hide">
+    <div class="in">
+      <p id="cv-ws-t"></p>
+      <button class="ok" data-ws="open">افتح المشروع التاني</button>
+      <button data-ws="here">ابعت هنا</button>
+      <button data-ws="cancel">إلغاء</button>
+    </div>
   </div>
   <div id="cv-light" class="hide">
     <div class="in">
@@ -1442,7 +1450,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1705-v5merge35';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1714-v5merge36';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -7824,6 +7832,68 @@ function delivForMsg(m){
     return d || null;
   } catch(e){ return null; }
 }
+/* ===== workspaces: the level above everything =====
+   A workspace is a `clients` row. A message carries it in data.workspace; a task and a delivery already carry
+   it in client_id, so nothing new is written for them. A message with no workspace resolves to the home one at
+   read time, so nothing disappears before any backfill runs. */
+/* THE SEAM, on purpose: a workspace is a clients row, and the agency's own workspace مجال is therefore a
+   client of itself. That is a small lie that buys every work item, delivery and post card already hanging off
+   client_id with no second key. It will bite the day he adds a real client called مجال — at that point a
+   workspaces table is the honest fix and this comment is the marker for it. */
+let cvWS = '';                     /* '' = the workspace list is showing, not a chat */
+let listLevel = 1;                 /* the panel always opens on the workspaces, which is the level he named first */
+function wsList(){ return (DB.accounts || []).filter(a => a && a.id); }
+function homeWS(){
+  const list = wsList();
+  const h = list.find(a => a && a.data && a.data.home);
+  if (h) return h.id;
+  const named = list.find(a => a && String(a.name || '').indexOf('مجال') > -1);
+  if (named) return named.id;
+  return list.length ? list[0].id : '__home';
+}
+function wsName(id){
+  const a = wsList().find(x => x && x.id === id);
+  if (a) return a.name || 'مشروع';
+  return id === '__home' ? 'مجال' : 'مشروع';
+}
+function wsOf(m){ return (m && m.workspace) || homeWS(); }
+function wsTasks(){ return (DB.tasks || []).filter(t => t && t.account === cvWS); }
+function wsUnread(id){
+  let n = 0;
+  (DB.people || []).forEach(p => (p.chat || []).forEach(m => { if (wsOf(m) === id && m.who !== 'me' && !m.readAt) n++; }));
+  return n;
+}
+
+/* a request that plainly names another workspace is not sent silently into this one: he is asked, in the
+   app's own words, before anything is written */
+function otherWSIn(text){
+  const t = String(text || '');
+  const cur = cvWS || homeWS();
+  let hit = null;
+  wsList().forEach(a => {
+    if (hit || !a || !a.name) return;
+    const nm = String(a.name).trim();
+    if (a.id === cur || nm.length < 2) return;
+    if (t.indexOf(nm) > -1) hit = a;
+  });
+  return hit;
+}
+function askWrongWS(name, here){
+  return new Promise(resolve => {
+    const el = $('#cv-ws'); if (!el){ resolve('here'); return; }
+    const t = $('#cv-ws-t');
+    if (t) t.textContent = 'الكلام ده بيذكر «' + name + '» وإنت في «' + here + '». العمل مش هنا — أفتح «' + name + '»؟';
+    el.classList.remove('hide');
+    const once = ev => {
+      const b = ev.target.closest('[data-ws]'); if (!b) return;
+      el.classList.add('hide');
+      el.removeEventListener('click', once);
+      resolve(b.getAttribute('data-ws') || 'cancel');
+    };
+    el.addEventListener('click', once);
+  });
+}
+
 /* ===== projects inside one person's chat =====
    A project is a task row. The key is messages.task_id, which has always existed and was always written
    as null; nothing is backfilled and no old row is rewritten. Grouping happens at read time:
@@ -7841,7 +7911,8 @@ function projOf(m){
   return '';
 }
 function convoList(p){
-  const all = convoMsgList(p);
+  const ws = cvWS || homeWS();
+  const all = convoMsgList(p).filter(m => wsOf(m) === ws);
   if (!cvProj) return all;
   if (cvProj === '__general') return all.filter(m => !projOf(m));
   return all.filter(m => projOf(m) === cvProj);
@@ -7864,7 +7935,7 @@ function projRailHTML(p){
   const counts = {};
   let general = 0;
   all.forEach(m => { const k = projOf(m); if (k) counts[k] = (counts[k] || 0) + 1; else general++; });
-  const mine = (DB.tasks || []).filter(t => t && t.person === p.id);
+  const mine = wsTasks().filter(t => t && t.person === p.id);
   const open = mine.filter(t => t.status !== 'done');
   const done = mine.filter(t => t.status === 'done');
   const ordered = open.concat(done);
@@ -7878,10 +7949,10 @@ function projRailHTML(p){
   let h = '<div class="cv-rail">' + chip('', 'الكل', all.length, '');
   ordered.forEach(t => {
     const late = t.status !== 'done' && t.due && t.due < today;
-    h += chip(t.id, t.title || 'مشروع', counts[t.id] || 0, (t.status === 'done' ? ' done' : '') + (late ? ' late' : ''));
+    h += chip(t.id, t.title || 'تاسك', counts[t.id] || 0, (t.status === 'done' ? ' done' : '') + (late ? ' late' : ''));
   });
   if (general) h += chip('__general', 'عام', general, '');
-  h += '<button class="cv-chip add" data-proj-add="1">＋ مشروع</button>';
+  h += '<button class="cv-chip add" data-proj-add="1">＋ تاسك</button>';
   h += '</div>';
   const t = activeTask();
   if (t){
@@ -7899,9 +7970,9 @@ function projRailHTML(p){
     let opts = '<option value="">عميل؟</option>';
     (DB.accounts || []).forEach(a => { if (a && a.name) opts += '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>'; });
     h += '<div class="cv-newproj">' +
-      '<input id="np-title" placeholder="اسم المشروع — مثال: بوست الترند">' +
+      '<input id="np-title" placeholder="اسم التاسك — مثال: بوست الترند">' +
       '<select id="np-acc">' + opts + '</select>' +
-      '<div class="row"><button class="ok" data-proj-create="1">افتح المشروع</button>' +
+      '<div class="row"><button class="ok" data-proj-create="1">افتح التاسك</button>' +
       '<button data-proj-cancel="1">إلغاء</button></div></div>';
   }
   return h;
@@ -7931,32 +8002,51 @@ function unreadOf(list){ return (list || []).filter(m => m && m.who !== 'me' && 
 function listBodyHTML(){
   const peer = convoPeer();
   const pid = peer ? peer.id : '';
-  let h = '<div class="cv-list-g">مشاريعي</div>';
-  const tasks = (DB.tasks || []).filter(t => t && t.status !== 'done')
-    .concat((DB.tasks || []).filter(t => t && t.status === 'done'));
-  if (!tasks.length) h += '<div class="cv-list-e">مفيش مشاريع لسه — افتح واحد من الشات</div>';
-  tasks.forEach(t => {
-    const p = P(t.person);
-    const n = unreadOf((p ? p.chat : []).filter(m => projOf(m) === String(t.id)));
-    const on = String(cvProj) === String(t.id) && pid === t.person;
-    h += '<button class="cv-list-r' + (on ? ' on' : '') + '" data-goto-proj="' + esc(t.id) + '" data-goto-who="' + esc(t.person || '') + '">' +
-      '<span class="nm"><b>' + esc(t.title || 'مشروع') + '</b><i>' + esc(p ? p.name : 'مفيش موظف') +
-      (t.due ? ' · ' + esc(t.due) : '') + (t.status === 'done' ? ' · خلص' : '') + '</i></span>' +
-      (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
-  });
-  h += '<div class="cv-list-g">المحادثات</div>';
+  /* LEVEL ONE: the workspaces. He calls them مشاريع, so that is what the panel says. */
+  if (listLevel === 1 || !cvWS){
+    let h = '<div class="cv-list-g">المشاريع</div>';
+    const list = wsList();
+    if (!list.length) h += '<div class="cv-list-e">مفيش مشاريع لسه</div>';
+    list.forEach(a => {
+      const n = wsUnread(a.id);
+      const tcount = (DB.tasks || []).filter(t => t && t.account === a.id).length;
+      h += '<button class="cv-list-r" data-goto-ws="' + esc(a.id) + '">' +
+        '<span class="nm"><b>' + esc(a.name || 'مشروع') + '</b><i>' + tcount + ' تاسك</i></span>' +
+        (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
+    });
+    return h;
+  }
+  /* LEVEL TWO: inside one workspace — the people, and the work items he calls تاسك */
+  let h = '<button class="cv-list-r back" data-goto-ws="">‹ المشاريع</button>';
+  h += '<div class="cv-list-g">' + esc(wsName(cvWS)) + '</div>';
+  h += '<div class="cv-list-g" style="padding-top:2px">المحادثات</div>';
   if (!(DB.people || []).length) h += '<div class="cv-list-e">مفيش فريق لسه</div>';
   (DB.people || []).forEach(p => {
-    const n = unreadOf(p.chat);
+    const n = unreadOf((p.chat || []).filter(m => wsOf(m) === cvWS));
     const on = !cvDept && pid === p.id && !cvProj;
     h += '<button class="cv-list-r' + (on ? ' on' : '') + '" data-goto-person="' + esc(p.id) + '">' +
       '<span class="nm"><b>' + esc(p.name) + '</b><i>' + esc((roleOf(p) || {}).label || '') + '</i></span>' +
       (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
   });
+  h += '<div class="cv-list-g">التاسكات</div>';
+  const ts = (DB.tasks || []).filter(t => t && t.account === cvWS);
+  if (!ts.length) h += '<div class="cv-list-e">مفيش تاسكات في المشروع ده</div>';
+  ts.forEach(t => {
+    const p = P(t.person);
+    const n = unreadOf((p ? p.chat : []).filter(m => projOf(m) === String(t.id)));
+    const on = String(cvProj) === String(t.id) && pid === t.person;
+    h += '<button class="cv-list-r' + (on ? ' on' : '') + '" data-goto-proj="' + esc(t.id) + '" data-goto-who="' + esc(t.person || '') + '">' +
+      '<span class="nm"><b>' + esc(t.title || 'تاسك') + '</b><i>' + esc(p ? p.name : 'مفيش موظف') +
+      (t.due ? ' · ' + esc(t.due) : '') + (t.status === 'done' ? ' · خلص' : '') + '</i></span>' +
+      (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
+  });
   return h;
 }
 function listOpen(){
+  listLevel = 1;
   const b = $('#cv-list-body'); if (b) b.innerHTML = listBodyHTML();
+  const t = $('#cv-list .cv-list-h b');
+  if (t) t.textContent = 'المشاريع';
   const el = $('#cv-list'); if (el) el.classList.remove('hide');
 }
 function listClose(){ const el = $('#cv-list'); if (el) el.classList.add('hide'); }
@@ -8007,7 +8097,7 @@ function projCreate(){
   const p = convoPeer(); if (!p){ toast('افتح محادثة الأول'); return; }
   const inp = $('#np-title'), acc = $('#np-acc');
   const title = ((inp && inp.value) || '').trim();
-  if (!title){ toast('اكتب اسم المشروع'); if (inp) inp.focus(); return; }
+  if (!title){ toast('اكتب اسم التاسك'); if (inp) inp.focus(); return; }
   const id = uid('t');
   /* a real task row, through the same shape the app already uses: it shows on النهاردة and in the
      deliveries because it IS a task, not a label that only exists in this chat */
@@ -8017,7 +8107,7 @@ function projCreate(){
   cvNewProj = false; cvProj = id;
   try { save(); } catch(e){}
   convoRender();
-  toast('المشروع اتفتح — وهو تاسك على النهاردة كمان');
+  toast('التاسك اتفتح — وهو على النهاردة كمان');
 }
 
 function convoThreadHTML(p){
@@ -8365,7 +8455,8 @@ function deptBoardHTML(d){
   return h;
 }
 function convoRender(){
-  const bar = $('#cv-depts'); if (bar) bar.innerHTML = deptBarHTML();
+  /* the strip across the top is gone: navigation is the side panel alone */
+  const bar = $('#cv-depts'); if (bar){ bar.innerHTML = ''; bar.style.display = 'none'; }
   const d = cvDept ? (DB.depts || []).find(x => x.id === cvDept) : null;
   const nm = $('#cv-name'), rl = $('#cv-role'), av = $('#cv-av');
   const cp = $('#cv-composer');
@@ -8402,7 +8493,7 @@ function convoRender(){
   const pr = $('#cv-proj');
   if (pr){ const html = projRailHTML(p); pr.innerHTML = html; pr.classList.toggle('hide', !html); }
   if (nm) nm.textContent = p ? p.name : 'المدير';
-  if (rl) rl.textContent = p ? ((roleOf(p)).label || '') : '';
+  if (rl) rl.textContent = (p ? ((roleOf(p)).label || '') : '') + (cvWS ? ' · ' + wsName(cvWS) : '');
   if (av){ av.textContent = p ? (p.name || '؟').trim().charAt(0) : 'م'; const s1 = portraitOf(p); if (s1){ av.style.backgroundImage = 'url("' + s1 + '")'; av.style.backgroundSize = 'cover'; av.style.backgroundPosition = 'center 28%'; av.textContent = ''; } else av.style.backgroundImage = ''; }
   const th = $('#cv-thread');
   if (th){
@@ -8429,6 +8520,7 @@ function convoRender(){
 function openConvo(personId){
   cvPerson = personId || null;
   cvProj = ''; cvNewProj = false;
+  if (!cvWS) cvWS = homeWS();
   if (personId) cvDept = null;
   layerOpen($('#convo'), 'convo');
   convoRender();
@@ -8450,13 +8542,24 @@ async function convoSend(){
   const dth = dept ? deptThread(dept) : null;
   const p = dept ? (dept.manager ? P(dept.manager) : null) : convoPeer();
   if (!p) { toast('مفيش مدير للقسم ده'); return; }
+  /* before anything is written: does this belong to another workspace? */
+  if (!dept){
+    const other = otherWSIn(text);
+    if (other){
+      const ans = await askWrongWS(other.name, wsName(cvWS || homeWS()));
+      if (ans === 'cancel') return;
+      if (ans === 'open'){ cvWS = other.id; cvProj = ''; convoRender(); return; }
+    }
+  }
   if (inp) inp.value = '';
   awaitMark();                                  /* the screen says something before the network answers */
   /* where this message is filed is decided here, once, from the project he is standing in */
   const fileTask = (dept || !cvProj || cvProj === '__general') ? null : cvProj;
   const kindNow = dept ? '' : cvKind;
-  const sent = await insertMessage(p, { text: text, threadId: dth ? dth.id : '', taskId: fileTask,
-    data: kindNow ? { kind: kindNow } : {} });
+  const wsNow = cvWS || homeWS();
+  const dataNow = { workspace: wsNow };
+  if (kindNow) dataNow.kind = kindNow;
+  const sent = await insertMessage(p, { text: text, threadId: dth ? dth.id : '', taskId: fileTask, data: dataNow });
   if (!sent) { awaitClear(); if (inp) inp.value = text; toast('الرسالة مابعتتش — النص لسه عندك، جرّب تاني'); return; }
   /* the choice belongs to the message he just sent, not to the next one */
   if (cvKind){ cvKind = ''; convoRender(); }
@@ -9954,6 +10057,19 @@ $('#cv-open-list').addEventListener('click', () => listOpen());
 $('#cv-list-x').addEventListener('click', () => listClose());
 $('#cv-list').addEventListener('click', e => {
   if (e.target.id === 'cv-list'){ listClose(); return; }
+  const w = e.target.closest('[data-goto-ws]');
+  if (w){
+    const id = w.getAttribute('data-goto-ws') || '';
+    if (!id){ listLevel = 1; listOpen(); return; }
+    /* entering a workspace happens INSIDE the panel: it does not close, it shows that workspace's people and
+       تاسكات, so one tap gets him from «all my projects» to «who is in this one» without a detour */
+    cvWS = id; cvProj = ''; cvNewProj = false;
+    listLevel = 2;
+    const b2 = $('#cv-list-body'); if (b2) b2.innerHTML = listBodyHTML();
+    const h2 = $('#cv-list .cv-list-h b'); if (h2) h2.textContent = wsName(cvWS);
+    convoRender();
+    return;
+  }
   const b = e.target.closest('[data-goto-person],[data-goto-proj]');
   if (!b) return;
   listClose();
