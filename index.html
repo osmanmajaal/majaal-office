@@ -439,6 +439,34 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 
 #convo{position:fixed;inset:0;z-index:34;background:var(--bg);display:none;flex-direction:column}
 #convo.open{display:flex}
+
+#leads{position:fixed;inset:0;z-index:36;background:var(--bg);display:none;flex-direction:column}
+#leads.open{display:flex}
+#ld-top{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);flex:0 0 auto}
+#ld-top b{font-size:15px}
+#ld-top span{font-size:11px;opacity:.72}
+#ld-filters{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);flex:0 0 auto}
+#ld-filters .lf{flex:0 0 auto;border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:999px;padding:6px 11px;font:inherit;font-size:12px}
+#ld-filters .lf.on{background:var(--gold);border-color:var(--gold);color:#20160a;font-weight:700}
+#ld-list{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px 24px}
+.ld-card{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--panel)}
+.ld-h{display:flex;align-items:flex-start;gap:8px}
+.ld-h .nm{flex:1 1 auto;min-width:0}
+.ld-h .nm b{display:block;font-size:15px;line-height:1.3}
+.ld-h .nm i{display:block;font-style:normal;font-size:11.5px;opacity:.72;margin-top:2px}
+.ld-pri{flex:0 0 auto;font-size:11px;font-weight:800;border-radius:8px;padding:3px 8px}
+.ld-pri.A{background:rgba(47,191,113,.16);color:#2fbf71}
+.ld-pri.B{background:rgba(230,182,76,.16);color:#e6b64c}
+.ld-pri.C{background:rgba(255,255,255,.08);color:#9fb0c6}
+.ld-call{display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0 8px;padding:13px;border-radius:12px;background:var(--gold);color:#20160a;font-weight:800;font-size:16px;text-decoration:none}
+.ld-conf{font-size:11px;margin:-4px 0 8px;opacity:.85}
+.ld-conf.warn{color:#f0a23a;opacity:1}
+.ld-meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.ld-meta a,.ld-meta span{font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:4px 9px;color:var(--tx);text-decoration:none}
+.ld-note{font-size:12.5px;line-height:1.5;margin:0 0 9px;opacity:.9}
+.ld-state{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ld-state .st{font-size:11.5px;opacity:.72}
+.ld-state button{font:inherit;font-size:12px;border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:9px;padding:6px 10px}
 #cv-depts{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;border-bottom:1px solid var(--line);flex:0 0 auto;-webkit-overflow-scrolling:touch}
 #cv-depts .dp{flex:0 0 auto;border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:999px;padding:6px 11px;font:inherit;font-size:12px;white-space:nowrap}
 #cv-depts .dp.on{background:var(--gold);border-color:var(--gold);color:#20160a;font-weight:700}
@@ -473,6 +501,36 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .cv-msg .when{display:block;font-size:9px;color:var(--mut);margin-top:4px;text-align:left}
 .cv-msg .file{display:flex;align-items:center;gap:8px;margin-top:6px}
 .cv-msg .file a{color:var(--gold);text-decoration:none;font-weight:700;font-size:11px}
+
+/* ---------- per-employee permissions ---------- */
+.pcard{background:rgba(255,255,255,.045);border:1px solid var(--line2);border-radius:12px;padding:10px 11px}
+.pcard b{font-size:13px}
+.pcard span{display:block;color:var(--gold);font-size:10.5px;margin-top:2px}
+.pcard p{margin:6px 0 0;font-size:11px;color:#9fb3cb;line-height:1.6}
+.plist{display:flex;flex-direction:column;gap:6px}
+.ptog{display:grid;grid-template-columns:36px 1fr;gap:1px 9px;align-items:center;text-align:right;
+  background:rgba(255,255,255,.04);border:1px solid var(--line2);border-radius:11px;padding:9px 11px;color:#cfdcec}
+.ptog i{grid-row:1/3;width:36px;height:21px;border-radius:999px;background:rgba(255,255,255,.14);position:relative;transition:.18s}
+.ptog i:after{content:'';position:absolute;top:3px;right:3px;width:15px;height:15px;border-radius:50%;background:#8fa4bf;transition:.18s}
+.ptog.on{border-color:rgba(230,182,76,.42);background:rgba(230,182,76,.10)}
+.ptog.on i{background:linear-gradient(150deg,var(--gold),var(--gold2))}
+.ptog.on i:after{right:18px;background:#1a1204}
+.ptog b{font-size:12px;font-weight:800;color:#fff}
+.ptog small{font-size:9.5px;color:#8ea3bd;line-height:1.45}
+.ptog[disabled]{opacity:.72}
+.pnum{display:flex;align-items:center;gap:8px;justify-content:space-between;border-bottom:1px solid var(--line2);padding:7px 0}
+.pnum b{font-size:11.5px;display:block}
+.pnum small{font-size:10px;color:#9fb3cb;display:block}
+.apc .apbody{margin-top:7px;background:rgba(0,0,0,.22);border:1px solid var(--line2);border-radius:9px;padding:7px 9px;
+  font-size:11px;line-height:1.7;color:#dbe6f2;white-space:pre-wrap;max-height:130px;overflow:auto}
+.lrow{display:flex;align-items:center;gap:7px;flex-wrap:wrap;border-bottom:1px solid var(--line2);padding:6px 0;font-size:10.5px}
+.lrow b{font-size:11px}
+.lrow span{color:#cfdcec}
+.lrow em{font-style:normal;font-size:9.5px;border-radius:999px;padding:1px 7px}
+.lrow em.ok{background:rgba(47,191,113,.16);color:#7fe0aa}
+.lrow em.bad{background:rgba(226,86,74,.16);color:#ff9b91}
+.lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
+.lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
 <script src="supabase.js"></script>
 <script src="sync-core.js"></script>
@@ -490,6 +548,13 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 </header>
 
 <button id="cam-reset" aria-label="رجّع الكاميرا">⟲ رجّع الكاميرا</button>
+
+<div id="leads">
+  <div id="ld-top"><b>الليدز</b><span id="ld-count"></span><div class="sp"></div>
+    <button class="ibtn sm" id="ld-close" aria-label="close">&#10005;</button></div>
+  <div id="ld-filters"></div>
+  <div id="ld-list"></div>
+</div>
 <div id="convo">
   <div id="cv-depts"></div>
   <div id="cv-top">
@@ -531,6 +596,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
     <button data-stab="tasks" class="on">المهام</button>
     <button data-stab="method">الطريقة</button>
     <button data-stab="file">الملف</button>
+    <button data-stab="perm">الصلاحيات</button>
   </div>
   <div class="sh-body" id="sh-body"></div>
 </div>
@@ -546,6 +612,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
     <button data-tab="tasks">المهام</button>
     <button data-tab="deliv">التسليمات</button>
     <button data-tab="clients">العملاء</button>
+    <button data-tab="perms">الموافقات</button>
     <button data-tab="more">المزيد</button>
   </div>
   <div class="dr-body" id="dr-body"></div>
@@ -922,10 +989,12 @@ function assemble(pe, cl, ta, de, ms, of){
 /* ---------- department shell: departments, their threads, who sits where, the training library ---------- */
 let cvDept = null;
 async function loadShell(){
+  DB.threadsState = 'loading';
   try{
     const res = await Promise.all([SB.from('departments').select('*'), SB.from('threads').select('*'),
       SB.from('team_directory').select('*'), SB.from('training_items').select('*'), SB.from('training_assignments').select('*')]);
     const [dp, th, td, ti, ta] = res.map(x => (x && !x.error && x.data) ? x.data : []);
+    const thFailed = !!(res[1] && res[1].error);   /* the threads query itself failed, not "no threads" */
     DB.depts = dp.slice().sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0)).map(d => ({
       id: d.id, kind: d.kind || d.id, name: d.name_ar || d.name_en || d.id, nameEn: d.name_en || '',
       sort: Number(d.sort) || 0, manager: d.manager_employee_id || null }));
@@ -939,8 +1008,10 @@ async function loadShell(){
       assignments: ta.map(x => ({ id: x.id, person: x.person_id || x.employee_id || null,
         item: x.training_item_id || x.item_id || null, status: x.status || '', due: x.due || null }))
     };
+    /* the thread list is what decides the department views; nothing after it can downgrade that */
+    DB.threadsState = thFailed ? 'fail' : 'ok';
     return true;
-  } catch(e){ return false; }
+  } catch(e){ if (DB.threadsState !== 'ok') DB.threadsState = 'fail'; return false; }
 }
 async function loadAll(){
   const res = await Promise.all(TABLES.map(t => SB.from(t).select('*'))
@@ -1459,7 +1530,9 @@ function aoBlob(x, z, w, d, parent, y){
 
 /* ---------- floor ---------- */
 const zones = [
-  { x:0,    z:0,    w:8.8, d:5.2, c:0x7a5836, label:'مساحة العمل' },
+  { x:-3.3625, z:0, w:2.075, d:5.2, c:0x6b4a33, label:'' },
+  { x:0,      z:0, w:4.65,  d:5.2, c:0x7a5836, label:'' },
+  { x:3.3625, z:0, w:2.075, d:5.2, c:0x2c3b4e, label:'' },
   { x:0,    z:4.8,  w:8.8, d:4.4, c:0x6d4e30, label:'' },
   { x:-6.8, z:-4.8, w:4.4, d:4.4, c:0x172c44, label:'مدير الشركة' },
   { x:6.8,  z:-4.8, w:4.4, d:4.4, c:0x2b323d, label:'قاعة الاجتماعات' },
@@ -1480,7 +1553,7 @@ zones.forEach(z => {
 zones.filter(z => z.label).forEach(z => {
   const tex = textTexture([{ text: z.label, size: 60, color: 'rgba(255,255,255,0.40)', weight: 800, y: 56 }], { w: 512, h: 110 });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.62), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2; m.rotation.z = Math.PI;
+  m.rotation.x = -Math.PI / 2;
   m.position.set(z.x, 0.012, z.z + z.d / 2 - 0.6);
   scene.add(m);
 });
@@ -1611,6 +1684,10 @@ function mountArt(tex, w, h, x, y, z, ry, framed){
     gold.scale.set(w + 0.10, h + 0.10, 0.02); gold.position.z = -0.055; g.add(gold);
     const fr = new THREE.Mesh(BOX, mat(0x0e1826, { roughness: 0.5, metalness: 0.3 }));
     fr.scale.set(w + 0.05, h + 0.05, 0.05); fr.position.z = -0.03; fr.castShadow = true; g.add(fr);
+    /* a finished back: the frames on the near wall are seen from behind by the default camera,
+       so the back is a matte dark panel, not the gold plate */
+    const back = new THREE.Mesh(BOX, mat(0x0b1420, { roughness: 0.78, metalness: 0.06 }));
+    back.scale.set(w + 0.14, h + 0.14, 0.012); back.position.z = -0.078; g.add(back);
   }
   const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
   p.position.z = 0.004; g.add(p);
@@ -1893,7 +1970,7 @@ box(0.06, 1.05, 1.75, 0x111a26, 8.82, 1.75, -4.8);
 box(0.03, 0.9, 1.6, 0x2f6fb8, 8.79, 1.75, -4.8);
 plant(8.5, -6.4, 1.1);
 rug(6.8, -4.8, 3.6, 2.4, 0x3f4a5a);
-box(1.5, 0.72, 0.45, 0x2f4058, 5.2, 0.36, -6.55);
+box(1.5, 0.72, 0.45, 0x2f4058, 7.9, 0.36, -3.15);
 
 /* manager office */
 box(0.36, 1.9, 2.2, 0x2a3a52, -8.7, 0.95, -5.7);
@@ -2047,6 +2124,161 @@ function refreshDeliveryRoom(){
 /* ============================================================
    DESKS + EMPTY SLOTS
    ============================================================ */
+
+/* ============================================================
+   DEPARTMENT ZONING — floors, dividers, signs, room light
+   Every rectangle below comes from deptZones() (the same object
+   window.__app.zones() returns). Nothing here invents space: the
+   dressing only follows what the rectangles already say.
+   ============================================================ */
+const ZN = deptZones();
+const Z_DIV_X = [ZN.sales.bounds.x1 + 0.025, ZN.development.bounds.x0 - 0.025];
+
+/* 1 · brass threshold lines on the two strip boundaries, run across the walkway */
+Z_DIV_X.forEach(bx => box(0.05, 0.012, ZN.operations.d - 0.12, 0xc79a37, bx, 0.010, 0));
+
+/* 2 · low frosted screens between the three strips. Two segments each, so the
+        walkway between the desk rows stays open end to end. 0.95 high: above the
+        desk top, below a seated head, so nobody at a desk is ever hidden. */
+const FROST = new THREE.MeshStandardMaterial({
+  color: 0xdfeaf5, transparent: true, opacity: 0.30, roughness: 0.55,
+  metalness: 0.02, depthWrite: false, side: THREE.DoubleSide
+});
+const DIVRAIL = mat(0x1e2c3d, { roughness: 0.40, metalness: 0.50 });
+function stripDivider(bx){
+  [-1.85, 1.85].forEach(cz => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.94, 1.36), FROST);
+    p.position.set(bx, 0.47, cz); p.renderOrder = 2; scene.add(p);
+    box(0.10, 0.045, 1.42, 0xc79a37, bx, 0.972, cz);
+    [cz - 0.71, cz + 0.71].forEach(ez => box(0.09, 0.95, 0.09, DIVRAIL, bx, 0.475, ez));
+    aoBlob(bx, cz, 0.50, 1.50, scene, 0.006);
+  });
+}
+Z_DIV_X.forEach(stripDivider);
+
+/* 3 · department names painted in the walkway, one per strip */
+function floorName(x, z, w, text){
+  const tex = textTexture([{ text, size: 62, color: 'rgba(255,255,255,0.62)', weight: 900, y: 58, stroke: 'rgba(10,22,38,.35)', strokeW: 6 }], { w: 512, h: 116 });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 116 / 512), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, 0.013, z); scene.add(m);
+}
+floorName(ZN.sales.x, 0, 1.60, 'المبيعات');
+floorName(ZN.operations.x, 0, 2.30, 'التشغيل');
+floorName(ZN.development.x, 0, 1.60, 'التطوير');
+
+/* 3b · carpet grain on the two carpet strips, so the three floor finishes read apart
+        from the far side of the room: sales and development are carpet, the middle
+        strip keeps the wood floor the desks already stand on */
+const carpetTex = canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 2400; i++){
+    g.fillStyle = 'rgba(0,0,0,' + (0.03 + Math.random() * 0.11).toFixed(3) + ')';
+    g.fillRect(Math.random() * w, Math.random() * h, 1.6, 1.6);
+  }
+});
+carpetTex.wrapS = carpetTex.wrapT = THREE.RepeatWrapping;
+carpetTex.repeat.set(3, 7);
+[[ZN.sales, 0x6b3a24], [ZN.development, 0x22303f]].forEach(([z, tint]) => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(z.w - 0.12, z.d - 0.12),
+    new THREE.MeshStandardMaterial({ map: carpetTex, color: tint, roughness: 0.98, metalness: 0 }));
+  m.rotation.x = -Math.PI / 2; m.position.set(z.x, 0.0026, z.z);
+  m.receiveShadow = true; scene.add(m);
+});
+
+/* 4 · calmer light in the four closed rooms: a ceiling panel with its own soft point.
+        Low intensity and short range, so each room reads warmer and dimmer than the
+        sunlit floor and the light does not spill across the glass. */
+function roomLight(x, z, color, intensity, dist, w, d){
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: 0xfff4e2 }));
+  panel.rotation.x = Math.PI / 2; panel.position.set(x, 2.90, z); scene.add(panel);
+  const l = new THREE.PointLight(color, intensity, dist);
+  l.position.set(x, 2.55, z); scene.add(l);
+}
+roomLight(ZN.manager.x, ZN.manager.z, 0xffd7a0, 0.50, 7.5, 1.50, 0.90);
+roomLight(ZN.meeting.x, ZN.meeting.z, 0xfff2dc, 0.44, 7.5, 1.70, 0.90);
+roomLight(ZN.hr.x, ZN.hr.z, 0xdbe8ff, 0.40, 7.0, 1.40, 0.85);
+roomLight(ZN.accounts.x, ZN.accounts.z, 0xdbe8ff, 0.36, 7.0, 1.40, 0.85);
+
+/* 5 · the manager's office: a brass plate on the glass beside the door, and a floor
+        lamp in the corner so the room has a second, softer source than the ceiling */
+(function(){
+  const tex = textTexture([{ text: 'مدير الشركة', size: 54, color: '#f3d79a', weight: 900, y: 56 }],
+    { w: 512, h: 112, bg: 'rgba(10,22,38,.86)', border: 'rgba(230,182,76,.55)', lw: 5, r: 22 });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.23), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  m.position.set(-6.60, 1.54, -2.55); scene.add(m);
+  cyl(0.035, 0.035, 1.55, 10, 0x2a3a52, -8.55, 0.78, -3.30);
+  cyl(0.30, 0.13, 0.28, 14, 0xe8d9b8, -8.55, 1.62, -3.30);
+  const l = new THREE.PointLight(0xffd7a0, 0.22, 3.4);
+  l.position.set(-8.55, 1.52, -3.30); scene.add(l);
+  aoBlob(-8.55, -3.30, 0.70, 0.70, scene, 0.006);
+})();
+
+/* 6 · development has one desk and nobody at it today. Dress it as a real, quiet
+        corner: a whiteboard with empty column headers and a plant. No invented cards,
+        no invented numbers — the empty columns are the truth of the team. */
+(function(){
+  const bx = 3.35, bz = -2.42;
+  box(0.95, 1.28, 0.06, 0xf4f7fb, bx, 1.30, bz);
+  box(1.02, 0.06, 0.09, 0xc79a37, bx, 1.97, bz);
+  box(1.02, 0.06, 0.09, 0xc79a37, bx, 0.63, bz);
+  cyl(0.028, 0.028, 0.62, 8, 0x9aa7b8, bx - 0.42, 0.31, bz);
+  cyl(0.028, 0.028, 0.62, 8, 0x9aa7b8, bx + 0.42, 0.31, bz);
+  const tex = canvasTex(512, 640, (g, w, h) => {
+    g.fillStyle = '#f7fafd'; g.fillRect(0, 0, w, h);
+    g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#1e3a5c'; g.font = '900 46px ' + AR;
+    g.fillText('التطوير', w / 2, 56);
+    ['مطلوب', 'شغال', 'خلص'].forEach((t, i) => {
+      const x = w - 90 - i * 165;
+      g.strokeStyle = 'rgba(30,58,92,.35)'; g.lineWidth = 4;
+      roundRect(g, x - 72, 110, 144, 430, 14); g.stroke();
+      g.fillStyle = 'rgba(30,58,92,.78)'; g.font = '700 30px ' + AR;
+      g.fillText(t, x, 148);
+    });
+    g.fillStyle = 'rgba(30,58,92,.38)'; g.font = '600 22px ' + AR;
+    g.fillText('الأعمدة فاضية — مفيش حد في التطوير لسه', w / 2, 590);
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 1.10), new THREE.MeshBasicMaterial({ map: tex }));
+  m.position.set(bx, 1.30, bz + 0.035); scene.add(m);
+  plant(2.55, 2.25, 0.90);
+  aoBlob(bx, bz + 0.10, 1.30, 0.50, scene, 0.006);
+})();
+
+/* 7 · sales: a low shelf of binders along the strip edge, plus a plant, so the
+        strip reads as a team that is working even when the chairs are empty */
+(function(){
+  const sx = -4.15, sz = 0.0;
+  box(0.34, 0.62, 1.10, 0x2f4058, sx, 0.31, sz);
+  box(0.38, 0.05, 1.14, 0xc79a37, sx, 0.645, sz);
+  [-0.33, -0.11, 0.11, 0.33].forEach((dz, i) => {
+    box(0.22, 0.30, 0.17, [0x8d5a3b, 0x33445e, 0x6b4f33, 0x3a4a63][i], sx, 0.82, sz + dz);
+  });
+  plant(-4.10, 2.30, 0.85);
+  aoBlob(sx, sz, 0.70, 1.40, scene, 0.006);
+})();
+
+/* 8 · operations carries the widest strip: two plants framing the walkway so the
+        middle of the floor has a start and an end */
+plant(-2.02, 2.32, 0.90);
+plant(1.92, 2.32, 0.90);
+
+/* 9 · the band between the open block and the back wall (x -4.4..4.4, z -7..-2.6) had
+        no floor finish at all and read as a hole behind the desks. It is not a
+        department zone, so it gets the quiet back-corridor finish plus a water station,
+        and nothing else is placed on it. */
+(function(){
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(8.70, 4.30), mat(0x2f3a44, { roughness: 0.94 }));
+  m.rotation.x = -Math.PI / 2; m.position.set(0, 0.001, -4.80);
+  m.receiveShadow = true; scene.add(m);
+  cyl(0.20, 0.22, 0.86, 14, 0xdde5ee, -1.30, 0.43, -6.45);
+  cyl(0.13, 0.13, 0.30, 12, 0x8ec3e8, -1.30, 1.00, -6.45);
+  box(0.34, 0.05, 0.34, 0x2a3a52, -1.30, 0.87, -6.45);
+  aoBlob(-1.30, -6.45, 0.8, 0.8, scene, 0.006);
+  plant(-3.85, -6.35, 0.85);
+  plant(3.85, -6.35, 0.85);
+})();
+
 const deskObjects = {};
 const slotHit = [];
 const charObjects = {};
@@ -2646,6 +2878,7 @@ function renderSheet(p){
   if (shTab === 'tasks') body.innerHTML = sheetTasks(p);
   else if (shTab === 'chat'){ shTab = 'tasks'; body.innerHTML = sheetTasks(p); }
   else if (shTab === 'method') body.innerHTML = sheetMethod(p);
+  else if (shTab === 'perm') body.innerHTML = sheetPerms(p);
   else body.innerHTML = sheetFile(p);
   if (shTab === 'chat'){ const sc = $('#sh-body'); if (sc) sc.scrollTop = sc.scrollHeight; }
 }
@@ -2834,6 +3067,25 @@ $('#sh-body').addEventListener('click', e => {
     save(); renderSheet(p);
     toast('التاسك اتضاف');
   }
+  if (act === 'ptog'){
+    const key = b.dataset.k, next = !PERM.of(p.id)[key];
+    if (key === 'approve.as_user' && next && !confirm('تفتح «موافقة بدلًا عنك» لـ ' + p.name + '؟ كل موافقة لسه بتوصللك إنت.')) return;
+    PERM.setKey(p.id, key, next).then(function(ok){ if (ok){ renderSheet(p); toast(next ? 'اتفتحت' : 'اتقفلت'); } });
+    return;
+  }
+  if (act === 'pbind'){
+    const sel = $('#pbind-sel'); if (!sel || !sel.value){ toast('مفيش رقم متاح'); return; }
+    PERM.bind(sel.value, p.id).then(function(ok){ if (ok){ renderSheet(p); toast('الرقم بقى عليه'); } });
+    return;
+  }
+  if (act === 'punbind'){ PERM.unbind(b.dataset.ch).then(function(ok){ if (ok){ renderSheet(p); toast('الرقم رجع متاح'); } }); return; }
+  if (act === 'padd'){
+    const kind = ($('#padd-kind') || {}).value || 'whatsapp';
+    const addr = ($('#padd-addr') || {}).value || '';
+    PERM.addChannel(kind, addr, '').then(function(ok){ if (ok){ renderSheet(p); toast('اتضاف ومتاح للربط'); } });
+    return;
+  }
+  if (act === 'pgrevoke'){ PERM.revokeStanding(b.dataset.id).then(function(ok){ if (ok){ renderSheet(p); toast('الموافقة الدائمة اتلغت'); } }); return; }
   if (act === 'run') runRequest(p);
   if (act === 'rqcopy' || act === 'rqpick'){
     const m = p.chat.find(x => x.id === b.dataset.msg); if (!m) return;
@@ -3001,6 +3253,7 @@ function renderDrawer(){
   else if (drTab === 'clients') b.innerHTML = viewClients();
   else if (drTab === 'account') b.innerHTML = viewAccount();
   else if (drTab === 'intake') b.innerHTML = viewIntake();
+  else if (drTab === 'perms') b.innerHTML = viewPerms();
   else b.innerHTML = viewMore();
 }
 function viewTeam(){
@@ -4041,9 +4294,11 @@ async function afterAuth(){
   CURRENT = { id: prof.id, name: prof.display_name || prof.username, role: prof.role, personId: prof.employee_id || '' };
   await refreshProfiles();
   if (!(await loadAll())){ CURRENT = null; return 'مش قادر أجيب بيانات المكتب — جرّب تاني'; }
+  try { await loadPerms(); } catch(e){}
   lkHide();
   afterLogin();
   if (!DB.accounts.length && !DB.ui.onboarded) showOnboard();
+  try { document.body.setAttribute('data-boot', 'ready'); } catch(e){}
   return true;
 }
 function afterLogin(){
@@ -4080,6 +4335,16 @@ boot();
 SB.auth.onAuthStateChange(evt => {
   if (evt === 'SIGNED_OUT'){ CURRENT = null; PROFILES = []; DB = seed(); lkShow(); }
 });
+/* the office never stands without a session: if anything clears it - an expired token, a failed
+   refresh, a dropped realtime channel - the lock comes back instead of an empty room */
+setInterval(() => {
+  try {
+    if (!CURRENT && !$('#lock').classList.contains('open')){
+      lkShow();
+      document.body.setAttribute('data-boot', 'lock');
+    }
+  } catch(e){}
+}, 1200);
 
 /* ============================================================
    DRAWER EVENTS · ACCOUNT FORM · ONBOARDING · INIT
@@ -4087,6 +4352,7 @@ SB.auth.onAuthStateChange(evt => {
 $('#dr-tabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   drTab = b.dataset.tab; kitEdit = false; pubEdit = false;
+  if (drTab === 'perms') loadPerms().then(function(){ renderDrawer(); }, function(){});
   openDrawer(drTab);
 });
 $('#dr-close').addEventListener('click', closeDrawer);
@@ -4099,6 +4365,20 @@ $('#dr-body').addEventListener('click', e => {
   if (dayBtn){ dayBtn.classList.toggle('on'); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
+  if (act === 'apyes' || act === 'apno'){
+    PERM.decide(b.dataset.id, act === 'apyes').then(function(ok){
+      if (ok){ renderDrawer(); toast(act === 'apyes' ? 'وافقت — الشغل هيكمّل' : 'رفضت'); } });
+    return;
+  }
+  if (act === 'apstand'){
+    const a0 = ((DB.perm && DB.perm.approvals) || []).find(function(x){ return x.id === b.dataset.id; });
+    if (!a0) return;
+    if (!confirm('موافقة دائمة لـ ' + (((P(a0.employee_id) || {}).name) || '') + ' على ' + (ACT_AR[a0.action] || a0.action) + '؟')) return;
+    PERM.decide(a0.id, true).then(function(){ return PERM.grantStanding(a0.employee_id, a0.permission, a0.channel_id); })
+      .then(function(ok){ if (ok){ renderDrawer(); toast('بقى دائم — وتقدر تلغيها من هنا'); } });
+    return;
+  }
+  if (act === 'pgrevoke'){ PERM.revokeStanding(b.dataset.id).then(function(ok){ if (ok){ renderDrawer(); toast('الموافقة الدائمة اتلغت'); } }); return; }
   if (act === 'fillslot'){ openSlot(b.dataset.desk); return; }
   if (act === 'person'){ closeDrawer(); selectPerson(b.dataset.id, true); return; }
   if (act === 'task'){ if (b.dataset.id){ closeDrawer(); selectPerson(b.dataset.id, true); } return; }
@@ -4208,6 +4488,7 @@ $('#dr-body').addEventListener('click', e => {
       DB = seed(); DIRTY = true; flush().then(() => location.reload()); return;
     }
   }
+  if (act === 'leads'){ openLeads(); return; }
   if (act === 'plgen'){
     if (!canEditPlan()){ toast('البلان بيتولّد من المدير أو السوبر أدمن'); return; }
     const a2 = intakeDraft || A(curAcc); if (!a2) return;
@@ -4392,6 +4673,109 @@ function assignmentsBoardHTML(){
   });
   return h;
 }
+
+/* ---------- sales leads: cards, tap-to-call, real state only ---------- */
+let leadsState = { rows: null, pri: '', city: '', contact: '', busy: false };
+async function loadLeads(){
+  try {
+    const r = await SB.from('leads').select('*');
+    if (r.error){ toast('مش قادر أجيب الليدز — ' + r.error.message); leadsState.rows = []; return false; }
+    leadsState.rows = r.data || [];
+    return true;
+  } catch(e){ leadsState.rows = []; return false; }
+}
+function leadContacted(l){ return !!(l && (l.contacted_at || l.contact_outcome)); }
+function leadConf(l){
+  const c = (l && l.phone_confidence) || '';
+  return { text: c || 'مش متأكد', warn: c === 'يحتاج تأكيد' || !c };
+}
+function leadsCities(){
+  const set = [];
+  (leadsState.rows || []).forEach(l => { const c = (l.city || '').trim(); if (c && set.indexOf(c) < 0) set.push(c); });
+  return set.sort();
+}
+function leadsFiltered(){
+  return (leadsState.rows || []).filter(l => {
+    if (leadsState.pri && String(l.priority || '').toUpperCase() !== leadsState.pri) return false;
+    if (leadsState.city && (l.city || '').trim() !== leadsState.city) return false;
+    if (leadsState.contact === 'yes' && !leadContacted(l)) return false;
+    if (leadsState.contact === 'no' && leadContacted(l)) return false;
+    return true;
+  });
+}
+function leadsFiltersHTML(){
+  let h = '';
+  const chip = (k, v, label) => '<button class="lf' + (leadsState[k] === v ? ' on' : '') + '" data-lf="' + k + '" data-v="' + esc(v) + '">' + esc(label) + '</button>';
+  h += chip('pri', '', 'كل الأولويات');
+  ['A','B','C'].forEach(p => { h += chip('pri', p, p); });
+  h += chip('contact', '', 'الكل');
+  h += chip('contact', 'no', 'لسه متصلناش');
+  h += chip('contact', 'yes', 'اتصلنا');
+  h += chip('city', '', 'كل المناطق');
+  leadsCities().forEach(c => { h += chip('city', c, c); });
+  return h;
+}
+function leadCardHTML(l){
+  const conf = leadConf(l);
+  const pri = String(l.priority || '').toUpperCase();
+  const tel = String(l.phone || '').replace(/[^0-9+]/g, '');
+  const st = leadContacted(l)
+    ? '<span class="st">اتصلنا' + (l.contact_outcome ? ' · ' + esc(l.contact_outcome) : '') + '</span>'
+    : '<span class="st">لسه متصلناش</span>';
+  return '<div class="ld-card" data-lead="' + esc(l.id) + '">' +
+    '<div class="ld-h"><div class="nm"><b>' + esc(l.name || '') + '</b><i>' + esc([l.business_type, l.city].filter(Boolean).join(' · ')) + '</i></div>' +
+    (pri ? '<span class="ld-pri ' + esc(pri) + '">' + esc(pri) + '</span>' : '') + '</div>' +
+    (tel ? '<a class="ld-call" href="tel:' + esc(tel) + '">اتصل · ' + esc(l.phone || '') + '</a>' : '<div class="ld-call" style="background:transparent;border:1px solid var(--line);color:var(--tx)">مفيش رقم</div>') +
+    '<div class="ld-conf' + (conf.warn ? ' warn' : '') + '">' + esc(conf.text) + '</div>' +
+    '<div class="ld-meta">' +
+      (l.followers ? '<span>' + esc(l.followers) + ' متابع</span>' : '') +
+      (l.page_strength ? '<span>' + esc(l.page_strength) + '</span>' : '') +
+      (l.facebook_url ? '<a href="' + esc(l.facebook_url) + '" target="_blank" rel="noopener">فيسبوك</a>' : '') +
+      (l.instagram_url ? '<a href="' + esc(l.instagram_url) + '" target="_blank" rel="noopener">انستجرام</a>' : '') +
+    '</div>' +
+    (l.opportunity_note ? '<p class="ld-note">' + esc(l.opportunity_note) + '</p>' : '') +
+    '<div class="ld-state">' + st +
+      '<button data-lm="mine" data-id="' + esc(l.id) + '">خده ليّا</button>' +
+      '<button data-lm="called" data-id="' + esc(l.id) + '">كلّمت العميل</button>' +
+    '</div></div>';
+}
+function leadsRender(){
+  const list = $('#ld-list'); if (!list) return;
+  const rows = leadsFiltered();
+  const all = leadsState.rows || [];
+  const c = $('#ld-count');
+  if (c) c.textContent = rows.length + ' من ' + all.length;
+  const f = $('#ld-filters'); if (f) f.innerHTML = leadsFiltersHTML();
+  if (!leadsState.rows) { list.innerHTML = '<div class="empty"><b>بجيب الليدز…</b></div>'; return; }
+  if (!all.length) { list.innerHTML = '<div class="empty"><b>مفيش ليدز في الجدول</b>لما يترفعوا هتظهر كروت هنا.</div>'; return; }
+  if (!rows.length) { list.innerHTML = '<div class="empty"><b>مفيش حد بالفلاتر دي</b>جرّب فلتر تاني.</div>'; return; }
+  list.innerHTML = rows.map(leadCardHTML).join('');
+}
+async function openLeads(){
+  $('#leads').classList.add('open');
+  leadsRender();
+  if (!leadsState.rows){ await loadLeads(); leadsRender(); }
+}
+function closeLeads(){ $('#leads').classList.remove('open'); }
+async function leadPatch(id, patch){
+  if (leadsState.busy) return;
+  leadsState.busy = true;
+  try {
+    const r = await SB.from('leads').update(patch).eq('id', id);
+    if (r.error){ toast('مش قادر أحفظ — ' + r.error.message); return; }
+    const l = (leadsState.rows || []).find(x => x.id === id);
+    if (l) Object.assign(l, patch);
+    leadsRender();
+    toast('اتحفظ');
+  } finally { leadsState.busy = false; }
+}
+function meEmployeeId(){
+  const u = ME();
+  if (!u) return null;
+  if (u.employeeId) return u.employeeId;
+  const p = (DB.people || []).find(x => x.name && u.name && x.name === u.name);
+  return p ? p.id : null;
+}
 function deptBarHTML(){
   let h = '<button class="dp' + (cvDept ? '' : ' on') + '" data-dept="">المدير</button>';
   (DB.depts || []).forEach(d => {
@@ -4403,7 +4787,18 @@ function deptBarHTML(){
 }
 function deptThread(d){
   const list = DB.threads || [];
-  return list.find(x => x.kind === d.id) || list.find(x => x.id === d.id) || null;
+  if (!d) return null;
+  /* the bridge names a department thread 'th-' + department id and gives it kind 'dm',
+     so the id convention is the link; owner is the fallback, kind/id the legacy shape */
+  return list.find(x => x.id === 'th-' + d.id)
+      || (d.manager ? list.find(x => x.owner && x.owner === d.manager) : null)
+      || list.find(x => x.kind === d.id)
+      || list.find(x => x.id === d.id)
+      || null;
+}
+function deptMsgs(th){
+  if (!th) return [];
+  return allMsgs().filter(m => m.threadId === th.id);
 }
 function allMsgs(){
   const out = [];
@@ -4411,10 +4806,17 @@ function allMsgs(){
   return out.sort((a, b) => (a.ts || 0) - (b.ts || 0));
 }
 function deptThreadHTML(d){
+  const st = DB.threadsState || 'idle';
+  if (st === 'loading') return '<div class="empty"><b>بجيب المحادثة…</b>لحظة.</div>';
+  if (st === 'fail') return '<div class="empty"><b>مش قادر أفتح المحادثة</b>الثريد موجود في قاعدة البيانات بس القراءة فشلت — مش معناه إن القسم ساكت.' +
+    '<button class="btn" data-act="deptretry" style="margin-top:8px">جرّب تاني</button></div>';
   const th = deptThread(d);
-  if (!th) return '<div class="empty"><b>القسم ده لسه مفيش فيه محادثة مفتوحة</b>المحادثة بتتفتح لما القسم يبقى ليه ثريد في قاعدة البيانات.</div>';
-  const rows = allMsgs().filter(m => m.threadId === th.id);
-  if (!rows.length) return '<div class="empty"><b>مفيش رسايل لسه</b>أول رسالة تتبعت هنا هتظهر في المحادثة دي.</div>';
+  if (!th){
+    if (st !== 'ok') return '<div class="empty"><b>مش عارف حالة المحادثة</b>الثريدات لسه ما اتحمّلتش.</div>';
+    return '<div class="empty"><b>القسم ده لسه مفيش فيه محادثة</b>مفيش ثريد متسجل للقسم ده في قاعدة البيانات.</div>';
+  }
+  const rows = deptMsgs(th);
+  if (!rows.length) return '<div class="empty"><b>مفيش رسايل لسه</b>الثريد مفتوح وقرأته — مفيش رسالة واحدة فيه. أول رسالة تتبعت هنا هتظهر.</div>';
   let h = '';
   rows.forEach(m => {
     const mine = convoIsMine(m);
@@ -4440,6 +4842,10 @@ function deptBoardHTML(d){
       '<div class="nm"><b>' + esc(p.name) + '</b><i>' + esc(role) + (w.current ? ' · ' + esc(w.current) : ' · مفيش مهام') + '</i></div>' +
       '<span class="bd-o">' + w.open + '</span><span class="bd-n">' + w.done + '</span></div>';
   });
+  if (d.id === 'sales'){
+    h += '<div class="bd-h" style="margin-top:10px"><b>ليدز المبيعات</b><span>كروت · اتصال بضغطة</span></div>' +
+      '<button class="btn" data-act="leads" style="margin:2px 0 8px">افتح الليدز</button>';
+  }
   if (d.id === 'hr'){
     const t = DB.training || { items: [], assignments: [] };
     h += '<div class="bd-h" style="margin-top:10px"><b>مكتبة التدريب</b><span>' + t.items.length + ' مادة</span></div>';
@@ -4468,7 +4874,12 @@ function convoRender(){
     if (th){ th.innerHTML = deptThreadHTML(d); th.scrollTop = 0; }
     const bd = $('#cv-board');
     if (bd) bd.innerHTML = deptBoardHTML(d);
-    if (cp) cp.style.display = 'none';
+    const dth = deptThread(d);
+    const canWrite = !!(dth && m);
+    if (cp) cp.style.display = canWrite ? '' : 'none';
+    const inp = $('#cv-in');
+    if (inp) inp.placeholder = m ? ('اكتب لـ' + m.name + ' — مدير ' + d.name) : 'اكتب لمدير القسم…';
+    const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = !canWrite;
     return;
   }
   const p = opsManager();
@@ -4480,6 +4891,9 @@ function convoRender(){
   const bd = $('#cv-board');
   if (bd) bd.innerHTML = assignmentsBoardHTML();
   if (cp) cp.style.display = '';
+  const inp = $('#cv-in');
+  if (inp) inp.placeholder = 'اكتب للمدير…';
+  const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = false;
 }
 function openConvo(){
   $('#convo').classList.add('open');
@@ -4496,13 +4910,17 @@ function workState(id){
 /* the reply path: one function to swap when the manager is a real person or the app answers */
 function managerReply(text){ return null; }
 async function convoSend(){
-  const p = opsManager();
   const inp = $('#cv-in');
   const text = ((inp && inp.value) || '').trim();
-  if (!p || !text) return;
+  if (!text) return;
+  const dept = cvDept ? (DB.depts || []).find(x => x.id === cvDept) : null;
+  const dth = dept ? deptThread(dept) : null;
+  const p = dept ? (dept.manager ? P(dept.manager) : null) : opsManager();
+  if (!p) { toast('مفيش مدير للقسم ده'); return; }
   if (inp) inp.value = '';
-  const sent = await insertMessage(p, { text: text });
+  const sent = await insertMessage(p, { text: text, threadId: dth ? dth.id : '' });
   if (!sent) { if (inp) inp.value = text; return; }
+  if (dept) return;                       /* a department thread is answered by its manager, not by the app */
   try { const r = managerReply(text); if (r && r.text) await insertMessage(p, { text: r.text }); } catch(e){}
 }
 function shareLink(url, title, text){
@@ -4556,6 +4974,7 @@ async function insertMessage(p, opts){
     body: opts.text || '', task_id: null, title: null, data: {},
     sender_id: uid || null
   };
+  if (opts.threadId) row.thread_id = opts.threadId;
   if (opts.file){
     row.attachment_path = opts.file.path;
     row.attachment_name = opts.file.name;
@@ -4613,6 +5032,26 @@ $$('#bottomnav .nav').forEach(b => {
     if (n === 'client'){ setNav(null); closeSheet(); openIntake(null); }
     if (n === 'convo'){ setNav('convo'); openConvo(); }
   });
+});
+$('#cv-board').addEventListener('click', e => {
+  const b = e.target.closest('[data-act="leads"]');
+  if (b){ openLeads(); }
+});
+$('#leads').addEventListener('click', e => {
+  const f = e.target.closest('[data-lf]');
+  if (f){ leadsState[f.dataset.lf] = f.dataset.v || ''; leadsRender(); return; }
+  const m = e.target.closest('[data-lm]');
+  if (m){
+    const id = m.dataset.id;
+    if (m.dataset.lm === 'mine'){ const me = meEmployeeId(); if (!me){ toast('مش عارف حسابك'); return; } leadPatch(id, { assigned_to: me }); }
+    else if (m.dataset.lm === 'called'){ leadPatch(id, { contacted_at: new Date().toISOString(), contact_outcome: 'تم الاتصال' }); }
+    return;
+  }
+  if (e.target.id === 'ld-close') closeLeads();
+});
+$('#cv-thread').addEventListener('click', e => {
+  const b = e.target.closest('[data-act="deptretry"]');
+  if (b){ DB.threadsState = 'idle'; loadShell().then(() => convoRender()); }
 });
 $('#cv-depts').addEventListener('click', e => {
   const b = e.target.closest('[data-dept]'); if (!b) return;
@@ -4999,6 +5438,333 @@ function demoAccount(){
   }
   setTimeout(() => { window.__ready = true; }, 30);
 }
+/* ============================================================
+   PER-EMPLOYEE PERMISSIONS (v1)
+   Eleven keys. Actions are separate from data domains. Nothing that
+   leaves the office goes out on a permission alone: it needs Mohamed's
+   yes for that action, unless he gave a standing one.
+   ============================================================ */
+const PERM_KEYS = [
+  { k:'wa.send',         g:'action', ar:'إرسال واتساب',        hint:'يبعت رسالة من رقمه هو، ومش من رقم حد تاني' },
+  { k:'mail.send',       g:'action', ar:'إرسال إيميل',         hint:'يبعت من إيميل المكتب' },
+  { k:'content.publish', g:'action', ar:'نشر أو جدولة محتوى',  hint:'ينشر بوست أو يجدوله' },
+  { k:'files.write',     g:'action', ar:'رفع أو تعديل ملفات',  hint:'يرفع ملف أو يعدّل ملف موجود' },
+  { k:'approve.as_user', g:'action', ar:'موافقة بدلًا عنك',    hint:'مقفول دايمًا — كل موافقة بتوصللك إنت' },
+  { k:'read.leads',      g:'data',   ar:'الليدز',              hint:'جدول العملاء المحتملين' },
+  { k:'read.clients',    g:'data',   ar:'بيانات العملاء',      hint:'الاسم والبراند واللينكات من غير البلان والأتعاب' },
+  { k:'read.money',      g:'data',   ar:'الفلوس والمصروف',     hint:'الأتعاب والمصروف اليومي' },
+  { k:'read.invoices',   g:'data',   ar:'الفواتير',            hint:'' },
+  { k:'read.staff',      g:'data',   ar:'بيانات الموظفين',     hint:'الملفات والرواتب والتدريب' },
+  { k:'read.plans',      g:'data',   ar:'البلانات',            hint:'خطة الشهر لكل عميل' }
+];
+const PERM_ZERO = {}; PERM_KEYS.forEach(function(x){ PERM_ZERO[x.k] = false; });
+/* which permission each action needs. One action, one key. */
+const ACTION_PERM = { 'wa.send':'wa.send', 'mail.send':'mail.send', 'content.publish':'content.publish',
+                      'files.write':'files.write', 'approve.as_user':'approve.as_user' };
+/* the four that reach a person outside the office */
+const OUTBOUND = ['wa.send','mail.send','content.publish','approve.as_user'];
+/* data domain -> the tables and columns it covers. A table that is not here is denied. */
+const PERM_DOMAINS = {
+  'read.leads':    { tables:['leads'] },
+  'read.clients':  { tables:['clients'], hide:{ clients:['fee','plan'] } },
+  'read.money':    { tables:['spend'],   cols:{ clients:['fee'] } },
+  'read.invoices': { tables:['invoices'] },
+  'read.staff':    { tables:['employees','profiles','team_directory','departments','training_items',
+                             'training_assignments','employee_profiles'] },
+  'read.plans':    { tables:['plans'],   cols:{ clients:['plan'] } }
+};
+function permZero(){ const o = {}; PERM_KEYS.forEach(function(x){ o[x.k] = false; }); return o; }
+function permNorm(raw){
+  const o = permZero();
+  if (raw && typeof raw === 'object') PERM_KEYS.forEach(function(x){ o[x.k] = raw[x.k] === true; });
+  o['approve.as_user'] = o['approve.as_user'] === true;
+  return o;
+}
+async function loadPerms(){
+  if (!DB.perm) DB.perm = { rows:{}, channels:[], approvals:[], log:[], grants:[] };
+  try {
+    const r = await Promise.all([ SB.from('employee_permissions').select('*'),
+      SB.from('channel_accounts').select('*'), SB.from('approvals').select('*').order('requested_at', { ascending:false }).limit(80),
+      SB.from('action_log').select('*').order('ts', { ascending:false }).limit(80),
+      SB.from('standing_grants').select('*') ]);
+    const [pe, ca, ap, al, sg] = r.map(function(x){ return (x && !x.error && x.data) ? x.data : []; });
+    DB.perm.grants = sg;
+    DB.perm.rows = {};
+    pe.forEach(function(x){ DB.perm.rows[x.employee_id] = { perms: permNorm(x.perms), updated_at:x.updated_at, updated_by:x.updated_by }; });
+    DB.perm.channels = ca.slice().sort(function(a,b){ return String(a.kind+a.address).localeCompare(String(b.kind+b.address)); });
+    DB.perm.approvals = ap;
+    DB.perm.log = al;
+    return true;
+  } catch(e){ return false; }
+}
+const PERM = {
+  of: function(empId){
+    const row = DB.perm && DB.perm.rows ? DB.perm.rows[empId] : null;
+    return permNorm(row && row.perms);
+  },
+  can: function(empId, key){ return !!PERM.of(empId)[key]; },
+  numbersOf: function(empId){
+    return ((DB.perm && DB.perm.channels) || []).filter(function(c){ return c.employee_id === empId; });
+  },
+  freeNumbers: function(kind){
+    return ((DB.perm && DB.perm.channels) || []).filter(function(c){
+      return (!kind || c.kind === kind) && !c.employee_id && c.status !== 'paused';
+    });
+  },
+  grantsOf: function(empId){
+    return ((DB.perm && DB.perm.grants) || []).filter(function(g){ return g.employee_id === empId && !g.revoked_at; });
+  },
+  /* the one place a decision is made. Same order the office gate uses. */
+  gate: function(empId, action, ctx){
+    ctx = ctx || {};
+    const key = ACTION_PERM[action] || action;
+    const out = { ok:false, decision:'denied', permission:key, reason:'', approvalId:null };
+    if (!P(empId)){ out.reason = 'الموظف مش موجود'; return out; }
+    if (!PERM.can(empId, key)){ out.reason = 'الصلاحية مقفولة'; PERM.logIt(empId, action, key, 'denied', ctx); return out; }
+    if (key !== 'files.write' && ctx.channelId){
+      const ch = ((DB.perm && DB.perm.channels) || []).find(function(c){ return c.id === ctx.channelId; });
+      if (!ch || ch.employee_id !== empId){ out.reason = 'الرقم مش مربوط بالموظف ده'; PERM.logIt(empId, action, key, 'denied', ctx); return out; }
+    }
+    if (OUTBOUND.indexOf(key) < 0){ out.ok = true; out.decision = 'allowed'; return out; }
+    /* outbound: his yes, per action, unless he gave a standing one (never for approve.as_user) */
+    const g = (key === 'approve.as_user') ? null : PERM.standing(empId, key, ctx);
+    if (g){ out.ok = true; out.decision = 'allowed_standing'; out.grantId = g.id; PERM.logIt(empId, action, key, 'allowed_standing', ctx); return out; }
+    const ap = PERM.approvedOnce(empId, key, ctx);
+    if (ap){ out.ok = true; out.decision = 'allowed_once'; out.approvalId = ap.id; PERM.logIt(empId, action, key, 'allowed_once', ctx); return out; }
+    out.decision = 'queued_for_approval';
+    out.reason = 'مستني موافقة محمد';
+    out.approvalId = PERM.ask(empId, action, key, ctx);
+    return out;
+  },
+  standing: function(empId, key, ctx){
+    ctx = ctx || {};
+    const now = Date.now();
+    return ((DB.perm && DB.perm.grants) || []).find(function(g){
+      if (g.employee_id !== empId || g.action !== key || g.revoked_at) return false;
+      if (g.expires_at && new Date(g.expires_at).getTime() < now) return false;
+      const sc = (g.scope && typeof g.scope === 'object' && !Array.isArray(g.scope)) ? g.scope : null;
+      if (!sc) return false;
+      if (Object.keys(sc).some(function(k){ return k !== 'channel_id' && k !== 'target_ids'; })) return false;
+      if (sc.channel_id != null && sc.channel_id !== (ctx.channelId || null)) return false;
+      if (sc.target_ids != null){
+        if (!Array.isArray(sc.target_ids)) return false;
+        if (!ctx.target || sc.target_ids.indexOf(ctx.target) < 0) return false;
+      }
+      return true;
+    }) || null;
+  },
+  approvedOnce: function(empId, key, ctx){
+    const h = ctx.payloadHash || '';
+    return ((DB.perm && DB.perm.approvals) || []).find(function(a){
+      return a.employee_id === empId && a.permission === key && a.status === 'approved' && h && a.payload_hash === h;
+    }) || null;
+  },
+  logIt: function(empId, action, key, decision, ctx){
+    ctx = ctx || {};
+    const row = { id: uid('al'), employee_id: empId, actor: (ME() || {}).name || '',
+      action: action, permission: key, decision: decision,
+      domain: ctx.domain || '', object: ctx.object || '', approval_id: ctx.approvalId || null,
+      detail: { channel: ctx.channel || '', target: ctx.target || '', why: ctx.why || '' } };
+    if (DB.perm && DB.perm.log) DB.perm.log.unshift(row);
+    try { SB.from('action_log').insert(row).then(function(){}, function(){}); } catch(e){}
+    return row.id;
+  },
+  ask: function(empId, action, key, ctx){
+    ctx = ctx || {};
+    const id = uid('ap');
+    const row = { id:id, employee_id:empId, action:action, permission:key, channel_id:ctx.channelId || null,
+      target: ctx.target || '', summary: ctx.summary || (action + ' — ' + (((P(empId) || {}).name) || empId)),
+      payload: ctx.payload || {}, payload_hash: ctx.payloadHash || id,
+      status:'pending', expires_at: new Date(Date.now() + 72*3600*1000).toISOString() };
+    if (DB.perm && DB.perm.approvals) DB.perm.approvals.unshift(row);
+    try { SB.from('approvals').insert(row).then(function(){}, function(){}); } catch(e){}
+    PERM.logIt(empId, action, key, 'queued_for_approval', { approvalId:id, target:ctx.target, channel:ctx.channel });
+    return id;
+  },
+  decide: async function(approvalId, yes){
+    const a = ((DB.perm && DB.perm.approvals) || []).find(function(x){ return x.id === approvalId; });
+    if (!a || !isSuper()){ toast('مش متاح'); return false; }
+    const status = yes ? 'approved' : 'denied';
+    const { error } = await SB.from('approvals').update({ status:status, decided_at:new Date().toISOString(),
+      decided_by:(ME() || {}).name || '' }).eq('id', approvalId);
+    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    a.status = status;
+    PERM.logIt(a.employee_id, a.action, a.permission, yes ? 'approved' : 'denied_by_owner', { approvalId:a.id, target:a.target });
+    return true;
+  },
+  setKey: async function(empId, key, on){
+    if (!(isSuper() || (ME() || {}).role === 'manager')){ toast('تعديل الصلاحيات للمدير بس'); return false; }
+    const cur = PERM.of(empId); cur[key] = !!on;
+    if (key === 'approve.as_user' && on) cur[key] = true;
+    const row = { employee_id:empId, perms:cur, updated_at:new Date().toISOString(), updated_by:(ME() || {}).name || '' };
+    const { error } = await SB.from('employee_permissions').upsert(row, { onConflict:'employee_id' });
+    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    DB.perm.rows[empId] = { perms:cur, updated_at:row.updated_at, updated_by:row.updated_by };
+    return true;
+  },
+  bind: async function(channelId, empId){
+    if (!(isSuper() || (ME() || {}).role === 'manager')){ toast('ربط الأرقام للمدير بس'); return false; }
+    const ch = ((DB.perm && DB.perm.channels) || []).find(function(c){ return c.id === channelId; });
+    if (!ch){ toast('الرقم مش موجود'); return false; }
+    if (ch.employee_id && ch.employee_id !== empId){ toast('الرقم ده مربوط بـ ' + ((P(ch.employee_id) || {}).name || 'حد تاني')); return false; }
+    const { error } = await SB.from('channel_accounts').update({ employee_id: empId, status:'bound',
+      updated_at:new Date().toISOString() }).eq('id', channelId);
+    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    ch.employee_id = empId; ch.status = 'bound';
+    return true;
+  },
+  unbind: async function(channelId){
+    if (!(isSuper() || (ME() || {}).role === 'manager')){ toast('ربط الأرقام للمدير بس'); return false; }
+    const ch = ((DB.perm && DB.perm.channels) || []).find(function(c){ return c.id === channelId; });
+    if (!ch) return false;
+    const { error } = await SB.from('channel_accounts').update({ employee_id:null, status:'free',
+      updated_at:new Date().toISOString() }).eq('id', channelId);
+    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    ch.employee_id = null; ch.status = 'free';
+    return true;
+  },
+  addChannel: async function(kind, address, label){
+    if (!(isSuper() || (ME() || {}).role === 'manager')){ toast('إضافة الأرقام للمدير بس'); return false; }
+    const addr = String(address || '').trim();
+    if (!addr){ toast('اكتب الرقم أو الإيميل'); return false; }
+    const dup = ((DB.perm && DB.perm.channels) || []).find(function(c){
+      return c.kind === kind && String(c.address).toLowerCase() === addr.toLowerCase(); });
+    if (dup){ toast('الرقم ده متسجل بالفعل' + (dup.employee_id ? ' ومربوط بـ ' + ((P(dup.employee_id) || {}).name || '') : '')); return false; }
+    const row = { id: uid('ch'), kind: kind, address: addr, label: label || '', employee_id:null, status:'free',
+      daily_cap: 0, window_from:'10:00', window_to:'18:00' };
+    const { error } = await SB.from('channel_accounts').insert(row);
+    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    DB.perm.channels.push(row);
+    return true;
+  },
+  grantStanding: async function(empId, key, channelId){
+    if (!isSuper()){ toast('الموافقة الدائمة منك إنت بس'); return false; }
+    const row = { id: uid('sg'), employee_id:empId, action:key, scope:{ channel_id: channelId || null },
+      granted_by:(ME() || {}).name || '' };
+    const { error } = await SB.from('standing_grants').insert(row);
+    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    if (!DB.perm.grants) DB.perm.grants = [];
+    DB.perm.grants.push(row);
+    return true;
+  },
+  revokeStanding: async function(grantId){
+    if (!isSuper()) return false;
+    const { error } = await SB.from('standing_grants').update({ revoked_at:new Date().toISOString() }).eq('id', grantId);
+    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    const g = (DB.perm.grants || []).find(function(x){ return x.id === grantId; });
+    if (g) g.revoked_at = new Date().toISOString();
+    return true;
+  }
+};
+
+/* ---------- the employee's permission panel (person sheet tab) ---------- */
+const KIND_AR = { whatsapp:'واتساب', email:'إيميل', instagram:'انستجرام', facebook:'فيسبوك', tiktok:'تيك توك', linkedin:'لينكدإن', x:'إكس' };
+const DEC_AR = { allowed:'مسموح', allowed_standing:'مسموح — موافقة دائمة', allowed_once:'مسموح — موافقة مرة',
+  denied:'مرفوض', queued_for_approval:'مستني موافقة', approved:'وافقت', denied_by_owner:'رفضت',
+  sent:'اتبعت', expired:'انتهت', failed:'فشل' };
+const ACT_AR = { 'wa.send':'رسالة واتساب', 'mail.send':'إيميل', 'content.publish':'نشر بوست', 'approve.as_user':'موافقة بدلًا عنك' };
+function permCount(on){ return PERM_KEYS.filter(function(x){ return on[x.k]; }).length; }
+function permToggleHTML(p, x, on){
+  const canEdit = isSuper() || (ME() || {}).role === 'manager';
+  return '<button class="ptog' + (on[x.k] ? ' on' : '') + '" data-act="ptog" data-p="' + p.id + '" data-k="' + x.k + '"' +
+    (canEdit ? '' : ' disabled') + '><i></i><b>' + x.ar + '</b>' +
+    (x.hint ? '<small>' + x.hint + '</small>' : '') + '</button>';
+}
+function sheetPerms(p){
+  const on = PERM.of(p.id);
+  const dept = (DB.deptOf && DB.deptOf[p.id]) ? DB.deptOf[p.id] : '';
+  const dname = dept && DB.depts ? ((DB.depts.find(function(d){ return d.id === dept; }) || {}).name || dept) : '';
+  const canEdit = isSuper() || (ME() || {}).role === 'manager';
+  let h = '<div class="pcard"><b>' + esc((ROLES[p.role] || {}).label || '') + '</b>' +
+    (dname ? '<span>' + esc(dname) + '</span>' : '') +
+    '<p>' + permCount(on) + ' من ' + PERM_KEYS.length + ' مفتوح · مفيش حاجة بتطلع منه برّه المكتب من غير موافقتك</p></div>';
+  h += '<div class="sec"><b>أكشنات</b><span>' + (canEdit ? 'تقدر تغيّرها' : 'للمدير بس') + '</span></div><div class="plist">';
+  PERM_KEYS.filter(function(x){ return x.g === 'action'; }).forEach(function(x){ h += permToggleHTML(p, x, on); });
+  h += '</div>';
+  h += '<div class="sec"><b>بيانات يشوفها</b><span>قراءة بس</span></div><div class="plist">';
+  PERM_KEYS.filter(function(x){ return x.g === 'data'; }).forEach(function(x){ h += permToggleHTML(p, x, on); });
+  h += '</div>';
+  const nums = PERM.numbersOf(p.id);
+  h += '<div class="sec"><b>أرقامه وحساباته</b><span>' + nums.length + ' مربوط</span></div><div class="card">';
+  if (!nums.length) h += '<p>مفيش رقم أو حساب مربوط بيه. الرقم الواحد بيتخصص لموظف واحد بس.</p>';
+  nums.forEach(function(c){
+    h += '<div class="pnum"><div><b>' + esc(KIND_AR[c.kind] || c.kind) + '</b><small dir="ltr">' + esc(c.address) + '</small></div>' +
+      '<button class="tbtn" data-act="punbind" data-ch="' + c.id + '">شيل الربط</button></div>';
+  });
+  const free = PERM.freeNumbers();
+  if (canEdit){
+    if (free.length){
+      h += '<div class="field" style="margin-top:9px"><label>اربط رقم متاح</label><select id="pbind-sel">' +
+        free.map(function(c){ return '<option value="' + c.id + '">' + esc(KIND_AR[c.kind] || c.kind) + ' · ' + esc(c.address) + '</option>'; }).join('') +
+        '</select></div><button class="btn ghost sm" data-act="pbind" data-p="' + p.id + '">اربطه بيه</button>';
+    }
+    h += '<div class="field" style="margin-top:9px"><label>ضيف رقم أو حساب جديد</label>' +
+      '<div class="row"><select id="padd-kind" style="flex:0 0 40%">' + Object.keys(KIND_AR).map(function(k){
+        return '<option value="' + k + '"' + (k === 'whatsapp' ? ' selected' : '') + '>' + KIND_AR[k] + '</option>'; }).join('') +
+      '</select><input id="padd-addr" dir="ltr" placeholder="01xxxxxxxxx"></div></div>' +
+      '<button class="btn ghost sm" data-act="padd" data-p="' + p.id + '">ضيفه وخليه متاح</button>';
+  }
+  h += '</div>';
+  const grants = PERM.grantsOf(p.id);
+  h += '<div class="sec"><b>موافقات دائمة</b><span>' + grants.length + '</span></div><div class="card">';
+  if (!grants.length) h += '<p>مفيش. كل حاجة بتروح لحد برّه المكتب بتستنى موافقتك، مرة واحدة.</p>';
+  grants.forEach(function(g){
+    h += '<div class="pnum"><div><b>' + esc(ACT_AR[g.action] || g.action) + '</b><small>دائمة من ' +
+      esc(String(g.granted_at || '').slice(0, 10)) + '</small></div>' +
+      '<button class="tbtn" data-act="pgrevoke" data-id="' + g.id + '">الغيها</button></div>';
+  });
+  h += '<p style="margin-top:8px">«موافقة بدلًا عنك» مش بتنفع دائمة — كل مرة بتاخدها إنت.</p></div>';
+  return h;
+}
+
+/* ---------- the approvals inbox + the log (drawer tab) ---------- */
+function viewPerms(){
+  const ap = (DB.perm && DB.perm.approvals) || [];
+  const canDecide = isSuper();
+  const pend = ap.filter(function(a){ return a.status === 'pending'; });
+  const log = (DB.perm && DB.perm.log) || [];
+  let h = '<div class="sec"><b>مستنية موافقتك</b><span>' + pend.length + '</span></div>';
+  if (!pend.length) h += '<div class="empty"><b>مفيش حاجة مستنية</b>أي حاجة بتطلع برّه المكتب هتظهر هنا الأول.</div>';
+  pend.forEach(function(a){
+    const who = (P(a.employee_id) || {}).name || a.employee_id;
+    const txt = (a.payload && (a.payload.text || a.payload.summary)) || '';
+    h += '<div class="card apc"><div class="hd"><b>' + esc(ACT_AR[a.action] || a.action) + '</b><i>' + esc(who) + '</i></div>' +
+      '<p>' + esc(a.summary || '') + (a.target ? ' · ' + esc(a.target) : '') + '</p>' +
+      (txt ? '<div class="apbody">' + esc(String(txt).slice(0, 400)) + '</div>' : '') +
+      (canDecide
+        ? '<div class="row" style="gap:6px;margin-top:8px">' +
+          '<button class="btn sm" data-act="apyes" data-id="' + a.id + '">موافق</button>' +
+          '<button class="btn ghost sm" data-act="apno" data-id="' + a.id + '">لأ</button>' +
+          (a.permission === 'approve.as_user' ? '' : '<button class="btn ghost sm" data-act="apstand" data-id="' + a.id + '">وافق دائمًا</button>') +
+          '</div>'
+        : '<p style="margin-top:7px">الموافقة دي بتاعتك إنت — بتظهر وتتقرر من حسابك.</p>') +
+      '</div></div>';
+  });
+  const grants = (DB.perm && DB.perm.grants) || [];
+  const live = grants.filter(function(g){ return !g.revoked_at; });
+  h += '<div class="sec"><b>موافقات دائمة شغالة</b><span>' + live.length + '</span></div>';
+  if (!live.length) h += '<div class="card"><p>مفيش. كل حاجة بتاخد موافقة، مرة واحدة.</p></div>';
+  live.forEach(function(g){
+    const who = (P(g.employee_id) || {}).name || g.employee_id;
+    h += '<div class="card"><div class="hd"><b>' + esc(ACT_AR[g.action] || g.action) + '</b><i>' + esc(who) + '</i></div>' +
+      '<button class="tbtn" data-act="pgrevoke" data-id="' + g.id + '">الغيها</button></div>';
+  });
+  h += '<div class="sec"><b>سجل الأكشنات</b><span>آخر ' + Math.min(log.length, 40) + '</span></div>';
+  if (!log.length) h += '<div class="card"><p>لسه مفيش أكشن اتسجل. كل قرار بيتكتب هنا بالصلاحية اللي سمحت بيه.</p></div>';
+  else {
+    h += '<div class="card">';
+    log.slice(0, 40).forEach(function(r){
+      const who = (P(r.employee_id) || {}).name || (r.employee_id || '—');
+      const t = String(r.ts || '').slice(11, 16);
+      h += '<div class="lrow"><b>' + esc(who) + '</b><span>' + esc(ACT_AR[r.action] || r.action) + '</span>' +
+        '<em class="' + (r.decision === 'denied' || r.decision === 'denied_by_owner' ? 'bad' : (r.decision === 'queued_for_approval' ? 'wait' : 'ok')) + '">' +
+        esc(DEC_AR[r.decision] || r.decision) + '</em><small>' + esc(r.permission) + ' · ' + esc(t) + '</small></div>';
+    });
+    h += '</div>';
+  }
+  return h;
+}
+
 window.__app = {
   zones: deptZones,
   DB, save, P, A, T, loadAll, flush, pull, SB, emailFor, MajaalSync,
@@ -5007,6 +5773,7 @@ window.__app = {
   get workState(){ return typeof workState === 'function' ? workState : null; },
   get opsManager(){ return typeof opsManager === 'function' ? opsManager : null; },
   get CURRENT(){ return CURRENT; }, get PROFILES(){ return PROFILES; }, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
+  perm: PERM, loadPerms, sheetPerms, viewPerms, PERM_KEYS, ACTION_PERM, PERM_DOMAINS,
   mergeDB, normalize, openIntake, genContentPlan, planSection, buildPdfDoc, arMonth, monthKeyNow,
   selectPerson, closeSheet, flyToRoom, PRESETS, camState, charObjects, placeAll, seed, jump,
   get selectedId(){ return selectedId; }, setTab(t){ shTab = t; const p = P(selectedId); if (p) renderSheet(p); }
