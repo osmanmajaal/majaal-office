@@ -101,6 +101,30 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 #sheet.open{transform:translateY(0)}
 .sh-grip{width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.20);margin:8px auto 2px;flex:0 0 auto}
 .sh-top{display:flex;align-items:center;gap:10px;padding:6px 13px 8px;flex:0 0 auto}
+.sh-hero{display:flex;align-items:flex-start;gap:12px;padding:4px 13px 10px;flex:0 0 auto}
+.sh-ph{position:relative;flex:0 0 auto;width:86px;height:86px;border-radius:20px;overflow:hidden;background:linear-gradient(155deg,#173252,#0d1e35);border:1px solid rgba(230,182,76,.42);box-shadow:inset 0 0 0 1px rgba(255,255,255,.04),0 6px 18px rgba(0,0,0,.35)}
+.sh-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.sh-ph-empty{position:absolute;inset:5px;border-radius:15px;border:1px dashed rgba(230,182,76,.45);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#e6b64c;text-align:center}
+.sh-ph-empty b{font-size:9.5px;color:#c9a85e;font-weight:700;white-space:nowrap}
+.sh-id{flex:1;min-width:0;padding-top:2px}
+.sh-nmline{display:flex;align-items:center;gap:6px}
+.sh-nmline b{font-family:var(--fh);font-size:19px;font-weight:800;color:#fff;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sh-edit{flex:0 0 auto;width:30px;height:30px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#cfdcee;display:grid;place-items:center}
+.sh-nmedit{width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(230,182,76,.6);border-radius:10px;color:#fff;font-weight:800;font-size:17px;padding:7px 9px;text-align:right;font-family:var(--fh)}
+#sh-role{display:block;color:var(--gold);font-size:11.5px;font-weight:700;margin-top:4px}
+#sh-bio{display:block;color:#9fb3cb;font-size:11px;font-weight:600;margin-top:2px;line-height:1.5}
+.sh-pills{display:flex;gap:6px;flex-wrap:wrap;padding:0 13px 10px;flex:0 0 auto}
+.sh-pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#c6d5e8;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:5px 10px}
+.sh-pill b{font-size:12.5px;color:#fff;font-family:var(--fh)}
+.sh-pill.bad{border-color:rgba(226,86,74,.55);background:rgba(226,86,74,.16)} .sh-pill.bad b{color:#ffb3ab}
+.sh-pill.ok b{color:#8fe0b4}
+.sh-pill.ghost{color:#8ea3bd;background:transparent;border-style:dashed}
+.btn.ghost{background:rgba(255,255,255,.05);border:1px dashed rgba(255,255,255,.18);color:#cfdcee;box-shadow:none}
+.nt-open{margin-top:4px}
+.dfield{position:relative;overflow:hidden}
+.dfield input[type=date]{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0}
+.dfield .dlab{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.055);color:#fff;font-size:13.5px}
+.dfield .dlab::after{content:"▾";color:var(--mut);font-size:11px}
 .av{width:42px;height:42px;border-radius:13px;flex:0 0 auto;display:grid;place-items:center;font-weight:800;font-size:16px;
   color:#0b1524;border:1px solid rgba(255,255,255,.22)}
 .sh-nm{flex:1;min-width:0}
@@ -700,6 +724,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 </div>
 <div id="posts">
   <div id="pc-top"><b>كروت البوستات</b><span id="pc-count"></span><button id="pc-close" aria-label="close">&#10005;</button></div>
+  <div id="pc-alerts"></div>
   <div id="pc-chips"></div>
   <div id="pc-body"></div>
 </div>
@@ -715,16 +740,29 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 
 <div id="sheet">
   <div class="sh-grip"></div>
-  <div class="sh-top">
-    <div class="av" id="sh-av">م</div>
-    <div class="sh-nm">
-      <input id="sh-name" type="text" value="">
-      <small id="sh-role">—</small>
-      <small id="sh-bio" style="color:#9fb3cb;font-weight:600"></small>
-    </div>
-    <button class="ibtn sm" id="sh-close" aria-label="إغلاق">✕</button>
-  </div>
-  <div class="sh-tabs" id="sh-tabs">
+  <div class="sh-hero">
+       <div class="sh-ph" id="sh-ph">
+         <img id="sh-portrait" alt="" hidden>
+         <div class="sh-ph-empty" id="sh-ph-empty">
+           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="9" r="3.4"/><path d="M4.8 20c1.3-3.6 4-5.4 7.2-5.4s5.9 1.8 7.2 5.4"/></svg>
+           <b>لسه مفيش صورة</b>
+         </div>
+       </div>
+       <div class="sh-id">
+         <div class="sh-nmline">
+           <b id="sh-nmtext">—</b>
+           <button id="sh-edit" aria-label="تعديل الاسم">
+             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>
+           </button>
+         </div>
+         <input id="sh-name" type="text" value="" class="sh-nmedit" hidden>
+         <small id="sh-role">—</small>
+         <small id="sh-bio"></small>
+       </div>
+       <button class="ibtn sm" id="sh-close" aria-label="إغلاق">✕</button>
+     </div>
+     <div class="sh-pills" id="sh-pills"></div>
+     <div class="sh-tabs" id="sh-tabs">
     <button data-stab="tasks" class="on">المهام</button>
     <button data-stab="method">الطريقة</button>
     <button data-stab="file">الملف</button>
@@ -1107,7 +1145,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1138-01e912';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1152-c54551';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3053,8 +3091,8 @@ window.__rhythm = officeRhythm;
 /* a person is 1.23 units tall as modelled and the furniture is built to a 0.74 unit desk; K brings
    the figure to 1.66 units so a person at a desk reads as an adult at a desk */
 const CHAR_K = 1.35;
-const WALK_SPEED = 0.80;      /* world units per second */
-const SWING_RATE = 4.15;      /* step cadence that matches that speed */
+const WALK_SPEED = 0.55;      /* world units per second */
+const SWING_RATE = 2.85;      /* step cadence that matches that speed */
 
 function pm(x, y, z, sx, sy, sz, rx, ry, rz){
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0));
@@ -3724,15 +3762,17 @@ const MOTION = {
    CAMERA + POINTER
    ============================================================ */
 const camState = { target: new THREE.Vector3(0, 0.7, 0), radius: 24, theta: 0.34, phi: 0.95 };
+window.__cam = function(){ return { r: camState.radius, th: camState.theta, ph: camState.phi, t: camState.target.toArray(), zoomTo: zoomTo, vth: camVel.th, vph: camVel.ph, px: panVel.x, py: panVel.y }; };
 let camAnim = null;
 let zoomTo = null;
-const camVel = { th: 0, ph: 0 };
-const CAM = { rMin: 2.4, rMax: 46, phiMin: 0.12, phiMax: 1.46, xz: 11.5, yMin: 0.15, yMax: 3.2 };
+const camVel = { th: 0, ph: 0 }; const panVel = { x: 0, y: 0 }; let zoomVel = 0, lastPinchT = 0, lastZoomT = 0;
+const CAM = { rMin: 3.0, rMax: 46, phiMin: 0.12, phiMax: 1.46, xz: 11.5, yMin: 0.15, yMax: 3.2 };
 function camClampTarget(){
   camState.target.x = clamp(camState.target.x, -CAM.xz, CAM.xz);
   camState.target.z = clamp(camState.target.z, -CAM.xz, CAM.xz);
   camState.target.y = clamp(camState.target.y, CAM.yMin, CAM.yMax);
 }
+const phiMinNow = () => (camState.radius < 10 ? 0.5 : CAM.phiMin);       /* close in, the camera cannot go over the top of someone's head */
 const isPortrait = () => window.innerWidth / window.innerHeight < 0.85;
 function fitCamera(){
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -3746,6 +3786,18 @@ function applyCam(){
     camState.target.y + r * Math.cos(ph),
     camState.target.z + r * Math.sin(ph) * Math.cos(th)
   );
+  /* and it is never inside a person: if the lens would sit within a body's reach, it is pushed back along its own line of sight */
+  try {
+    for (const id in charObjects){
+      const c = charObjects[id]; if (!c || !c.group.visible) continue;
+      const g = c.group.position, hx = g.x, hy = 0.95, hz = g.z;
+      const dx = camera.position.x - hx, dy = camera.position.y - hy, dz = camera.position.z - hz, d = Math.hypot(dx, dy, dz);
+      if (d < 1.2 && camera.position.y < 2.6 && d > 0.001){
+        const k = 1.2 / d; camera.position.set(hx + dx * k, hy + dy * k, hz + dz * k);
+        camState.radius = camera.position.distanceTo(camState.target);
+      }
+    }
+  } catch(e){}
   camera.lookAt(camState.target);
 }
 function flyTo(target, radius, theta, phi, ms){
@@ -3774,13 +3826,18 @@ function stepCam(now){
     return;
   }
   /* inertia after an orbit drag */
-  if (Math.abs(camVel.th) > 0.0002 || Math.abs(camVel.ph) > 0.0002){
+  if (Math.abs(camVel.th) > 0.00004 || Math.abs(camVel.ph) > 0.00004){
     camState.theta += camVel.th * dt;
     const np = camState.phi + camVel.ph * dt;
-    camState.phi = clamp(np, CAM.phiMin, CAM.phiMax);
+    camState.phi = clamp(np, phiMinNow(), CAM.phiMax);
     if (np <= CAM.phiMin || np >= CAM.phiMax) camVel.ph = 0;
-    const f = Math.pow(0.88, dt / 16.7);
+    const f = Math.exp(-dt / 380);
     camVel.th *= f; camVel.ph *= f;
+  }
+  /* the pan keeps going after the fingers lift, and slows by itself */
+  if (ptrs.size < 2 && (Math.abs(panVel.x) > 0.0004 || Math.abs(panVel.y) > 0.0004)){
+    camPan(panVel.x * dt, panVel.y * dt);
+    const f2 = Math.exp(-dt / 320); panVel.x *= f2; panVel.y *= f2;
   }
   /* eased zoom */
   if (zoomTo != null){
@@ -3840,7 +3897,7 @@ canvas.addEventListener('pointerdown', e => {
   dragMoved = 0; lastMoveT = performance.now();
   if (ptrs.size === 2){
     const t = twoFingers();
-    pinchStart = t.dist; pinchRadius = camState.radius;
+    pinchStart = t.dist; pinchRadius = camState.radius; panVel.x = 0; panVel.y = 0; zoomVel = 0; lastPinchT = lastZoomT = performance.now();
     centroid = { x: t.cx, y: t.cy };
     camAnim = null; zoomTo = null;
   }
@@ -3853,12 +3910,16 @@ canvas.addEventListener('pointermove', e => {
   if (ptrs.size >= 2){
     const t = twoFingers();
     if (pinchStart > 10 && t.dist > 10){
-      camState.radius = clamp(pinchRadius * (pinchStart / t.dist), CAM.rMin, CAM.rMax);
-      zoomTo = null;
+      const tgt = clamp(pinchRadius * (pinchStart / t.dist), CAM.rMin, CAM.rMax);
+      const nz = performance.now(), dz = Math.max(8, nz - lastZoomT); lastZoomT = nz;
+      zoomVel = zoomVel * 0.4 + (Math.log(tgt / (zoomTo != null ? zoomTo : camState.radius)) / dz) * 0.6;
+      zoomTo = tgt;                              /* the radius follows the fingers with a short ease, not a jump */
       camAnim = null;
     }
     if (centroid){
-      camPan(t.cx - centroid.x, t.cy - centroid.y);
+      const np2 = performance.now(), dtp = Math.max(8, np2 - lastPinchT); lastPinchT = np2;
+      const ddx = t.cx - centroid.x, ddy = t.cy - centroid.y; camPan(ddx, ddy);
+      panVel.x = panVel.x * 0.4 + (ddx / dtp) * 0.6; panVel.y = panVel.y * 0.4 + (ddy / dtp) * 0.6;
       centroid = { x: t.cx, y: t.cy };
     }
     return;
@@ -3870,20 +3931,24 @@ canvas.addEventListener('pointermove', e => {
     lastMoveT = now;
     const dth = -dx * 0.006, dph = -dy * 0.005;
     camState.theta += dth;
-    camState.phi = clamp(camState.phi + dph, CAM.phiMin, CAM.phiMax);
-    camVel.th = clamp(dth / dms, -0.008, 0.008);
-    camVel.ph = clamp(dph / dms, -0.008, 0.008);
+    camState.phi = clamp(camState.phi + dph, phiMinNow(), CAM.phiMax);
+    camVel.th = clamp(camVel.th * 0.4 + (dth / dms) * 0.6, -0.012, 0.012);
+    camVel.ph = clamp(camVel.ph * 0.4 + (dph / dms) * 0.6, -0.012, 0.012);
   }
 });
 function endPointer(e){
   const p = ptrs.get(e.pointerId); if (!p) return;
   const dt = performance.now() - p.t0;
+  if (ptrs.size === 2){          /* a pinch is ending: let it coast, unless the fingers had already stopped */
+    if (performance.now() - Math.max(lastPinchT, lastZoomT) > 110){ panVel.x = 0; panVel.y = 0; zoomVel = 0; }
+    else if (Math.abs(zoomVel) > 0.0003){ zoomTo = clamp((zoomTo != null ? zoomTo : camState.radius) * Math.exp(zoomVel * 240), CAM.rMin, CAM.rMax); zoomVel = 0; }
+  }
   ptrs.delete(e.pointerId);
   if (ptrs.size < 2){ pinchStart = 0; centroid = null; }
   if (ptrs.size === 0){
     if (dragMoved > 12){
       const idle = performance.now() - lastMoveT;
-      if (idle > 90){ camVel.th = 0; camVel.ph = 0; }
+      if (idle > 120){ camVel.th = 0; camVel.ph = 0; }
     } else if (dt < 600){
       camVel.th = 0; camVel.ph = 0;
       const now = performance.now();
@@ -3939,7 +4004,7 @@ if ($('#cam-reset')) $('#cam-reset').addEventListener('click', () => { PRESETS.o
    UI — sheet, chat, method, drawer, clients, delivery, requests
    ============================================================ */
 let selectedId = null;
-let shTab = 'tasks';
+let shTab = 'tasks'; let sheetNewTask = false;
 let drTab = 'team';
 let curAcc = null;
 let methodEdit = false;
@@ -3955,7 +4020,7 @@ function setNav(name){
 function selectPerson(id, fly){
   const p = P(id); if (!p) return;
   if (selectedId && charObjects[selectedId]) charObjects[selectedId].ring.visible = false;
-  selectedId = id; methodEdit = false;
+  selectedId = id; methodEdit = false; sheetNewTask = false;
   const c = charObjects[id];
   if (c) c.ring.visible = true;
   renderSheet(p);
@@ -3967,7 +4032,7 @@ function closeSheet(){
   layerClose($('#sheet'), 'sheet');
   document.body.classList.remove('sheet-open');
   if (selectedId && charObjects[selectedId]) charObjects[selectedId].ring.visible = false;
-  selectedId = null;
+  selectedId = null; sheetNewTask = false;
   setNav('office');
 }
 function refreshPerson(p){
@@ -3978,13 +4043,26 @@ function refreshPerson(p){
 }
 function renderSheet(p){
   const role = ROLES[p.role] || { label:'—', short:'—', color:0x8899aa };
-  const av = $('#sh-av');
-  av.textContent = (p.name || '؟').trim().charAt(0);
-  av.style.background = 'linear-gradient(150deg,' + hexCss(role.color) + ',' + hexCss(role.color) + '99)';
-  const nm = $('#sh-name');
-  if (document.activeElement !== nm) nm.value = p.name;
+  /* the portrait: an image when one exists for this person, an obvious placeholder until then.
+     Read from the employee record (p.portrait / p.photo), so a portrait that arrives swaps in with no other change. */
+  const src = p.portrait || p.photo || '';
+  const img = $('#sh-portrait'), empty = $('#sh-ph-empty');
+  if (img && empty){
+    if (src && img.getAttribute('data-src') !== src){ img.setAttribute('data-src', src); img.onerror = () => { img.hidden = true; empty.hidden = false; }; img.src = src; }
+    img.hidden = !src; empty.hidden = !!src;
+  }
+  const nmText = $('#sh-nmtext'); if (nmText) nmText.textContent = p.name || '—';
+  const nm = $('#sh-name'); if (nm && document.activeElement !== nm) nm.value = p.name;
   const dn = deskOf(p.deskId) ? deskName(deskOf(p.deskId)) : '';
-  $('#sh-role').textContent = role.label + ' · ' + (dn ? (/^(مكتب|مساحة)/.test(dn) ? dn : 'مكتب ' + dn) : 'بدون مكتب');
+  /* the subtitle: role, then the department he actually belongs to. The desk name used to repeat the role
+     («مدير الشركة · مكتب مدير الشركة»); the department is the fact worth reading there. */
+  const depId = p.dept || p.department_id || (DB.deptOf && DB.deptOf[p.id]) || '';
+  const depName = depId ? (DEPT_AR[depId] || depId) : '';
+  const bareDn = dn.replace(/^(مكتب|مساحة)\s+/, '');
+  const bits2 = [role.label];
+  if (depName && role.label.indexOf(depName) < 0) bits2.push(depName);
+  else if (bareDn && role.label.indexOf(bareDn) < 0) bits2.push(bareDn);
+  $('#sh-role').textContent = bits2.join(' · ');
   const bioEl = $('#sh-bio');
   if (bioEl){
     const bits = [];
@@ -3992,6 +4070,13 @@ function renderSheet(p){
     if (p.bio) bits.push(p.bio);
     bioEl.textContent = bits.join(' · ');
   }
+  /* the three numbers that matter, as compact pills on the card itself */
+  const allT = personTasks(p.id), openT = allT.filter(t => t.status !== 'done'), lateT = allT.filter(isLate), doneT = allT.filter(t => t.status === 'done');
+  const pills = $('#sh-pills');
+  if (pills) pills.innerHTML =
+    '<span class="sh-pill"><b>' + openT.length + '</b> مفتوح</span>' +
+    '<span class="sh-pill' + (lateT.length ? ' bad' : '') + '"><b>' + lateT.length + '</b> متأخر</span>' +
+    '<span class="sh-pill ok"><b>' + doneT.length + '</b> خلص</span>';
   $$('#sh-tabs button').forEach(b => b.classList.toggle('on', b.dataset.stab === shTab));
   const body = $('#sh-body');
   if (shTab === 'tasks') body.innerHTML = sheetTasks(p);
@@ -4000,6 +4085,13 @@ function renderSheet(p){
   else if (shTab === 'perm') body.innerHTML = sheetPerms(p);
   else body.innerHTML = sheetFile(p);
   if (shTab === 'chat'){ const sc = $('#sh-body'); if (sc) sc.scrollTop = sc.scrollHeight; }
+  /* the date shows day/month/year whatever the phone's browser locale is: the native picker stays,
+     but the text on the field is ours */
+  const dIn = $('#nt-due'), dLab = $('#nt-due-lab');
+  if (dIn && dLab){ const sync = () => { dLab.textContent = fmtDayDMY(dIn.value) || 'يوم/شهر/سنة'; }; sync(); dIn.addEventListener('change', sync); dIn.addEventListener('input', sync); }
+}
+function fmtDayDMY(iso){
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
 }
 function deskName(d){
   const r = ROOMS.find(x => x.id === d.room);
@@ -4010,10 +4102,7 @@ function sheetTasks(p){
   const open = all.filter(t => t.status !== 'done');
   const late = all.filter(isLate);
   const done = all.filter(t => t.status === 'done');
-  let h = '<div class="stats">' +
-    '<div class="stat"><b>' + open.length + '</b><i>مفتوح</i></div>' +
-    '<div class="stat"><b style="color:' + (late.length ? '#ff9b91' : '#fff') + '">' + late.length + '</b><i>متأخر</i></div>' +
-    '<div class="stat"><b>' + done.length + '</b><i>خلص</i></div></div>';
+  let h = '';
   h += '<div class="sec"><b>مهامه المفتوحة</b><span>' + open.length + '</span></div>';
   if (!open.length) h += '<div class="empty"><b>مفيش مهام مفتوحة</b>ابعتله طلب من تاب محادثة، أو ضيف تاسك من تحت.</div>';
   open.slice().sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')).forEach(t => { h += taskRow(t); });
@@ -4021,14 +4110,19 @@ function sheetTasks(p){
     h += '<div class="sec"><b>خلصها</b><span>' + done.length + '</span></div>';
     done.slice(-3).reverse().forEach(t => { h += taskRow(t); });
   }
-  h += '<div class="sec"><b>تاسك جديد</b><span>لـ ' + esc(p.name.split(' ')[0]) + '</span></div>';
-  h += '<div class="card">' +
-    '<div class="field"><input id="nt-title" type="text" placeholder="عنوان التاسك"></div>' +
-    '<div class="row"><div class="field" style="margin:0"><select id="nt-prio"><option value="1">أولوية عالية</option><option value="2" selected>متوسطة</option><option value="3">عادي</option></select></div>' +
-    '<div class="field" style="margin:0"><input id="nt-due" type="date" value="' + isoDay(1) + '"></div></div>' +
-    '<div class="field" style="margin-top:8px"><select id="nt-acc"><option value="">بدون عميل</option>' +
-    DB.accounts.map(a => '<option value="' + a.id + '">' + esc(a.name) + '</option>').join('') + '</select></div>' +
-    '<button class="btn" data-act="addtask">إضافة التاسك</button></div>';
+  if (!sheetNewTask){
+    h += '<button class="btn ghost nt-open" data-act="newtask">+ تاسك جديد لـ ' + esc(p.name.split(' ')[0]) + '</button>';
+  } else {
+    h += '<div class="sec"><b>تاسك جديد</b><span>لـ ' + esc(p.name.split(' ')[0]) + '</span></div>';
+    h += '<div class="card">' +
+      '<div class="field"><input id="nt-title" type="text" placeholder="عنوان التاسك"></div>' +
+      '<div class="row"><div class="field" style="margin:0"><select id="nt-prio"><option value="1">أولوية عالية</option><option value="2" selected>متوسطة</option><option value="3">عادي</option></select></div>' +
+      '<div class="field dfield" style="margin:0"><input id="nt-due" type="date" value="' + isoDay(1) + '"><span class="dlab" id="nt-due-lab">' + fmtDayDMY(isoDay(1)) + '</span></div></div>' +
+      '<div class="field" style="margin-top:8px"><select id="nt-acc"><option value="">بدون عميل</option>' +
+      DB.accounts.map(a => '<option value="' + a.id + '">' + esc(a.name) + '</option>').join('') + '</select></div>' +
+      '<button class="btn" data-act="addtask">إضافة التاسك</button>' +
+      '<button class="btn ghost" data-act="newtask-cancel" style="margin-top:7px">إلغاء</button></div>';
+  }
   return h;
 }
 function taskRow(t){
@@ -4158,8 +4252,13 @@ $('#sh-tabs').addEventListener('click', e => {
   const p = P(selectedId); if (p) renderSheet(p);
 });
 $('#sh-close').addEventListener('click', closeSheet);
+$('#sh-edit').addEventListener('click', () => {
+  const nm = $('#sh-name'); nm.hidden = false; $('#sh-nmtext').hidden = true; nm.focus(); nm.select();
+});
+$('#sh-name').addEventListener('blur', () => { const nm = $('#sh-name'); if (!nm.hidden){ nm.hidden = true; $('#sh-nmtext').hidden = false; } });
 $('#sh-name').addEventListener('change', e => {
   const p = P(selectedId); if (!p) return;
+  e.target.hidden = true; $('#sh-nmtext').hidden = false;
   p.name = e.target.value.trim() || p.name; save();
   refreshPerson(p); renderSheet(p);
   const c = charObjects[p.id]; if (c) c.ring.visible = true;
@@ -4178,6 +4277,8 @@ $('#sh-body').addEventListener('click', e => {
     toast(t.status === 'done' ? 'خلصت — نزل في غرفة التسليمات' : 'اتنقل لـ ' + STATUS.find(s => s.k === t.status).l);
     if ($('#drawer').classList.contains('open')) renderDrawer();
   }
+  if (act === 'newtask'){ sheetNewTask = true; renderSheet(P(selectedId)); setTimeout(() => { const t = $('#nt-title'); if (t) t.focus(); }, 30); return; }
+  if (act === 'newtask-cancel'){ sheetNewTask = false; renderSheet(P(selectedId)); return; }
   if (act === 'addtask'){
     const title = ($('#nt-title') || {}).value; if (!title || !title.trim()){ toast('اكتب عنوان التاسك'); return; }
     DB.tasks.unshift({ id: uid('t'), title: title.trim(), brief:'', person: p.id, account: $('#nt-acc').value || null,
@@ -7038,7 +7139,15 @@ async function shareChatFile(id){
     p.voice = Object.assign({ voice: '', rate: settings(p).rate, pitch: settings(p).pitch, read: false, source: 'device' }, p.voice || {}, patch);
     try { save(); } catch(e){}
   }
-  const noArabic = () => 'الجهاز ده مفيهوش صوت عربي، فمش هقرا بصوت إنجليزي. ضيف صوت عربي من إعدادات الجهاز (إمكانية الوصول ← المحتوى المنطوق ← الأصوات).';
+  const isAndroid = () => /Android/i.test(navigator.userAgent || '');
+  const isiOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  /* the path to install a voice is different on every platform, and the wrong one wastes his time */
+  function noArabic(){
+    const head = 'الجهاز ده مفيهوش صوت عربي، ومش هقرا عربي بصوت إنجليزي. ';
+    if (isAndroid()) return head + 'نزّل صوت عربي: الإعدادات ← «تحويل النص إلى كلام» أو Text-to-speech (غالباً تحت اللغة والإدخال، وساعات تحت إمكانية الوصول) ← اختار المحرك Google ← «تثبيت بيانات الصوت» ← عربي ← تنزيل. لو الإعداد ده مش موجود خالص، نزّل تطبيق «Speech Services by Google» من المتجر.';
+    if (isiOS()) return head + 'نزّل صوت عربي: الإعدادات ← إمكانية الوصول ← المحتوى المنطوق ← الأصوات ← العربية ← نزّل صوت مصري.';
+    return head + 'نزّل صوت عربي من إعدادات الجهاز: على أندرويد الإعدادات ← تحويل النص إلى كلام ← بيانات الصوت ← عربي؛ وعلى الآيفون الإعدادات ← إمكانية الوصول ← المحتوى المنطوق ← الأصوات ← العربية.';
+  }
 
   function speak(p, text, force){
     if (!SS){ toast('الجهاز ده مفيهوش قراءة صوتية'); return false; }
@@ -7099,8 +7208,10 @@ async function shareChatFile(id){
   }
 
   /* ---------- the panel, per person ---------- */
+  let vpPoll = 0;
   function panel(){
-    const p = curPerson(), box = $('#cv-voice'); if (!p){ toast('مفيش حد تتكلم معاه هنا'); return; }
+    const p = curPerson(), box = $('#cv-voice');
+    try { if (SS && SS.getVoices) SS.getVoices(); } catch(e){}   /* ask again: a voice installed since last time must show up */ if (!p){ toast('مفيش حد تتكلم معاه هنا'); return; }
     const set = settings(p), av = arVoices(), cur = pickVoice(p);
     let h = '<div class="vp-h"><b>صوت ' + E(p.name) + '</b><button class="vp-x" data-vp="close" aria-label="close">&#10005;</button></div>';
     if (!SS || !av.all.length){
@@ -7113,13 +7224,21 @@ async function shareChatFile(id){
       h += '<label class="vp-lab">النبرة <i id="vp-pv">' + set.pitch.toFixed(2) + '</i></label><input type="range" min="0.6" max="1.6" step="0.05" value="' + set.pitch + '" data-vp="pitch">';
       h += '<button class="vp-test" data-vp="test">جرّب الصوت</button>';
     }
-    h += '<p class="vp-foot">التعرف على الكلام على الآيفون ممكن يفوّت جملة، وجودة الصوت من التليفون نفسه مش من التطبيق.</p>';
+    h += '<p class="vp-foot">لو نزّلت صوت عربي دلوقتي، البانل بيدوّر عليه لوحده كل شوية. لو لسه مش ظاهر بعد التنزيل، اقفل التطبيق وافتحه تاني. والتعرف على الكلام على الآيفون ممكن يفوّت جملة، وجودة الصوت من التليفون نفسه مش من التطبيق.</p>';
     box.innerHTML = h; box.className = 'open';
+    /* he may go and install a voice and come back: keep asking the engine, and say when it turns up */
+    clearInterval(vpPoll);
+    let seen = av.all.length;
+    vpPoll = setInterval(() => {
+      if (!$('#cv-voice').classList.contains('open')){ clearInterval(vpPoll); return; }
+      const n = arVoices().all.length;
+      if (n !== seen){ seen = n; panel(); if (n) toast('لقيت صوت عربي على الجهاز — جاهز'); }
+    }, 2500);
   }
   function onPanel(e){
     const el = e.target.closest('[data-vp]'); if (!el) return;
     const p = curPerson(); if (!p) return; const a = el.getAttribute('data-vp');
-    if (a === 'close'){ $('#cv-voice').className = ''; return; }
+    if (a === 'close'){ $('#cv-voice').className = ''; clearInterval(vpPoll); return; }
     if (a === 'test'){ speak(p, 'أهلاً يا محمد، أنا ' + p.name + '. ده صوتي.'); return; }
     if (e.type === 'change' && a === 'read'){ store(p, { read: el.checked }); if (el.checked) speak(p, 'تمام، هقرا ردودي بصوت عالي.'); return; }
     if (e.type === 'change' && a === 'voice'){ store(p, { voice: el.value }); return; }
@@ -7161,7 +7280,7 @@ async function shareChatFile(id){
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 60))); } catch(e){} };
   const unread = () => list.filter(n => !n.read).length;
   const muted = () => { try { return localStorage.getItem(MUTE) === '1'; } catch(e){ return false; } };
-  const KIND = { finished: { icon: '✔', tag: 'خلّص' }, delivery: { icon: '▣', tag: 'تسليم' } };
+  const KIND = { finished: { icon: '✔', tag: 'خلّص' }, delivery: { icon: '▣', tag: 'تسليم' }, alert: { icon: '⚠', tag: 'تنبيه' } };
 
   /* ---------- tones: one pattern per kind, nudged in pitch per employee so two people do not ring alike ---------- */
   function unlock(){
@@ -7195,7 +7314,7 @@ async function shareChatFile(id){
 
   /* ---------- the list ---------- */
   function add(kind, personId, title, sub, ref){
-    const n = { id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ts: Date.now(), kind: kind, who: personId || '', title: title, sub: sub || '', ref: ref || '', refKind: kind === 'delivery' ? 'delivery' : 'task', read: false };
+    const n = { id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ts: Date.now(), kind: kind, who: personId || '', title: title, sub: sub || '', ref: ref || '', refKind: kind === 'alert' ? 'alert' : (kind === 'delivery' ? 'delivery' : 'task'), read: false };
     list.unshift(n); list = list.slice(0, 60); save(); badge();
     const played = tone(kind, personId);
     banner(n, played);
@@ -7265,6 +7384,13 @@ async function shareChatFile(id){
     if (!n) return;
     n.read = true; save(); badge();
     $('#nt-banner').className = '';
+    if (n.refKind === 'alert'){
+      let cnt = 0; try { cnt = await window.__pcShowOnly(n.ref); } catch(e){}
+      window.__ntGoto = { ref: n.ref, ok: !!cnt, count: cnt || 0 };
+      if (cnt){ if ($('#notifs').classList.contains('open')) closeNotifs(); return; }
+      if (!$('#notifs').classList.contains('open')) openList(); else renderList();
+      toast('ده اتحل — مفيش حاجة تتعمل فيه دلوقتي'); return;
+    }
     let ok = false;
     try { ok = !!(window.__pcGoto && await window.__pcGoto(n.ref, n.refKind || (n.kind === 'delivery' ? 'delivery' : 'task'))); } catch(e){ ok = false; }
     window.__ntGoto = { ref: n.ref, ok: ok };
@@ -7289,6 +7415,37 @@ async function shareChatFile(id){
       add('delivery', row.person_id, 'وصل تسليم جديد' + (who ? ' من ' + who : ''), row.title || '', row.id);
     }
   };
+  /* ---------- delivery alerts: the watcher ----------
+     Every ten minutes while the app is open (and right after sign-in, and when he comes back to it) it re-reads the
+     post view and raises ONE notification per kind of trouble, not one per post. The same set is not raised twice;
+     a late set is repeated after six hours if it is still there. */
+  const AL = { late: ['فات ميعاد الاعتماد', 'بوست'], risk: ['في خطر يتأخر', 'لسه ناقص'], due: ['ميعاد الاعتماد قرب', 'مستني اعتمادك'], unsent: ['اتعتمد ولسه ماراح للعميل', ''], unseen: ['جاهز ومحدش شافه', ''] };
+  let alertMem = {}; try { alertMem = JSON.parse(localStorage.getItem('mj_alert_mem') || '{}') || {}; } catch(e){ alertMem = {}; }
+  async function watch(){
+    try {
+      if (typeof CURRENT === 'undefined' || !CURRENT || !window.__pcRefresh) return;
+      if (!(await window.__pcRefresh())) return;
+      const a = window.__pcAlerts(), now = Date.now(); let n = 0;
+      Object.keys(AL).forEach(k => {
+        const ids = a[k]; if (!ids.length){ delete alertMem[k]; return; }
+        const sig = ids.slice().sort().join(','), m = alertMem[k];
+        const again = m && m.sig === sig && (k === 'late' || k === 'due') && now - m.at > 6 * 3600000;
+        if (m && m.sig === sig && !again) return;
+        alertMem[k] = { sig: sig, at: now };
+        add('alert', '', ids.length + ' ' + (ids.length === 1 ? 'بوست' : 'بوستات') + ': ' + AL[k][0], 'اضغط تشوفهم في البوستات', k);
+        n++;
+      });
+      try { localStorage.setItem('mj_alert_mem', JSON.stringify(alertMem)); } catch(e){}
+      return n;
+    } catch(e){}
+  }
+  window.__ntWatch = watch;
+  window.__ntNavBadge = function(n){
+    ['posts'].forEach(k => { const b = document.querySelector('#bottomnav [data-nav="' + k + '"]'); if (!b) return; let i = b.querySelector('.nav-n'); if (!i){ i = document.createElement('u'); i.className = 'nav-n'; b.appendChild(i); } i.textContent = n > 99 ? '99+' : String(n); i.style.display = n ? 'grid' : 'none'; });
+  };
+  const ntFast = /[?&]__ntfast=1/.test(location.search);
+  const startW = setInterval(() => { if (typeof CURRENT !== 'undefined' && CURRENT){ clearInterval(startW); setTimeout(watch, ntFast ? 1500 : 4000); setInterval(watch, ntFast ? 8000 : 10 * 60 * 1000); } }, 500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) watch(); });
   window.__nt = function(){ return { count: list.length, unread: unread(), muted: muted(), push: pushState().k, first: list[0] || null, sounds: window.__ntSoundLog || [] }; };
 
   function init(){
@@ -7324,7 +7481,8 @@ async function shareChatFile(id){
   'use strict';
   const TYPE_L = { post:'بوست', story:'ستوري', reel:'ريل', report:'تقرير' };
   const DEC_L = { approved:'اتعتمد', changes:'مطلوب تعديل', rejected:'مرفوض' };
-  const S = { rows: null, err: '', loading: false, type: '', state: '', confirm: '', panel: {}, busy: {}, last: {} };
+  const S = { rows: null, err: '', loading: false, type: '', state: '', confirm: '', panel: {}, busy: {}, last: {}, only: null };
+  let seenSet = {}; try { seenSet = JSON.parse(localStorage.getItem('mj_seen_posts') || '{}') || {}; } catch(e){ seenSet = {}; }
   const root = () => document.getElementById('posts');
   const $p = sel => root().querySelector(sel);
   const nameOf = id => { try { const p = P(id); return p && p.name ? p.name : ''; } catch(e){ return ''; } };
@@ -7344,7 +7502,7 @@ async function shareChatFile(id){
   function groups(){
     const all = S.rows || [];
     const byState = all.filter(r => !S.state || (S.state === 'complete' ? r.is_complete : S.state === 'late' ? isLate(r) : !r.is_complete));
-    const byType = byState.filter(r => !S.type || r.item_type === S.type);
+    const byType = byState.filter(r => (!S.type || r.item_type === S.type) && (!S.only || S.only.indexOf(r.item_id) >= 0));
     const typeCount = {}; byState.forEach(r => { typeCount[r.item_type] = (typeCount[r.item_type] || 0) + 1; });
     const stateBase = all.filter(r => !S.type || r.item_type === S.type);
     return { all: all, shown: byType, typeCount: typeCount, typeTotal: byState.length,
@@ -7367,6 +7525,24 @@ async function shareChatFile(id){
   function spanLabel(ms){
     const h = Math.floor(Math.abs(ms) / 3600000), d = Math.floor(h / 24), hh = h % 24;
     return d ? (d + ' يوم' + (hh ? ' و ' + hh + ' ساعة' : '')) : (hh + ' ساعة');
+  }
+  /* the five things he named, each a plain rule on the view's own fields. A post is in at most one of late / risk / due. */
+  function alertKinds(r){
+    const out = [], dl = deadlineOf(r), appr = r.review_decision === 'approved';
+    if (dl && !appr){
+      if (dl.left <= 0) out.push('late');
+      else if (!r.is_complete && dl.left <= 72 * 3600000) out.push('risk');
+      else if (r.is_complete && dl.left <= 24 * 3600000) out.push('due');
+    }
+    const sent = r.design_status === 'sent' && r.content_status === 'sent';
+    if (appr && !sent && dl && (dl.due + 48 * 3600000) - cairoWallMs() <= 72 * 3600000) out.push('unsent');
+    if (r.is_complete && !seenSet[r.item_id]) out.push('unseen');
+    return out;
+  }
+  function alerts(){
+    const a = { late: [], risk: [], due: [], unsent: [], unseen: [] };
+    (S.rows || []).forEach(r => alertKinds(r).forEach(k => a[k].push(r.item_id)));
+    return a;
   }
   const isLate = r => { const d = deadlineOf(r); return !!d && d.left <= 0 && r.review_decision !== 'approved'; };
   function dateLabel(d){ return d ? String(d).split('-').reverse().join('/') : ''; }
@@ -7456,12 +7632,27 @@ async function shareChatFile(id){
     /* guard: الكل must equal the cards drawn */
     const drawn = g.shown.length;
     document.body.setAttribute('data-pc-count-bad', (!S.type && g.typeTotal !== drawn) ? '1' : '');
+    /* the strip: what needs him, by kind. Tapping one shows only those posts. */
+    const al = alerts(), ALB = { late: 'فات ميعاد اعتمادها', risk: 'في خطر تتأخر', due: 'ميعاد اعتمادها قرب', unsent: 'اتعتمدت ولسه ماراحتش للعميل', unseen: 'جاهزة ومشفتهاش' };
+    const act = Object.keys(ALB).filter(k => al[k].length);
+    const strip = $p('#pc-alerts');
+    if (strip) strip.innerHTML = (act.length ? '<div class="pc-al-h">محتاجة منك حاجة</div>' + act.map(k => '<button class="pc-al ' + k + '" data-act="pc-only" data-kind="' + k + '">' + ALB[k] + '<i>' + al[k].length + '</i></button>').join('') : '') +
+      (S.only ? '<button class="pc-al on" data-act="pc-only" data-kind="">عارض ' + S.only.length + ' بس — ارجع للكل &#10005;</button>' : '');
+    try { window.__ntNavBadge && window.__ntNavBadge(act.reduce((n, k) => n + al[k].length, 0)); } catch(e){}
     const keepScroll = body.scrollTop;
     const caps = {}; body.querySelectorAll('.pc-cap').forEach(t => { caps[t.getAttribute('data-cap')] = t.value; });
     body.innerHTML = g.shown.length ? g.shown.map(cardHTML).join('') : '<div class="pc-state">مفيش كروت بالفلتر ده</div>';
     body.querySelectorAll('.pc-cap').forEach(t => { const k = t.getAttribute('data-cap'); if (caps[k] != null && caps[k] !== t.value){ t.value = caps[k]; capDirty(t); } });
     body.scrollTop = keepScroll;
     hydrate();
+    /* a card counts as seen once more than half of it has been on screen for a moment */
+    try {
+      if (window.IntersectionObserver && root().classList.contains('open')){
+        if (!render._io) render._io = new IntersectionObserver(es => es.forEach(en => { const id = en.target.getAttribute('data-item');
+          if (en.isIntersecting && en.intersectionRatio >= 0.5){ en.target._t = setTimeout(() => window.__pcMarkSeen(id), 700); } else clearTimeout(en.target._t); }), { root: $p('#pc-body'), threshold: [0.5] });
+        render._io.disconnect(); body.querySelectorAll('.pc-card').forEach(c => render._io.observe(c));
+      }
+    } catch(e){}
   }
 
   async function hydrate(){
@@ -7551,6 +7742,7 @@ async function shareChatFile(id){
     if (act === 'pc-type'){ S.type = b.getAttribute('data-v'); return render(); }
     if (act === 'pc-state'){ const v = b.getAttribute('data-v'); S.state = S.state === v ? '' : v; return render(); }
     if (act === 'pc-reload') return load();
+    if (act === 'pc-only'){ const k = b.getAttribute('data-kind'); S.only = k ? alerts()[k] : null; if (k){ S.type = ''; S.state = ''; } render(); const bd = $p('#pc-body'); if (bd) bd.scrollTop = 0; return; }
     if (act === 'pc-approve'){
       const r = rowOf(id); if (!r || !r.is_complete) return;
       const t = root().querySelector('[data-cap="' + id + '"]');
@@ -7619,6 +7811,16 @@ async function shareChatFile(id){
     /* test and measurement hooks: they read, they never write */
     window.__pc = function(){ const g = groups(); return { total: (S.rows || []).length, shown: g.shown.length, typeTotal: g.typeTotal, typeCount: g.typeCount,
       complete: g.complete, missing: g.missing, drawn: root().querySelectorAll('.pc-card').length, bad: document.body.getAttribute('data-pc-count-bad') || '', err: S.err }; };
+    window.__pcAlerts = alerts;
+    window.__pcRows = () => S.rows;
+    window.__pcRefresh = async function(){ try { const r = await SB.from('v_post_cards').select('*').order('publish_date'); if (!r.error && Array.isArray(r.data)){ S.rows = r.data; if (root().classList.contains('open')) render(); else { try { window.__ntNavBadge && window.__ntNavBadge(Object.values(alerts()).reduce((n, x) => n + x.length, 0)); } catch(e){} } return true; } } catch(e){} return false; };
+    window.__pcMarkSeen = function(id){ if (!seenSet[id]){ seenSet[id] = Date.now(); try { localStorage.setItem('mj_seen_posts', JSON.stringify(seenSet)); } catch(e){} } };
+    window.__pcShowOnly = async function(kind){
+      if (!S.rows){ await window.__pcRefresh(); }
+      const ids = alerts()[kind] || []; if (!ids.length) return false;
+      S.only = ids; S.type = ''; S.state = ''; if (!root().classList.contains('open')) open(); else render();
+      const bd = $p('#pc-body'); if (bd) bd.scrollTop = 0; return ids.length;
+    };
     window.__pcImg = function(){ return [].map.call(root().querySelectorAll('img[data-pcimg]'), i => ({ nw: i.naturalWidth, shown: i.style.display, w: Math.round(i.getBoundingClientRect().width) })); };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
@@ -7732,8 +7934,13 @@ function tick(){
     const lbl = mapMode ? c2.label2 : c2.label;
     const w = lbl.getWorldPosition(tmpV);
     const d2 = camera.position.distanceTo(w);
-    const k = mapMode ? clamp(d2 / 26, 0.85, 1.25) : clamp(d2 / 22, 0.34, 1.1);
-    const lw = (mapMode ? 2.5 : 1.5) * k, lh = (mapMode ? 0.76 : 0.46) * k;
+    /* a name tag is a fixed size ON THE SCREEN (26 px tall), not a size in the world: it must not grow when he zooms.
+       Closer than about 4 units it fades out altogether, so a name can never fill the phone. */
+    const pxH = mapMode ? 30 : 26, aspect = mapMode ? 2.5 / 0.76 : 1.5 / 0.46;
+    const lh = 2 * d2 * Math.tan(camera.fov * Math.PI / 360) * (pxH / window.innerHeight), lw = lh * aspect;
+    const fade = mapMode ? 1 : clamp((d2 - 4.0) / 3.0, 0, 1);
+    try { lbl.material.transparent = true; lbl.material.opacity = fade; } catch(e){}
+    if (fade <= 0.03) continue;
     { const ps = (lbl.parent && lbl.parent.scale.x) || 1; lbl.scale.set(lw / ps, lh / ps, 1); }   /* the figure is scaled; the tag is not */
     const pr = w.clone().project(camera);
     cand.push({ lbl, d: d2, z: pr.z, x: (pr.x * 0.5 + 0.5) * window.innerWidth, y: (-pr.y * 0.5 + 0.5) * window.innerHeight, w: lw, h: lh });
@@ -8487,6 +8694,8 @@ window.__app = {
 #pc-top b{font-size:15px;flex:1}
 #pc-count{font-size:11px;color:var(--mut)}
 #pc-close{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:#fff;font-size:16px}
+#pc-alerts{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 0;align-items:center} #pc-alerts:empty{display:none}
+.pc-al-h{width:100%;font-size:11px;color:var(--mut)} .pc-al{min-height:40px;border-radius:999px;border:1px solid rgba(240,162,58,.5);background:rgba(240,162,58,.12);color:#fff;font-size:12px;font-weight:700;padding:6px 12px} .pc-al.late{border-color:rgba(226,86,74,.7);background:rgba(226,86,74,.18)} .pc-al.on{border-color:var(--gold);background:var(--goldsoft)} .pc-al i{font-style:normal;opacity:.8;margin-inline-start:6px}
 #pc-chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 6px}
 #pc-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 12px calc(env(safe-area-inset-bottom,0px) + 28px)}
 .pc-chip{flex:0 0 auto;min-height:40px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:999px;color:#c6d6e8;font-size:12.5px;padding:6px 13px;font-weight:700}
@@ -8537,6 +8746,8 @@ window.__app = {
   background:rgba(11,28,50,.97);border:1px solid rgba(230,182,76,.5);box-shadow:0 12px 30px rgba(0,0,0,.5);transform:translateY(-140%);opacity:0;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .28s;pointer-events:none}
 #nt-banner.show{transform:none;opacity:1;pointer-events:auto}
 .nt-ic{flex:0 0 40px;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:rgba(47,191,113,.2);color:#6fe3a2}
+.nav-n{position:absolute;top:2px;inset-inline-end:8px;min-width:16px;height:16px;border-radius:8px;padding:0 4px;background:#e2564a;color:#fff;font-size:9.5px;font-weight:800;text-decoration:none;display:none;place-items:center} #bottomnav .nav{position:relative}
+.nt-ic.alert{background:rgba(240,162,58,.2);color:var(--warn)}
 .nt-ic.delivery{background:rgba(230,182,76,.2);color:var(--gold)}
 .nt-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px} .nt-tx b{font-size:13.5px} .nt-tx span{font-size:12px;color:var(--mut2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .nt-tx small{font-size:10.5px;color:var(--mut)}
 .nt-mute{font-size:10px;color:var(--warn);font-style:normal}
@@ -8563,7 +8774,10 @@ window.__app = {
 #cv-voice{position:absolute;left:0;right:0;bottom:0;z-index:5;background:#0b1f3a;border-top:1px solid rgba(230,182,76,.4);border-radius:18px 18px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 16px);transform:translateY(110%);transition:transform .25s;max-height:75%;overflow:auto;box-shadow:0 -14px 34px rgba(0,0,0,.5)}
 #cv-voice.open{transform:none}
 .vp-h{display:flex;align-items:center;margin-bottom:8px} .vp-h b{flex:1;font-size:14.5px} .vp-x{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:transparent;color:#fff}
-.vp-row{display:flex;align-items:center;justify-content:space-between;min-height:48px;font-size:13.5px} .vp-row input{width:26px;height:26px}
+.vp-row{display:flex;align-items:center;justify-content:space-between;min-height:48px;font-size:13.5px} .vp-row input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:0 0 auto;width:54px;height:32px;border-radius:16px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);position:relative;margin:0;transition:background .2s}
+.vp-row input[type=checkbox]::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:inset-inline-start .2s,background .2s}
+.vp-row input[type=checkbox]:checked{background:linear-gradient(150deg,var(--gold),var(--gold2));border-color:var(--gold)}
+.vp-row input[type=checkbox]:checked::after{inset-inline-start:25px;background:#1a1204}
 .vp-lab{display:block;margin:10px 0 4px;font-size:11.5px;color:var(--mut)} .vp-lab i{font-style:normal;color:var(--mut2);margin-inline-start:6px}
 #cv-voice select{width:100%;min-height:46px;border-radius:12px;background:rgba(255,255,255,.06);color:#fff;border:1px solid rgba(255,255,255,.16);font-size:15px;padding:0 10px}
 #cv-voice input[type=range]{width:100%;height:36px}
