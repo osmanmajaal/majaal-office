@@ -923,10 +923,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261215-2022-v6walk47"></script>
-<script src="sync-core.js?v=mj-20261215-2022-v6walk47"></script>
-<script src="v5-core.js?v=mj-20261215-2022-v6walk47"></script>
-<script src="v5-ui.js?v=mj-20261215-2022-v6walk47"></script>
+<script src="supabase.js?v=mj-20261215-2030-v6hire48"></script>
+<script src="sync-core.js?v=mj-20261215-2030-v6hire48"></script>
+<script src="v5-core.js?v=mj-20261215-2030-v6hire48"></script>
+<script src="v5-ui.js?v=mj-20261215-2030-v6hire48"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1029,7 +1029,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-2022-v6walk47">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-2030-v6hire48">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1616,7 +1616,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-2022-v6walk47';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-2030-v6hire48';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1646,6 +1646,9 @@ const mapDeliv = r => {
   /* the file columns are read but kept OFF the object on purpose: the sync writer puts every
      unknown key into the row's `data` jsonb, and a non-enumerable property is invisible to it
      and to the diff, so nothing gets rewritten because of a read. */
+  try {
+    Object.defineProperty(o, '_createdAt', { enumerable:false, configurable:true, value: r.created_at || '' });
+  } catch(e){}
   try {
     Object.defineProperty(o, '_file', { enumerable:false, configurable:true, value:{
       path: r.file_path || '', name: r.file_name || '', mime: r.file_mime || '', size: Number(r.file_size) || 0
@@ -5823,6 +5826,13 @@ function lbDayMs(d){
   if (!m) return 0;
   return Date.UTC(+m[1], +m[2] - 1, +m[3], 23, 59, 59);
 }
+/* When did this file actually arrive? created_at is the real instant; the date column is only a day,
+   and reading it as 23:59:59 is what made a tap at 10:09 look older than a delivery at 09:30. */
+function lbDelivMs(row){
+  const t = Date.parse(String((row && row._createdAt) || ''));
+  if (!isNaN(t) && t) return t;
+  return lbDayMs(row && row.date);
+}
 function lbWaiting(st, latestMs){
   if (!st || st.state !== 'changes' || !st.at || !latestMs) return st;
   if (latestMs > st.at){ st.wasChanges = true; st.state = 'waiting'; }
@@ -5909,7 +5919,7 @@ function lbEntries(a){
   const rows = (DB.deliveries || []).filter(function(d){ return d && d.accountId === a.id; });
   const used = {};
   rows.filter(function(d){ return dvIsPlan(d); }).forEach(function(p){
-    const st = lbWaiting(lbPlanState(a, p), lbDayMs(p.date));
+    const st = lbWaiting(lbPlanState(a, p), lbDelivMs(p));
     out.push({ kind:'plan', a:a, id:p.id, row:p, date:(p.date || ''),
       label:'بلان المحتوى', title:(p.title || ''),
       old:(String(p.stage || '') === 'superseded' || !!p.superseded_by),
@@ -5941,7 +5951,7 @@ function lbEntries(a){
       return String(y.date || '').localeCompare(String(x.date || '')) || String(y.id).localeCompare(String(x.id));
     });
     const cur = list[0];
-    const latest = list.reduce(function(m, p){ return Math.max(m, lbDayMs(p.date)); }, 0);
+    const latest = list.reduce(function(m, p){ return Math.max(m, lbDelivMs(p)); }, 0);
     const st = lbPieceState(list, latest, function(){
       return (LB_SENDABLE.indexOf(String(cur.status)) >= 0 || String(cur.status) === 'draft')
         ? { state:'approved', src:'default', note:'' }
@@ -5977,12 +5987,28 @@ function lbAll(){
    ده اللي بيخلي الكتابة في البحث فورية مهما كبرت الداتا. */
 function lbSig(){
   let n = 0, h = 0;
+  /* Fold the CHARACTERS in, not their lengths. The old key summed String(x).length, so a verdict moving
+     between two states of the same length — approved and rejected are both 8, changes and waiting are
+     both 7 — hashed identically and the library kept showing the old state after the decision landed.
+     A verdict arriving on a message row was invisible for the same reason: it changes no delivery row
+     and no message count. Both are folded in now. */
+  const add = function(v){
+    const t = String(v == null ? '' : v);
+    for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0;
+    h = (h * 31 + t.length) | 0;
+  };
   const ac = (DB.accounts || []).length, dv = (DB.deliveries || []).length;
   (DB.deliveries || []).forEach(function(d){
     n++;
-    h = (h * 31 + String((d && d.status) || '').length + String((d && d.date) || '').length + String((d && d.verdict && d.verdict.state) || '').length) | 0;
+    add(d && d.status); add(d && d.date);
+    add(d && d.verdict && d.verdict.state); add(d && d.piece);
   });
-  (DB.people || []).forEach(function(p){ n += ((p && p.chat) || []).length; });
+  (DB.people || []).forEach(function(p){
+    (p && p.chat || []).forEach(function(m){
+      n++;
+      add(m && m.verdict && m.verdict.state); add(m && m.piece);
+    });
+  });
   return ac + ':' + dv + ':' + n + ':' + h;
 }
 function lbAllCached(){
@@ -12647,5 +12673,7 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261215-2030-v6hire48">
+<script src="mh-hire.js?v=mj-20261215-2030-v6hire48"></script>
 </body>
 </html>
