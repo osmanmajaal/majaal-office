@@ -1,0 +1,313 @@
+/* Majaal office v5 — data layer.
+   No DOM, no fetch, no rendering. It takes the app's own DB object and the
+   v_post_cards rows and answers questions about them.
+   The rule this file exists to enforce: a number is either computed from real
+   rows or it is reported as missing. There is no third state. */
+(function (root) {
+  'use strict';
+
+  /* ---------------- time ---------------- */
+  const pad2 = n => (n < 10 ? '0' : '') + n;
+  const iso = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  const day = (offset) => { const d = new Date(); d.setDate(d.getDate() + (offset || 0)); return iso(d); };
+  const monthKey = () => iso(new Date()).slice(0, 7);
+  const dOnly = v => String(v || '').slice(0, 10);
+  const fmtDay = v => { const p = dOnly(v).split('-'); return p.length === 3 ? p[2] + '/' + p[1] : '—'; };
+  const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  const dayName = v => { const d = new Date(dOnly(v) + 'T12:00:00'); return isNaN(d) ? '' : DAYS[d.getDay()]; };
+  const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  const fmtMonth = mk => { const p = String(mk).split('-'); return MONTHS[(Number(p[1]) || 1) - 1] || mk; };
+  const mins = (fromMs, nowMs) => Math.max(0, Math.round(((nowMs || Date.now()) - fromMs) / 60000));
+  function ago(m, unit) {
+    if (m == null) return '—';
+    if (m < 1) return 'لسه';
+    if (m < 60) return m + ' دقيقة';
+    const h = Math.floor(m / 60), d = Math.floor(h / 24);
+    if (d >= 1) return d + (d === 1 ? ' يوم' : d === 2 ? ' يومين' : ' أيام');
+    return h + (h === 1 ? ' ساعة' : h === 2 ? ' ساعتين' : ' ساعات');
+  }
+
+  /* ---------------- enums copied from the app, not invented ---------------- */
+  const TASK_ST = { new: 'جديد', doing: 'شغال', review: 'مراجعة', done: 'خلص' };
+  const DELIV_ST = { draft: 'مسودة', review: 'مراجعة', approved: 'معتمد', ready: 'جاهز', rejected: 'مرفوض', sent: 'اتبعت' };
+  const POST_TYPES = { post: 'بوست', story: 'ستوري', reel: 'ريل', report: 'تقرير' };
+
+  /* the five steps he named. The first three have a column behind them today;
+     استلمت and اتنشر do not exist anywhere in the schema yet, so they are
+     declared with has:false and render as بيتسجل instead of as an empty tick. */
+  const STEPS = [
+    { k: 'made',  l: 'اتعمل',  has: true,  from: 'card.design_status / card.content_status' },
+    { k: 'ready', l: 'جاهز',   has: true,  from: 'card.design_status=ready + content_status=ready' },
+    { k: 'sent',  l: 'اتبعت',  has: true,  from: 'deliveries.status=sent' },
+    { k: 'ack',   l: 'استلمت', has: false, from: 'needs deliveries.ack_at — not in the schema' },
+    { k: 'pub',   l: 'اتنشر',  has: false, from: 'needs deliveries.published_at — not in the schema' }
+  ];
+  const NODATA_FROM = 3;
+
+  /* ---------------- context ---------------- */
+  function ctx(input) {
+    const i = input || {};
+    const DB = i.DB || {};
+    return {
+      people: DB.people || [],
+      accounts: DB.accounts || [],
+      tasks: DB.tasks || [],
+      deliveries: DB.deliveries || [],
+      depts: (DB.depts && DB.depts.length) ? DB.depts : FALLBACK_DEPTS,
+      deptOf: DB.deptOf || {},
+      cards: i.cards || [],
+      me: i.me || null,
+      now: i.now || Date.now(),
+      today: i.today || iso(new Date()),
+      month: i.month || monthKey(),
+      /* the app's own test for "he wrote it". Reused, never re-invented. */
+      isMine: i.isMine || defaultIsMine(i.me || null)
+    };
+  }
+  function defaultIsMine(me) {
+    return function (m) {
+      if (!m) return false;
+      if (m.author && me && me.username) return m.author === me.username;
+      if (m.senderId && me && me.id) return m.senderId === me.id;
+      return m.who === 'me';
+    };
+  }
+
+  const FALLBACK_DEPTS = [
+    { id: 'ops',    name: 'التشغيل',  manager: null },
+    { id: 'creative', name: 'الإبداع', manager: null },
+    { id: 'perf',   name: 'الأداء',   manager: null },
+    { id: 'accounts', name: 'الحسابات', manager: null },
+    { id: 'sales',  name: 'المبيعات', manager: null },
+    { id: 'hr',     name: 'الموارد البشرية', manager: null }
+  ];
+
+  /* ---------------- post cards ---------------- */
+  const cardReady = c => !!(c && c.design_status === 'ready' && c.content_status === 'ready');
+  const cardStarted = c => !!(c && (c.design_status || c.content_status));
+  const cardMissing = c => {
+    if (!c) return [];
+    const out = [];
+    if (c.design_status !== 'ready') out.push('تصميم');
+    if (c.content_status !== 'ready') out.push('كابشن');
+    return out;
+  };
+
+  function posts(c, mk) {
+    const month = mk || c.month;
+    const list = c.cards.filter(x => dOnly(x.publish_date).slice(0, 7) === month);
+    const byType = {};
+    list.forEach(x => {
+      const k = x.item_type || 'post';
+      (byType[k] = byType[k] || { key: k, label: POST_TYPES[k] || k, total: 0, ready: 0 })
+        .total++;
+      if (cardReady(x)) byType[k].ready++;
+    });
+    const types = Object.keys(byType).map(k => byType[k]).sort((a, b) => b.total - a.total);
+    const todays = list.filter(x => dOnly(x.publish_date) === c.today);
+    const upcoming = list
+      .filter(x => dOnly(x.publish_date) >= c.today)
+      .sort((a, b) => dOnly(a.publish_date).localeCompare(dOnly(b.publish_date)) || (Number(a.item_no) || 0) - (Number(b.item_no) || 0));
+    const worst = types.filter(t => t.ready === 0).sort((a, b) => b.total - a.total)[0] || null;
+    return {
+      month, list, types,
+      total: list.length,
+      ready: list.filter(cardReady).length,
+      short: list.filter(x => !cardReady(x)).length,
+      today: todays.length,
+      todayItems: todays,
+      upcoming: upcoming.slice(0, 4),
+      worst,
+      /* coverage: a type with nothing ready is the sentence he needs */
+      headline: !list.length ? 'مفيش خطة منشورة للشهر ده'
+        : worst ? ('كل اللي مستني في ' + worst.label + ' — ' + worst.total + ' عنصر ومفيش واحد جاهز')
+        : (list.filter(cardReady).length + ' من ' + list.length + ' جاهز')
+    };
+  }
+
+  /* ---------------- ladder ---------------- */
+  function ladder(card, deliv) {
+    let step = -1;
+    if (cardStarted(card)) step = 0;
+    if (cardReady(card)) step = 1;
+    if (deliv && (deliv.status === 'sent')) step = 2;
+    /* steps 3 and 4 stay unreachable on purpose: no column to read */
+    return { step, steps: STEPS, nodataFrom: NODATA_FROM };
+  }
+
+  /* ---------------- deliveries ---------------- */
+  function delivFor(c, card) {
+    if (!card) return null;
+    return c.deliveries.find(d => d.taskId && d.taskId === card.item_id)
+        || c.deliveries.find(d => d.id && d.id === card.item_id)
+        || null;
+  }
+  function dayItems(c, isoDay) {
+    return c.cards
+      .filter(x => dOnly(x.publish_date) === isoDay)
+      .sort((a, b) => (Number(a.item_no) || 0) - (Number(b.item_no) || 0))
+      .map(card => ({ card, deliv: delivFor(c, card), lad: ladder(card, delivFor(c, card)), missing: cardMissing(card) }));
+  }
+  function deliveries(c) {
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+      const d = day(i);
+      const items = dayItems(c, d);
+      if (items.length) days.push({ date: d, name: dayName(d), items, ready: items.filter(x => cardReady(x.card)).length });
+    }
+    const weekCards = days.reduce((n, d) => n + d.items.length, 0);
+    const weekReady = days.reduce((n, d) => n + d.ready, 0);
+    return {
+      days,
+      todayItems: (days.find(d => d.date === c.today) || { items: [] }).items,
+      weekCards, weekReady,
+      weekShort: weekCards - weekReady,
+      /* the two stages with no data behind them, stated once, plainly */
+      unrecorded: ['استلمت', 'اتنشر']
+    };
+  }
+
+  /* ---------------- late work ---------------- */
+  function late(c) {
+    const open = c.tasks.filter(t => t.status !== 'done');
+    const withDue = open.filter(t => dOnly(t.due));
+    const lateTasks = withDue
+      .filter(t => dOnly(t.due) < c.today)
+      .map(t => ({ t, days: Math.round((new Date(c.today) - new Date(dOnly(t.due))) / 86400000) }))
+      .sort((a, b) => b.days - a.days);
+    const latePlan = c.cards
+      .filter(x => dOnly(x.publish_date) < c.today && !cardReady(x))
+      .map(x => ({ card: x, days: Math.round((new Date(c.today) - new Date(dOnly(x.publish_date))) / 86400000) }))
+      .sort((a, b) => b.days - a.days);
+    const coverage = open.length ? withDue.length / open.length : 1;
+    return {
+      openCount: open.length,
+      withDue: withDue.length,
+      lateTasks, latePlan,
+      lateCount: lateTasks.length,
+      /* below half the open tasks carrying a due date the report cannot claim
+         "everything is on time", so it says بيتسجل and shows the coverage */
+      trustworthy: coverage >= 0.5,
+      coverage,
+      coverageLine: withDue.length + ' تاسكات من ' + open.length + ' عندها ميعاد'
+    };
+  }
+
+  /* ---------------- waiting on him ---------------- */
+  function waiting(c) {
+    const out = [];
+    c.people.forEach(p => {
+      const chat = (p.chat || []).filter(m => m && m.who !== 'sys');
+      if (!chat.length) return;
+      const last = chat[chat.length - 1];
+      if (c.isMine(last)) return;             /* he spoke last: it is on them */
+      const ts = Number(last.ts) || Date.parse(last.ts) || 0;
+      if (!ts) return;
+      out.push({
+        personId: p.id, name: p.name, role: p.role,
+        since: ts, minutes: mins(ts, c.now),
+        text: String(last.text || '').slice(0, 90),
+        sys: !!last.taskId
+      });
+    });
+    out.sort((a, b) => b.minutes - a.minutes);
+    return {
+      count: out.length,
+      oldest: out[0] || null,
+      list: out,
+      /* what the number is and is not, in his words */
+      scope: 'أسئلة التطبيق بس'
+    };
+  }
+
+  /* ---------------- money ---------------- */
+  function money(c) {
+    const rows = c.accounts.map(a => ({
+      id: a.id, name: a.name, fee: Number(a.fee) || 0,
+      status: a.status || '', platforms: a.platforms || []
+    })).sort((a, b) => b.fee - a.fee);
+    const withFee = rows.filter(r => r.fee > 0);
+    return {
+      rows, withFee,
+      total: withFee.reduce((n, r) => n + r.fee, 0),
+      noFee: rows.filter(r => !r.fee).length,
+      label: 'المتعاقد عليه',
+      /* the honest footer: this is what is agreed, not what came in */
+      note: 'أرقام التعاقد بس. التحصيل والمصروف محتاجين جدولين مش موجودين.'
+    };
+  }
+
+  /* ---------------- departments ---------------- */
+  const DEPT_REPORTS = [
+    { id: 'posts',   dept: 'ops',      name: 'تقرير البوستات',      sub: 'الجاهز والناقص في خطة الشهر',      state: 'ready' },
+    { id: 'deliv',   dept: 'ops',      name: 'تقرير التسليمات',      sub: 'إيه اللي اتبعت وإيه اللي لسه',     state: 'ready' },
+    { id: 'late',    dept: 'ops',      name: 'تقرير الشغل المتأخر',  sub: 'تاسكات عدّت ميعادها',              state: 'ready' },
+    { id: 'replies', dept: 'ops',      name: 'تقرير ردودي',          sub: 'وقت ردك على أسئلة الفريق',         state: 'new' },
+    { id: 'media',   dept: 'ops',      name: 'تقرير المصروف الإعلامي', sub: 'محتاج ميزانية لكل حملة',         state: 'need' },
+    { id: 'money',   dept: 'accounts', name: 'تقرير الفلوس',         sub: 'المتعاقد عليه لكل عميل',           state: 'partial' },
+    { id: 'collect', dept: 'accounts', name: 'تقرير التحصيل',        sub: 'المستحق والمدفوع',                 state: 'need' },
+    { id: 'expenses', dept: 'accounts', name: 'تقرير المصروفات',     sub: 'محتاج تسجيل المصاريف',             state: 'need' },
+    { id: 'devwork', dept: 'creative', name: 'تقرير شغل الإبداع',    sub: 'نفس محرك المتأخرات مفلتر',         state: 'ready' },
+    { id: 'sales',   dept: 'sales',    name: 'تقرير المبيعات',       sub: 'محتاج صفقات بأرقام',               state: 'need' },
+    { id: 'leads',   dept: 'sales',    name: 'تقرير العملاء المحتملين', sub: 'الليدز اللي دخلت',              state: 'ready' }
+  ];
+  const REPORT_STATE = {
+    ready:   { l: 'بيشتغل',  c: 'ok' },
+    partial: { l: 'جزئي',    c: 'warn' },
+    new:     { l: 'جديد',    c: 'new' },
+    need:    { l: 'محتاج بيانات', c: 'grey' }
+  };
+  function reportsOf(deptId) {
+    return DEPT_REPORTS.filter(r => r.dept === deptId)
+      .map(r => Object.assign({}, r, { st: REPORT_STATE[r.state] || REPORT_STATE.need }));
+  }
+
+  function departments(c) {
+    /* one rule for the late number everywhere: if the due dates do not cover half the
+       open tasks, no screen gets to print a confident late count. */
+    const openAll = c.tasks.filter(t => t.status !== 'done');
+    const dueAll = openAll.filter(t => dOnly(t.due));
+    const canCountLate = openAll.length ? (dueAll.length / openAll.length) >= 0.5 : true;
+    return c.depts.map(d => {
+      const seats = c.people.filter(p => (c.deptOf[p.id] || p._dept || '') === d.id);
+      const open = c.tasks.filter(t => t.status !== 'done' && seats.some(s => s.id === t.person));
+      const lateN = open.filter(t => dOnly(t.due) && dOnly(t.due) < c.today).length;
+      const reps = reportsOf(d.id);
+      return {
+        id: d.id, name: d.name, manager: d.manager || null,
+        seats, open: open.length, late: canCountLate ? lateN : null, lateCounted: canCountLate,
+        reports: reps,
+        reportsLive: reps.filter(r => r.state === 'ready').length,
+        reportsNeed: reps.filter(r => r.state === 'need').length
+      };
+    }).filter(d => d.seats.length || d.reports.length);
+  }
+
+  /* ---------------- home ---------------- */
+  function home(c) {
+    const p = posts(c), w = waiting(c), l = late(c);
+    return {
+      posts: p, waiting: w, late: l,
+      today: {
+        cards: p.today,
+        waiting: w.count,
+        late: l.lateCount,
+        sent: c.deliveries.filter(d => d.status === 'sent' && dOnly(d.date) === c.today).length
+      },
+      strip: [
+        { k: 'today',  v: p.today,        l: 'النهاردة',      cls: p.today ? 'g' : 'k' },
+        { k: 'wait',   v: w.count,        l: 'مستني منك',     cls: w.count ? 'w' : 'k' },
+        { k: 'late',   v: l.trustworthy ? l.lateCount : 'بيتسجل', l: 'متأخر',
+          cls: !l.trustworthy ? 'w' : l.lateCount ? 'r' : 'k' },
+        { k: 'short',  v: p.short,        l: 'ناقص',          cls: p.short ? 'w' : 'k' }
+      ]
+    };
+  }
+
+  root.V5 = {
+    ctx, posts, ladder, deliveries, dayItems, delivFor, late, waiting, money,
+    departments, reportsOf, home,
+    STEPS, NODATA_FROM, DEPT_REPORTS, REPORT_STATE, POST_TYPES, TASK_ST, DELIV_ST,
+    util: { iso, day, monthKey, dOnly, fmtDay, dayName, fmtMonth, ago, mins, cardReady, cardStarted, cardMissing, DAYS }
+  };
+})(window);
