@@ -58,11 +58,11 @@ body.v5-on #bottomnav{display:none}
   /* clears #cam-reset (bottom 74 + 34 high) and #toast (76 + 35) which live in this band */
   bottom:calc(env(safe-area-inset-bottom,0px) + 118px)}
 .v5-hud.on{display:block}
-.v5-strip{display:flex; background:rgba(11,20,32,.82); backdrop-filter:blur(16px);
+.v5-strip{display:flex; align-items:stretch; min-height:70px; background:rgba(11,20,32,.82); backdrop-filter:blur(16px);
   border:1px solid rgba(255,255,255,.09); border-radius:var(--r); overflow:hidden;
   box-shadow:0 12px 30px rgba(0,0,0,.42)}
-.v5-strip button{flex:1 1 0; min-width:0; padding:9px 4px 12px; display:flex; flex-direction:column;
-  align-items:center; gap:1px; position:relative}
+.v5-strip button{flex:1 1 0; min-width:0; padding:9px 4px; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:1px; position:relative}
 .v5-strip button+button::before{content:''; position:absolute; right:0; top:22%; height:56%; width:1px; background:rgba(255,255,255,.08)}
 .v5-strip b{font-size:20px; font-weight:700; line-height:1.1; font-variant-numeric:tabular-nums}
 .v5-strip b.txt{font-size:13px; line-height:1.55}
@@ -90,7 +90,7 @@ body.v5-on #bottomnav{display:none}
 .v5-row:active{background:rgba(255,255,255,.03)}
 .v5-row .main{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px; overflow:hidden}
 .v5-row .t{display:block; width:100%; font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.v5-row .s{display:block; width:100%; font-size:12px; color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5-row .s{display:block; width:100%; font-size:12.5px; line-height:1.5; color:var(--mut); white-space:normal; overflow-wrap:anywhere}
 .v5-row .end{flex:0 0 auto; max-width:44%; text-align:left; display:flex; flex-direction:column; align-items:flex-end; gap:4px}
 .v5-row .end b{font-size:14px; font-weight:700; font-variant-numeric:tabular-nums}
 .v5-row .arw{color:var(--dim); font-size:15px; flex:0 0 auto}
@@ -109,7 +109,7 @@ body.v5-on #bottomnav{display:none}
 .v5-ladder{display:flex; align-items:flex-start; padding:12px 4px 7px; position:relative}
 .v5-ladder .step{flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; gap:6px; position:relative}
 .v5-ladder .step::before{content:''; position:absolute; top:8px; right:50%; width:100%; height:2px; background:rgba(255,255,255,.16)}
-.v5-ladder .step:first-child::before{display:none}
+.v5-ladder .step:last-child::before{display:none}
 .v5-ladder .step.done::before{background:rgba(230,182,76,.55)}
 .v5-ladder .dot{width:16px; height:16px; border-radius:50%; background:var(--navy3); border:2px solid rgba(255,255,255,.16);
   position:relative; z-index:1; display:flex; align-items:center; justify-content:center; font-size:9px; color:#0b1420; font-weight:800}
@@ -159,7 +159,9 @@ body.v5-on #bottomnav{display:none}
 
 /* ---- department screen: who is in it, what it owes ---- */
 .v5-seats{display:flex; flex-direction:column; gap:2px}
-.v5-seat{display:flex; align-items:center; gap:10px; padding:10px 2px}
+.v5-seat{display:flex; align-items:center; gap:10px; padding:10px 2px; width:100%; text-align:right}
+.v5-seat:active{background:rgba(255,255,255,.04); border-radius:10px}
+.v5-seat .go{flex:0 0 auto; color:var(--dim); font-size:15px}
 .v5-seat+.v5-seat{border-top:1px solid var(--line)}
 .v5-seat .av{width:34px; height:34px; border-radius:11px; background:var(--navy3); flex:0 0 auto;
   display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; color:var(--gold)}
@@ -205,3 +207,51 @@ body.v5-on #bottomnav{display:none}
 @media (prefers-reduced-motion:no-preference){
   .v5-scr{scroll-behavior:smooth}
 }
+
+/* ---- post card: captions, copy, blockers ---- */
+.v5-ptype{flex:0 0 auto; padding:3px 9px; border-radius:8px; background:rgba(230,182,76,.14);
+  color:var(--gold); font-size:11px; font-weight:700; white-space:nowrap}
+.v5-blocker{background:rgba(226,86,74,.10); border:1px solid rgba(226,86,74,.38); border-radius:var(--r);
+  padding:13px 14px; margin-top:10px}
+.v5-blocker .hd{font-size:13.5px; font-weight:800; color:#f0857b; margin-bottom:5px}
+.v5-blocker .tx{font-size:12.5px; color:#e6b3ae; line-height:1.65}
+.v5-seg{display:flex; gap:6px; margin-bottom:10px}
+.v5-seg button{flex:1 1 0; min-width:0; height:32px; border-radius:10px; background:rgba(255,255,255,.05);
+  color:var(--mut); font-size:12.5px; font-weight:600; white-space:nowrap}
+.v5-seg button.on{background:rgba(230,182,76,.16); color:var(--gold)}
+.v5-seg button .n{font-size:10.5px; opacity:.7; margin-inline-start:3px}
+.v5-cap-tx{white-space:pre-wrap; overflow-wrap:anywhere; font-size:13.5px; line-height:1.8; color:var(--txt);
+  background:rgba(255,255,255,.035); border:1px solid var(--line); border-radius:12px;
+  padding:11px 12px; max-height:240px; overflow-y:auto}
+.v5-cap-foot{display:flex; align-items:center; gap:10px; margin-top:10px}
+.v5-count{font-size:11.5px; color:var(--mut2); font-variant-numeric:tabular-nums}
+.v5-count.over{color:#f0857b; font-weight:700}
+.v5-copy{margin-inline-start:auto; height:34px; padding:0 16px; border-radius:11px;
+  background:var(--gold); color:#0b1420; font-size:13px; font-weight:700; white-space:nowrap}
+.v5-copy[disabled]{background:rgba(255,255,255,.07); color:var(--mut2)}
+.v5-toast{position:fixed; left:50%; transform:translate(-50%,10px); z-index:60; opacity:0;
+  bottom:calc(env(safe-area-inset-bottom,0px) + 186px); background:rgba(11,28,50,.98);
+  border:1px solid rgba(230,182,76,.45); color:#fff; padding:10px 16px; border-radius:999px;
+  font-size:12.5px; pointer-events:none; transition:.2s; max-width:88vw; text-align:center;
+  box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.v5-toast.on{opacity:1; transform:translate(-50%,0)}
+.v5-toast.bad{border-color:rgba(226,86,74,.6)}
+
+.v5-seg button.miss{color:var(--mut2); background:rgba(255,255,255,.03); border:1px dashed rgba(147,168,194,.28)}
+.v5-seg button.miss.on{color:var(--mut); background:rgba(147,168,194,.10); border-color:rgba(147,168,194,.42)}
+.v5-seg button .n{font-size:10.5px; opacity:.7; margin-inline-start:3px}
+.v5-cap-empty{border:1px dashed rgba(147,168,194,.28); border-radius:12px; padding:14px}
+.v5-cap-empty .t{font-size:13px; font-weight:600; color:var(--txt); margin-bottom:5px}
+.v5-cap-empty .s{font-size:12px; color:var(--mut); line-height:1.65}
+
+.v5-strip .sub{font-size:9px; line-height:1.35; color:var(--mut2); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
+.v5-copy.ghost{background:rgba(255,255,255,.07); color:var(--txt)}
+.v5-copy.ghost[disabled]{background:rgba(255,255,255,.04); color:var(--mut2)}
+
+/* the design itself, at the item's own ratio */
+.v5-shot{position:relative; width:100%; background:rgba(255,255,255,.04); border:1px solid var(--line);
+  border-radius:14px; overflow:hidden; display:grid; place-items:center; margin-top:10px}
+.v5-shot-img{width:100%; height:100%; object-fit:contain; display:block; background:#0a1420}
+.v5-shot-msg{font-size:12px; color:var(--mut2); padding:0 16px; text-align:center; line-height:1.6}
+
+.v5-shot-vid{width:100%; height:100%; object-fit:contain; display:block; background:#0a1420}
