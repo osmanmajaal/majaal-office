@@ -94,7 +94,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 #loading p{margin:0;font-size:12px;color:#93a8c4}
 
 /* ---------- sheet ---------- */
-#sheet{position:fixed;left:0;right:0;bottom:0;z-index:40;max-height:68vh;display:flex;flex-direction:column;
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:60;   /* above the drawer (50): a person sheet opened from the drawer must be visible */max-height:68vh;display:flex;flex-direction:column;
   background:linear-gradient(180deg,#102746,#0a1a30);border-top:1px solid rgba(230,182,76,.32);
   border-radius:22px 22px 0 0;box-shadow:0 -16px 44px rgba(0,0,0,.5);
   transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
@@ -1057,7 +1057,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0344-a41337';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0347-26b4ec';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
