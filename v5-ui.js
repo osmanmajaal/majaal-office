@@ -20,6 +20,7 @@
     report: { t: 'تقرير', sub: '' },
     post:   { t: 'عنصر', sub: '' },
     reports:{ t: 'التقارير', sub: 'إيه اللي بيشتغل وإيه اللي محتاج بيانات' },
+    chats:{ t: 'المحادثات', sub: 'كل حد في سطر، والمحادثة واحدة' },
     managers:{ t: 'المديرين', sub: '' }
   };
 
@@ -297,6 +298,32 @@
 
     if (!anyMgr) out += '<div class="v5-note">مفيش قسم متسجل عليه مديره. الأرقام هنا من الشغل نفسه، والاسم بيتكتب أول ما يتسجل.</div>';
     out += '<div class="v5-note">ده عرض على الأقسام كلها، مش قسم. المدير بيمسك قسم، فمكانه هنا مش جوه قسم.</div>';
+    return out;
+  }
+
+  /* ---------- screen: every conversation ----------
+     He asked for a place to open the chat from, without going through a department or a card first.
+     One row per person, the same conversation the department screen shows, and the tap opens it. */
+  function scrChats(c, h) {
+    const ch = h.chats;
+    let out = '<div class="v5-kpis">' +
+      kpi('في الفريق', ch.total, '') +
+      kpi('مستنية ردك', ch.waiting, '') +
+      '</div>';
+    out += '<div class="v5-sec">كل المحادثات<span class="ln"></span><span class="n">' + ch.total + '</span></div>';
+    out += '<div class="v5-rows">' + ch.rows.map(r => {
+      const role = r.roleAr || ((root.V5.ROLE_AR || {})[r.role] || '');
+      const when = r.minutes == null ? '' : U.ago(r.minutes);
+      const line = r.text || (r.hasFile ? 'ملف' : '');
+      const inner = avatarHTML({ id: r.personId, name: r.name }) +
+        '<span class="nm"><b>' + esc(r.name) + (role ? ' · ' + esc(role) : '') + '</b>' +
+        '<span>' + (line ? (r.mine ? 'إنت: ' : '') + esc(line) : 'مفيش رسائل') + '</span></span>' +
+        '<span class="st">' + (r.waiting ? '<span class="v5-pill warn">مستني ردك</span>' : '<span class="st-when">' + esc(when) + '</span>') + '</span>' +
+        '<span class="go" aria-hidden="true"></span>';
+      return seatHTML(r.personId, inner);
+    }).join('') + '</div>';
+    if (!ch.total) out += '<div class="v5-card"><div class="why">مفيش حد في الفريق لسه.</div></div>';
+    out += '<div class="v5-note">دي نفس المحادثة اللي بتفتح من القسم ومن الكارت — مفيش محادثة تانية.</div>';
     return out;
   }
 
@@ -654,13 +681,18 @@
     const p = ((db && db.people) || []).find(x => x && (x.id === id || x.person_id === id));
     return p ? String(p.name || p.display_name || '').trim() : '';
   }
+  /* A NOTE NAMES THE PERSON WHO WROTE IT. A role is not a person: «فريق مجال» next to a note reads as the
+     system talking, which is the defect he reported. So the order is: the name on the row, then the person
+     that row points at, then - and only then - an honest statement that the row does not say who wrote it.
+     A client or his own note still reads «إنت», because that is a person he knows. */
   function noteWho(n){
     const nm = n.author_name || personName(n.author_person_id || n.author_id || n.person_id);
     if (nm) return String(nm);
     const k = String(n.author_kind || '');
-    if (ROLE_AR[k]) return ROLE_AR[k];
     if (k === 'user' || k === 'owner' || k === 'client') return 'إنت';
-    return 'مش معروف';
+    const role = ROLE_AR[k];
+    if (role) return role + ' — الاسم مش متسجل على الملاحظة';
+    return 'مش متسجل مين كتبها';
   }
   function noteIsMine(n){
     const k = String(n.author_kind || '');
@@ -850,14 +882,16 @@
     { k: 'today',  l: 'النهاردة',  ic: '☀' },
     { k: 'deliv',  l: 'التسليمات', ic: '⇪' },
     { k: 'depts',  l: 'المكاتب',   ic: '⌗' },
-    { k: 'reports',l: 'التقارير',  ic: '▤' }
+    { k: 'reports',l: 'التقارير',  ic: '▤' },
+    { k: 'chats',  l: 'المحادثات', ic: '✉' }
   ];
 
   function build(o) {
     const c = root.V5.ctx(o);
     const h = {
       posts: root.V5.posts(c), deliveries: root.V5.deliveries(c), late: root.V5.late(c),
-      waiting: root.V5.waiting(c), money: root.V5.money(c), departments: root.V5.departments(c)
+      waiting: root.V5.waiting(c), money: root.V5.money(c), departments: root.V5.departments(c),
+      chats: root.V5.chats(c)
     };
     h.home = root.V5.home(c);
     return { c: c, h: h };
@@ -914,6 +948,7 @@
       if (k === 'dept') return scrDept(c, id, h);
       if (k === 'managers') return scrManagers(c, h);
       if (k === 'reports') return scrReports(c, h);
+      if (k === 'chats') return scrChats(c, h);
       if (k === 'report') return scrReport(c, id, h);
       if (k === 'post') return scrPost(c, id, h);
       return '';
