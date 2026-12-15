@@ -645,6 +645,9 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .lk-tag{margin-top:6px;font-size:12px;letter-spacing:.3px;color:#e6b64c;font-weight:800}
 </style>
+<style>
+.dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
+</style>
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1061,7 +1064,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0431-6b81b9';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0436-e19ab4';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4762,14 +4765,16 @@ function viewDeliv(){
 
   /* counts for the chips, all from the same arrays */
   const countKind = k => shownAccs.reduce((n, a) => {
+    if (k === '') return n + itemsOf(a).filter(x => dvShowIncomplete || isFinished(x)).length + plansOf(a).length;
     if (k === 'pdf') return n + plansOf(a).length;
     const items = itemsOf(a).filter(x => dvShowIncomplete || isFinished(x));
     return n + items.filter(x => hasKind(x, k)).length;
   }, 0);
   const countClient = a => itemsOf(a).filter(x => dvShowIncomplete || isFinished(x)).length + plansOf(a).length;
 
-  let h = '<div class="dv-top"><b>' + finishedCount + ' عنصر جاهز</b>' +
-    (unfinishedCount ? '<span>· ' + unfinishedCount + ' ناقص (في فلتر «ناقص»)</span>' : '') + '</div>';
+  const onScreen = countKind('');
+  let h = '<div class="dv-top"><b>' + onScreen + ' في الشاشة</b>' +
+    (unfinishedCount ? '<span>· ' + unfinishedCount + ' لسه مش جاهزين</span>' : '') + '</div>';
   h += '<div class="dv-search"><input id="dv-q" value="' + esc(dvQ) + '" placeholder="دوّر: اسم عميل، «بوست 3»، PDF…" autocomplete="off"></div>';
   h += '<div class="dv-search-note">البحث بيدوّر في اسم العميل، ورقم العنصر وعنوانه، وعنوان الجزء وملاحظته واسم الملف. مش بيدوّر جوه نص الكابشن — الكابشن ملف في التخزين ومش مفهرس.</div>';
   h += '<div class="dv-chips">' + ['', 'image', 'video', 'text', 'pdf'].map(k =>
@@ -4780,6 +4785,19 @@ function viewDeliv(){
     '<button class="dv-chip' + (acc ? '' : ' on') + '" data-act="dv-acc" data-id="">كل العملاء<i>' + accts.reduce((n, a) => n + countClient(a), 0) + '</i></button>' +
     accts.map(a => '<button class="dv-chip' + (acc === a.id ? ' on' : '') + '" data-act="dv-acc" data-id="' + esc(a.id) + '">' +
       esc(a.name) + '<i>' + countClient(a) + '</i></button>').join('') + '</div>';
+
+  /* guard: the All chip must equal the cards drawn, and no chip may exceed it */
+  try {
+    const allChip = countKind('');
+    const maxKind = Math.max.apply(null, ['', 'image', 'video', 'text', 'pdf'].map(countKind));
+    if (allChip !== visibleTotal || maxKind > allChip){
+      console.error('[dv] count mismatch', { all: allChip, drawn: visibleTotal, max: maxKind });
+      h = '<div class="dv-bad">عدّادات مش متطابقة — الكل ' + allChip + ' والكروت ' + visibleTotal + '</div>' + h;
+      document.body.setAttribute('data-dv-count-bad', '1');
+    } else {
+      document.body.removeAttribute('data-dv-count-bad');
+    }
+  } catch(e){}
 
   if (!accts.length) return h + '<div class="empty"><b>مفيش عملاء لسه</b>لما يبقى فيه عميل وخطة، العناصر بتبان هنا.</div>';
   if (!visibleTotal) return h + '<div class="empty"><b>مفيش حاجة بالبحث ده</b>جرّب كلمة تانية، أو شيل الفلتر.</div>';
