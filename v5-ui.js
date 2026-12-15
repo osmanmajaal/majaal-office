@@ -312,7 +312,16 @@
       '</div>';
     out += '<div class="v5-sec">كل المحادثات<span class="ln"></span><span class="n">' + ch.total + '</span></div>';
     out += '<div class="v5-rows">' + ch.rows.map(r => {
-      const role = r.roleAr || ((root.V5.ROLE_AR || {})[r.role] || '');
+      /* every row carries a role, not only the rows whose record happens to hold an Arabic one */
+      let role = r.roleAr || '';
+      if (!role){
+        try {
+          if (EXT.roleOf){
+            const got = EXT.roleOf({ id: r.personId, role: r.role, role_ar: r.roleAr });
+            role = typeof got === 'string' ? got : ((got && got.label) || '');
+          }
+        } catch (e) {}
+      }
       const when = r.minutes == null ? '' : U.ago(r.minutes);
       const line = r.text || (r.hasFile ? 'ملف' : '');
       const inner = avatarHTML({ id: r.personId, name: r.name }) +
@@ -513,7 +522,7 @@
   /* The app's own storage helpers live in a closure inside index.html, so nothing here may
      reach for them as globals: they are handed in at mount. A missing hook is a loud, named
      failure, not a silent one. */
-  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null };
+  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, roleOf: null };
   function safeDB() { try { if (EXT.db) return EXT.db(); return DB; } catch (e) { return null; } }
   function safeSB() { try { return SB; } catch (e) { return null; } }
 
@@ -906,6 +915,7 @@
     EXT.notes = typeof o.notes === 'function' ? o.notes : null;
     EXT.portraitOf = typeof o.portraitOf === 'function' ? o.portraitOf : null;
     EXT.openPerson = typeof o.openPerson === 'function' ? o.openPerson : null;
+    EXT.roleOf = typeof o.roleOf === 'function' ? o.roleOf : null;
     EXT.render = null;
     /* the app replaces its DB object on every load, so the data comes through getters */
     const getDB = typeof o.DB === 'function' ? o.DB : function () { return o.DB; };
