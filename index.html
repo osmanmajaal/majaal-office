@@ -689,11 +689,18 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
   </div>
 </div>
 
+<div id="posts">
+  <div id="pc-top"><b>كروت البوستات</b><span id="pc-count"></span><button id="pc-close" aria-label="close">&#10005;</button></div>
+  <div id="pc-chips"></div>
+  <div id="pc-body"></div>
+</div>
+
 <nav id="bottomnav">
   <button class="nav on" data-nav="office"><span>◉</span><i>المكتب</i></button>
   <button class="nav" data-nav="map"><span>▦</span><i>خريطة</i></button>
   <button class="nav" data-nav="deliv"><span>▣</span><i>التسليمات</i></button>
   <button class="nav gold" data-nav="client"><span>＋</span><i>عميل</i></button>
+  <button class="nav" data-nav="posts"><span>&#10063;</span><i>البوستات</i></button>
   <button class="nav" data-nav="convo"><span>&#9993;</span><i>محادثة</i></button>
 </nav>
 
@@ -1091,7 +1098,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1101-d7743f';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1114-294ce2';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4378,6 +4385,7 @@ function closeTopLayer(){
   if (id === 'leads') closeLeads();
   else if (id === 'sheet') closeSheet();
   else if (id === 'convo') closeConvo();
+  else if (id === 'posts') closePosts();
   else if (id === 'drawer'){ closeDrawer(); setNav('office'); }
   return true;
 }
@@ -6985,6 +6993,289 @@ async function shareChatFile(id){
   } catch(e){ toast('الشير مش متاح هنا'); }
 }
 
+/* ---------- post cards (v_post_cards) ---------- */
+/* ===== post cards: one card per row of v_post_cards. The view is the only source: no joins here. ===== */
+(function(){
+  'use strict';
+  const TYPE_L = { post:'بوست', story:'ستوري', reel:'ريل', report:'تقرير' };
+  const DEC_L = { approved:'اتعتمد', changes:'مطلوب تعديل', rejected:'مرفوض' };
+  const S = { rows: null, err: '', loading: false, type: '', state: '', confirm: '', panel: {}, busy: {}, last: {} };
+  const root = () => document.getElementById('posts');
+  const $p = sel => root().querySelector(sel);
+  const nameOf = id => { try { const p = P(id); return p && p.name ? p.name : ''; } catch(e){ return ''; } };
+  const E = s => esc(s);
+
+  async function load(){
+    S.loading = true; S.err = ''; render();
+    try {
+      const r = await SB.from('v_post_cards').select('*').order('publish_date');
+      if (r.error) throw new Error(r.error.message || 'view unavailable');
+      S.rows = Array.isArray(r.data) ? r.data : [];
+    } catch(e){ S.err = (e && e.message) || 'مش قادر أقرا الكروت'; S.rows = null; }
+    S.loading = false; render();
+  }
+
+  /* the one function that filters; the cards and every number on the screen read its output */
+  function groups(){
+    const all = S.rows || [];
+    const byState = all.filter(r => !S.state || (S.state === 'complete' ? r.is_complete : S.state === 'late' ? isLate(r) : !r.is_complete));
+    const byType = byState.filter(r => !S.type || r.item_type === S.type);
+    const typeCount = {}; byState.forEach(r => { typeCount[r.item_type] = (typeCount[r.item_type] || 0) + 1; });
+    const stateBase = all.filter(r => !S.type || r.item_type === S.type);
+    return { all: all, shown: byType, typeCount: typeCount, typeTotal: byState.length,
+             complete: stateBase.filter(r => r.is_complete).length, missing: stateBase.filter(r => !r.is_complete).length, late: stateBase.filter(isLate).length };
+  }
+
+  /* approval deadline: publish date minus 48 hours. The view carries a date and no time of day, so the
+     post is taken to publish at the start of that Cairo day, which is the strict reading. No date, no deadline. */
+  function cairoWallMs(){
+    const p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      .formatToParts(new Date()).forEach(x => { p[x.type] = x.value; });
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  }
+  function deadlineOf(r){
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.publish_date || ''));
+    if (!m) return null;
+    const due = Date.UTC(+m[1], +m[2] - 1, +m[3], 0, 0) - 48 * 3600 * 1000;
+    return { due: due, left: due - cairoWallMs() };
+  }
+  function spanLabel(ms){
+    const h = Math.floor(Math.abs(ms) / 3600000), d = Math.floor(h / 24), hh = h % 24;
+    return d ? (d + ' يوم' + (hh ? ' و ' + hh + ' ساعة' : '')) : (hh + ' ساعة');
+  }
+  const isLate = r => { const d = deadlineOf(r); return !!d && d.left <= 0 && r.review_decision !== 'approved'; };
+  function dateLabel(d){ return d ? String(d).split('-').reverse().join('/') : ''; }
+  function missingLine(r){
+    const m = [];
+    if (!r.current_file_name) m.push('لسه مفيش تصميم' + (r.design_status ? ' (' + r.design_status + ')' : ''));
+    if (!r.caption) m.push('لسه مفيش كابشن');
+    return m;
+  }
+
+  function cardHTML(r){
+    const id = r.item_id, miss = missingLine(r), busy = !!S.busy[id];
+    const pan = S.panel[id] || null;
+    const dsgName = nameOf(r.owner_person_id), cntName = nameOf(r.copy_owner_person_id);
+    let h = '<article class="pc-card' + (r.is_complete ? '' : ' pc-incomplete') + (isLate(r) ? ' pc-late' : '') + '" data-item="' + E(id) + '">';
+    h += '<div class="pc-h"><b>' + E(r.title || id) + '</b></div>';
+    h += '<div class="pc-meta"><span>' + E(TYPE_L[r.item_type] || r.item_type || '') + '</span>' +
+         (r.size_label ? '<span>' + E(r.size_label) + '</span>' : '') +
+         (r.publish_date ? '<span>' + E(dateLabel(r.publish_date)) + '</span>' : '') +
+         (r.version_count ? '<span>' + E(r.version_count) + ' نسخ</span>' : '') + '</div>';
+    /* the design, from the outside */
+    if (r.current_file_name){
+      h += '<div class="pc-img"><span class="pc-load">بيحمّل التصميم…</span>' +
+           '<img data-pcimg="' + E(r.design_id) + '" alt="" style="display:none"></div>';
+    } else {
+      h += '<div class="pc-img empty"><span>لسه مفيش تصميم</span></div>';
+    }
+    /* the caption: his to edit */
+    h += '<label class="pc-lab">الكابشن</label>';
+    h += '<textarea class="pc-cap" rows="4" data-cap="' + E(id) + '" data-orig="' + E(r.caption || '') + '" ' +
+         'placeholder="' + (r.caption ? '' : 'لسه مفيش كابشن') + '"' + (r.content_id ? '' : ' disabled') + '>' + E(r.caption || '') + '</textarea>';
+    h += '<div class="pc-capbar hide" data-capbar="' + E(id) + '"><button class="pc-btn ghost" data-act="pc-capsave" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>احفظ كابشني</button>' +
+         '<small>نسختك هي اللي بتتخزن</small></div>';
+    h += '<div class="pc-tags">' + (r.emojis && r.emojis.length ? '<div class="pc-em">' + r.emojis.map(E).join(' ') + '</div>' : '') +
+         (r.hashtags && r.hashtags.length ? '<div class="pc-ht">' + r.hashtags.map(E).join(' ') + '</div>' : '') + '</div>';
+    if (r.burned_headline || (r.burned_checklist && r.burned_checklist.length)){
+      h += '<details class="pc-burn"><summary>النص المكتوب على التصميم</summary>' +
+           (r.burned_headline ? '<p><b>' + E(r.burned_headline) + '</b></p>' : '') +
+           (r.burned_sub ? '<p>' + E(r.burned_sub) + '</p>' : '') +
+           ((r.burned_checklist || []).length ? '<ul>' + r.burned_checklist.map(x => '<li>' + E(x) + '</li>').join('') + '</ul>' : '') + '</details>';
+    }
+    const dl = deadlineOf(r);
+    if (dl){
+      if (r.review_decision === 'approved') h += '<div class="pc-due ok">اتعتمد — ميعاد الاعتماد كان ' + E(dateLabel(new Date(dl.due).toISOString().slice(0, 10))) + '</div>';
+      else if (dl.left <= 0) h += '<div class="pc-due late">فات ميعاد الاعتماد من ' + E(spanLabel(dl.left)) + ' — لازم يتعتمد قبل النشر بـ 48 ساعة (' + E(dateLabel(new Date(dl.due).toISOString().slice(0, 10))) + ')</div>';
+      else h += '<div class="pc-due' + (dl.left < 24 * 3600000 ? ' soon' : '') + '">فاضل ' + E(spanLabel(dl.left)) + ' على ميعاد الاعتماد (' + E(dateLabel(new Date(dl.due).toISOString().slice(0, 10))) + ')</div>';
+    }
+    if (miss.length) h += '<div class="pc-miss">' + miss.map(E).join(' · ') + ' — الاعتماد مقفول لحد ما الاتنين يكتملوا</div>';
+    /* the last decision, and the one before it if he changed his mind */
+    const lastDec = r.review_decision;
+    const lp = S.last[id];
+    if (lastDec || lp){
+      h += '<div class="pc-dec">' + (lastDec ? 'آخر قرار: <b>' + E(DEC_L[lastDec] || lastDec) + '</b>' : '') +
+           (r.reviewed_at ? ' · ' + E(String(r.reviewed_at).slice(0, 16).replace('T', ' ')) : '') +
+           (lp && lp.prev ? ' · كان: ' + E(DEC_L[lp.prev] || lp.prev) : '') + '</div>';
+    }
+    /* three actions, thumb sized */
+    const canApprove = !!r.is_complete && !busy;
+    const conf = S.confirm === id;
+    h += '<div class="pc-act">' +
+      '<button class="pc-btn ok' + (conf ? ' conf' : '') + '" data-act="pc-approve" data-id="' + E(id) + '"' + (canApprove ? '' : ' disabled') + '>' + (conf ? 'اضغط تاني للتأكيد' : 'اعتماد') + '</button>' +
+      '<button class="pc-btn edit' + (pan && pan.mode === 'changes' ? ' on' : '') + '" data-act="pc-edit" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>تعديل</button>' +
+      '<button class="pc-btn bad' + (pan && pan.mode === 'rejected' ? ' on' : '') + '" data-act="pc-reject" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>رفض</button></div>';
+    if (pan){
+      const who = (key, label, nm, has) => '<button class="pc-chip' + (pan[key] ? ' on' : '') + '" data-act="pc-part" data-id="' + E(id) + '" data-part="' + key + '"' + (has ? '' : ' disabled') + '>' + label + (nm ? ' · ' + E(nm) : '') + '</button>';
+      h += '<div class="pc-panel"><div class="pc-to">الملاحظة رايحة لـ:</div><div class="pc-chips">' +
+           who('design', 'الصورة', dsgName, !!r.design_id) + who('caption', 'الكلام', cntName, !!r.content_id) + '</div>' +
+           '<textarea class="pc-note" rows="3" data-note="' + E(id) + '" placeholder="' + (pan.mode === 'changes' ? 'اكتب التعديل المطلوب…' : 'السبب (اختياري)…') + '">' + E(pan.note || '') + '</textarea>' +
+           '<button class="pc-btn send" data-act="pc-send" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>' + (pan.mode === 'changes' ? 'ابعت التعديل' : 'ابعت الرفض') + '</button></div>';
+    }
+    return h + '</article>';
+  }
+
+  function render(){
+    const el = root(); if (!el) return;
+    const body = $p('#pc-body'); if (!body) return;
+    if (S.loading && !S.rows){ body.innerHTML = '<div class="pc-state">بيحمّل الكروت…</div>'; return; }
+    if (S.err){ body.innerHTML = '<div class="pc-state bad">مش قادر أقرا الكروت — ' + E(S.err) + '<br><button class="pc-btn" data-act="pc-reload">جرّب تاني</button></div>'; $p('#pc-count').textContent = ''; return; }
+    const g = groups();
+    const typeChips = ['', 'post', 'story', 'reel', 'report'].map(k =>
+      '<button class="pc-chip' + (S.type === k ? ' on' : '') + '" data-act="pc-type" data-v="' + k + '">' + (k ? TYPE_L[k] : 'الكل') + '<i>' + (k ? (g.typeCount[k] || 0) : g.typeTotal) + '</i></button>').join('');
+    const stateChips = '<button class="pc-chip' + (S.state === 'complete' ? ' on' : '') + '" data-act="pc-state" data-v="complete">كامل<i>' + g.complete + '</i></button>' +
+      '<button class="pc-chip' + (S.state === 'missing' ? ' on' : '') + '" data-act="pc-state" data-v="missing">ناقص<i>' + g.missing + '</i></button>' +
+      '<button class="pc-chip late' + (S.state === 'late' ? ' on' : '') + '" data-act="pc-state" data-v="late">فات ميعاده<i>' + g.late + '</i></button>';
+    $p('#pc-count').textContent = g.shown.length + ' كارت من ' + g.all.length;
+    $p('#pc-chips').innerHTML = typeChips + stateChips;
+    /* guard: الكل must equal the cards drawn */
+    const drawn = g.shown.length;
+    document.body.setAttribute('data-pc-count-bad', (!S.type && g.typeTotal !== drawn) ? '1' : '');
+    const keepScroll = body.scrollTop;
+    const caps = {}; body.querySelectorAll('.pc-cap').forEach(t => { caps[t.getAttribute('data-cap')] = t.value; });
+    body.innerHTML = g.shown.length ? g.shown.map(cardHTML).join('') : '<div class="pc-state">مفيش كروت بالفلتر ده</div>';
+    body.querySelectorAll('.pc-cap').forEach(t => { const k = t.getAttribute('data-cap'); if (caps[k] != null && caps[k] !== t.value){ t.value = caps[k]; capDirty(t); } });
+    body.scrollTop = keepScroll;
+    hydrate();
+  }
+
+  async function hydrate(){
+    const imgs = root().querySelectorAll('img[data-pcimg]');
+    for (const img of imgs){
+      const did = img.getAttribute('data-pcimg');
+      try {
+        /* the same mechanism the deliveries screen uses: the delivery's link gives the storage path,
+           and a fresh signed URL is minted from it. */
+        let d = (DB.deliveries || []).find(x => x && x.id === did);
+        let link = d ? d.link : '';
+        if (!link){
+          const r = await SB.from('deliveries').select('id,link').eq('id', did).maybeSingle();
+          link = r && r.data ? r.data.link : '';
+        }
+        const path = delivStoragePath(link);
+        if (!path) throw new Error('no file path');
+        const url = await delivSignedUrl(path, 600);
+        img.onload = function(){ img.setAttribute('data-nw', String(img.naturalWidth)); const l = img.parentNode.querySelector('.pc-load'); if (l) l.remove(); img.style.display = 'block'; };
+        img.onerror = function(){ img.parentNode.innerHTML = '<span class="pc-load bad">الصورة مش بتفتح</span>'; };
+        img.src = url;
+      } catch(e){ const box = img.parentNode; if (box) box.innerHTML = '<span class="pc-load bad">مش قادر أعرض التصميم — ' + E((e && e.message) || '') + '</span>'; }
+    }
+  }
+
+  function capDirty(t){
+    const id = t.getAttribute('data-cap'), bar = root().querySelector('[data-capbar="' + id + '"]');
+    if (bar) bar.classList.toggle('hide', t.value === t.getAttribute('data-orig'));
+  }
+  const rowOf = id => (S.rows || []).find(r => r.item_id === id);
+
+  async function review(deliveryId, decision, note, target){
+    const args = { p_delivery_id: deliveryId, p_decision: decision, p_note_target: target };
+    if (note) args.p_note = note;
+    const r = await SB.rpc('review_delivery', args);
+    if (r && r.error) throw new Error(r.error.message || 'review failed');
+    return (r && r.data) || {};
+  }
+  const prevOf = r => r ? (r.previous_decision != null ? r.previous_decision : (r.prev_decision != null ? r.prev_decision : (r.previous != null ? r.previous : null))) : null;
+
+  async function doDecision(id, decision, parts, note){
+    const r = rowOf(id); if (!r || S.busy[id]) return;
+    S.busy[id] = true; render();
+    const done = [], failed = [];
+    for (const p of parts){
+      const did = p === 'design' ? r.design_id : r.content_id;
+      if (!did){ failed.push(p + ': مفيش صف'); continue; }
+      try {
+        const res = await review(did, decision, note, p === 'design' ? 'design' : 'caption');
+        done.push(p); if (!S.last[id] || S.last[id].decision !== decision || !done.length || done.length === 1) S.last[id] = { decision: decision, prev: prevOf(res) };   /* the first part's previous decision is the one worth showing */
+      } catch(e){ failed.push((p === 'design' ? 'الصورة' : 'الكلام') + ': ' + ((e && e.message) || '')); }
+    }
+    delete S.busy[id];
+    if (!failed.length){ delete S.panel[id]; S.confirm = ''; }
+    toast(failed.length ? ('اتبعت جزء بس — ' + failed.join(' | ')) : (decision === 'approved' ? 'اتعتمد' : decision === 'changes' ? 'التعديل اتبعت' : 'الرفض اتسجل'));
+    try { await load(); } catch(e){}
+  }
+
+  /* his caption: written to the content delivery's own copy (data.copy.caption and its flat twin), then
+     read back through the view. If the read-back differs, he is told, not shown a green tick. */
+  async function saveCaption(id){
+    const r = rowOf(id); const t = root().querySelector('[data-cap="' + id + '"]');
+    if (!r || !r.content_id || !t || S.busy[id]) return;
+    const text = t.value.replace(/\r/g, '').trim();
+    if (!text){ toast('الكابشن فاضي — مش هتخزنه'); return; }
+    S.busy[id] = true;
+    try {
+      const cur = await SB.from('deliveries').select('id,data').eq('id', r.content_id).maybeSingle();
+      if (cur.error) throw new Error(cur.error.message || 'read failed');
+      if (!cur.data) throw new Error('الصف مش موجود');
+      const data = JSON.parse(JSON.stringify(cur.data.data || {}));
+      data.copy = Object.assign({}, data.copy || {}, { caption: text, caption_flat: text.replace(/\s*\n\s*/g, ' ') });
+      const up = await SB.from('deliveries').update({ data: data }).eq('id', r.content_id);
+      if (up.error) throw new Error(up.error.message || 'write failed');
+      const back = await SB.from('v_post_cards').select('item_id,caption').eq('item_id', id).maybeSingle();
+      if (back.error) throw new Error(back.error.message || 'read-back failed');
+      if (!back.data || String(back.data.caption || '').trim() !== text) throw new Error('اتكتب بس الـ view لسه بيرجّع نسخة تانية');
+      toast('الكابشن اتخزن');
+    } catch(e){ toast('الكابشن متخزنش — ' + ((e && e.message) || '')); }
+    delete S.busy[id];
+    await load();
+  }
+
+  function onClick(e){
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
+    if (act === 'pc-type'){ S.type = b.getAttribute('data-v'); return render(); }
+    if (act === 'pc-state'){ const v = b.getAttribute('data-v'); S.state = S.state === v ? '' : v; return render(); }
+    if (act === 'pc-reload') return load();
+    if (act === 'pc-approve'){
+      const r = rowOf(id); if (!r || !r.is_complete) return;
+      const t = root().querySelector('[data-cap="' + id + '"]');
+      if (t && t.value !== t.getAttribute('data-orig')){ toast('الكابشن اتعدّل على الشاشة ومتخزنش — ارجع له الأول'); return; }
+      if (S.confirm !== id){ S.confirm = id; render(); setTimeout(() => { if (S.confirm === id){ S.confirm = ''; render(); } }, 4000); return; }
+      S.confirm = ''; return doDecision(id, 'approved', ['design', 'caption'], '');
+    }
+    if (act === 'pc-edit' || act === 'pc-reject'){
+      const mode = act === 'pc-edit' ? 'changes' : 'rejected', r = rowOf(id); if (!r) return;
+      const cur = S.panel[id];
+      if (cur && cur.mode === mode){ delete S.panel[id]; return render(); }
+      S.panel[id] = { mode: mode, design: !!r.design_id, caption: false, note: cur ? cur.note : '' };
+      return render();
+    }
+    if (act === 'pc-part'){
+      const p = S.panel[id]; if (!p) return;
+      const k = b.getAttribute('data-part'); p[k] = !p[k];
+      const t = root().querySelector('[data-note="' + id + '"]'); if (t) p.note = t.value;
+      return render();
+    }
+    if (act === 'pc-send'){
+      const p = S.panel[id]; if (!p) return;
+      const t = root().querySelector('[data-note="' + id + '"]'); const note = ((t && t.value) || '').trim(); p.note = note;
+      const parts = ['design', 'caption'].filter(k => p[k]);
+      if (!parts.length){ toast('اختار الملاحظة رايحة للصورة ولا للكلام'); return; }
+      if (p.mode === 'changes' && !note){ toast('اكتب التعديل المطلوب الأول'); return; }
+      return doDecision(id, p.mode, parts, note);
+    }
+    if (act === 'pc-capsave') return saveCaption(id);
+  }
+
+  function open(){ layerOpen(root(), 'posts'); setNav('posts'); if (!S.rows && !S.loading) load(); else render(); }
+  window.openPosts = open;
+  window.closePosts = function(){ layerClose(root(), 'posts'); setNav('office'); };
+
+  function init(){
+    const el = root(); if (!el) return;
+    el.addEventListener('click', onClick);
+    el.addEventListener('input', e => { const t = e.target; if (t.classList && t.classList.contains('pc-cap')) capDirty(t); });
+    document.getElementById('pc-close').addEventListener('click', window.closePosts);
+    const nb = document.querySelector('#bottomnav [data-nav="posts"]');
+    if (nb) nb.addEventListener('click', open);
+    /* test and measurement hooks: they read, they never write */
+    window.__pc = function(){ const g = groups(); return { total: (S.rows || []).length, shown: g.shown.length, typeTotal: g.typeTotal, typeCount: g.typeCount,
+      complete: g.complete, missing: g.missing, drawn: root().querySelectorAll('.pc-card').length, bad: document.body.getAttribute('data-pc-count-bad') || '', err: S.err }; };
+    window.__pcImg = function(){ return [].map.call(root().querySelectorAll('img[data-pcimg]'), i => ({ nw: i.naturalWidth, shown: i.style.display, w: Math.round(i.getBoundingClientRect().width) })); };
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+
 /* ---------- bottom nav ---------- */
 $$('#bottomnav .nav').forEach(b => {
   b.addEventListener('click', () => {
@@ -7841,5 +8132,54 @@ window.__app = {
 })();
 
 </script>
+<style>
+#posts{position:fixed;inset:0;z-index:34;background:var(--bg);display:none;flex-direction:column}
+#posts.open{display:flex}
+#pc-top{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 8px;border-bottom:1px solid var(--line)}
+#pc-top b{font-size:15px;flex:1}
+#pc-count{font-size:11px;color:var(--mut)}
+#pc-close{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:#fff;font-size:16px}
+#pc-chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 6px}
+#pc-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 12px calc(env(safe-area-inset-bottom,0px) + 28px)}
+.pc-chip{flex:0 0 auto;min-height:40px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:999px;color:#c6d6e8;font-size:12.5px;padding:6px 13px;font-weight:700}
+.pc-chip i{font-style:normal;opacity:.65;font-size:10.5px;margin-inline-start:5px}
+.pc-chip.on{background:var(--goldsoft);border-color:rgba(230,182,76,.55);color:#fff}
+.pc-chip[disabled]{opacity:.35}
+.pc-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;margin:0 0 14px}
+.pc-card.pc-incomplete{border-style:dashed}
+.pc-h b{font-size:14.5px;line-height:1.5}
+.pc-meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.pc-meta span{font-size:10.5px;color:var(--mut2);background:rgba(255,255,255,.06);border-radius:8px;padding:3px 8px}
+.pc-img{position:relative;background:#050d1a;border-radius:12px;overflow:hidden;min-height:120px;display:flex;align-items:center;justify-content:center}
+.pc-img img{width:100%;height:auto;display:block}
+.pc-img.empty{min-height:96px;border:1px dashed rgba(255,255,255,.2);background:transparent;color:var(--mut);font-size:12.5px}
+.pc-load{font-size:12px;color:var(--mut)} .pc-load.bad{color:#f19a92}
+.pc-lab{display:block;font-size:11px;color:var(--mut);margin:10px 0 4px}
+.pc-cap,.pc-note{width:100%;box-sizing:border-box;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.16);border-radius:12px;color:#fff;font-size:16px;line-height:1.7;padding:10px 12px;font-family:var(--fb);resize:vertical}
+.pc-capbar{display:flex;align-items:center;gap:8px;margin-top:6px}
+.pc-capbar small{font-size:10.5px;color:var(--warn)}
+.pc-capbar.hide,.pc-capbar .hide{display:none}
+.pc-tags{margin-top:8px;font-size:13px;line-height:1.8}
+.pc-ht{color:#7fb6f0;direction:ltr;text-align:right;word-break:break-word}
+.pc-burn{margin-top:8px;font-size:12px;color:var(--mut2)} .pc-burn summary{min-height:36px;display:flex;align-items:center}
+.pc-miss{margin-top:8px;font-size:11.5px;color:var(--warn)}
+.pc-dec{margin-top:8px;font-size:12px;color:var(--mut2)}
+.pc-act{display:flex;gap:8px;margin-top:12px}
+.pc-btn{flex:1;min-height:48px;border-radius:13px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#fff;font-size:14.5px;font-weight:800;font-family:var(--fh)}
+.pc-btn[disabled]{opacity:.38}
+.pc-btn.ok{background:rgba(47,191,113,.2);border-color:rgba(47,191,113,.6)} .pc-btn.ok.conf{background:#2fbf71;color:#04210f}
+.pc-btn.edit.on{background:rgba(230,182,76,.22);border-color:var(--gold)}
+.pc-btn.bad{background:rgba(226,86,74,.16);border-color:rgba(226,86,74,.55)} .pc-btn.bad.on{background:rgba(226,86,74,.4)}
+.pc-btn.send{width:100%;margin-top:8px;background:linear-gradient(150deg,var(--gold),var(--gold2));color:#1a1204;border:0}
+.pc-btn.ghost{flex:0 0 auto;min-height:40px;padding:0 14px}
+.pc-panel{margin-top:10px;padding-top:10px;border-top:1px solid var(--line2)}
+.pc-to{font-size:11.5px;color:var(--mut);margin-bottom:6px}
+.pc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.pc-state{padding:30px 12px;text-align:center;color:var(--mut)} .pc-state.bad{color:#f19a92}
+
+.pc-due{margin-top:8px;font-size:12px;font-weight:700;color:var(--mut2)} .pc-due.soon{color:var(--warn)} .pc-due.ok{color:var(--ok)} .pc-due.late{color:#ff8b80}
+.pc-card.pc-late{border-color:rgba(226,86,74,.7);box-shadow:0 0 0 1px rgba(226,86,74,.25) inset}
+.pc-chip.late{border-color:rgba(226,86,74,.5)} .pc-chip.late.on{background:rgba(226,86,74,.28)}
+</style>
 </body>
 </html>
