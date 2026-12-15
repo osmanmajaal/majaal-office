@@ -45,6 +45,19 @@
   const NODATA_FROM = 3;
 
   /* ---------------- context ---------------- */
+  /* His day is Cairo. A count that flips at UTC midnight is wrong every evening after 22:00,
+     and the device's own zone is not necessarily his. */
+  const CAIRO = 'Africa/Cairo';
+  function dayInCairo(ts){
+    if (!ts) return '';
+    try {
+      const d = new Date(ts);
+      if (isNaN(d.getTime())) return String(ts).slice(0, 10);
+      const p = new Intl.DateTimeFormat('en-CA', { timeZone: CAIRO, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+      return p;
+    } catch (e) { return String(ts).slice(0, 10); }
+  }
+
   function ctx(input) {
     const i = input || {};
     const DB = i.DB || {};
@@ -58,7 +71,7 @@
       cards: i.cards || [],
       me: i.me || null,
       now: i.now || Date.now(),
-      today: i.today || iso(new Date()),
+      today: i.today || dayInCairo(new Date()),
       month: i.month || monthKey(),
       /* the app's own test for "he wrote it". Reused, never re-invented. */
       isMine: i.isMine || defaultIsMine(i.me || null)
@@ -352,6 +365,9 @@
       .map(r => Object.assign({}, r, { st: REPORT_STATE[r.state] || REPORT_STATE.need }));
   }
 
+  /* The department -> reports mapping is the static table DEPT_REPORTS below. If it ever moves to
+     data, it would come from a report catalog keyed by dept id (a reports table with dept, name,
+     source_table and state); nothing else in this file would need to change. */
   function departments(c) {
     /* one rule for the late number everywhere: if the due dates do not cover half the
        open tasks, no screen gets to print a confident late count. */
@@ -363,9 +379,23 @@
       const open = c.tasks.filter(t => t.status !== 'done' && seats.some(s => s.id === t.person));
       const lateN = open.filter(t => dOnly(t.due) && dOnly(t.due) < c.today).length;
       const reps = reportsOf(d.id);
+      const ids = seats.map(s => s.id);
+      const mine = c.tasks.filter(t => ids.indexOf(t.person) > -1);
+      /* done today means done on HIS day: a timestamp is converted to the Cairo date, not sliced.
+         If no task in the office carries a completion time at all, the number is not computed —
+         it reads «بيتسجل» rather than a confident zero. */
+      const anyDone = c.tasks.some(t => t.done_at || t.closed_at);
+      const doneToday = anyDone ? mine.filter(t => t.status === 'done' &&
+        dayInCairo(t.done_at || t.closed_at || '') === c.today).length : null;
+      const dueToday = mine.filter(t => t.status !== 'done' && dOnly(t.due) === c.today).length;
       return {
         id: d.id, name: d.name, manager: d.manager || null,
         seats, open: open.length, late: canCountLate ? lateN : null, lateCounted: canCountLate,
+        today: { done: doneToday, due: dueToday, late: canCountLate ? lateN : null, doneCounted: anyDone },
+        current: seats.map(s => {
+          const t = mine.filter(x => x.status !== 'done' && x.person === s.id)[0];
+          return { personId: s.id, title: t ? String(t.title || '') : '' };
+        }),
         reports: reps,
         reportsLive: reps.filter(r => r.state === 'ready').length,
         reportsNeed: reps.filter(r => r.state === 'need').length
@@ -398,7 +428,7 @@
   root.V5 = {
     ctx, posts, ladder, deliveries, dayItems, delivFor, late, waiting, money,
     departments, reportsOf, home, lateFigure, approvalLate, cairoWallMs, spanAr,
-    STEPS, NODATA_FROM, DEPT_REPORTS, REPORT_STATE, POST_TYPES, TASK_ST, DELIV_ST,
+    STEPS, NODATA_FROM, DEPT_REPORTS, REPORT_STATE, POST_TYPES, TASK_ST, DELIV_ST, dayInCairo,
     PLATFORMS, PLATFORM, countFor, captionsOf, hasImage,
     util: { iso, day, monthKey, dOnly, fmtDay, dayName, fmtMonth, ago, mins, cardReady, cardStarted, cardMissing, DAYS }
   };
