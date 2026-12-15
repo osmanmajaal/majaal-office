@@ -1,0 +1,207 @@
+/* Majaal office v5 — additive stylesheet. Nothing here edits an existing rule.
+   Every class is namespaced .v5-* and every variable is scoped to #v5 so the
+   office scene and the old panels are untouched. */
+
+#v5{
+  --navy:#0b1420; --navy2:#101c2b; --navy3:#16243a; --line:rgba(255,255,255,.07);
+  --gold:#e6b64c; --gold-d:#b98c2c; --txt:#e8eef7; --mut:#93a8c2; --dim:#5f7a94;
+  --mut2:#6b7f99; --ok:#2fbf71; --warn:#e6b64c; --bad:#e2564a; --info:#4f8df0;
+  --r:18px; --r2:13px;
+  /* 22 sits above the app's own chrome (#topbar 20, #cam-reset 19) and below its
+     full-screen panels (#convo 34, #leads 36, #drawer 50, #sheet 60) so those still cover us. */
+  position:fixed; inset:0; z-index:22; display:flex; flex-direction:column;
+  /* the app's top bar keeps its brand and its buttons: our chrome starts underneath it */
+  padding-top:calc(env(safe-area-inset-top,0px) + 47px);
+  /* the office canvas underneath must still receive drags for the walk */
+  pointer-events:none;
+  background:transparent; font-family:'Cairo','Segoe UI',system-ui,sans-serif;
+  color:var(--txt); direction:rtl; -webkit-font-smoothing:antialiased;
+}
+#v5[hidden]{display:none}
+#v5 .v5-top, #v5 .v5-scr, #v5 .v5-nav, #v5 .v5-hud, #v5 .v5-stage{pointer-events:auto}
+/* the rebuild replaces the old nav; the drawer stays reachable from the app's own top bar */
+body.v5-on #bottomnav{display:none}
+#v5 *{box-sizing:border-box}
+#v5 button{font-family:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer}
+
+/* ---- top bar: title on the right, back on the left, one action slot ---- */
+.v5-top{display:flex; align-items:center; gap:10px; padding:12px 16px 10px; min-height:52px;
+  background:linear-gradient(180deg,rgba(11,20,32,.96),rgba(11,20,32,.72)); backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line)}
+.v5-top.on-scene{background:linear-gradient(180deg,rgba(11,20,32,.86),rgba(11,20,32,0)) ; border-bottom:0}
+.v5-top h1{font-size:19px; font-weight:700; margin:0; line-height:1.25; letter-spacing:0}
+.v5-top .sub{font-size:12px; color:var(--mut); font-weight:400; margin-top:1px}
+.v5-top .grow{flex:1}
+.v5-back{width:34px; height:34px; border-radius:11px; display:flex; align-items:center; justify-content:center;
+  background:rgba(255,255,255,.06); color:var(--txt); font-size:17px; flex:0 0 auto}
+.v5-back:active{background:rgba(255,255,255,.12)}
+.v5-act{height:34px; padding:0 13px; border-radius:11px; background:rgba(230,182,76,.14);
+  color:var(--gold); font-size:13px; font-weight:600; display:flex; align-items:center; gap:6px; flex:0 0 auto}
+
+/* ---- the scrolling body of a screen ---- */
+.v5-scr{flex:1; overflow-y:auto; overflow-x:hidden; padding:4px 14px 18px; -webkit-overflow-scrolling:touch;
+  background:linear-gradient(180deg,rgba(11,20,32,.97) 0%,rgba(11,20,32,.99) 100%)}
+.v5-scr::-webkit-scrollbar{width:0}
+.v5-sec{font-size:12.5px; color:var(--mut); font-weight:600; margin:18px 2px 9px; display:flex; align-items:center; gap:8px}
+.v5-sec .n{color:var(--dim); font-weight:400}
+.v5-sec .ln{flex:1; height:1px; background:var(--line)}
+
+/* ---- cards ---- */
+.v5-card{background:var(--navy2); border:1px solid var(--line); border-radius:var(--r); padding:14px}
+.v5-card+.v5-card{margin-top:10px}
+.v5-card.gold{border-color:rgba(230,182,76,.28); background:linear-gradient(160deg,rgba(230,182,76,.10),rgba(16,28,43,.9) 62%)}
+.v5-card h3{font-size:15px; font-weight:700; margin:0 0 3px}
+.v5-card .why{font-size:12.5px; color:var(--mut); line-height:1.55}
+
+/* ---- numbers strip: the way into النهاردة, sits over the 3D scene ---- */
+.v5-hud{position:fixed; left:12px; right:12px; display:none;
+  /* clears #cam-reset (bottom 74 + 34 high) and #toast (76 + 35) which live in this band */
+  bottom:calc(env(safe-area-inset-bottom,0px) + 118px)}
+.v5-hud.on{display:block}
+.v5-strip{display:flex; background:rgba(11,20,32,.82); backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,.09); border-radius:var(--r); overflow:hidden;
+  box-shadow:0 12px 30px rgba(0,0,0,.42)}
+.v5-strip button{flex:1 1 0; min-width:0; padding:9px 4px 12px; display:flex; flex-direction:column;
+  align-items:center; gap:1px; position:relative}
+.v5-strip button+button::before{content:''; position:absolute; right:0; top:22%; height:56%; width:1px; background:rgba(255,255,255,.08)}
+.v5-strip b{font-size:20px; font-weight:700; line-height:1.1; font-variant-numeric:tabular-nums}
+.v5-strip b.txt{font-size:13px; line-height:1.55}
+.v5-strip span{font-size:11px; color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
+.v5-strip .g{color:var(--gold)} .v5-strip .r{color:var(--bad)} .v5-strip .w{color:var(--warn)} .v5-strip .k{color:var(--txt)}
+
+
+/* ---- bottom nav: five seats, the middle one is the scene ---- */
+.v5-nav{margin-top:auto; display:flex; align-items:flex-end; justify-content:space-around;
+  height:64px; padding:6px 6px calc(8px + env(safe-area-inset-bottom,0px));
+  background:rgba(8,15,24,.96); backdrop-filter:blur(18px); border-top:1px solid var(--line); z-index:42}
+.v5-nav button{flex:1 1 0; display:flex; flex-direction:column; align-items:center; gap:3px;
+  color:var(--dim); font-size:10.5px; font-weight:600; padding:3px 0; position:relative}
+.v5-nav button .ic{font-size:19px; line-height:1; opacity:.75}
+.v5-nav button.on{color:var(--gold)}
+.v5-nav button.on .ic{opacity:1}
+.v5-nav button.on::after{content:''; position:absolute; top:-7px; width:18px; height:2.5px; border-radius:2px; background:var(--gold)}
+.v5-nav .dot{position:absolute; top:1px; left:calc(50% + 6px); min-width:15px; height:15px; padding:0 4px;
+  border-radius:8px; background:var(--bad); color:#fff; font-size:9.5px; line-height:15px; text-align:center; font-weight:700}
+
+/* ---- list rows ---- */
+.v5-rows{background:var(--navy2); border:1px solid var(--line); border-radius:var(--r); overflow:hidden}
+.v5-row{display:flex; align-items:center; gap:11px; padding:12px 14px; width:100%; text-align:right}
+.v5-row+.v5-row{border-top:1px solid rgba(255,255,255,.09)}
+.v5-row:active{background:rgba(255,255,255,.03)}
+.v5-row .main{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px; overflow:hidden}
+.v5-row .t{display:block; width:100%; font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5-row .s{display:block; width:100%; font-size:12px; color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5-row .end{flex:0 0 auto; max-width:44%; text-align:left; display:flex; flex-direction:column; align-items:flex-end; gap:4px}
+.v5-row .end b{font-size:14px; font-weight:700; font-variant-numeric:tabular-nums}
+.v5-row .arw{color:var(--dim); font-size:15px; flex:0 0 auto}
+
+/* ---- status pills ---- */
+.v5-pill{display:inline-flex; align-items:center; gap:5px; height:22px; padding:0 9px; border-radius:11px;
+  font-size:11.5px; font-weight:600; white-space:nowrap}
+.v5-pill.ok{background:rgba(47,191,113,.14); color:#5ed695}
+.v5-pill.warn{background:rgba(230,182,76,.14); color:var(--gold)}
+.v5-pill.bad{background:rgba(226,86,74,.15); color:#f0857b}
+.v5-pill.info{background:rgba(79,141,240,.14); color:#7fb0ff}
+.v5-pill.grey{background:rgba(147,168,194,.12); color:var(--mut)}
+.v5-pill.new{background:rgba(123,108,246,.16); color:#a99cff}
+
+/* ---- ladder: five fixed-width steps, the label size is what keeps اتنشر readable ---- */
+.v5-ladder{display:flex; align-items:flex-start; padding:12px 4px 7px; position:relative}
+.v5-ladder .step{flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; gap:6px; position:relative}
+.v5-ladder .step::before{content:''; position:absolute; top:8px; right:50%; width:100%; height:2px; background:rgba(255,255,255,.16)}
+.v5-ladder .step:first-child::before{display:none}
+.v5-ladder .step.done::before{background:rgba(230,182,76,.55)}
+.v5-ladder .dot{width:16px; height:16px; border-radius:50%; background:var(--navy3); border:2px solid rgba(255,255,255,.16);
+  position:relative; z-index:1; display:flex; align-items:center; justify-content:center; font-size:9px; color:#0b1420; font-weight:800}
+.v5-ladder .step.done .dot{background:var(--gold); border-color:var(--gold)}
+.v5-ladder .step.now .dot{background:#0b1420; border-color:var(--gold); box-shadow:0 0 0 3px rgba(230,182,76,.16)}
+.v5-ladder .step.todo .dot{border-color:rgba(255,255,255,.13)}
+.v5-ladder .step.nodata .dot{border-style:dashed; border-color:rgba(147,168,194,.35)}
+.v5-ladder .lb{display:block; width:100%; text-align:center; font-size:13.5px; line-height:1.3;
+  color:var(--mut); white-space:nowrap; overflow:visible}
+.v5-ladder .step.done .lb{color:var(--txt)}
+.v5-ladder .step.now .lb{color:var(--gold); font-weight:700}
+.v5-ladder .step.nodata .lb{color:var(--mut2); font-size:12px}
+
+/* ---- kpi grid ---- */
+.v5-kpis{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+.v5-kpi{background:var(--navy2); border:1px solid var(--line); border-radius:var(--r2); padding:12px 13px}
+.v5-kpi .l{font-size:11.5px; color:var(--mut); margin-bottom:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5-kpi .v{font-size:24px; font-weight:700; line-height:1.05; font-variant-numeric:tabular-nums}
+.v5-kpi .v small{font-size:12px; font-weight:500; color:var(--mut); margin-inline-start:3px}
+.v5-kpi .f{font-size:11px; color:var(--mut2); margin-top:5px; line-height:1.4}
+
+/* ---- the honest empty / unrecorded state ---- */
+.v5-gap{display:flex; gap:10px; padding:13px 14px; border-radius:var(--r2);
+  background:rgba(147,168,194,.07); border:1px dashed rgba(147,168,194,.28)}
+.v5-gap .ic{flex:0 0 auto; width:22px; height:22px; border-radius:7px; background:rgba(147,168,194,.14);
+  color:var(--mut); font-size:12px; font-weight:800; display:flex; align-items:center; justify-content:center}
+.v5-gap .tx{font-size:12.5px; color:var(--mut); line-height:1.6}
+.v5-gap .tx b{color:var(--txt); font-weight:600}
+.v5-big-empty{text-align:center; padding:30px 16px}
+.v5-big-empty .ic{font-size:26px; opacity:.5; margin-bottom:8px}
+/* a static "not counted" mark: a dashed ring with a dash in it, never an arc that reads as loading */
+.v5-mark{width:46px; height:46px; border-radius:50%; margin:0 auto 11px; display:grid; place-items:center;
+  border:1.5px dashed rgba(147,168,194,.42); color:var(--mut); font-size:17px; font-weight:700; line-height:1}
+.v5-big-empty .t{font-size:14.5px; font-weight:600; margin-bottom:5px}
+.v5-big-empty .s{font-size:12.5px; color:var(--mut); line-height:1.6}
+
+/* ---- bar: one thin meter per type, no fake axes ---- */
+.v5-bars{display:flex; flex-direction:column; gap:11px}
+.v5-bar .hd{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:5px}
+.v5-bar .hd .n{font-size:13px; font-weight:600}
+.v5-bar .hd .v{font-size:12px; color:var(--mut); font-variant-numeric:tabular-nums}
+.v5-bar .tr{height:8px; border-radius:4px; background:rgba(255,255,255,.05); overflow:hidden; display:flex;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.055)}
+/* only the ready portion is filled: 0 of 17 has to read as an empty bar, not a full one */
+.v5-bar .tr i{display:block; height:100%}
+.v5-bar .tr .ok{background:var(--ok); border-radius:4px}
+
+/* ---- department screen: who is in it, what it owes ---- */
+.v5-seats{display:flex; flex-direction:column; gap:2px}
+.v5-seat{display:flex; align-items:center; gap:10px; padding:10px 2px}
+.v5-seat+.v5-seat{border-top:1px solid var(--line)}
+.v5-seat .av{width:34px; height:34px; border-radius:11px; background:var(--navy3); flex:0 0 auto;
+  display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; color:var(--gold)}
+.v5-seat .nm{flex:1; min-width:0}
+.v5-seat .nm b{font-size:13.5px; font-weight:600; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5-seat .nm span{font-size:11.5px; color:var(--mut)}
+.v5-seat .st{flex:0 0 auto; font-size:11.5px; color:var(--mut); text-align:left}
+
+/* ---- tabs inside a screen ---- */
+.v5-tabs{display:flex; gap:7px; padding:2px 0 12px; overflow-x:auto}
+.v5-tabs::-webkit-scrollbar{display:none}
+.v5-tabs button{height:31px; padding:0 13px; border-radius:16px; background:rgba(255,255,255,.05);
+  color:var(--mut); font-size:12.5px; font-weight:600; white-space:nowrap; flex:0 0 auto}
+.v5-tabs button.on{background:rgba(230,182,76,.16); color:var(--gold)}
+
+/* ---- post card: the one card he asked for ---- */
+.v5-postcard{background:var(--navy2); border:1px solid var(--line); border-radius:var(--r); overflow:hidden}
+.v5-postcard .top{padding:13px 14px 11px; display:flex; gap:11px; align-items:flex-start}
+.v5-postcard .type{flex:0 0 auto; padding:3px 9px; border-radius:8px; background:rgba(230,182,76,.14);
+  color:var(--gold); font-size:11px; font-weight:700}
+.v5-postcard .ttl{flex:1; min-width:0}
+.v5-postcard .ttl b{font-size:14.5px; font-weight:700; display:block; line-height:1.35}
+.v5-postcard .ttl span{font-size:11.5px; color:var(--mut); display:block; margin-top:3px}
+.v5-postcard .body{padding:0 14px 13px}
+.v5-postcard .who{display:flex; gap:8px; margin-bottom:11px}
+.v5-postcard .who div{flex:1; background:rgba(255,255,255,.04); border-radius:10px; padding:8px 10px}
+.v5-postcard .who .k{font-size:10.5px; color:var(--mut); margin-bottom:2px}
+.v5-postcard .who .v{font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5-postcard .foot{border-top:1px solid var(--line); padding:10px 14px; display:flex; align-items:center; gap:8px}
+.v5-postcard .foot .grow{flex:1; font-size:11.5px; color:var(--mut2)}
+.v5-postcard .go{height:32px; padding:0 14px; border-radius:10px; background:var(--gold); color:#0b1420;
+  font-size:13px; font-weight:700}
+
+/* ---- day group header ---- */
+.v5-day{display:flex; align-items:center; gap:8px; margin:16px 2px 8px}
+.v5-day b{font-size:13.5px; font-weight:700}
+.v5-day span{font-size:11.5px; color:var(--mut)}
+.v5-day .ln{flex:1; height:1px; background:var(--line)}
+
+/* ---- honesty footer ---- */
+.v5-note{font-size:11.5px; color:var(--mut2); line-height:1.6; padding:14px 4px 4px; text-align:center}
+
+@media (prefers-reduced-motion:no-preference){
+  .v5-scr{scroll-behavior:smooth}
+}
