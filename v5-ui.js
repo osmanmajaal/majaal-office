@@ -46,7 +46,7 @@
       kpi('عناصر خطة النهاردة', p.today, p.total ? 'من ' + p.total + ' في الشهر' : 'مفيش خطة منشورة') +
       kpi('جاهز للنهاردة', p.todayItems.filter(x => U.cardReady(x)).length, p.today ? 'من ' + p.today + ' عنصر' : '—') +
       kpi('مستني منك', w.count, w.scope) +
-      (l.trustworthy ? kpi('متأخر', l.lateCount, 'تاسكات عدّت ميعادها') : kpi('متأخر', 'بيتسجل', l.coverageLine)) +
+      kpi('متأخر', h.home.lateFigure.v, h.home.lateFigure.sub) +
       '</div>';
 
     /* today's plan */
@@ -75,9 +75,10 @@
         '<div class="why">أقدم واحد ' + esc(w.oldest.name) + '، مستني من ' + esc(U.ago(w.oldest.minutes)) + '. ' +
         '<b>' + esc(w.scope) + '</b>: واتساب مش داخل في الرقم ده لسه.</div>' +
         '<div class="v5-seats" style="margin-top:10px">' + w.list.slice(0, 3).map(x =>
-          '<div class="v5-seat"><span class="av">' + esc((x.name || '?').trim().charAt(0)) + '</span>' +
+          '<button class="v5-seat" data-person="' + esc(x.personId) + '"><span class="av">' + esc((x.name || '?').trim().charAt(0)) + '</span>' +
           '<span class="nm"><b>' + esc(x.name) + '</b><span>' + esc(x.text) + '</span></span>' +
-          '<span class="st">' + esc(U.ago(x.minutes)) + '</span></div>').join('') +
+          '<span class="st">' + esc(U.ago(x.minutes)) + '</span>' +
+          '<span class="go">‹</span></button>').join('') +
         '</div></div>';
     }
 
@@ -164,7 +165,7 @@
     } else {
       out += '<div class="v5-kpis">' +
         kpi('تاسكات متأخرة', l.lateCount, l.coverageLine) +
-        kpi('عناصر خطة فاتت', l.latePlan.length, 'نشر ومش جاهز') +
+        kpi('فات ميعاد اعتمادها', l.latePlan.length, 'ميعاد الاعتماد = النشر ناقص ٤٨ ساعة') +
         kpi('أقدم تاسك', l.lateTasks.length ? l.lateTasks[0].days + ' يوم' : 0, '') +
         kpi('مفتوح', l.openCount, 'كل التاسكات') +
         '</div>';
@@ -186,12 +187,13 @@
 
   function latePlanHTML(l) {
     if (!l.latePlan.length) return '';
-    return '<div class="v5-sec">خطة فاتت<span class="ln"></span><span class="n">' + l.latePlan.length + '</span></div>' +
+    return '<div class="v5-sec">فات ميعاد اعتمادها<span class="ln"></span><span class="n">' + l.latePlan.length + '</span></div>' +
       '<div class="v5-rows">' + l.latePlan.slice(0, 10).map(x =>
         '<button class="v5-row" data-go="post:' + esc(x.card.item_id) + '"><span class="main">' +
         '<span class="t">' + esc(x.card.title) + '</span><span class="s">' +
-        esc(root.V5.POST_TYPES[x.card.item_type] || '') + ' · ' + esc(U.fmtDay(x.card.publish_date)) + '</span></span>' +
-        '<span class="end"><b style="color:#f0857b">' + x.days + '</b></span></button>').join('') + '</div>';
+        esc(root.V5.POST_TYPES[x.card.item_type] || '') + ' · ينشر ' + esc(U.fmtDay(x.card.publish_date)) +
+        ' · فات ميعاد الاعتماد من ' + esc(x.span) + '</span></span>' +
+        '<span class="end"><span class="v5-pill bad">فات</span></span></button>').join('') + '</div>';
   }
 
   /* ---------- screen: departments ---------- */
@@ -333,27 +335,299 @@
   }
 
   /* ---------- screen: post card ---------- */
+  /* he reads on a phone and pastes into the platform app, so the caption block is the
+     point of this screen: three platforms, one visible at a time, a real clipboard
+     write per platform, and no caption offered for an item that has no image. */
+  let capPick = 'instagram';
+  let capTouched = false;
+  let capFor = '';
+  let v5ToastT = null;
+
+  function v5toast(msg, ok) {
+    const rootEl = document.getElementById('v5');
+    if (!rootEl) return;
+    let t = rootEl.querySelector('.v5-toast');
+    if (!t) { t = document.createElement('div'); t.className = 'v5-toast'; rootEl.appendChild(t); }
+    t.textContent = msg;
+    t.classList.toggle('bad', !ok);
+    t.classList.add('on');
+    clearTimeout(v5ToastT);
+    v5ToastT = setTimeout(function () { t.classList.remove('on'); }, 2400);
+  }
+
+  /* The clipboard, in the order a phone actually behaves.
+     A PWA installed to the home screen can have the async clipboard refused, and some
+     Android builds hand back a rejected promise rather than throwing. So: the modern
+     call, then a real textarea, then the contentEditable range that iOS needs, and if
+     all three fail the text stays selectable and we say so instead of failing silently. */
+  function fallbackTextarea(t) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = t;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;' +
+        'opacity:0.01;z-index:2147483647;-webkit-user-select:text;user-select:text';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, t.length); } catch (e) {}
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (e) { return false; }
+  }
+  function fallbackRange(t) {
+    try {
+      const box = document.createElement('div');
+      box.setAttribute('contenteditable', 'true');
+      box.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;' +
+        'opacity:0.01;z-index:2147483647';
+      box.textContent = t;
+      document.body.appendChild(box);
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(box);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      box.focus();
+      const ok = document.execCommand('copy');
+      sel.removeAllRanges();
+      document.body.removeChild(box);
+      return !!ok;
+    } catch (e) { return false; }
+  }
+  function copyText(t) {
+    const text = String(t == null ? '' : t);
+    return new Promise(function (resolve) {
+      let settled = false;
+      const done = function (ok) { if (!settled) { settled = true; resolve(!!ok); } };
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text).then(function () { done(true); }, function () {
+            done(fallbackTextarea(text) || fallbackRange(text));
+          });
+          return;
+        }
+      } catch (e) {}
+      done(fallbackTextarea(text) || fallbackRange(text));
+    });
+  }
+
+  /* ---------- send: hand the photo and the caption to the phone's share sheet ---------- */
+  function safeDB() { try { return DB; } catch (e) { return null; } }
+  function safeSB() { try { return SB; } catch (e) { return null; } }
+
+  function pathOf(link, own) {
+    try { if (typeof delivPathOf === 'function') return delivPathOf(link, own); } catch (e) {}
+    let raw = String(own || '').trim();
+    if (!raw && link) { const m = String(link).match(/\/office-files\/([^?]+)/); if (m) raw = m[1]; }
+    if (!raw) return '';
+    try { raw = decodeURIComponent(raw); } catch (e) {}
+    raw = raw.replace(/^\/+/, '');
+    return /^[A-Za-z0-9._\/-]+$/.test(raw) ? raw : '';
+  }
+
+  /* a design can be a picture or a reel: the row's own mime is the truth, the extension is the fallback */
+  const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
+                 mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
+  function mimeOf(name, fallback) {
+    const ext = String(name || '').split('.').pop().toLowerCase();
+    return MIME[ext] || fallback || 'application/octet-stream';
+  }
+  function kindOf(mime) {
+    const m = String(mime || '');
+    if (m.indexOf('image/') === 0) return 'image';
+    if (m.indexOf('video/') === 0) return 'video';
+    return 'other';
+  }
+
+  async function cardVisual(card) {
+    const db = safeDB();
+    const d = ((db && db.deliveries) || []).find(x => x && x.id === card.design_id);
+    let link = d ? d.link : '', own = (d && d._file) ? d._file.path : '';
+    let mime = (d && d._file) ? d._file.mime : '', name = (d && d._file) ? d._file.name : '';
+    let path = pathOf(link, own);
+    /* the card row itself can carry the file: reel 1 has its path here and no delivery row read */
+    if (!path && card.current_file_path) path = String(card.current_file_path).replace(/^\/+/, '');
+    if (!path) {
+      const sb = safeSB();
+      if (sb && card.design_id) {
+        const r = await sb.from('deliveries').select('id,link,file_path,file_name,file_mime').eq('id', card.design_id).maybeSingle();
+        if (r && r.data) {
+          link = r.data.link || link; own = r.data.file_path || own;
+          mime = r.data.file_mime || mime; name = r.data.file_name || name;
+        }
+        path = pathOf(link, own);
+      }
+    }
+    const fname = name || card.current_file_name || (path ? path.split('/').pop() : '');
+    /* the stored object decides first: a row whose name says mp4 but whose path is a png is a png */
+    const extOf = s => String(s || '').split('?')[0].split('.').pop().toLowerCase();
+    const byMime = mime || MIME[extOf(path)] || MIME[extOf(fname)] || 'application/octet-stream';
+    return { path: path, name: fname, mime: byMime, kind: kindOf(byMime) };
+  }
+
+  function freshSignedUrl(path) {
+    return new Promise(function (resolve, reject) {
+      try { if (typeof delivSignedUrl === 'function') { resolve(delivSignedUrl(path, 60)); return; } } catch (e) {}
+      const sb = safeSB();
+      if (!sb) { reject(new Error('no storage client')); return; }
+      sb.storage.from('office-files').createSignedUrl(path, 60)
+        .then(function (r) { if (r.error) reject(r.error); else resolve(r.data.signedUrl); },
+              function (e) { reject(e); });
+    });
+  }
+
+  /* the bytes have to say image or video, not the file name and not the response header */
+  async function sniffImage(blob) {
+    try {
+      const b = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+      const at = i => b[i];
+      if (at(0) === 0x89 && at(1) === 0x50 && at(2) === 0x4E && at(3) === 0x47) return 'image/png';
+      if (at(0) === 0xFF && at(1) === 0xD8 && at(2) === 0xFF) return 'image/jpeg';
+      if (at(0) === 0x47 && at(1) === 0x49 && at(2) === 0x46 && at(3) === 0x38) return 'image/gif';
+      if (at(0) === 0x52 && at(1) === 0x49 && at(2) === 0x46 && at(3) === 0x46 &&
+          at(8) === 0x57 && at(9) === 0x45 && at(10) === 0x42 && at(11) === 0x50) return 'image/webp';
+      /* ISO base media (mp4/mov): a four byte box length then 'ftyp' */
+      if (at(4) === 0x66 && at(5) === 0x74 && at(6) === 0x79 && at(7) === 0x70) return 'video/mp4';
+      if (at(0) === 0x1A && at(1) === 0x45 && at(2) === 0xDF && at(3) === 0xA3) return 'video/webm';
+    } catch (e) {}
+    return '';
+  }
+  /* when the phone cannot share a file: save it and copy the words. Never send a link. */
+  function saveAndCopy(blob, name, text) {
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    } catch (e) {}
+    copyText(text).then(function (ok) {
+      v5toast(ok ? 'اتحفظت الصورة واتنسخ الكابشن — الصقهم في واتساب'
+                 : 'اتحفظت الصورة — انسخ الكابشن بإيدك', ok);
+    });
+  }
+  /* the conversation panel belongs to the app: hand it the person and let it open their thread */
+  function openPerson(id) {
+    if (!id) return;
+    const f = (typeof window !== 'undefined') ? window.openConvo : null;
+    if (typeof f === 'function') {
+      try { f(id); return; } catch (e) {}
+    }
+    v5toast('المحادثة مش موصولة في النسخة دي', false);
+  }
+  function fileNameOf(card, path) {
+    return String(card.current_file_name || path.split('/').pop() || ('design-' + card.item_id)).replace(/[^\w.\-]+/g, '-');
+  }
+
+  /* the design itself: the card is for judging the picture, not for reading a status word */
+  function shotRatio(card) {
+    const m = /(\d+)\s*[×x]\s*(\d+)/.exec(String(card.size_label || ''));
+    if (m && +m[1] > 0 && +m[2] > 0) return (+m[1]) + '/' + (+m[2]);
+    return '4/5';
+  }
+
+  function countHTML(cap) {
+    return '<span class="v5-count' + (cap.over ? ' over' : '') + '">' + num(cap.count) +
+      (cap.limit ? ' / ' + num(cap.limit) : '') + '</span>';
+  }
+
   function scrPost(c, id, h) {
     const card = c.cards.find(x => x.item_id === id);
     if (!card) return '<div class="v5-big-empty"><div class="t">العنصر مش موجود</div></div>';
     const deliv = root.V5.delivFor(c, card);
     const lad = root.V5.ladder(card, deliv);
-    const miss = U.cardMissing(card);
-    const dname = U.dayName(card.publish_date);
-    let out = '<div class="v5-postcard"><div class="top">' +
-      '<span class="type">' + esc(root.V5.POST_TYPES[card.item_type] || card.item_type) + '</span>' +
-      '<span class="ttl"><b>' + esc(card.title) + '</b><span>' + esc(dname) + ' ' + esc(U.fmtDay(card.publish_date)) +
-      ' · ' + esc(acct(c, card.client_id)) + '</span></span></div>';
-    out += '<div class="body">' + ladderHTML(lad) +
-      '<div class="who">' +
-      '<div><div class="k">التصميم</div><div class="v">' + esc(card.design_status === 'ready' ? 'جاهز' : (card.design_status || 'لسه')) + '</div></div>' +
-      '<div><div class="k">الكابشن</div><div class="v">' + esc(card.content_status === 'ready' ? 'جاهز' : (card.content_status || 'لسه')) + '</div></div>' +
-      '</div>';
-    if (miss.length) out += gapCard('ناقص ' + miss.join(' و '), 'العنصر مش هينشر قبل ما الاتنين يبقوا جاهزين.');
-    if (deliv) out += '<div class="v5-note" style="text-align:right;padding:6px 0 0">تسليم: ' + esc(root.V5.DELIV_ST[deliv.status] || deliv.status) + '</div>';
-    out += '</div><div class="foot"><span class="grow">' + esc(card.review_decision ? 'مراجعة: ' + card.review_decision : 'لسه ما اتراجعش') +
-      '</span></div></div>';
-    out += srcNote('v_post_cards', 'item_id, title, item_type, publish_date, design_status, content_status, review_decision');
+    const img = root.V5.hasImage(card);
+    const caps = root.V5.captionsOf(card);
+    const keys = root.V5.PLATFORMS.map(p => p.k).filter(k => caps[k]);
+    /* a platform pick belongs to the card it was made on: the next card opens on its own first platform */
+    if (capFor !== card.item_id) { capFor = card.item_id; capTouched = false; }
+    if (!capTouched && keys.length && !caps[capPick]) capPick = keys[0];
+
+    let out = '<div class="v5-card">' +
+      '<div style="display:flex;gap:10px;align-items:flex-start">' +
+        '<span class="v5-ptype">' + esc(root.V5.POST_TYPES[card.item_type] || 'عنصر') + '</span>' +
+        '<div style="flex:1;min-width:0"><div style="font-size:15.5px;font-weight:700;line-height:1.45">' +
+        esc(card.title || '') + '</div><div style="font-size:11.5px;color:var(--mut);margin-top:3px">' +
+        esc(U.dayName(card.publish_date)) + ' ' + esc(U.fmtDay(card.publish_date)) + ' · ' +
+        esc(acct(c, card.client_id)) + '</div></div></div>' + ladderHTML(lad) + '</div>';
+
+    /* the image first: nothing is delivered without one, so nothing else can look ready */
+    if (img) {
+      out += '<div class="v5-shot" data-shot="' + esc(card.item_id) + '" style="aspect-ratio:' + shotRatio(card) + '">' +
+        '<span class="v5-shot-msg">بيحمّل التصميم…</span></div>';
+    } else {
+      out += '<div class="v5-blocker"><div class="hd">مفيش صورة — العنصر مش هينشر</div>' +
+        '<div class="tx">مفيش تصميم على العنصر ده. مهما كان الكابشن مكتوب، مفيش حاجة بتتسلم من غير صورة، ' +
+        'والنسخ مقفول لحد ما التصميم يتعمل.</div></div>';
+    }
+    {
+      const st = card.design_status === 'ready' ? '<span class="v5-pill ok">جاهز</span>'
+        : card.design_status ? '<span class="v5-pill warn">' + esc(card.design_status) + '</span>'
+        : '<span class="v5-pill grey">مسودة</span>';
+      out += '<div class="v5-card"><div class="v5-sec" style="margin:0 0 9px">التصميم<span class="ln"></span>' + st + '</div>' +
+        (card.current_file_name
+          ? '<div style="font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+            esc(card.current_file_name) + (card.version_count ? ' · نسخة ' + num(card.version_count) : '') + '</div>'
+          : '<div style="font-size:12px;color:var(--mut2)">الملف مش متسجل على العنصر</div>') +
+        '</div>';
+    }
+
+    /* the captions */
+    out += '<div class="v5-card"><div class="v5-sec" style="margin:0 0 10px">الكابشنات<span class="ln"></span>' +
+      '<span class="n">' + keys.length + ' من 3</span></div>';
+    if (!keys.length) {
+      out += gapCard('الكابشنات الثلاثة لسه ما اتكتبتش',
+        'المطلوب كابشن لكل منصة: فيسبوك، إنستجرام، تيك توك — طول مختلف وصياغة مختلفة وهاشتاج جوه النص.');
+      if (card.caption) {
+        out += '<div class="v5-sec" style="margin:14px 0 8px">الكابشن الحالي<span class="ln"></span>' +
+          '<span class="n">نسخة واحدة</span></div>' +
+          '<div class="v5-cap-tx">' + esc(card.caption) + '</div>' +
+          '<div class="v5-cap-foot">' + countHTML({ count: root.V5.countFor('instagram', card.caption), limit: 2200, over: false }) +
+          '<button class="v5-copy" data-copy="legacy"' + (img ? '' : ' disabled') + '>نسخ</button></div>';
+      }
+    } else {
+      /* every platform is shown, written or not: which of the three are still missing is
+         information he needs at a glance, not an error to hide */
+      out += '<div class="v5-seg">' + root.V5.PLATFORMS.map(p => {
+        const has = !!caps[p.k];
+        return '<button class="' + (p.k === capPick ? 'on' : '') + (has ? '' : ' miss') +
+          '" data-cap="' + p.k + '">' + esc(p.l) +
+          '<span class="n">' + (has ? '' : 'لسه') + '</span></button>';
+      }).join('') + '</div>';
+      const cap = caps[capPick];
+      if (!cap) {
+        const p = root.V5.PLATFORM[capPick] || { l: '' };
+        out += '<div class="v5-cap-empty">' +
+          '<div class="t">كابشن ' + esc(p.l) + ' لسه ما اتكتبش</div>' +
+          '<div class="s">' + (keys.length === 1 ? 'المكتوب واحد من تلاتة.' : 'المكتوب ' + keys.length + ' من تلاتة.') +
+          ' الكابشن هنا بيبقى ليه طول وصياغة وهاشتاج مختلفين عن الباقي، مش نسخة من واحد منهم.</div></div>' +
+          '<div class="v5-cap-foot"><span class="v5-count">—</span>' +
+          '<button class="v5-copy" disabled>نسخ الكابشن</button></div>';
+      }
+      if (cap) {
+        out += '<div class="v5-cap-tx">' + esc(cap.text) + '</div>' +
+          '<div class="v5-cap-foot">' + countHTML(cap) +
+          '<span style="font-size:11px;color:var(--mut2)">' +
+          (cap.platform === 'tiktok' ? 'العدّ بوحدات UTF-16' : '') + '</span>' +
+          '<button class="v5-copy ghost" data-copy="' + cap.platform + '"' + (img ? '' : ' disabled') + '>نسخ</button>' +
+          '<button class="v5-copy" data-send="' + cap.platform + '"' + (img ? '' : ' disabled') + '>ابعت</button></div>';
+        if (cap.over) out += '<div style="font-size:11.5px;color:#f0857b;margin-top:7px">أطول من حد المنصة</div>';
+        if (cap.hashtags.length) out += '<div style="font-size:11.5px;color:var(--mut2);margin-top:7px">' +
+          cap.hashtags.length + ' هاشتاج</div>';
+      }
+    }
+    if (!img) out += '<div style="font-size:11.5px;color:var(--mut2);margin-top:10px">النسخ مقفول لحد ما الصورة تتعمل.</div>';
+    out += '</div>';
+
+    out += '<div class="v5-card"><div style="display:flex;align-items:center;gap:8px">' +
+      '<span style="flex:1;font-size:12px;color:var(--mut)">' +
+      esc(card.review_decision ? 'مراجعة: ' + card.review_decision : 'لسه ما اتراجعش') + '</span>' +
+      (deliv ? '<span class="v5-pill grey">' + esc(root.V5.DELIV_ST[deliv.status] || deliv.status) + '</span>' : '') +
+      '</div></div>';
+    out += srcNote('v_post_cards', 'item_id, title, item_type, publish_date, design_id, design_status, ' +
+      'current_file_name, captions{facebook,instagram,tiktok}');
     return out;
   }
 
@@ -431,6 +705,61 @@
       }
     }
 
+    /* a URL that was minted but did not load gets one more, minted again, before we say broken */
+    async function hydrateShot(box) {
+      const id = box.getAttribute('data-shot');
+      const card = c.cards.find(x => x.item_id === id);
+      if (!card) return;
+      const say = t => { if (box.isConnected) box.innerHTML = '<span class="v5-shot-msg">' + esc(t) + '</span>'; };
+      let attempt = 0, kind = 'image';
+      const load = async () => {
+        attempt++;
+        try {
+          const v = await cardVisual(card);
+          kind = v.kind;
+          if (!v.path) { say('مفيش ملف تصميم على العنصر'); return; }
+          const url = await freshSignedUrl(v.path);
+          if (!box.isConnected) return;
+          if (kind === 'other') {
+            box.innerHTML = '<span class="v5-shot-msg">التصميم ملف ' + esc(v.mime || 'مش معروف') +
+              ' — مش صورة ولا فيديو، فمش بيتعرض هنا.</span>';
+            return;
+          }
+          if (kind === 'video') {
+            const vd = document.createElement('video');
+            vd.className = 'v5-shot-vid';
+            vd.controls = true; vd.playsInline = true; vd.preload = 'metadata';
+            vd.onerror = function () {
+              if (attempt < 2) { setTimeout(load, 300); return; }
+              if (box.isConnected) say('الفيديو مش بيفتح');
+            };
+            vd.src = url;
+            box.innerHTML = '';
+            box.appendChild(vd);
+            return;
+          }
+          await new Promise(function (resolve, reject) {
+            const im = new Image();
+            im.onload = function () {
+              if (!box.isConnected) return resolve();
+              box.innerHTML = '';
+              im.className = 'v5-shot-img';
+              im.alt = card.title || '';
+              box.appendChild(im);
+              resolve();
+            };
+            im.onerror = function () { reject(new Error('load')); };
+            im.src = url;
+          });
+        } catch (e) {
+          if (attempt < 2) { setTimeout(load, 300); return; }
+          say(kind === 'video' ? 'الفيديو مش بيفتح' : 'الصورة مش بتفتح');
+        }
+      };
+      say('بيحمّل التصميم…');
+      load();
+    }
+
     function render() {
       const tp = topFor(route);
       const onScene = route === 'scene';
@@ -445,7 +774,8 @@
           '<div class="v5-strip">' + h.home.strip.map(s =>
             '<button data-go="' + (s.k === 'today' ? 'today' : s.k === 'wait' ? 'report:replies' : s.k === 'late' ? 'late' : 'report:posts') + '">' +
             '<b class="' + s.cls + (typeof s.v === 'number' ? '' : ' txt') + '">' +
-            (typeof s.v === 'number' ? num(s.v) : esc(s.v)) + '</b><span>' + esc(s.l) + '</span></button>').join('') +
+            (typeof s.v === 'number' ? num(s.v) : esc(s.v)) + '</b><span>' + esc(s.l) + '</span>' +
+            (s.sub ? '<span class="sub">' + esc(s.sub) + '</span>' : '') + '</button>').join('') +
           '</div>' +
         '</div>' +
         '<div class="v5-nav">' + SEATS.map(s => {
@@ -457,9 +787,77 @@
             (s.k === 'today' && h.home.today.waiting ? '<span class="dot">' + h.home.today.waiting + '</span>' : '') + '</button>';
         }).join('') + '</div>';
       el.hidden = false;
+      el.querySelectorAll('[data-shot]').forEach(hydrateShot);
+    }
+
+    function doCopy(which) {
+      const id = (route.split(':')[1] || '');
+      const card = c.cards.find(x => x.item_id === id);
+      if (!card) return;
+      if (!root.V5.hasImage(card)) { v5toast('مفيش صورة — مش هينفع يتنسخ', false); return; }
+      let text = '', label = '';
+      if (which === 'legacy') { text = String(card.caption || ''); label = 'الكابشن الحالي'; }
+      else {
+        const cap = root.V5.captionsOf(card)[which];
+        if (!cap) return;
+        text = cap.text; label = cap.label;
+      }
+      if (!text) return;
+      copyText(text).then(function (ok) {
+        v5toast(ok ? 'اتنسخ كابشن ' + label + ' — ' + root.V5.countFor(which === 'legacy' ? 'instagram' : which, text) + ' حرف'
+                   : 'مش قادر أنسخ — اضغط مطوّل على النص وانسخه بإيدك', ok);
+      });
+    }
+
+    async function doSend(which) {
+      const id = (route.split(':')[1] || '');
+      const card = c.cards.find(x => x.item_id === id);
+      if (!card) return;
+      if (!root.V5.hasImage(card)) { v5toast('مفيش صورة — مفيش حاجة بتتبعت من غيرها', false); return; }
+      let text = '';
+      if (which === 'legacy') text = String(card.caption || '');
+      else { const cap = root.V5.captionsOf(card)[which]; if (!cap) { v5toast('الكابشن لسه ما اتكتبش', false); return; } text = cap.text; }
+      if (!text) { v5toast('مفيش كابشن يتبعت', false); return; }
+      v5toast('بيجهز الصورة…', true);
+      let blob = null, name = '', file = null;
+      try {
+        /* minted at the tap and used at the tap: a signed URL from earlier is never reused */
+        const v = await cardVisual(card);
+        if (!v.path) { v5toast('مفيش ملف تصميم على العنصر', false); return; }
+        const url = await freshSignedUrl(v.path);
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('fetch ' + res.status);
+        blob = await res.blob();
+        name = fileNameOf(card, v.path);
+        /* a reel is a visual too: mp4 goes out exactly like a picture */
+        const sniffed = await sniffImage(blob) || (v.kind === 'video' ? v.mime : '') || (v.kind === 'image' ? v.mime : '');
+        if (!sniffed) { v5toast('الملف اللي على العنصر مش صورة ولا فيديو — مش هينفع يتبعت', false); return; }
+        file = new File([blob], name, { type: sniffed });
+      } catch (e) {
+        v5toast('مش قادر أجيب الصورة', false); return;
+      }
+      /* the sheet, or save the picture and copy the words. Never a link. */
+      if (typeof navigator.share !== 'function') { saveAndCopy(blob, name, text); return; }
+      try {
+        if (navigator.canShare && !navigator.canShare({ files: [file] })) { saveAndCopy(blob, name, text); return; }
+        await navigator.share({ files: [file], text: text });
+        v5toast('اتبعت', true);
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;   /* he closed the sheet: not a failure */
+        if (window.console) console.log('[v5 send] share failed:', e && e.message);
+        saveAndCopy(blob, name, text);
+      }
     }
 
     el.addEventListener('click', ev => {
+      const seg = ev.target.closest('[data-cap]');
+      if (seg) { capPick = seg.getAttribute('data-cap'); capTouched = true; render(); return; }
+      const ps = ev.target.closest('[data-person]');
+      if (ps) { openPerson(ps.getAttribute('data-person')); return; }
+      const sd = ev.target.closest('[data-send]');
+      if (sd && !sd.disabled) { doSend(sd.getAttribute('data-send')); return; }
+      const cp = ev.target.closest('[data-copy]');
+      if (cp && !cp.disabled) { doCopy(cp.getAttribute('data-copy')); return; }
       const b = ev.target.closest('[data-go]');
       if (!b) return;
       go(b.getAttribute('data-go'));
