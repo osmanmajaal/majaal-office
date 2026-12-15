@@ -628,10 +628,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1855-v5merge21"></script>
-<script src="sync-core.js?v=mj-20261215-1855-v5merge21"></script>
-<script src="v5-core.js?v=mj-20261215-1855-v5merge21"></script>
-<script src="v5-ui.js?v=mj-20261215-1855-v5merge21"></script>
+<script src="supabase.js?v=mj-20261215-1910-v5merge22"></script>
+<script src="sync-core.js?v=mj-20261215-1910-v5merge22"></script>
+<script src="v5-core.js?v=mj-20261215-1910-v5merge22"></script>
+<script src="v5-ui.js?v=mj-20261215-1910-v5merge22"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -734,7 +734,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1855-v5merge21">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1910-v5merge22">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1239,7 +1239,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1855-v5merge21';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1910-v5merge22';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -7813,14 +7813,18 @@ async function shareChatFile(id){
   async function loadPublicKey(){
     if (PUSH_PUBLIC_KEY) return PUSH_PUBLIC_KEY;
     try {
-      const q = await SB.from('push_public_key').select('public_key').limit(1);
-      if (q && q.error){ PUSH_KEY_STATE = 'missing'; return ''; }        /* table not created yet: not an error */
+      /* select * rather than naming a column: the column name is the server's to choose, and a wrong name
+         would look exactly like "no key published yet", which is the failure that hides itself. */
+      const q = await SB.from('push_public_key').select('*').limit(1);
+      if (q && q.error){ PUSH_KEY_STATE = 'missing:' + (q.error.message || ''); return ''; }
       const row = (q && q.data && q.data[0]) || null;
-      const k = row && (row.public_key || row.key || row.value);
-      if (k){ PUSH_PUBLIC_KEY = String(k).trim(); PUSH_KEY_STATE = 'ok'; return PUSH_PUBLIC_KEY; }
-      PUSH_KEY_STATE = 'missing';
+      if (!row){ PUSH_KEY_STATE = 'empty'; return ''; }
+      const k = row.public_key || row.key || row.value || row.vapid_public_key || row.publicKey || '';
+      const clean = String(k).replace(/\s+/g, '').trim();
+      if (clean && /^[A-Za-z0-9_\-]{80,120}$/.test(clean)){ PUSH_PUBLIC_KEY = clean; PUSH_KEY_STATE = 'ok'; return PUSH_PUBLIC_KEY; }
+      PUSH_KEY_STATE = 'badkey:' + (clean ? clean.length + ' chars' : 'empty value');
       return '';
-    } catch(e){ PUSH_KEY_STATE = 'error'; return ''; }
+    } catch(e){ PUSH_KEY_STATE = 'error:' + ((e && e.message) || ''); return ''; }
   }
   const PUSH_WRITE = true;
   let list = [];
@@ -7904,24 +7908,40 @@ async function shareChatFile(id){
     return out;
   }
   window.__pushState = 'off';
+  window.__pushError = '';
   async function ensurePush(){
+    let step = 'start';
     try {
       if (!('serviceWorker' in navigator) || !('PushManager' in window)){ window.__pushState = 'unsupported'; return 'unsupported'; }
       if (!/^https?:$/.test(location.protocol)){ window.__pushState = 'nohttps'; return 'nohttps'; }
+      step = 'public key';
       const key = await loadPublicKey();
-      if (!key){ window.__pushState = 'nokey-yet'; return 'nokey-yet'; }   /* no key published: leave everything as it is */
+      if (!key){ window.__pushState = 'nokey-yet'; window.__pushError = PUSH_KEY_STATE; return 'nokey-yet'; }
       if (!('Notification' in window)){ window.__pushState = 'unsupported'; return 'unsupported'; }
       if (Notification.permission === 'default'){
         try { await Notification.requestPermission(); } catch(e){}
       }
       if (Notification.permission !== 'granted'){ window.__pushState = 'perm-' + Notification.permission; return window.__pushState; }
+      step = 'service worker';
       const reg = await ensureSW();
       if (!reg){ window.__pushState = 'nosw'; return 'nosw'; }
       let sub = null;
       try { sub = await reg.pushManager.getSubscription(); } catch(e){}
       if (!sub){
-        try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(key) }); }
-        catch(e){ window.__pushState = 'subfail:' + ((e && e.name) || '') + ':' + ((e && e.message) || ''); return window.__pushState; }
+        step = 'subscribe';
+        /* the key must reach subscribe as bytes, not as the base64url string. Bytes first, and the underlying
+           buffer as the second attempt, because a browser that wants a BufferSource rejects a typed array. */
+        const bytes = urlB64ToUint8Array(key);
+        try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }); }
+        catch(e1){
+          try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes.buffer }); }
+          catch(e2){
+            window.__pushState = 'subfail';
+            window.__pushError = 'subscribe: ' + ((e1 && e1.name) || '') + ' ' + ((e1 && e1.message) || '') +
+              ' | buffer: ' + ((e2 && e2.name) || '') + ' ' + ((e2 && e2.message) || '') + ' | keylen=' + key.length;
+            return window.__pushState;
+          }
+        }
       }
       /* THE KEY MISMATCH WINDOW. A device that subscribed under an older key cannot be reached by a sender
          signing with the new one, and because its endpoint does not change it would never re-subscribe on its
@@ -7942,8 +7962,9 @@ async function shareChatFile(id){
       }
       const j = sub && sub.toJSON ? sub.toJSON() : {};
       const keys = j.keys || {};
+      step = 'session';
       const uid = await myUid();
-      if (!uid){ window.__pushState = 'nouid'; return 'nouid'; }
+      if (!uid){ window.__pushState = 'nouid'; window.__pushError = 'مفيش جلسة مسجّلة وقت التسجيل'; return 'nouid'; }
       const row = { user_id: uid, endpoint: sub.endpoint, p256dh: keys.p256dh || '', auth: keys.auth || '', platform: 'web' };
       let rows = [];
       try { const q = await SB.from('push_subscriptions').select('id,endpoint').eq('user_id', uid); rows = (q && q.data) || []; } catch(e){}
@@ -7956,16 +7977,26 @@ async function shareChatFile(id){
         if (ins && ins.error && /column|schema|PGRST204/i.test(String(ins.error.message || ins.error.code || ''))){
           ins = await SB.from('push_subscriptions').insert(row);      /* the table has no key column: the row still stands */
         }
-        if (ins && ins.error){ window.__pushState = 'db:' + (ins.error.message || ''); return window.__pushState; }
+        if (ins && ins.error){ window.__pushState = 'db'; window.__pushError = 'insert: ' + (ins.error.message || ins.error.code || ''); return window.__pushState; }
       } else if (mismatch){
         try { await SB.from('push_subscriptions').update({ p256dh: row.p256dh, auth: row.auth }).eq('id', same.id); } catch(e){}
       }
       window.__pushState = 'ok';
+      window.__pushSubscribed = true;      /* only a completed subscribe-and-write may claim this */
       try { if ($('#notifs').classList.contains('open')) renderList(); } catch(e){}
       return 'ok';
-    } catch(e){ window.__pushState = 'err:' + ((e && e.message) || ''); return window.__pushState; }
+    } catch(e){ window.__pushState = 'err'; window.__pushError = step + ': ' + ((e && e.name) || '') + ' ' + ((e && e.message) || ''); return window.__pushState; }
   }
   window.__ensurePush = ensurePush;
+  try {
+    if (SB && SB.auth && SB.auth.onAuthStateChange){
+      SB.auth.onAuthStateChange(function(evt, sess){
+        if (sess && (evt === 'SIGNED_IN' || evt === 'TOKEN_REFRESHED' || evt === 'INITIAL_SESSION')){
+          if (window.__pushState !== 'ok') ensurePush();
+        }
+      });
+    }
+  } catch(e){}
   /* Chrome wants a gesture before it will show the permission prompt, so a default state is retried once on
      the first tap. Nothing is asked twice and a denial is never overridden. */
   document.addEventListener('pointerdown', function once(){
@@ -7990,6 +8021,10 @@ async function shareChatFile(id){
     if (!PUSH_WRITE) return { k: 'granted-off', msg: 'الجهاز مسموح له. بس الإرسال وانت مقفل التطبيق لسه مقفول من ناحية السيرفر — مفيش تنبيه هيوصلك وانت خارجه لحد ما يتجهز. وانت فاتح التطبيق، التنبيه شغال.', btn: 'الإرسال مقفول' };
     if (!PUSH_PUBLIC_KEY && PUSH_KEY_STATE !== 'ok')
       return { k: 'granted-off', msg: 'الجهاز مسموح له. مفتاح الإرسال لسه مش منشور على السيرفر، والتسجيل هيبدأ لوحده أول ما ينشر.', btn: 'جرّب تاني', retry: true };
+    /* «شغّال» means a subscription exists AND its row was written. A granted permission alone is not working
+       push, and calling it that is how a phone that never rings still reads as fine. */
+    if (!window.__pushSubscribed)
+      return { k: 'granted-off', msg: 'الجهاز مسموح له، بس التسجيل في السيرفر لسه ما تمّش. اضغط جرّب تاني وشوف السبب تحت.', btn: 'جرّب تاني', retry: true };
     return { k: 'on', msg: 'شغّال.', btn: 'شغّال' };
   }
   async function ensureSW(){
@@ -8038,7 +8073,10 @@ async function shareChatFile(id){
   function renderList(){
     const st = pushState();
     let h = '<div class="nt-push ' + st.k + '"><p>' + E(st.msg) + '</p>' +
-      (st.btn ? '<button class="nt-btn' + (st.k === 'ask' ? '' : ' off') + '" data-ntact="enable"' + (st.k === 'ask' ? '' : ' disabled') + '>' + E(st.btn) + '</button>' : '') + '</div>';
+      (window.__pushState && window.__pushState !== 'ok' && window.__pushError ? '<p class="nt-why">' + E(window.__pushState + ' · ' + window.__pushError) + '</p>' : '') +
+      (st.btn ? '<button class="nt-btn' + (st.k === 'ask' || st.retry ? '' : ' off') + '" data-ntact="' +
+        (st.k === 'ask' ? 'enable' : (st.retry ? 'retrypush' : 'enable')) + '"' +
+        (st.k === 'ask' || st.retry ? '' : ' disabled') + '>' + E(st.btn) + '</button>' : '') + '</div>';
     h += '<div class="nt-tools"><button class="nt-chip" data-ntact="trypush">جرّب الإشعار</button><button class="nt-chip" data-ntact="try" data-k="finished">جرّب صوت «خلّص»</button><button class="nt-chip" data-ntact="try" data-k="delivery">جرّب صوت «تسليم»</button>' +
          '<button class="nt-chip' + (muted() ? ' on' : '') + '" data-ntact="mute">' + (muted() ? 'الصوت مقفول' : 'الصوت شغّال') + '</button>' +
          '<button class="nt-chip" data-ntact="readall">علّم الكل مقروء</button></div>';
