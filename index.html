@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261215-2205-v6cast53"></script>
-<script src="sync-core.js?v=mj-20261215-2205-v6cast53"></script>
-<script src="v5-core.js?v=mj-20261215-2205-v6cast53"></script>
-<script src="v5-ui.js?v=mj-20261215-2205-v6cast53"></script>
+<script src="supabase.js?v=mj-20261215-2210-v6cast54"></script>
+<script src="sync-core.js?v=mj-20261215-2210-v6cast54"></script>
+<script src="v5-core.js?v=mj-20261215-2210-v6cast54"></script>
+<script src="v5-ui.js?v=mj-20261215-2210-v6cast54"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-2205-v6cast53">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-2210-v6cast54">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1621,7 +1621,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-2205-v6cast53';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-2210-v6cast54';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1871,7 +1871,8 @@ async function flush(){
   } catch (e) {
     DIRTY = true;
     toast('مش قادر أحفظ — ' + (e && e.message ? e.message : ''));
-    await loadAll(); placeAll(); refreshDeliveryRoom(); renderDrawer();
+    window.__rosterSettled = function(){ return !!(window.__rosterLoaded || window.__rosterTimedOut); };
+  await loadAll(); window.__rosterLoaded = true; placeAll(); refreshDeliveryRoom(); renderDrawer();
   }
 }
 
@@ -3664,10 +3665,11 @@ function placeAll(){
     if (o && o.empty){ o.empty.label.visible = false; o.empty.plus.visible = false; }
     buildCharacter(p, seat);
     const c = charObjects[p.id];
-    if (c && seat.station){ c.sit.visible = false; c.stand.visible = true; c.station = true; c.state = 'station'; c.working = true; }
+    if (c && seat.station){ c.sit.visible = true; c.stand.visible = false; c.station = true; c.state = 'station'; c.working = true; }
   });
   /* a rebuild replaces every character group, so the cast is told to put its bodies on the new ones */
   if (typeof window.__castAttach === 'function'){ try { window.__castAttach(); } catch(e){} }
+  if (typeof window.__castNotice === 'function'){ try { window.__castNotice(); } catch(e){} }
   if (typeof MOTION !== 'undefined') MOTION.init();
 }
 
@@ -4210,7 +4212,7 @@ function buildCharacter(person, desk){
      read correctly on the sixteen and buried the two counter people in their own hair: measured on
      نورهان, the tag sat at world y 1.392 with her head bone at 1.369, two centimetres apart. A person
      on their feet needs it above a standing crown, so a station gets 1.85 m. */
-  const tagY = (desk && desk.station) ? 1.85 : 1.45;
+  const tagY = 1.45;      /* a seated head; nothing in this rig stands */
   const label = lb.main; label.position.set(0, tagY / CHAR_K, 0); label.scale.multiplyScalar(0.86 / CHAR_K); g.add(label);
   const label2 = lb.name; label2.position.set(0, tagY / CHAR_K, 0); label2.scale.multiplyScalar(0.86 / CHAR_K); label2.visible = false; g.add(label2);
 
@@ -11694,6 +11696,7 @@ applyCam();
 
 const clock = new THREE.Clock();
 const tmpV = new THREE.Vector3();
+const tmpS = new THREE.Vector3();
 let __lastTickMs = 0;
 function tick(){
   const t = clock.getElapsedTime();
@@ -11753,7 +11756,10 @@ function tick(){
     /* names are never transparent: constant screen size already stops them growing, and he does not want
        to see a colleague's name half-lit. */
     try { lbl.material.transparent = true; lbl.material.opacity = 1; } catch(e){}
-    { const ps = (lbl.parent && lbl.parent.scale.x) || 1; lbl.scale.set(lw / ps, lh / ps, 1); }   /* the figure is scaled; the tag is not */
+    /* the figure is scaled; the tag is not. Read the parent's WORLD scale, not its local one: a
+       character whose group carries a different local scale came out at a third of everyone else's
+       size at the same distance, which is why one name could not be read. */
+    { const ws = (lbl.parent && lbl.parent.getWorldScale(tmpS).x) || 1; lbl.scale.set(lw / ws, lh / ws, 1); }
     const pr = w.clone().project(camera);
     cand.push({ lbl, d: d2, z: pr.z, x: (pr.x * 0.5 + 0.5) * window.innerWidth, y: (-pr.y * 0.5 + 0.5) * window.innerHeight, w: lw, h: lh });
   }
@@ -12186,6 +12192,7 @@ function demoAccount(){
   setTimeout(function(){
     if (ROSTER.state === 'loading'){
       ROSTER.state = 'failed';
+      window.__rosterTimedOut = true;
       if (document.querySelector('#drawer').classList.contains('open')) renderDrawer();
     }
   }, 15000);
@@ -12725,8 +12732,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261215-2205-v6cast53">
-<script src="mh-hire.js?v=mj-20261215-2205-v6cast53"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261215-2210-v6cast54">
+<script src="mh-hire.js?v=mj-20261215-2210-v6cast54"></script>
 
 
 
@@ -12891,9 +12898,10 @@ window.__cast = RIG;
       const aS = sitGltf.animations[0] ? mx.clipAction(sitGltf.animations[0]) : null;
       [aW, aI, aS].forEach(a => { if (a){ a.play(); a.setEffectiveWeight(0); } });
       const st0 = c.state || '';
-      /* A COUNTER IS NOT A CHAIR. The station state used to take the seated clip, which would have
-         propped a sitting figure upright behind the counter; it takes the standing idle instead. */
-      const seated0 = !!aS && (st0 === 'desk' || st0 === 'board' || st0 === '');
+      /* A STATION SITS. There is no standing pose in this rig, and a person left standing on a chair
+         behind a counter is worse than any alternative — he said it plainly. The station state takes
+         the same seated clip as a desk, with the same settle. */
+      const seated0 = !!aS && (st0 === 'desk' || st0 === 'station' || st0 === 'board' || st0 === '');
       if (seated0) aS.setEffectiveWeight(1); else if (st0 === 'walk') aW.setEffectiveWeight(1); else aI.setEffectiveWeight(1);
       mx.setTime(Math.random() * 2);
       mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, bb: { minY: bb.min.y, h: h } });
@@ -12905,17 +12913,25 @@ window.__cast = RIG;
     };
     await attachAll();
     /* SILENCE IS NOT AN ANSWER: a missing roster used to leave an empty office and one line in the
-       page title that nobody reads. Say it on screen instead. */
-    try {
-      const lockEl = document.getElementById('lock');
-      const onLock = !!(lockEl && lockEl.classList.contains('open'));
-      /* the notice is for a roster that did not load, not for a role nobody has been hired into yet:
-         the two counters are in the cast table before their rows exist, and that is not a fault */
-      const missing = CAST.length - mixers.length;
-      /* THE BAR NAMES THE ROSTER, SO ONLY A MISSING ROSTER MAY RAISE IT. It used to fire on a body
-         count, which meant it could say «مش قادر أحمّل بيانات الموظفين» when the roster had loaded
-         perfectly and a body had merely not attached. Silent is better than wrong. */
-      if (!people.length && !onLock){
+       page title that nobody reads. Say it on screen instead.
+       BUT A NOTICE IS A STATE, NOT AN EVENT. It used to be created once, at attach time — which is
+       before his roster has arrived, so people was empty, the bar was created, and nothing ever
+       removed it: it stayed on a perfectly loaded office for the life of the page. One function now
+       owns it, shows or removes it from the current state, and is called from every place that can
+       change that state: the cast, and every placeAll rebuild. */
+    const syncNotice = function(){
+      try {
+        const lockEl = document.getElementById('lock');
+        const onLock = !!(lockEl && lockEl.classList.contains('open'));
+        const ppl = (window.__app && window.__app.DB && window.__app.DB.people) || [];
+        /* NEVER SPECULATIVELY: during a normal open the roster has not arrived yet and people is
+           empty for a moment. A red error that flashes on a healthy load is a lie with a delay on it.
+           Only a load that has settled with nobody in it may raise this. */
+        const settled = (typeof window.__rosterSettled === 'function') ? !!window.__rosterSettled() : false;
+        const want = !onLock && settled && !ppl.length;
+        const had = document.getElementById('cast-notice');
+        if (!want){ if (had && had.parentNode) had.parentNode.removeChild(had); return; }
+        if (had) return;
         const n = document.createElement('div');
         n.id = 'cast-notice';
         n.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:9998;'
@@ -12923,9 +12939,10 @@ window.__cast = RIG;
           + 'padding:10px 14px;border-radius:12px;max-width:88vw;text-align:center;direction:rtl';
         n.textContent = 'مش قادر أحمّل بيانات الموظفين — المكتب فاضي مؤقتًا. اسحب الصفحة لتحديثها.';
         document.body.appendChild(n);
-        setTimeout(function(){ try { n.style.transition = 'opacity .6s'; n.style.opacity = '0'; } catch(e){} }, 9000);
-      }
-    } catch(e){}
+      } catch(e){}
+    };
+    window.__castNotice = syncNotice;
+    syncNotice();
     RIG.ready = true;
     RIG.diag = mixers.slice(0,3).map(m => ({ n:m.name, st:(m.c&&m.c.state)||'?', sit:!!m.aS,
       wS: m.aS? m.aS.getEffectiveWeight() : -1, wW: m.aW? m.aW.getEffectiveWeight() : -1,
@@ -12940,7 +12957,7 @@ window.__cast = RIG;
       const SEAT_TOP = 0.426;
       for (const m of mixers){
         const st = (m.c && m.c.state) || '';
-        if (!(m.aS && (st === 'desk' || st === 'board' || st === ''))) continue;
+        if (!(m.aS && (st === 'desk' || st === 'station' || st === 'board' || st === ''))) continue;
         const obj = m.mx && m.mx.getRoot && m.mx.getRoot();
         if (!obj) continue;
         if (m.aW) m.aW.setEffectiveWeight(0);
@@ -12987,7 +13004,7 @@ window.__cast = RIG;
            the clip's first frame, which reads as a T-pose — that is what the open floor looked like. */
         const st = (m.c && m.c.state) || '';
         const walking = st === 'walk';
-        const seated = !!m.aS && (st === 'desk' || st === 'board' || st === '');
+        const seated = !!m.aS && (st === 'desk' || st === 'station' || st === 'board' || st === '');
         if (m.aW) m.aW.setEffectiveWeight(walking ? 1 : 0);
         if (m.aS) m.aS.setEffectiveWeight((!walking && seated) ? 1 : 0);
         if (m.aI) m.aI.setEffectiveWeight((!walking && !seated) ? 1 : 0);
