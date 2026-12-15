@@ -628,10 +628,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1825-v5merge19"></script>
-<script src="sync-core.js?v=mj-20261215-1825-v5merge19"></script>
-<script src="v5-core.js?v=mj-20261215-1825-v5merge19"></script>
-<script src="v5-ui.js?v=mj-20261215-1825-v5merge19"></script>
+<script src="supabase.js?v=mj-20261215-1840-v5merge20"></script>
+<script src="sync-core.js?v=mj-20261215-1840-v5merge20"></script>
+<script src="v5-core.js?v=mj-20261215-1840-v5merge20"></script>
+<script src="v5-ui.js?v=mj-20261215-1840-v5merge20"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -734,7 +734,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1825-v5merge19">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1840-v5merge20">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1239,7 +1239,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1825-v5merge19';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1840-v5merge20';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -7108,6 +7108,19 @@ function typingHTML(name){
   return '<div class="cv-msg them cv-typing" data-typing="1"><span class="who">' + esc(name || '') + '</span>' +
     '<span class="dots"><i></i><i></i><i></i></span> بيكتب…</div>';
 }
+/* the delivery a message carries, if any. Path first, then name: both are columns that already exist. */
+function delivForMsg(m){
+  try {
+    if (!m) return null;
+    const list = DB.deliveries || [];
+    if (m.taskId){ const byTask = list.find(x => x.taskId === m.taskId || x.task_id === m.taskId); if (byTask) return byTask; }
+    const path = m.filePath || (m._file && m._file.path) || '';
+    const name = m.fileName || (m._file && m._file.name) || '';
+    let d = path ? list.find(x => (x._file && x._file.path) === path) : null;
+    if (!d && name) d = list.find(x => (x._file && x._file.name) === name);
+    return d || null;
+  } catch(e){ return null; }
+}
 function convoThreadHTML(p){
   const list = convoMsgList(p);
   if (!list.length) return convoEmptyHTML(p);
@@ -7132,10 +7145,11 @@ function convoThreadHTML(p){
         '<button data-act="fdown" data-msg="' + m.id + '">تنزيل</button>' +
         '<button data-act="fshare" data-msg="' + m.id + '">شير</button></div></div>';
     }
-    /* mapMsg spreads the row's data jsonb onto the message, so a delivery key can be at the top level
-       or inside data: read both rather than one and wonder why nothing renders */
-    const isDeliv = !!(m.taskId || m.delivery_id || m.deliveryId || m.delivery ||
-      (m.data && (m.data.delivery_id || m.data.deliveryId || m.data.delivery)));
+    /* A delivery is resolved from the rows that exist, not from a column nobody writes: the message's
+       attachment_path is matched against deliveries.file_path, then its attachment_name against
+       deliveries.file_name. The fifteen attachments with no delivery row stay plain attachments. */
+    const dv = delivForMsg(m);
+    const isDeliv = !!dv;
     h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + '" data-msg="' + esc(m.id) + '">' +
       (mine ? '' : '<span class="who">' + esc(nm || '') + '</span>') +
       (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner +
@@ -7952,28 +7966,27 @@ async function shareChatFile(id){
      half to send a real push if that sender exists; if it does not exist yet it says so instead of showing a
      local banner and calling that proof. */
   async function testPush(){
-    toast('بجرّب…');
+    toast('بجرّب الجهاز…');
     const st = await ensurePush();
-    if (st !== 'ok'){ toast('التسجيل مش مكتمل: ' + st); renderList(); return st; }
-    let sent = false, why = '';
+    /* This proves the PHONE and nothing else: permission, the service worker, the sound and the banner on his
+       device. There is no server sender in the project yet (every /functions/v1/ path returns 404), so nothing
+       here is allowed to claim that a push would arrive with the app closed. */
+    if (st !== 'ok' && st !== 'perm-granted'){ toast('الجهاز مش مسمح بالإشعارات: ' + st); renderList(); return st; }
     try {
-      if (SB && SB.functions && SB.functions.invoke){
-        const r = await SB.functions.invoke('push-test', { body: {} });
-        if (r && !r.error) sent = true; else why = (r && r.error && r.error.message) || 'المرسل مش موجود';
-      } else why = 'المرسل مش موجود';
-    } catch(e){ why = (e && e.message) || 'المرسل مش موجود'; }
-    if (sent){ toast('اتبعت من السيرفر — لو مجالكش إشعار يبقى الجهاز هو المشكلة'); }
-    else {
-      /* no server sender yet: prove the phone side only, and label it as exactly that */
-      try {
-        if (swReg && window.Notification && Notification.permission === 'granted'){
-          await swReg.showNotification('مجال أجنسي', { body: 'دي تجربة من التطبيق نفسه، مش من السيرفر: بتقول إن الجهاز بيستقبل إشعارات.', tag: 'mj-test', lang: 'ar', dir: 'rtl', icon: 'icon192.png' });
-          toast('الجهاز بيستقبل. السيرفر لسه: ' + why);
-        } else toast('مش قادر أعرض إشعار على الجهاز: ' + why);
-      } catch(e){ toast('مش قادر أعرض إشعار: ' + why); }
-    }
+      const reg = swReg || await ensureSW();
+      if (reg && window.Notification && Notification.permission === 'granted'){
+        await reg.showNotification('مجال أجنسي', {
+          body: 'تجربة من التطبيق: الجهاز بيستقبل إشعارات. الإرسال والتطبيق مقفول لسه مش متبني.',
+          tag: 'mj-test', lang: 'ar', dir: 'rtl', icon: 'icon192.png'
+        });
+        toast('الجهاز بيستقبل — الإرسال والتطبيق مقفول لسه مش متبني');
+        renderList();
+        return 'device-ok';
+      }
+      toast('مش قادر أعرض إشعار على الجهاز: ' + st);
+    } catch(e){ toast('مش قادر أعرض إشعار: ' + ((e && e.message) || '')); }
     renderList();
-    return sent ? 'sent' : 'device-only';
+    return 'device-fail';
   }
   window.__ntTestPush = testPush;
 
