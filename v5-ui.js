@@ -60,9 +60,9 @@
         return '<button class="v5-row" data-go="post:' + esc(x.item_id) + '">' +
           '<span class="main"><span class="t">' + esc(x.title || 'بدون عنوان') + '</span>' +
           '<span class="s">' + esc(root.V5.POST_TYPES[x.item_type] || x.item_type || '') +
-          ' · ' + esc(acct(c, x.client_id)) + (U.cardReady(x) ? '' : ' · ناقص: ' + esc(U.cardMissing(x).join(' و '))) + '</span></span>' +
-          '<span class="end">' + (U.cardReady(x) ? '<span class="v5-pill ok">جاهز</span>' : '<span class="v5-pill warn">ناقص</span>') + '</span>' +
-          '</button>';
+          ' · ' + esc(acct(c, x.client_id)) + (U.cardReady(x) ? '' : ' · ناقص: ' + esc(U.cardMissing(x).join(' و '))) + '</span>' +
+          (U.cardReady(x) ? '<span class="v5-pill ok">جاهز</span>' : '<span class="v5-pill warn">ناقص</span>') +
+          '</span></button>';
       }).join('') + '</div>';
     }
 
@@ -78,7 +78,7 @@
           '<button class="v5-seat" data-person="' + esc(x.personId) + '"><span class="av">' + esc((x.name || '?').trim().charAt(0)) + '</span>' +
           '<span class="nm"><b>' + esc(x.name) + '</b><span>' + esc(x.text) + '</span></span>' +
           '<span class="st">' + esc(U.ago(x.minutes)) + '</span>' +
-          '<span class="go">‹</span></button>').join('') +
+          '<span class="go" aria-hidden="true"></span></button>').join('') +
         '</div></div>';
     }
 
@@ -86,7 +86,7 @@
     out += '<div class="v5-sec">تفتح إيه<span class="ln"></span></div>';
     out += '<div class="v5-rows">' +
       row(p.short ? p.short + ' عنصر ناقص في ' + U.fmtMonth(p.month) : 'كل عناصر الشهر جاهزة',
-          p.worst ? 'أكتر نوع متأخر: ' + p.worst.label + ' (' + p.worst.total + ')' : 'التوزيع متوازن',
+          p.worst ? 'متأخر: ' + p.worst.label + ' ' + num(p.worst.total) : 'التوزيع متوازن',
           'report:posts', p.short ? 'warn' : 'ok', 'ناقص') +
       row('التسليمات', h.deliveries.weekReady + ' جاهز من ' + h.deliveries.weekCards + ' الأسبوع ده', 'deliv', '', '') +
       row(l.trustworthy ? (l.lateCount + ' تاسك متأخر') : 'المتأخرات بيتسجل',
@@ -104,10 +104,11 @@
       '</div><div class="f">' + esc(f || '') + '</div></div>';
   }
   function row(t, s, go, cls, pillText) {
+    /* the pill goes under the sub-line: the title is what he scans, and a pill beside it reads as part of the sentence */
     return '<button class="v5-row" data-go="' + esc(go) + '"><span class="main"><span class="t">' + esc(t) + '</span>' +
-      '<span class="s">' + esc(s) + '</span></span>' +
-      (pillText ? '<span class="end"><span class="v5-pill ' + (cls || 'grey') + '">' + esc(pillText) + '</span></span>' : '') +
-      '<span class="arw">‹</span></button>';
+      '<span class="s">' + esc(s) + '</span>' +
+      (pillText ? '<span class="v5-pill ' + (cls || 'grey') + '">' + esc(pillText) + '</span>' : '') +
+      '</span><span class="arw" aria-hidden="true"></span></button>';
   }
 
   /* ---------- screen: deliveries ---------- */
@@ -246,8 +247,8 @@
         reps.filter(r => r.state === 'ready').length + '/' + reps.length + '</span></div>';
       out += '<div class="v5-rows">' + reps.map(r =>
         '<button class="v5-row" data-go="report:' + esc(r.id) + '"><span class="main">' +
-        '<span class="t">' + esc(r.name) + '</span><span class="s">' + esc(r.sub) + '</span></span>' +
-        '<span class="end">' + pill(r.st) + '</span></button>').join('') + '</div>';
+        '<span class="t">' + esc(r.name) + '</span><span class="s">' + esc(r.sub) + '</span>' +
+        pill(r.st) + '</span></button>').join('') + '</div>';
     });
     out += '<div class="v5-note">«بيشتغل» يعني أرقامه بتتحسب من صفوف موجودة النهاردة. «محتاج بيانات» يعني العمود مش موجود.</div>';
     return out;
@@ -274,7 +275,7 @@
       out += '<div class="v5-rows">' + p.upcoming.map(x =>
         '<button class="v5-row" data-go="post:' + esc(x.item_id) + '"><span class="main">' +
         '<span class="t">' + esc(x.title) + '</span><span class="s">' + esc(U.fmtDay(x.publish_date)) + ' · ' +
-        esc(root.V5.POST_TYPES[x.item_type] || '') + '</span></span><span class="end">' +
+        esc(root.V5.POST_TYPES[x.item_type] || '') + '</span>' +
         (U.cardReady(x) ? '<span class="v5-pill ok">جاهز</span>' : '<span class="v5-pill warn">ناقص</span>') + '</span></button>').join('') + '</div>';
       out += srcNote('v_post_cards', 'publish_date, item_type, design_status, content_status, title, client_id');
       return out;
