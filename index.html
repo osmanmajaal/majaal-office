@@ -1188,7 +1188,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1225-v5merge2';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1310-v5merge3';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3889,17 +3889,21 @@ function applyCam(){
       const dx = camera.position.x - hx, dy = camera.position.y - hy, dz = camera.position.z - hz, d = Math.hypot(dx, dy, dz);
       if (d < 1.2 && camera.position.y < 2.6 && d > 0.001){
         const k = 1.2 / d; camera.position.set(hx + dx * k, hy + dy * k, hz + dz * k);
-        camState.radius = camera.position.distanceTo(camState.target);
+        /* frame-only, like the floor guard: the stored radius is what he asked for, not what we could give */
       }
     }
   } catch(e){}
   /* and it never leaves the room: no wall, no floor slab, no logo panel filling the screen.
      Clamping the lens to the building's box is enough to guarantee something is always in view. */
-  const bx = clamp(camera.position.x, -8.9, 8.9), bz = clamp(camera.position.z, -6.9, 6.9), by = clamp(camera.position.y, 0.45, 4.6);
-  if (bx !== camera.position.x || bz !== camera.position.z || by !== camera.position.y){
-    camera.position.set(bx, by, bz);
-    camState.radius = Math.max(CAM.rMin, camera.position.distanceTo(camState.target));
-  }
+  /* Two separate faults were here.
+     1. The clamp wrote the shortened distance back into camState.radius. The stored radius is what he asked for;
+        writing the clamped value into it meant that after one touch of a limit the app believed that was the
+        furthest it could ever be, and zoom-out did nothing again until a reload. It is now frame-only.
+     2. The box itself was wrong: the app's own overview sits about 16 units out and 10 above the floor, i.e.
+        outside the building, looking in through the open top. A clamp that keeps the lens inside the walls
+        forbids the view the app is built around, which is why zooming out hit a wall at six units.
+     What remains is the floor, which is the one surface he can actually get under, and the body push above. */
+  if (camera.position.y < 0.45) camera.position.y = 0.45;
   camera.lookAt(camState.target);
 }
 function flyTo(target, radius, theta, phi, ms){
@@ -7160,7 +7164,7 @@ async function convoSend(){
   if (!p) { toast('مفيش مدير للقسم ده'); return; }
   if (inp) inp.value = '';
   const sent = await insertMessage(p, { text: text, threadId: dth ? dth.id : '' });
-  if (!sent) { if (inp) inp.value = text; return; }
+  if (!sent) { if (inp) inp.value = text; toast('الرسالة مابعتتش — النص لسه عندك، جرّب تاني'); return; }
   if (dept) return;                       /* a department thread is answered by its manager, not by the app */
   try { const r = managerReply(text); if (r && r.text) await insertMessage(p, { text: r.text }); } catch(e){}
 }
@@ -7769,9 +7773,67 @@ async function shareChatFile(id){
       h += '<div class="pc-panel"><div class="pc-to">الملاحظة رايحة لـ:</div><div class="pc-chips">' +
            who('design', 'الصورة', dsgName, !!r.design_id) + who('caption', 'الكلام', cntName, !!r.content_id) + '</div>' +
            '<textarea class="pc-note" rows="3" data-note="' + E(id) + '" placeholder="' + (pan.mode === 'changes' ? 'اكتب التعديل المطلوب…' : 'السبب (اختياري)…') + '">' + E(pan.note || '') + '</textarea>' +
+           refControl(id, pan) +
            '<button class="pc-btn send" data-act="pc-send" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>' + (pan.mode === 'changes' ? 'ابعت التعديل' : 'ابعت الرفض') + '</button></div>';
     }
     return h + '</article>';
+  }
+
+  /* ---------- the reference on an edit note ----------
+     The picture travels with the note as a trailing marker line, because public.notes has no
+     reference column yet. The reader strips it before display and turns it into a thumbnail.
+     Marker: [[ref:office-files/<uid>/<name>]] as the last line of the note body.
+     When the column lands, the paths move out of the bodies and the markers go. */
+  const REF_RE = /\n?\[\[ref:(office-files\/[^\]]+)\]\]\s*$/;
+  function noteRef(text){
+    const m = REF_RE.exec(String(text || ''));
+    if (!m) return { body: String(text || ''), path: '' };
+    return { body: String(text || '').replace(REF_RE, ''), path: m[1].replace(/^office-files\//, '') };
+  }
+  function refMarker(path){ return path ? '\n[[ref:office-files/' + path + ']]' : ''; }
+  function refControl(id, pan){
+    const path = pan && pan.refPath ? pan.refPath : '';
+    const busy = pan && pan.refBusy;
+    let h = '<div class="pc-ref">';
+    h += '<input type="file" accept="image/*" class="pc-ref-file" data-ref-file="' + E(id) + '" hidden>';
+    h += '<button class="pc-btn ref' + (path ? ' on' : '') + '" data-act="pc-ref" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>' +
+         (busy ? 'بيرفع الصورة…' : (path ? 'صورة مرجعية ✓' : '＋ صورة مرجعية')) + '</button>';
+    if (path){
+      const url = refThumbUrl(path);
+      h += '<div class="pc-ref-thumb">' +
+           (url ? '<img src="' + E(url) + '" alt="المرجع" data-act="pc-ref-open" data-path="' + E(path) + '">'
+                : '<span class="pc-ref-wait">بتجهز…</span>') +
+           '<button class="pc-ref-x" data-act="pc-ref-remove" data-id="' + E(id) + '" aria-label="شيل الصورة">✕</button></div>';
+    } else {
+      h += '<div class="pc-ref-hint">مفيش صورة مرجعية — الملاحظة هتروح بالكلام بس</div>';
+    }
+    return h + '</div>';
+  }
+  const _refUrls = {};
+  function refThumbUrl(path){
+    if (!path) return '';
+    if (_refUrls[path]) return _refUrls[path];
+    try {
+      SB.storage.from('office-files').createSignedUrl(path, 3600).then(function(r){
+        if (r && !r.error && r.data && r.data.signedUrl){ _refUrls[path] = r.data.signedUrl; render(); }
+      }, function(){});
+    } catch(e){}
+    return '';
+  }
+  function refFull(path){
+    if (!path) return;
+    try {
+      SB.storage.from('office-files').createSignedUrl(path, 3600).then(function(r){
+        if (r && !r.error && r.data && r.data.signedUrl){ window.open(r.data.signedUrl, '_blank'); }
+        else toast('مش قادر أفتح الصورة');
+      }, function(){ toast('مش قادر أفتح الصورة'); });
+    } catch(e){ toast('مش قادر أفتح الصورة'); }
+  }
+
+  function keepNoteText(id){
+    const ta = root().querySelector('[data-note="' + id + '"]');
+    const pn = S.panel[id];
+    if (ta && pn) pn.note = ta.value;
   }
 
   function render(){
@@ -7786,12 +7848,19 @@ async function shareChatFile(id){
       '<button class="pc-chip' + (S.state === 'missing' ? ' on' : '') + '" data-act="pc-state" data-v="missing">ناقص<i>' + g.missing + '</i></button>' +
       '<button class="pc-chip late' + (S.state === 'late' ? ' on' : '') + '" data-act="pc-state" data-v="late">فات ميعاده<i>' + g.late + '</i></button>';
     $p('#pc-count').textContent = g.shown.length + ' كارت من ' + g.all.length;
-    $p('#pc-chips').innerHTML = typeChips + stateChips;
+    /* one filter row above the content: the states, plus the type filter on demand.
+       Three stacked rows of chips pushed the first post off the screen. */
+    $p('#pc-chips').innerHTML = stateChips +
+      '<button class="pc-chip more' + (S.moreTypes ? ' on' : '') + '" data-act="pc-more">' +
+      (S.moreTypes ? '✕ النوع' : 'النوع') + '</button>' +
+      (S.moreTypes ? '<div class="pc-chips-sub">' + typeChips + '</div>' : '');
     /* guard: الكل must equal the cards drawn */
     const drawn = g.shown.length;
     document.body.setAttribute('data-pc-count-bad', (!S.type && g.typeTotal !== drawn) ? '1' : '');
     /* the strip: what needs him, by kind. Tapping one shows only those posts. */
-    const al = alerts(), ALB = { late: 'فات ميعاد اعتمادها', risk: 'في خطر تتأخر', due: 'ميعاد اعتمادها قرب', unsent: 'اتعتمدت ولسه ماراحتش للعميل', unseen: 'جاهزة ومشفتهاش' };
+    /* «فات ميعاده» is the state chip's number. It used to appear here a second time with a
+       different number, because the strip counted a different set. One figure, one place. */
+    const al = alerts(), ALB = { risk: 'في خطر تتأخر', due: 'ميعاد اعتمادها قرب', unsent: 'اتعتمدت ولسه ماراحتش للعميل', unseen: 'جاهزة ومشفتهاش' };
     const act = Object.keys(ALB).filter(k => al[k].length);
     const strip = $p('#pc-alerts');
     if (strip) strip.innerHTML = (act.length ? '<div class="pc-al-h">محتاجة منك حاجة</div>' + act.map(k => '<button class="pc-al ' + k + '" data-act="pc-only" data-kind="' + k + '">' + ALB[k] + '<i>' + al[k].length + '</i></button>').join('') : '') +
@@ -7922,14 +7991,28 @@ async function shareChatFile(id){
       const t = root().querySelector('[data-note="' + id + '"]'); if (t) p.note = t.value;
       return render();
     }
+    if (act === 'pc-ref'){
+      const inp = root().querySelector('[data-ref-file="' + id + '"]');
+      if (inp) inp.click();
+      return;
+    }
+    if (act === 'pc-ref-remove'){
+      const pn = S.panel[id];
+      if (pn){ keepNoteText(id); pn.refPath = ''; render(); }
+      return;
+    }
+    if (act === 'pc-ref-open'){ refFull(ev.target.getAttribute('data-path') || ''); return; }
     if (act === 'pc-send'){
       const p = S.panel[id]; if (!p) return;
       const t = root().querySelector('[data-note="' + id + '"]'); const note = ((t && t.value) || '').trim(); p.note = note;
       const parts = ['design', 'caption'].filter(k => p[k]);
       if (!parts.length){ toast('اختار الملاحظة رايحة للصورة ولا للكلام'); return; }
       if (p.mode === 'changes' && !note){ toast('اكتب التعديل المطلوب الأول'); return; }
-      return doDecision(id, p.mode, parts, note);
+      if (p.refBusy){ toast('استنى الصورة تخلص رفع'); return; }
+      /* his words stay his words: the marker is one trailing line the reader strips */
+      return doDecision(id, p.mode, parts, note + refMarker(p.refPath || ''));
     }
+    if (act === 'pc-more'){ S.moreTypes = !S.moreTypes; render(); return; }
     if (act === 'pc-capsave') return saveCaption(id);
   }
 
@@ -7948,6 +8031,10 @@ async function shareChatFile(id){
       if (t && t.planId && rows.some(r => r.item_id === t.planId)) item = t.planId;
     }
     if (!item) return false;
+    /* one card in the app: the deep link goes to the v5 card, not the retired list */
+    if (window.__V5 && typeof window.__V5.go === 'function'){
+      try { window.__V5.go('post:' + item); return item; } catch(e){}
+    }
     S.type = ''; S.state = '';
     if (!root().classList.contains('open')) open(); else render();
     await new Promise(r => setTimeout(r, 60));
@@ -7957,16 +8044,45 @@ async function shareChatFile(id){
     return item;
   }
   window.__pcGoto = gotoRef;
-  window.openPosts = open;
+  window.openPosts = function(){
+    if (window.__V5 && typeof window.__V5.go === 'function'){ window.__V5.go('report:posts'); return; }
+    open();
+  };
   window.closePosts = function(){ layerClose(root(), 'posts'); setNav('office'); };
 
   function init(){
     const el = root(); if (!el) return;
     el.addEventListener('click', onClick);
     el.addEventListener('input', e => { const t = e.target; if (t.classList && t.classList.contains('pc-cap')) capDirty(t); });
+    el.addEventListener('change', async e => {
+      const t = e.target;
+      if (!t || !t.classList || !t.classList.contains('pc-ref-file')) return;
+      const id = t.getAttribute('data-ref-file');
+      const f = t.files && t.files[0];
+      t.value = '';
+      if (!id || !f) return;
+      const pn = S.panel[id]; if (!pn) return;
+      keepNoteText(id);
+      if (!/^image\//i.test(f.type || '')){ toast('المرجع لازم يكون صورة'); return; }
+      pn.refBusy = true; render();
+      let info = null;
+      try { info = await uploadChatFile(f); } catch(err){ info = null; }
+      pn.refBusy = false;
+      if (!info){
+        /* the note must not go out quietly without the picture he chose */
+        toast('الصورة مـترفعتش — النص عندك زي ما هو، جرّب تاني أو ابعت من غير صورة');
+        render(); return;
+      }
+      pn.refPath = info.path;
+      render();
+    });
     document.getElementById('pc-close').addEventListener('click', window.closePosts);
     const nb = document.querySelector('#bottomnav [data-nav="posts"]');
-    if (nb) nb.addEventListener('click', open);
+    /* the old posts list is retired: this tab now opens the v5 deliveries screen, so there is one card in the app */
+    if (nb) nb.addEventListener('click', function(ev){
+      if (window.__V5 && typeof window.__V5.go === 'function'){ ev.preventDefault(); window.__V5.go('report:posts'); }
+      else open();
+    });
     /* test and measurement hooks: they read, they never write */
     window.__pc = function(){ const g = groups(); return { total: (S.rows || []).length, shown: g.shown.length, typeTotal: g.typeTotal, typeCount: g.typeCount,
       complete: g.complete, missing: g.missing, drawn: root().querySelectorAll('.pc-card').length, bad: document.body.getAttribute('data-pc-count-bad') || '', err: S.err }; };
@@ -8981,6 +9097,18 @@ window.__app = {
 .pc-btn.send{width:100%;margin-top:8px;background:linear-gradient(150deg,var(--gold),var(--gold2));color:#1a1204;border:0}
 .pc-btn.ghost{flex:0 0 auto;min-height:40px;padding:0 14px}
 .pc-panel{margin-top:10px;padding-top:10px;border-top:1px solid var(--line2)}
+.pc-chips-sub{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pc-chip.more{opacity:.85}
+.pc-ref{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.pc-btn.ref{height:34px;padding:0 12px;border-radius:11px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:#e8eef7;font-size:13px}
+.pc-btn.ref.on{background:rgba(47,191,113,.16);border-color:rgba(47,191,113,.5);color:#8ff0bd}
+.pc-ref-hint{font-size:11.5px;color:#93a8c2}
+.pc-ref-thumb{position:relative;width:64px;height:64px;border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,.2);background:#0b1420}
+.pc-ref-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.pc-ref-wait{display:flex;align-items:center;justify-content:center;height:100%;font-size:10px;color:#93a8c2}
+.pc-ref-x{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:12px;line-height:20px;text-align:center;border:0;padding:0}
+.pc-last-note{margin-top:8px;font-size:12px;color:#93a8c2;display:flex;gap:8px;align-items:center}
+.pc-last-note img{width:40px;height:40px;border-radius:8px;object-fit:cover;border:1px solid rgba(255,255,255,.2)}
 .pc-to{font-size:11.5px;color:var(--mut);margin-bottom:6px}
 .pc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .pc-state{padding:30px 12px;text-align:center;color:var(--mut)} .pc-state.bad{color:#f19a92}
