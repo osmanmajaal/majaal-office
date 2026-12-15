@@ -2,7 +2,7 @@
    brings the app forward when the notification is tapped. It caches nothing. */
 /* SW_VERSION: bump this line whenever this file changes. The page registers sw.js?v=SW_VERSION, so a new
    version string makes the browser fetch and activate a new worker instead of running a cached one. */
-self.SW_VERSION = 'v18-20261215-2150';
+self.SW_VERSION = 'v19-20261215-2145';
 self.addEventListener('install', function(){ self.skipWaiting(); });
 self.addEventListener('activate', function(e){ e.waitUntil(self.clients.claim()); });
 self.addEventListener('push', function(e){
