@@ -546,6 +546,14 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .cv-day{display:flex;align-items:center;gap:8px;margin:14px 4px 8px;font-size:10.5px;color:var(--mut);flex:0 0 auto}
 .cv-day::before,.cv-day::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.08)}
 .cv-msg{border-radius:16px;max-width:84%;position:relative}
+/* the app's own line while he waits: not a bubble, not in anybody's voice, and it never sits there forever */
+.cv-await{margin:8px 4px 2px;padding:8px 12px;border-radius:12px;font-size:11.5px;line-height:1.7;
+  background:rgba(230,182,76,.08);border:1px dashed rgba(230,182,76,.35);color:#e6d3a6;display:flex;
+  align-items:center;gap:8px}
+.cv-await.working i{width:7px;height:7px;border-radius:50%;background:#e6b64c;display:inline-block;
+  animation:cvAwait 1s infinite ease-in-out}
+.cv-await.late{background:rgba(255,107,107,.07);border-color:rgba(255,107,107,.35);color:#f0b3b3}
+@keyframes cvAwait{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
 .cv-msg.me{border-bottom-left-radius:6px} .cv-msg.them{border-bottom-right-radius:6px}
 .cv-msg .when{display:flex;align-items:center;gap:4px;justify-content:flex-end}
 .cv-empty{display:flex;flex-direction:column;gap:10px;padding:18px 4px 6px;text-align:center}
@@ -602,10 +610,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1545-v5merge10"></script>
-<script src="sync-core.js?v=mj-20261215-1545-v5merge10"></script>
-<script src="v5-core.js?v=mj-20261215-1545-v5merge10"></script>
-<script src="v5-ui.js?v=mj-20261215-1545-v5merge10"></script>
+<script src="supabase.js?v=mj-20261215-1535-v5merge11"></script>
+<script src="sync-core.js?v=mj-20261215-1535-v5merge11"></script>
+<script src="v5-core.js?v=mj-20261215-1535-v5merge11"></script>
+<script src="v5-ui.js?v=mj-20261215-1535-v5merge11"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -708,7 +716,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1545-v5merge10">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1535-v5merge11">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1201,7 +1209,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1545-v5merge10';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1535-v5merge11';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1427,8 +1435,14 @@ async function pull(){
   }
   LAST_SEEN = new Date().toISOString();
   if (changed){
+    /* a fetched message that is not his ends the wait, and the open thread has to be redrawn or the
+       answer sits in memory while the screen still shows the old last line */
+    try {
+      if (__awaitAt && lastFromThem(convoKeyNow())) awaitClear();
+    } catch(e){}
     SNAP = MajaalSync.toRows(DB);
     placeAll(); refreshDeliveryRoom(); renderDrawer();
+    try { if (convoOpenNow()) convoRender(); } catch(e){}
     if ($('#sheet').classList.contains('open') && selectedId) renderSheet(P(selectedId));
   }
 }
@@ -1443,7 +1457,7 @@ function livePatchSnap(t, row, removed){
 }
 function liveRender(){
   try {
-    if ($('#convo').classList.contains('open')) convoRender();
+    if ($('#convo').classList.contains('open')){ try { if (__awaitAt) awaitClear(); } catch(e){} convoRender(); }
     if ($('#drawer').classList.contains('open')) renderDrawer();
     if ($('#sheet').classList.contains('open') && selectedId) renderSheet(P(selectedId));
     refreshDeliveryRoom();
@@ -1514,6 +1528,46 @@ function liveStop(){
   try { if (window.__live){ SB.removeChannel(window.__live); window.__live = null; } } catch(e){}
   LIVE = 'off';
 }
+/* ---------- the instant state, client-side only ----------
+   He sends and the screen must say something immediately. This writes nothing to the database and puts no
+   words in the employee's mouth: it is a status line under the last message, drawn by the app, and it ends
+   the moment a real message from that person arrives, or turns into a plain failure line if none does.
+   The employee's own acknowledgement is the bridge's to write, not ours. */
+let __awaitAt = 0, __awaitKey = '';
+const AWAIT_LATE_MS = 45000;
+function convoKeyNow(){
+  try {
+    if (cvDept) return 'dept:' + cvDept;
+    const p = convoPeer(); return p ? 'p:' + p.id : '';
+  } catch(e){ return ''; }
+}
+function awaitMark(){ __awaitAt = Date.now(); __awaitKey = convoKeyNow(); }
+function awaitClear(){ __awaitAt = 0; __awaitKey = ''; }
+function awaitState(){
+  if (!__awaitAt) return '';
+  if (convoKeyNow() !== __awaitKey) return '';
+  return (Date.now() - __awaitAt) > AWAIT_LATE_MS ? 'late' : 'working';
+}
+/* did the other side speak last? that is what ends the wait */
+function lastFromThem(key){
+  try {
+    if (String(key).indexOf('dept:') === 0){
+      const d = (DB.depts || []).find(x => x.id === String(key).slice(5)); if (!d) return false;
+      const th = deptThread(d); const rows = th ? deptMsgs(th) : [];
+      const last = rows[rows.length - 1];
+      return !!(last && !convoIsMine(last));
+    }
+    const p = convoPeer(); if (!p) return false;
+    const list = convoMsgList(p); const last = list[list.length - 1];
+    return !!(last && !convoIsMine(last));
+  } catch(e){ return false; }
+}
+function awaitHTML(){
+  const st = awaitState();
+  if (!st) return '';
+  if (st === 'late') return '<div class="cv-await late">الرسالة اتبعتت، ومفيش رد لسه. مش هفضل أقول إن حد شغال من غير رد — استنى شوية أو ابعت تاني.</div>';
+  return '<div class="cv-await working"><i></i> مستني رد…</div>';
+}
 /* a feed that says it is alive but delivers nothing is worse than a dead one: if the channel
    claims SUBSCRIBED but nothing has arrived while he is waiting on a reply, poll anyway */
 let __lastEvent = Date.now();
@@ -1532,13 +1586,27 @@ function threadWaiting(){
     return !!(last && convoIsMine(last));
   } catch(e){ return false; }
 }
+/* THE POLL USED TO STOP THE MOMENT THE EMPLOYEE SPOKE: threadWaiting() is true only while the last message
+   in the thread is his, so as soon as a reply landed the fetch stopped and nothing more arrived until he
+   left the app and came back. An open thread now polls whoever spoke last. */
+function convoOpenNow(){
+  try { return !!($('#convo') && $('#convo').classList.contains('open')); } catch(e){ return false; }
+}
 setInterval(() => {
   try {
     if (document.hidden || !mjCurrent()) return;
     const stale = (Date.now() - __lastEvent) > 15000;
-    if (LIVE !== 'SUBSCRIBED' || (stale && threadWaiting())) pull();
+    if (LIVE !== 'SUBSCRIBED' || convoOpenNow() || (stale && threadWaiting())) pull();
   } catch(e){}
 }, 5000);
+/* and while he is actually waiting on a reply, every two seconds: five seconds of silence is the thing he
+   called slow. This stops by itself when the reply lands, because awaitState() goes empty. */
+setInterval(() => {
+  try {
+    if (document.hidden || !mjCurrent()) return;
+    if (awaitState() && convoOpenNow()) pull();
+  } catch(e){}
+}, 2000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && CURRENT) pull(); });
 function normalize(){
   if (!DB.agency) DB.agency = { name:'مجال أجنسي', tagline:'', phone:'' };
@@ -4152,8 +4220,47 @@ function handleTap(cx, cy){
   }
   const dh = ray.intersectObjects(delivHit.filter(m => m.visible), false);
   if (dh.length){ closeSheet(); setNav('deliv'); openDrawer('deliv'); return; }
+  /* from the overview, a tap on a department's floor opens that department. Nobody and nothing was
+     under the finger by this point, so the floor is the only thing left to read. */
+  if (camState.radius > 11){
+    const gp = new THREE.Vector3();
+    if (ray.ray.intersectPlane(FLOOR_PLANE, gp)){
+      const zid = Object.keys(DEPT_ZONES).find(k => {
+        const z = DEPT_ZONES[k];
+        return Math.abs(gp.x - z.x) <= z.w / 2 && Math.abs(gp.z - z.z) <= z.d / 2;
+      });
+      if (zid && enterZone(zid)) return;
+    }
+  }
   if ($('#sheet').classList.contains('open')) closeSheet();
 }
+
+/* ---------- entering a department ----------
+   The floor of each department is already a rectangle in DEPT_ZONES, so entering one is a camera move into
+   that rectangle and nothing else: no new screen, no new scene, and the same rectangles the rebuild will move.
+   Arriving shows the department's name and the way back, so the tap never leaves him wondering what happened. */
+const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const ZONE_LABEL = {
+  operations:'التشغيل', development:'التطوير', sales:'المبيعات', accounts:'الحسابات',
+  hr:'الموارد البشرية', manager:'مكتب المدير', meeting:'قاعة الاجتماعات'
+};
+const zoneChip = document.createElement('div');
+zoneChip.id = 'zone-chip';
+zoneChip.style.cssText = 'position:fixed;top:108px;left:50%;transform:translateX(-50%);z-index:44;display:none;align-items:center;gap:10px;padding:8px 10px 8px 12px;border-radius:14px;background:rgba(9,22,40,.93);border:1px solid rgba(230,182,76,.55);box-shadow:0 12px 28px rgba(0,0,0,.45);max-width:88vw';
+zoneChip.innerHTML = '<b id="zone-name" style="font-size:13px;font-weight:800;color:#f3d79a;white-space:nowrap"></b>' +
+  '<button id="zone-back" type="button" style="font:inherit;font-size:12px;font-weight:800;color:#0b1622;background:#e6b64c;border:0;border-radius:10px;padding:7px 10px;white-space:nowrap">رجوع للمكتب</button>';
+document.body.appendChild(zoneChip);
+let zoneShownAt = 0;
+function enterZone(id){
+  const z = DEPT_ZONES[id]; if (!z || !z.w) return false;
+  flyTo(new THREE.Vector3(z.x, 0.85, z.z), 7.2, camState.theta, 0.95, 900);
+  $('#zone-name').textContent = ZONE_LABEL[id] || id;
+  zoneChip.style.display = 'flex';
+  zoneShownAt = performance.now();
+  return true;
+}
+function leaveZone(){ zoneChip.style.display = 'none'; PRESETS.overview(); }
+$('#zone-back').addEventListener('click', leaveZone);
 
 if ($('#cam-reset')) $('#cam-reset').addEventListener('click', () => { PRESETS.overview(); toast('رجعت للكاميرا الأصلية'); });
 
@@ -7062,7 +7169,10 @@ function deptThread(d){
 }
 function deptMsgs(th){
   if (!th) return [];
-  return allMsgs().filter(m => m.threadId === th.id);
+  /* read through the thread's owner rather than the thread_id column: one render of one conversation,
+     and a row that somehow still has no thread id cannot vanish from the department view again */
+  const p = (DB.people || []).find(x => x && x.id === th.owner);
+  return p ? convoMsgList(p) : allMsgs().filter(m => m.threadId === th.id);
 }
 function allMsgs(){
   const out = [];
@@ -7154,7 +7264,7 @@ function convoRender(){
     const th = $('#cv-thread');
     if (th){
       const wasBottom = nearBottom(th), grew = th.scrollHeight;
-      th.innerHTML = deptThreadHTML(d);
+      th.innerHTML = deptThreadHTML(d) + awaitHTML();
       if (wasBottom){ threadBottom(th); showNewPill(false); }
       else if (th.scrollHeight > grew) showNewPill(true);
     }
@@ -7177,7 +7287,7 @@ function convoRender(){
   const th = $('#cv-thread');
   if (th){
     const wasBottom = nearBottom(th), grew = th.scrollHeight;
-    th.innerHTML = convoThreadHTML(p);
+    th.innerHTML = convoThreadHTML(p) + awaitHTML();
     if (wasBottom){ threadBottom(th); showNewPill(false); }
     else if (th.scrollHeight > grew) showNewPill(true);
   }
@@ -7215,8 +7325,9 @@ async function convoSend(){
   const p = dept ? (dept.manager ? P(dept.manager) : null) : convoPeer();
   if (!p) { toast('مفيش مدير للقسم ده'); return; }
   if (inp) inp.value = '';
+  awaitMark();                                  /* the screen says something before the network answers */
   const sent = await insertMessage(p, { text: text, threadId: dth ? dth.id : '' });
-  if (!sent) { if (inp) inp.value = text; toast('الرسالة مابعتتش — النص لسه عندك، جرّب تاني'); return; }
+  if (!sent) { awaitClear(); if (inp) inp.value = text; toast('الرسالة مابعتتش — النص لسه عندك، جرّب تاني'); return; }
   if (dept) return;                       /* a department thread is answered by its manager, not by the app */
   try { const r = managerReply(text); if (r && r.text) await insertMessage(p, { text: r.text }); } catch(e){}
 }
@@ -7271,7 +7382,12 @@ async function insertMessage(p, opts){
     body: opts.text || '', task_id: null, title: null, data: opts.data || {},
     sender_id: uid || null
   };
-  if (opts.threadId) row.thread_id = opts.threadId;
+  /* THE SPLIT CONVERSATION: thread_id was only set when the caller passed one, so the person screen
+     wrote rows with a NULL thread id while the department screen wrote rows with one, and the department
+     view (which reads by thread_id) could not see the person screen's half. The thread is a property of
+     the person, not of the caller: resolve it here, always. */
+  const ownThread = (DB.threads || []).find(x => x && x.owner === p.id);
+  row.thread_id = opts.threadId || (ownThread ? ownThread.id : null);
   if (opts.file){
     row.attachment_path = opts.file.path;
     row.attachment_name = opts.file.name;
@@ -8421,6 +8537,8 @@ function tick(){
   /* the merged character is animated by MOTION.tick above; the old torso/head breathing
      loop belonged to the replaced buildCharacter and has no parts to drive */
   if (typeof MOTION !== 'undefined') MOTION.tick(dt, nowMs);
+  /* the chip goes away only if HE zooms back out after arriving, never during the flight in */
+  if (zoneChip.style.display !== 'none' && camState.radius > 13 && performance.now() - zoneShownAt > 1600) zoneChip.style.display = 'none';
   const mapMode = camState.phi < 0.42;
   /* far out, a name tag is a sticker on a table: the rooms are named and the people are not. */
   const tagMode = camState.radius <= LABEL_NEAR;
