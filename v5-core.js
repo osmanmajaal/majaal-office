@@ -125,6 +125,50 @@
     };
   }
 
+  /* ---------------- captions ----------------
+     One object on the item, keyed by platform. `text` is the whole paste-ready caption,
+     hashtags and emoji included; that string and nothing else goes to the clipboard.
+     Platform limits are the figures each platform published, checked November 2026:
+     Instagram 2,200 characters, TikTok 2,200 UTF-16 units. Facebook publishes no
+     caption figure, so the card shows a count with no limit rather than inventing one. */
+  const PLATFORMS = [
+    { k: 'facebook',  l: 'فيسبوك',   limit: null, unit: 'char' },
+    { k: 'instagram', l: 'إنستجرام', limit: 2200, unit: 'char' },
+    { k: 'tiktok',    l: 'تيك توك',  limit: 2200, unit: 'utf16' }
+  ];
+  const PLATFORM = PLATFORMS.reduce((m, p) => (m[p.k] = p, m), {});
+
+  /* TikTok counts UTF-16 units, so an emoji weighs 2 there and 1 on Instagram.
+     String.length in JS is already UTF-16 units; Array.from counts code points. */
+  function countFor(platform, text) {
+    const t = String(text || '');
+    return (PLATFORM[platform] && PLATFORM[platform].unit === 'utf16') ? t.length : Array.from(t).length;
+  }
+
+  /* has the item got an image at all: this is the delivery blocker, not readiness */
+  function hasImage(card) {
+    return !!(card && (card.design_id || card.current_file_name || card.current_file_path));
+  }
+
+  function captionsOf(card) {
+    const raw = (card && card.captions && typeof card.captions === 'object') ? card.captions : null;
+    const out = {};
+    PLATFORMS.forEach(p => {
+      const v = raw ? raw[p.k] : null;
+      let text = '', tags = [];
+      if (typeof v === 'string') text = v;
+      else if (v && typeof v === 'object') { text = String(v.text || ''); tags = Array.isArray(v.hashtags) ? v.hashtags : []; }
+      if (!text.trim()) return;
+      out[p.k] = {
+        platform: p.k, label: p.l, limit: p.limit,
+        text: text, hashtags: tags,
+        count: countFor(p.k, text),
+        over: !!(p.limit && countFor(p.k, text) > p.limit)
+      };
+    });
+    return out;
+  }
+
   /* ---------------- ladder ---------------- */
   function ladder(card, deliv) {
     let step = -1;
@@ -167,6 +211,39 @@
     };
   }
 
+  /* ---------------- late work ----------------
+     Two different things are late and they are not interchangeable:
+       a task whose tasks.due has passed, and a post whose approval deadline has passed.
+     The approval deadline is the app's own rule (deadlineOf): publish_date UTC midnight
+     minus 48 hours, late when that has passed and the item is not approved. Same source,
+     same rule, so this number and the app's own alert can never disagree. */
+  function cairoWallMs(nowMs) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+      }).formatToParts(new Date(nowMs || Date.now()));
+      const g = k => Number((parts.find(p => p.type === k) || {}).value);
+      return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'), g('second'));
+    } catch (e) { return Date.now(); }
+  }
+  function spanAr(ms) {
+    const h = Math.floor(Math.abs(ms) / 3600000), d = Math.floor(h / 24), hh = h % 24;
+    return d ? (d + ' يوم' + (hh ? ' و' + hh + ' ساعة' : '')) : (hh + ' ساعة');
+  }
+  function approvalLate(cards, nowMs) {
+    const now = cairoWallMs(nowMs);
+    const out = [];
+    (cards || []).forEach(r => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.publish_date || ''));
+      if (!m) return;
+      const due = Date.UTC(+m[1], +m[2] - 1, +m[3]) - 48 * 3600 * 1000;
+      const left = due - now;
+      if (left <= 0 && r.review_decision !== 'approved') out.push({ card: r, left: left });
+    });
+    return out.sort((a, b) => a.left - b.left);
+  }
+
   /* ---------------- late work ---------------- */
   function late(c) {
     const open = c.tasks.filter(t => t.status !== 'done');
@@ -175,21 +252,34 @@
       .filter(t => dOnly(t.due) < c.today)
       .map(t => ({ t, days: Math.round((new Date(c.today) - new Date(dOnly(t.due))) / 86400000) }))
       .sort((a, b) => b.days - a.days);
-    const latePlan = c.cards
-      .filter(x => dOnly(x.publish_date) < c.today && !cardReady(x))
-      .map(x => ({ card: x, days: Math.round((new Date(c.today) - new Date(dOnly(x.publish_date))) / 86400000) }))
-      .sort((a, b) => b.days - a.days);
+    const latePlan = approvalLate(c.cards, c.now).map(x => ({ card: x.card, left: x.left, span: spanAr(x.left) }));
     const coverage = open.length ? withDue.length / open.length : 1;
     return {
       openCount: open.length,
       withDue: withDue.length,
       lateTasks, latePlan,
       lateCount: lateTasks.length,
+      planCount: latePlan.length,
       /* below half the open tasks carrying a due date the report cannot claim
          "everything is on time", so it says بيتسجل and shows the coverage */
       trustworthy: coverage >= 0.5,
       coverage,
       coverageLine: withDue.length + ' تاسكات من ' + open.length + ' عندها ميعاد'
+    };
+  }
+
+  /* One figure he can act on, and a second line that says what is inside it.
+     A bare «0 متأخر» is impossible while any approval is past its date: the total carries
+     both, and when the task half cannot be counted the second line says so. */
+  function lateFigure(l) {
+    const plan = l.latePlan.length;
+    if (!l.trustworthy && !plan) return { v: 'بيتسجل', sub: l.coverageLine, cls: 'w' };
+    const taskN = l.trustworthy ? l.lateCount : 0;
+    const total = taskN + plan;
+    return {
+      v: total,
+      sub: (l.trustworthy ? taskN + ' تاسك' : 'تاسك بيتسجل') + ' · ' + plan + ' اعتماد',
+      cls: total ? 'r' : 'k'
     };
   }
 
@@ -285,20 +375,21 @@
 
   /* ---------------- home ---------------- */
   function home(c) {
-    const p = posts(c), w = waiting(c), l = late(c);
+    const p = posts(c), w = waiting(c), l = late(c), lateFig = lateFigure(l);
     return {
-      posts: p, waiting: w, late: l,
+      posts: p, waiting: w, late: l, lateFigure: lateFig,
       today: {
         cards: p.today,
         waiting: w.count,
-        late: l.lateCount,
+        late: l.trustworthy ? l.lateCount : null,
+        lateTotal: lateFig.v,
+        lateFigure: lateFig,
         sent: c.deliveries.filter(d => d.status === 'sent' && dOnly(d.date) === c.today).length
       },
       strip: [
         { k: 'today',  v: p.today,        l: 'النهاردة',      cls: p.today ? 'g' : 'k' },
         { k: 'wait',   v: w.count,        l: 'مستني منك',     cls: w.count ? 'w' : 'k' },
-        { k: 'late',   v: l.trustworthy ? l.lateCount : 'بيتسجل', l: 'متأخر',
-          cls: !l.trustworthy ? 'w' : l.lateCount ? 'r' : 'k' },
+        { k: 'late',   v: lateFig.v, sub: lateFig.sub, l: 'متأخر', cls: lateFig.cls },
         { k: 'short',  v: p.short,        l: 'ناقص',          cls: p.short ? 'w' : 'k' }
       ]
     };
@@ -306,8 +397,9 @@
 
   root.V5 = {
     ctx, posts, ladder, deliveries, dayItems, delivFor, late, waiting, money,
-    departments, reportsOf, home,
+    departments, reportsOf, home, lateFigure, approvalLate, cairoWallMs, spanAr,
     STEPS, NODATA_FROM, DEPT_REPORTS, REPORT_STATE, POST_TYPES, TASK_ST, DELIV_ST,
+    PLATFORMS, PLATFORM, countFor, captionsOf, hasImage,
     util: { iso, day, monthKey, dOnly, fmtDay, dayName, fmtMonth, ago, mins, cardReady, cardStarted, cardMissing, DAYS }
   };
 })(window);
