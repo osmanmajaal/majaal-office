@@ -66,7 +66,7 @@
       accounts: DB.accounts || [],
       tasks: DB.tasks || [],
       deliveries: DB.deliveries || [],
-      depts: (DB.depts && DB.depts.length) ? DB.depts : FALLBACK_DEPTS,
+      depts: mergeDepts(DB),
       deptOf: DB.deptOf || {},
       cards: i.cards || [],
       me: i.me || null,
@@ -86,14 +86,40 @@
     };
   }
 
+  /* only for the case where the departments table has not loaded at all: the five rows it holds on 15/12.
+     The list itself is the table, never this. */
   const FALLBACK_DEPTS = [
-    { id: 'ops',    name: 'التشغيل',  manager: null },
-    { id: 'creative', name: 'الإبداع', manager: null },
-    { id: 'perf',   name: 'الأداء',   manager: null },
-    { id: 'accounts', name: 'الحسابات', manager: null },
-    { id: 'sales',  name: 'المبيعات', manager: null },
-    { id: 'hr',     name: 'الموارد البشرية', manager: null }
+    { id: 'ops',      name: 'التشغيل',        manager: null },
+    { id: 'dev',      name: 'التطوير',        manager: null },
+    { id: 'sales',    name: 'المبيعات',       manager: null },
+    { id: 'accounts', name: 'الحسابات',       manager: null },
+    { id: 'hr',       name: 'الموارد البشرية', manager: null }
   ];
+
+  /* The departments table is the list: five rows on 15/12 (ops, dev, sales, accounts, hr), one manager each.
+     The manager column is manager_employee_id, an employees.id, and employees.department_id points back at
+     departments.id — same key space, direct equality, nothing derived from a role label. An earlier version
+     of this file built the list out of employees.dept (six values incl. creative and perf), which showed him
+     a structure his office does not have; that is gone. */
+  function mergeDepts(DB){
+    const rows = (DB && DB.depts) || [];
+    if (rows.length) {
+      /* the departments table is the list, and its manager column is manager_employee_id */
+      return rows.filter(d => d && d.id).map(d => ({
+        id: d.id, name: d.name || d.id,
+        manager: d.manager_employee_id || d.manager || null,
+        hasRow: true
+      }));
+    }
+    /* nothing loaded yet: fall back to the departments people actually sit in, never to a role label */
+    const seen = [];
+    ((DB && DB.people) || []).forEach(p => {
+      const k = p.department_id || p._dept || ((DB.deptOf || {})[p.id]) || '';
+      if (k && seen.indexOf(k) === -1) seen.push(k);
+    });
+    if (!seen.length) return FALLBACK_DEPTS;
+    return seen.map(id => ({ id: id, name: id, manager: null, hasRow: false }));
+  }
 
   /* ---------------- post cards ---------------- */
   const cardReady = c => !!(c && c.design_status === 'ready' && c.content_status === 'ready');
@@ -350,7 +376,7 @@
     { id: 'money',   dept: 'accounts', name: 'تقرير الفلوس',         sub: 'المتعاقد عليه لكل عميل',           state: 'partial' },
     { id: 'collect', dept: 'accounts', name: 'تقرير التحصيل',        sub: 'المستحق والمدفوع',                 state: 'need' },
     { id: 'expenses', dept: 'accounts', name: 'تقرير المصروفات',     sub: 'محتاج تسجيل المصاريف',             state: 'need' },
-    { id: 'devwork', dept: 'creative', name: 'تقرير شغل الإبداع',    sub: 'نفس محرك المتأخرات مفلتر',         state: 'ready' },
+    { id: 'devwork', dept: 'dev',      name: 'تقرير شغل التطوير',    sub: 'نفس محرك المتأخرات مفلتر',         state: 'ready' },
     { id: 'sales',   dept: 'sales',    name: 'تقرير المبيعات',       sub: 'محتاج صفقات بأرقام',               state: 'need' },
     { id: 'leads',   dept: 'sales',    name: 'تقرير العملاء المحتملين', sub: 'الليدز اللي دخلت',              state: 'ready' }
   ];
@@ -375,7 +401,8 @@
     const dueAll = openAll.filter(t => dOnly(t.due));
     const canCountLate = openAll.length ? (dueAll.length / openAll.length) >= 0.5 : true;
     return c.depts.map(d => {
-      const seats = c.people.filter(p => (c.deptOf[p.id] || p._dept || '') === d.id);
+      /* employees.department_id = departments.id, the same key space: direct equality, no translation */
+      const seats = c.people.filter(p => (p.department_id || p._dept || c.deptOf[p.id] || '') === d.id);
       const open = c.tasks.filter(t => t.status !== 'done' && seats.some(s => s.id === t.person));
       const lateN = open.filter(t => dOnly(t.due) && dOnly(t.due) < c.today).length;
       const reps = reportsOf(d.id);
@@ -389,7 +416,7 @@
         dayInCairo(t.done_at || t.closed_at || '') === c.today).length : null;
       const dueToday = mine.filter(t => t.status !== 'done' && dOnly(t.due) === c.today).length;
       return {
-        id: d.id, name: d.name, manager: d.manager || null,
+        id: d.id, name: d.name, manager: d.manager || null, hasRow: d.hasRow !== false,
         seats, open: open.length, late: canCountLate ? lateN : null, lateCounted: canCountLate,
         today: { done: doneToday, due: dueToday, late: canCountLate ? lateN : null, doneCounted: anyDone },
         current: seats.map(s => {
@@ -400,7 +427,7 @@
         reportsLive: reps.filter(r => r.state === 'ready').length,
         reportsNeed: reps.filter(r => r.state === 'need').length
       };
-    }).filter(d => d.seats.length || d.reports.length);
+    });
   }
 
   /* ---------------- home ---------------- */
