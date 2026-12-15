@@ -524,7 +524,7 @@
   /* The app's own storage helpers live in a closure inside index.html, so nothing here may
      reach for them as globals: they are handed in at mount. A missing hook is a loud, named
      failure, not a silent one. */
-  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, roleOf: null };
+  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, roleOf: null, profiles: null };
   function safeDB() { try { if (EXT.db) return EXT.db(); return DB; } catch (e) { return null; } }
   function safeSB() { try { return SB; } catch (e) { return null; } }
 
@@ -696,11 +696,47 @@
      system talking, which is the defect he reported. So the order is: the name on the row, then the person
      that row points at, then - and only then - an honest statement that the row does not say who wrote it.
      A client or his own note still reads «إنت», because that is a person he knows. */
+  /* THE ENUMS THAT WERE LEAKING AS NAMES. The notes row can carry the kind in author_name ('employee'),
+     and printing that put a database word where a colleague's name belongs. A name is a name: if the value
+     is one of these, it is not a person and it is never shown. */
+  const ENUM_KINDS = { employee: 1, manager: 1, user: 1, owner: 1, client: 1, system: 1, bot: 1, staff: 1,
+                       agency: 1, designer: 1, copywriter: 1, admin: 1, superadmin: 1, null: 1, undefined: 1 };
+  const isEnum = v => !!ENUM_KINDS[String(v || '').trim().toLowerCase()];
+  /* the profile rows the app already loads: id -> display name -> the employee it is linked to, which is
+     the same chain the chat uses to turn a message into a person */
+  function profileOf(id){
+    if (!id) return null;
+    let list = [];
+    try { if (EXT.profiles) list = EXT.profiles() || []; } catch (e) { list = []; }
+    if (!list.length){ const db = safeDB(); list = (db && (db.profiles || db.users)) || []; }
+    for (let i = 0; i < list.length; i++){
+      const x = list[i];
+      if (x && (x.id === id || x.user_id === id || x.profile_id === id)) return x;
+    }
+    return null;
+  }
   function noteWho(n){
-    const nm = n.author_name || personName(n.author_person_id || n.author_id || n.person_id);
-    if (nm) return String(nm);
-    const k = String(n.author_kind || '');
+    /* 1. the name written on the row itself, unless what is written there is an enum */
+    const raw = String(n.author_name || '').trim();
+    if (raw && !isEnum(raw)) return raw;
+    /* 2. any id on the row that names a person in the office */
+    const ids = [n.author_person_id, n.author_employee_id, n.employee_id, n.person_id, n.author_id, n.author_profile_id, n.profile_id, n.user_id, n.created_by, n.by];
+    for (let i = 0; i < ids.length; i++){ const nm = personName(ids[i]); if (nm) return nm; }
+    /* 3. the profile row that id names: its own display name, then the employee it is linked to */
+    for (let i = 0; i < ids.length; i++){
+      const pr = profileOf(ids[i]);
+      if (!pr) continue;
+      const dn = String(pr.name || pr.display_name || '').trim();
+      if (dn && !isEnum(dn)) return dn;
+      const nm2 = personName(pr.personId || pr.person_id || pr.employee_id);
+      if (nm2) return nm2;
+      if (pr.username && !isEnum(pr.username)) return String(pr.username);
+    }
+    /* 4. his own note */
+    const k = String(n.author_kind || '').trim().toLowerCase();
     if (k === 'user' || k === 'owner' || k === 'client') return 'إنت';
+    /* 5. never a database word: say plainly that the row does not name the person */
+    if (k === 'employee' || k === 'staff') return 'موظف من الفريق — الاسم مش متسجل على الملاحظة';
     const role = ROLE_AR[k];
     if (role) return role + ' — الاسم مش متسجل على الملاحظة';
     return 'مش متسجل مين كتبها';
@@ -918,6 +954,7 @@
     EXT.portraitOf = typeof o.portraitOf === 'function' ? o.portraitOf : null;
     EXT.openPerson = typeof o.openPerson === 'function' ? o.openPerson : null;
     EXT.roleOf = typeof o.roleOf === 'function' ? o.roleOf : null;
+    EXT.profiles = typeof o.profiles === 'function' ? o.profiles : null;
     EXT.render = null;
     /* the app replaces its DB object on every load, so the data comes through getters */
     const getDB = typeof o.DB === 'function' ? o.DB : function () { return o.DB; };
