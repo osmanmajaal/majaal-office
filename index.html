@@ -504,6 +504,14 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 #cv-status{padding:0 12px 6px;font-size:11.5px;opacity:.62;min-height:14px}
 #cv-status.on{opacity:.82}
 #cv-thread .cv-typing{opacity:.86}
+.cv-hint{margin:10px 4px 2px;padding:7px 12px;border-radius:10px;font-size:11px;color:#9fb2c8;
+  background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.12);text-align:center}
+.cv-msgmenu{position:fixed;z-index:9999;display:flex;flex-direction:column;min-width:150px;padding:6px;
+  border-radius:14px;background:#132234;border:1px solid rgba(230,182,76,.35);
+  box-shadow:0 12px 30px rgba(0,0,0,.45)}
+.cv-msgmenu button{background:none;border:0;color:#e8eef7;font:inherit;font-size:13px;text-align:right;
+  padding:10px 12px;border-radius:10px}
+.cv-msgmenu button:active{background:rgba(230,182,76,.14)}
 #cv-thread .cv-typing .dots{display:inline-flex;gap:3px;margin:0 4px;vertical-align:middle}
 #cv-thread .cv-typing .dots i{width:5px;height:5px;border-radius:50%;background:var(--tx);opacity:.35;animation:cvdot 1.2s infinite}
 #cv-thread .cv-typing .dots i:nth-child(2){animation-delay:.18s}
@@ -610,10 +618,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1615-v5merge13"></script>
-<script src="sync-core.js?v=mj-20261215-1615-v5merge13"></script>
-<script src="v5-core.js?v=mj-20261215-1615-v5merge13"></script>
-<script src="v5-ui.js?v=mj-20261215-1615-v5merge13"></script>
+<script src="supabase.js?v=mj-20261215-1645-v5merge14"></script>
+<script src="sync-core.js?v=mj-20261215-1645-v5merge14"></script>
+<script src="v5-core.js?v=mj-20261215-1645-v5merge14"></script>
+<script src="v5-ui.js?v=mj-20261215-1645-v5merge14"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -716,7 +724,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1615-v5merge13">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1645-v5merge14">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -982,8 +990,10 @@ const ROLE_KEYS = Object.keys(ROLES);
 function roleOf(p){
   const r = (p && ROLES[p.role]) || null;
   const ar = String((p && (p.role_ar || (p.data && p.data.role_ar))) || '').trim();
-  let label = ar || (r && r.label) || 'فريق مجال';
-  let short = ar || (r && r.short) || 'فريق مجال';
+  /* an unknown key prints NOTHING, not a team name: «فريق مجال» where a job should be reads as if the
+     team were his job. A blank line is a gap he can see and we can fix; a wrong job is a lie. */
+  let label = ar || (r && r.label) || '';
+  let short = ar || (r && r.short) || '';
   /* «manager» is a company-level key, and two people carry it. The one who manages a department is
      that department's manager, not the company's: his title names the department. Same rule the old
      person-row helper used, moved here so every screen gets it, not just the one that remembered. */
@@ -1219,7 +1229,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1615-v5merge13';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1645-v5merge14';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -6925,11 +6935,85 @@ function threadStatus(list, name){
   return 'اتبعتت';
 }
 
+/* ---------- taking a message out of the chat ----------
+   The gesture is a press-and-hold on the bubble, and the three ways it could go wrong are handled here
+   rather than hoped away: a hold that moves is a scroll and is cancelled, a hold that ends before the timer
+   is a tap and does nothing, and the menu opens under the finger so nothing jumps. Copy takes the row's own
+   text, not its HTML, so line breaks and emojis come out exactly as they went in. */
+let __pressTimer = null, __pressAt = null, __pressEl = null;
+const PRESS_MS = 450, PRESS_SLOP = 10;
+function msgMenuClose(){
+  const m = $('#cv-msgmenu'); if (m){ m.remove(); }
+  __pressEl = null;
+}
+function msgMenuOpen(el, id, x, y){
+  msgMenuClose();
+  const hit = msgById(id); if (!hit) return;
+  const m = hit.m;
+  const box = document.createElement('div');
+  box.id = 'cv-msgmenu';
+  box.className = 'cv-msgmenu';
+  box.innerHTML = '<button data-mm="copy">نسخ النص</button>' +
+    (typeof navigator !== 'undefined' && navigator.share ? '<button data-mm="share">شير</button>' : '') +
+    '<button data-mm="close">إلغاء</button>';
+  document.body.appendChild(box);
+  const r = box.getBoundingClientRect();
+  const left = Math.min(Math.max(8, x - r.width / 2), window.innerWidth - r.width - 8);
+  const top = Math.min(Math.max(8, y - r.height - 12), window.innerHeight - r.height - 8);
+  box.style.left = left + 'px'; box.style.top = top + 'px';
+  __pressEl = el;
+  box.addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-mm]'); if (!b) return;
+    const act = b.getAttribute('data-mm');
+    if (act === 'close'){ msgMenuClose(); return; }
+    const text = String(m.text || '');
+    if (act === 'copy'){
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+        else { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+        toast('اتنسخ — الصقه زي ما هو');
+      } catch(e){ toast('مش قادر أنسخ'); }
+      msgMenuClose(); return;
+    }
+    if (act === 'share'){
+      try { await navigator.share({ text: text }); } catch(e){}
+      msgMenuClose(); return;
+    }
+  });
+}
+function msgMenuPressStart(ev){
+  const el = ev.target.closest && ev.target.closest('.cv-msg[data-msg]');
+  if (!el) return;
+  msgMenuClose();
+  __pressAt = { x: ev.clientX, y: ev.clientY, id: el.getAttribute('data-msg'), el: el };
+  clearTimeout(__pressTimer);
+  __pressTimer = setTimeout(() => {
+    if (!__pressAt) return;
+    msgMenuOpen(__pressAt.el, __pressAt.id, __pressAt.x, __pressAt.y);
+    __pressAt = null;
+  }, PRESS_MS);
+}
+function msgMenuPressMove(ev){
+  if (!__pressAt) return;
+  if (Math.abs(ev.clientX - __pressAt.x) > PRESS_SLOP || Math.abs(ev.clientY - __pressAt.y) > PRESS_SLOP){
+    clearTimeout(__pressTimer); __pressAt = null;      /* that was a scroll, not a hold */
+  }
+}
+function msgMenuPressEnd(){ clearTimeout(__pressTimer); __pressAt = null; }
+['pointerdown','pointermove','pointerup','pointercancel','pointerleave'].forEach(() => {});
+
 /* a thread opens on the newest message, and follows new ones only while he is at the bottom.
    If he has scrolled up to read, the view stays put and a pill offers the jump. */
 function nearBottom(el){ return el ? (el.scrollHeight - el.scrollTop - el.clientHeight) < 90 : true; }
 function threadBottom(el){ if (el) el.scrollTop = el.scrollHeight; }
 function showNewPill(on){ const b = $('#cv-newmsg'); if (!b) return; b.classList.toggle('hide', !on); }
+function hintLongPress(){
+  try {
+    if (localStorage.getItem('majaal_press_hint') === '1') return '';
+    localStorage.setItem('majaal_press_hint', '1');
+    return '<div class="cv-hint">اضغط مطوّل على أي رسالة تنسخها أو تبعتها.</div>';
+  } catch(e){ return ''; }
+}
 function setStatus(txt){
   const el = $('#cv-status');
   if (!el) return;
@@ -6964,7 +7048,7 @@ function convoThreadHTML(p){
         '<button data-act="fdown" data-msg="' + m.id + '">تنزيل</button>' +
         '<button data-act="fshare" data-msg="' + m.id + '">شير</button></div></div>';
     }
-    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + '">' +
+    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + '" data-msg="' + esc(m.id) + '">' +
       (mine ? '' : '<span class="who">' + esc(nm || '') + '</span>') + inner +
       '<span class="when">' + fmtClock(m.ts) + '</span></div>';
   });
@@ -7293,12 +7377,12 @@ function convoRender(){
   }
   const p = convoPeer();
   if (nm) nm.textContent = p ? p.name : 'المدير';
-  if (rl) rl.textContent = p ? ((roleOf(p)).label || (cvPerson ? 'فريق مجال' : 'مدير التشغيل')) : 'مدير التشغيل';
+  if (rl) rl.textContent = p ? ((roleOf(p)).label || '') : '';
   if (av){ av.textContent = p ? (p.name || '؟').trim().charAt(0) : 'م'; const s1 = portraitOf(p); if (s1){ av.style.backgroundImage = 'url("' + s1 + '")'; av.style.backgroundSize = 'cover'; av.style.backgroundPosition = 'center 28%'; av.textContent = ''; } else av.style.backgroundImage = ''; }
   const th = $('#cv-thread');
   if (th){
     const wasBottom = nearBottom(th), grew = th.scrollHeight;
-    th.innerHTML = convoThreadHTML(p) + awaitHTML();
+    th.innerHTML = hintLongPress() + convoThreadHTML(p) + awaitHTML();
     if (wasBottom){ threadBottom(th); showNewPill(false); }
     else if (th.scrollHeight > grew) showNewPill(true);
   }
@@ -8415,6 +8499,28 @@ $('#cv-depts').addEventListener('click', e => {
   cvDept = b.dataset.dept || null; cvPerson = null; convoRender();
 });
 $('#cv-send').addEventListener('click', convoSend);
+/* the long press lives on the thread, one set of listeners, and it never cancels the click that opens
+   things: a completed hold swallows the click that follows it, and nothing else does. */
+(function(){
+  const th = $('#cv-thread');
+  if (!th) return;
+  th.addEventListener('pointerdown', msgMenuPressStart);
+  th.addEventListener('pointermove', msgMenuPressMove);
+  th.addEventListener('pointerup', msgMenuPressEnd);
+  th.addEventListener('pointercancel', msgMenuPressEnd);
+  th.addEventListener('scroll', msgMenuPressEnd, { passive: true });
+  th.addEventListener('contextmenu', e => {
+    const el = e.target.closest && e.target.closest('.cv-msg[data-msg]');
+    if (!el) return;
+    e.preventDefault();                                  /* a phone's own long-press menu would cover ours */
+    const r = el.getBoundingClientRect();
+    msgMenuOpen(el, el.getAttribute('data-msg'), r.left + r.width / 2, r.top);
+  });
+  document.addEventListener('pointerdown', e => {
+    const m = $('#cv-msgmenu');
+    if (m && !m.contains(e.target)) msgMenuClose();
+  }, true);
+})();
 $('#cv-attach').addEventListener('click', () => { const f = $('#cv-file'); if (f) f.click(); });
 $('#cv-file').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0];
