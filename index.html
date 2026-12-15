@@ -467,6 +467,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .ld-state{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ld-state .st{font-size:11.5px;opacity:.72}
 .ld-state button{font:inherit;font-size:12px;border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:9px;padding:6px 10px}
+#cv-newmsg{position:absolute;left:50%;transform:translateX(-50%);bottom:78px;z-index:5;background:var(--gold);color:#20160a;border:0;border-radius:999px;padding:7px 14px;font:inherit;font-size:12px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.35)}
 #cv-status{padding:0 12px 6px;font-size:11.5px;opacity:.62;min-height:14px}
 #cv-status.on{opacity:.82}
 #cv-thread .cv-typing{opacity:.86}
@@ -573,6 +574,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
   </div>
   <div id="cv-thread"></div>
   <div id="cv-status"></div>
+  <button id="cv-newmsg" class="hide">رسالة جديدة ↓</button>
   <div id="cv-board"></div>
   <div id="cv-composer">
     <button id="cv-attach" aria-label="مرفق">＋</button>
@@ -954,7 +956,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0342';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0350';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1141,6 +1143,7 @@ function liveAdoptPlan(accId, before, after){
 }
 function liveApply(t, payload){
   if (!CURRENT || !payload) return;
+  __lastEvent = Date.now();
   const ev = payload.eventType || payload.type;
   try {
     if (t === 'office'){
@@ -1185,7 +1188,29 @@ function liveStop(){
   try { if (window.__live){ SB.removeChannel(window.__live); window.__live = null; } } catch(e){}
   LIVE = 'off';
 }
-setInterval(() => { if (!document.hidden && CURRENT && LIVE !== 'SUBSCRIBED') pull(); }, 5000);
+/* a feed that says it is alive but delivers nothing is worse than a dead one: if the channel
+   claims SUBSCRIBED but nothing has arrived while he is waiting on a reply, poll anyway */
+let __lastEvent = Date.now();
+function threadWaiting(){
+  try {
+    if (!$('#convo') || !$('#convo').classList.contains('open')) return false;
+    const d = cvDept ? (DB.depts || []).find(x => x.id === cvDept) : null;
+    if (d){
+      const th = deptThread(d);
+      const rows = th ? deptMsgs(th) : [];
+      const last = rows[rows.length - 1];
+      return !!(last && convoIsMine(last));
+    }
+    const list = convoMsgList(opsManager());
+    const last = list[list.length - 1];
+    return !!(last && convoIsMine(last));
+  } catch(e){ return false; }
+}
+setInterval(() => {
+  if (document.hidden || !CURRENT) return;
+  const stale = (Date.now() - __lastEvent) > 15000;
+  if (LIVE !== 'SUBSCRIBED' || (stale && threadWaiting())) pull();
+}, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && CURRENT) pull(); });
 function normalize(){
   if (!DB.agency) DB.agency = { name:'مجال أجنسي', tagline:'', phone:'' };
@@ -5350,6 +5375,12 @@ function threadStatus(list, name){
   if (!convoIsMine(last)) return '';
   return 'وصلت — مستنية ' + (name || 'المدير') + ' يفتحها';
 }
+
+/* a thread opens on the newest message, and follows new ones only while he is at the bottom.
+   If he has scrolled up to read, the view stays put and a pill offers the jump. */
+function nearBottom(el){ return el ? (el.scrollHeight - el.scrollTop - el.clientHeight) < 90 : true; }
+function threadBottom(el){ if (el) el.scrollTop = el.scrollHeight; }
+function showNewPill(on){ const b = $('#cv-newmsg'); if (!b) return; b.classList.toggle('hide', !on); }
 function setStatus(txt){
   const el = $('#cv-status');
   if (!el) return;
@@ -5598,7 +5629,12 @@ function convoRender(){
     if (rl) rl.textContent = m ? ('مدير القسم · ' + m.name) : 'قسم';
     if (av) av.textContent = String(d.name || '؟').trim().charAt(0);
     const th = $('#cv-thread');
-    if (th){ th.innerHTML = deptThreadHTML(d); th.scrollTop = 0; }
+    if (th){
+      const wasBottom = nearBottom(th), grew = th.scrollHeight;
+      th.innerHTML = deptThreadHTML(d);
+      if (wasBottom){ threadBottom(th); showNewPill(false); }
+      else if (th.scrollHeight > grew) showNewPill(true);
+    }
     const _dth = deptThread(d);
     setStatus(_dth ? threadStatus(deptMsgs(_dth), m ? m.name : ('مدير ' + d.name)) : '');
     const bd = $('#cv-board');
@@ -5616,7 +5652,12 @@ function convoRender(){
   if (rl) rl.textContent = p ? ((ROLES[p.role] || {}).label || 'مدير التشغيل') : 'مدير التشغيل';
   if (av) av.textContent = p ? (p.name || '؟').trim().charAt(0) : 'م';
   const th = $('#cv-thread');
-  if (th){ th.innerHTML = convoThreadHTML(p); th.scrollTop = th.scrollHeight; }
+  if (th){
+    const wasBottom = nearBottom(th), grew = th.scrollHeight;
+    th.innerHTML = convoThreadHTML(p);
+    if (wasBottom){ threadBottom(th); showNewPill(false); }
+    else if (th.scrollHeight > grew) showNewPill(true);
+  }
   setStatus(threadStatus(convoMsgList(p), p ? p.name : ''));
   const bd = $('#cv-board');
   if (bd) bd.innerHTML = assignmentsBoardHTML();
@@ -5779,6 +5820,7 @@ $('#leads').addEventListener('click', e => {
   }
   if (e.target.id === 'ld-close') closeLeads();
 });
+$('#cv-newmsg').addEventListener('click', () => { threadBottom($('#cv-thread')); showNewPill(false); });
 $('#cv-thread').addEventListener('click', e => {
   const b = e.target.closest('[data-act="deptretry"]');
   if (b){ DB.threadsState = 'idle'; loadShell().then(() => convoRender()); }
@@ -5800,6 +5842,7 @@ $('#cv-file').addEventListener('change', async e => {
   if (!info) return;
   await insertMessage(p, { file: info, text: '' });
 });
+$('#cv-newmsg').addEventListener('click', () => { threadBottom($('#cv-thread')); showNewPill(false); });
 $('#cv-thread').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.msg;
