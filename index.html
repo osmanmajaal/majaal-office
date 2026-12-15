@@ -518,6 +518,76 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .cv-deliv-acts button{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);
   color:#e8eef7;font:inherit;font-size:12px;padding:10px 8px;border-radius:12px}
 .cv-deliv-acts button:active{background:rgba(230,182,76,.16);border-color:rgba(230,182,76,.4)}
+/* the approval bar: one row, fixed order, one tap each. ابعت للعميل is not in it — it only exists
+   after موافق, because a deliverable that has not been approved has no business going to a client. */
+.cv-appr{display:grid;grid-template-columns:1.15fr 1fr .95fr;gap:8px;margin-top:12px}
+.cv-appr.one{grid-template-columns:1fr}
+.cv-appr button{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);
+  color:#e8eef7;font:inherit;font-size:12.5px;font-weight:700;padding:11px 6px;border-radius:12px}
+.cv-appr button:active{transform:scale(.985)}
+.cv-appr button.ok{background:linear-gradient(160deg,#e6b64c,#c9972a);color:#20160a;
+  border-color:rgba(230,182,76,.9);box-shadow:0 4px 14px rgba(230,182,76,.22)}
+.cv-appr button.no{color:#ffb7ab;border-color:rgba(255,120,100,.32);background:rgba(255,90,70,.08)}
+.cv-appr button[disabled]{opacity:.55}
+.cv-state{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:11px;font-size:11.5px;color:#9fb2c8}
+.cv-state .pill{font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px}
+.cv-state .pill.ok{background:rgba(120,220,150,.14);color:#8fe0ab;border:1px solid rgba(120,220,150,.35)}
+.cv-state .pill.no{background:rgba(255,120,100,.12);color:#ffb7ab;border:1px solid rgba(255,120,100,.32)}
+.cv-state .why{flex:1 1 100%;font-size:11.5px;color:#dbe6f2;line-height:1.6;
+  padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.22);border:1px solid var(--line)}
+.cv-state .lnk{background:none;border:0;color:#9fb2c8;font:inherit;font-size:11px;text-decoration:underline;
+  padding:2px 0;margin-inline-start:auto}
+.cv-send-client{display:block;width:100%;margin-top:10px;padding:12px;border-radius:13px;
+  border:1px solid rgba(230,182,76,.55);background:linear-gradient(160deg,#e6b64c,#c9972a);
+  color:#20160a;font:inherit;font-size:13px;font-weight:800}
+.cv-reason{margin-top:11px;display:grid;gap:8px}
+.cv-reason textarea{width:100%;box-sizing:border-box;min-height:66px;border-radius:12px;
+  background:rgba(0,0,0,.28);border:1px solid var(--line);color:#e8eef7;font:inherit;font-size:12.5px;
+  padding:9px 10px;resize:vertical;line-height:1.6}
+.cv-reason .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cv-reason .row button{font:inherit;font-size:12.5px;font-weight:700;padding:11px 6px;border-radius:12px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);color:#e8eef7}
+.cv-reason .row button.no{color:#ffb7ab;border-color:rgba(255,120,100,.32);background:rgba(255,90,70,.08)}
+/* the deliverable as itself: a design is the picture, a reel is the video, not a row of buttons */
+.cv-media{position:relative;margin-top:8px;border-radius:12px;overflow:hidden;background:rgba(0,0,0,.3);
+  border:1px solid var(--line);min-height:96px;display:flex;align-items:center;justify-content:center}
+.cv-media img{display:block;width:100%;height:auto;max-height:340px;object-fit:cover}
+.cv-media video{display:block;width:100%;max-height:340px;background:#000}
+.cv-media .ph{font-size:11.5px;color:var(--mut);padding:24px 10px;text-align:center;line-height:1.7}
+.cv-media .ph.bad{color:#ffb7ab}
+.cv-media .play{position:absolute;inset:auto 8px 8px auto;background:rgba(0,0,0,.55);color:#fff;
+  border-radius:999px;padding:4px 9px;font-size:10.5px}
+/* what the employee is doing, only as far as the rows prove it */
+.cv-work{margin-top:9px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,.045);
+  border:1px solid var(--line)}
+.cv-work .wk-h{font-size:10px;font-weight:800;letter-spacing:.3px;color:#e6b64c;margin-bottom:6px}
+.cv-work .st{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.6;padding:3px 0;
+  color:#9fb2c8;animation:cvstep .28s ease-out}
+.cv-work .st i{width:13px;height:13px;border-radius:50%;border:1.5px solid rgba(230,182,76,.45);
+  flex:none;margin-top:3px;position:relative}
+.cv-work .st.done{color:#eaf2fa}
+.cv-work .st.done i{background:rgba(230,182,76,.9);border-color:rgba(230,182,76,.9)}
+.cv-work .st.done i::after{content:"";position:absolute;left:3px;top:1px;width:5px;height:8px;
+  border-right:1.6px solid #20160a;border-bottom:1.6px solid #20160a;transform:rotate(40deg)}
+.cv-work .st.wait{opacity:.5}
+.cv-work .st.wait i{border-style:dashed}
+.cv-work .st.now{color:#fff;font-weight:600}
+.cv-work .st.now i{background:rgba(230,182,76,.22)}
+.cv-work .st.now i{border-color:rgba(230,182,76,.95);animation:cvpulse 1.1s infinite}
+.cv-work .el{font-size:10.5px;color:#8ea4bb;margin-top:5px}
+@keyframes cvstep{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes cvpulse{0%,100%{box-shadow:0 0 0 0 rgba(230,182,76,.35)}50%{box-shadow:0 0 0 5px rgba(230,182,76,0)}}
+/* a picture at full size */
+#cv-viewer{position:fixed;inset:0;z-index:10020;background:rgba(3,7,12,.97);display:none;
+  touch-action:none;overscroll-behavior:contain}
+#cv-viewer.open{display:block}
+#cv-viewer img{position:absolute;transform-origin:50% 50%;will-change:transform;max-width:none;
+  -webkit-user-select:none;user-select:none}
+#cv-viewer .x{position:absolute;top:12px;inset-inline-start:12px;z-index:2;width:38px;height:38px;
+  border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.5);color:#fff;
+  font-size:15px;line-height:1}
+#cv-viewer .hint{position:absolute;bottom:16px;left:0;right:0;text-align:center;font-size:11px;
+  color:#9fb2c8}
 .cv-hint{margin:10px 4px 2px;padding:7px 12px;border-radius:10px;font-size:11px;color:#9fb2c8;
   background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.12);text-align:center}
 .cv-msgmenu{position:fixed;z-index:9999;display:flex;flex-direction:column;min-width:150px;padding:6px;
@@ -632,10 +702,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-2020-v5merge26"></script>
-<script src="sync-core.js?v=mj-20261215-2020-v5merge26"></script>
-<script src="v5-core.js?v=mj-20261215-2020-v5merge26"></script>
-<script src="v5-ui.js?v=mj-20261215-2020-v5merge26"></script>
+<script src="supabase.js?v=mj-20261215-1527-v5merge27"></script>
+<script src="sync-core.js?v=mj-20261215-1527-v5merge27"></script>
+<script src="v5-core.js?v=mj-20261215-1527-v5merge27"></script>
+<script src="v5-ui.js?v=mj-20261215-1527-v5merge27"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -738,7 +808,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-2020-v5merge26">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1527-v5merge27">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1243,7 +1313,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-2020-v5merge26';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1527-v5merge27';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -7054,20 +7124,370 @@ function msgMenuOpen(el, id, x, y){
    composer and he sends it like anything else. The employee receives a normal message, the thread shows it as
    his, and no second hidden channel records decisions the app made on his behalf. */
 const DACT_TEXT = {
-  changes:  'محتاج تعديل على التسليم ده: ',
-  rejected: 'مرفوض — ',
-  approved: 'معتمد، تمام.',
-  send:     'ابعت التسليم ده للعميل.'
+  changes:  'محتاج تعديل على التسليم ده: '
 };
-function delivAction(id, what){
+
+/* ===== the approval bar =====
+   Order is fixed and it is the same on every deliverable: موافق / تعديل / ارفض.
+   ابعت للعميل does not exist until موافق has been recorded on the delivery row itself, which is the
+   same record the post card reads — one decision, one place, and two screens that cannot disagree.
+   Nothing here claims a decision that did not come back from the database. */
+const APPR = {};        /* message id -> this session's decision / open reason panel */
+const DMETA = {};       /* delivery id -> { decision, note } read from the row */
+function dvFor(m){ try { return delivForMsg(m); } catch(e){ return null; } }
+function apprOf(m, dv){
+  if (APPR[m.id]) return APPR[m.id];
+  const meta = dv ? DMETA[dv.id] : null;
+  if (meta && meta.decision) return { decision: meta.decision, note: meta.note || '', at: '' };
+  return { decision: '' };
+}
+function apprHTML(m, dv){
+  if (!dv) return '';
+  const st = apprOf(m, dv);
+  if (st.decision === 'approved'){
+    return '<div class="cv-state"><span class="pill ok">✓ معتمد</span>' +
+      '<button class="lnk" data-act="dact" data-msg="' + esc(m.id) + '" data-do="reset">تغيير القرار</button></div>' +
+      '<button class="cv-send-client" data-act="dsend" data-msg="' + esc(m.id) + '">ابعت للعميل</button>';
+  }
+  if (st.decision === 'rejected'){
+    return '<div class="cv-state"><span class="pill no">مرفوض</span>' +
+      (st.note ? '<span class="why">' + esc(st.note) + '</span>' : '') +
+      '<button class="lnk" data-act="dact" data-msg="' + esc(m.id) + '" data-do="reset">تغيير القرار</button></div>' +
+      '<div class="cv-appr one"><button data-act="dact" data-msg="' + esc(m.id) + '" data-do="changes">تعديل</button></div>';
+  }
+  if (st.panel === 'reason'){
+    return '<div class="cv-reason"><textarea data-reason="' + esc(m.id) + '" placeholder="اكتب سبب الرفض — الموظف هيشوفه">' + esc(st.draft || '') + '</textarea>' +
+      '<div class="row"><button class="no" data-act="drej" data-msg="' + esc(m.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'بيتسجل…' : 'ابعت الرفض') + '</button>' +
+      '<button data-act="dact" data-msg="' + esc(m.id) + '" data-do="cancel">إلغاء</button></div></div>';
+  }
+  const dis = st.busy ? ' disabled' : '';
+  return '<div class="cv-appr">' +
+    '<button class="ok" data-act="dact" data-msg="' + esc(m.id) + '" data-do="approved"' + dis + '>' + (st.busy ? 'بيتسجل…' : 'موافق') + '</button>' +
+    '<button data-act="dact" data-msg="' + esc(m.id) + '" data-do="changes"' + dis + '>تعديل</button>' +
+    '<button class="no" data-act="dact" data-msg="' + esc(m.id) + '" data-do="rejected"' + dis + '>ارفض</button></div>';
+}
+/* the same call the post card makes, with the same fallback: v2 records who decided, v1 is the older
+   function that only recorded the decision. A missing v2 must not make the button dead. */
+async function chatReview(deliveryId, decision, note, target){
+  const args = { p_delivery_id: deliveryId, p_decision: decision, p_note_target: target || 'design' };
+  if (note) args.p_note = note;
+  let r = null;
+  try { r = await SB.rpc('review_delivery_v2', args); } catch(e){ r = { error: e }; }
+  const missing = r && r.error && /does not exist|not find|404|PGRST202|42883/i.test(String((r.error && (r.error.message || r.error.code)) || ''));
+  if (!r || r.error){
+    if (!missing) throw new Error((r && r.error && (r.error.message || r.error.code)) || 'review failed');
+    r = await SB.rpc('review_delivery', args);
+    if (r && r.error) throw new Error(r.error.message || 'review failed');
+  }
+  return (r && r.data) || {};
+}
+function focusReason(id){
+  try { const t = $('#cv-thread').querySelector('[data-reason="' + id + '"]'); if (t) t.focus(); } catch(e){}
+}
+async function delivAction(id, what){
   const hit = msgById(id); if (!hit) return;
-  const inp = $('#cv-in');
-  if (!inp){ toast('المحادثة مش مفتوحة'); return; }
-  const base = DACT_TEXT[what] || '';
-  if (inp.value.indexOf(base) !== 0) inp.value = base + inp.value;
-  inp.focus();
-  try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch(e){}
-  toast('زوّد كلامك لو عايز، وابعت — الطلب بيروح للموظف زي أي رسالة');
+  const m = hit.m, dv = dvFor(m), inp = $('#cv-in');
+  if (what === 'changes'){
+    if (!inp){ toast('المحادثة مش مفتوحة'); return; }
+    const base = DACT_TEXT.changes;
+    if (inp.value.indexOf(base) !== 0) inp.value = base + inp.value;
+    inp.focus();
+    try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch(e){}
+    toast('زوّد كلامك لو عايز، وابعت — الطلب بيروح للموظف زي أي رسالة');
+    return;
+  }
+  if (what === 'rejected'){
+    APPR[m.id] = { decision: '', panel: 'reason', draft: (APPR[m.id] && APPR[m.id].draft) || '' };
+    convoRender(); focusReason(m.id); return;
+  }
+  if (what === 'cancel'){ delete APPR[m.id]; convoRender(); return; }
+  if (what === 'reset'){ APPR[m.id] = { decision: '' }; convoRender(); return; }
+  if (what === 'approved'){
+    if (!dv){ toast('التسليم ده مش مربوط بصف تسليم — مفيش حاجة أسجل عليها القرار'); return; }
+    if (APPR[m.id] && APPR[m.id].busy) return;
+    APPR[m.id] = { decision: '', busy: true };
+    convoRender();
+    try {
+      await chatReview(dv.id, 'approved', '', 'design');
+      APPR[m.id] = { decision: 'approved', note: '', at: new Date().toISOString() };
+      convoRender();
+      toast('معتمد — دلوقتي تقدر تبعته للعميل');
+    } catch(e){
+      delete APPR[m.id]; convoRender();
+      toast('الاعتماد ماتسجلش — ' + ((e && e.message) || 'جرّب تاني'));
+    }
+    return;
+  }
+}
+async function delivReject(id){
+  const hit = msgById(id); if (!hit) return;
+  const m = hit.m, dv = dvFor(m);
+  const st = APPR[m.id] || {};
+  let ta = null; try { ta = $('#cv-thread').querySelector('[data-reason="' + id + '"]'); } catch(e){}
+  const note = String((ta && ta.value) || st.draft || '').trim();
+  if (!note){
+    toast('اكتب سبب الرفض الأول — مفيش رفض من غير سبب');
+    if (ta) ta.focus();
+    return;
+  }
+  if (!dv){ toast('التسليم ده مش مربوط بصف تسليم — مفيش حاجة أسجل عليها الرفض'); return; }
+  if (st.busy) return;
+  APPR[m.id] = { decision: '', panel: 'reason', draft: note, busy: true };
+  convoRender();
+  try {
+    await chatReview(dv.id, 'rejected', note, 'design');
+    APPR[m.id] = { decision: 'rejected', note: note, at: new Date().toISOString() };
+    convoRender();
+    toast('الرفض اتسجل والسبب اتحفظ مع التسليم');
+  } catch(e){
+    APPR[m.id] = { decision: '', panel: 'reason', draft: note };
+    convoRender();
+    toast('الرفض ماتسجلش — ' + ((e && e.message) || 'جرّب تاني'));
+  }
+}
+async function delivSendClient(id){
+  const hit = msgById(id); if (!hit) return;
+  const m = hit.m, dv = dvFor(m);
+  if (!dv){ toast('مفيش صف تسليم مربوط بالرسالة دي'); return; }
+  if (apprOf(m, dv).decision !== 'approved'){ toast('مش هيتبعت قبل ما توافق عليه'); return; }
+  await dvShare(dv.id);
+}
+
+/* ===== the deliverable as itself ===== */
+const MEDIA_CACHE = {};    /* storage path -> { url, at }: a signed URL is minted once, not per repaint */
+function chatMediaPath(m, dv){
+  const own = String((m && m.filePath) || '');
+  if (own) return own;
+  if (!dv) return '';
+  if (dv._file && dv._file.path) return dv._file.path;
+  try { return delivPathOf(dv.link, '') || ''; } catch(e){ return ''; }
+}
+function chatMediaKind(m, dv){
+  const mime = String((m && m.fileMime) || (dv && dv._file && dv._file.mime) || '').toLowerCase();
+  if (/^image\//.test(mime)) return 'image';
+  if (/^video\//.test(mime)) return 'video';
+  const p = String((m && m.filePath) || (dv && dv._file && dv._file.path) || '');
+  if (/\.(png|jpe?g|webp|gif|avif|heic)$/i.test(p)) return 'image';
+  if (/\.(mp4|webm|mov|m4v)$/i.test(p)) return 'video';
+  return '';
+}
+function mediaHTML(m, path, kind){
+  const p = esc(path);
+  const hit = MEDIA_CACHE[path];
+  const fresh = hit && (Date.now() - hit.at) < 480000;
+  if (kind === 'video'){
+    return '<div class="cv-media" data-media-kind="video" data-media-path="' + p + '">' +
+      (fresh ? '<video controls playsinline preload="metadata" src="' + esc(hit.url) + '"></video>'
+             : '<span class="ph">الفيديو بيتحمّل…</span>') + '</div>';
+  }
+  return '<div class="cv-media" data-media-kind="image" data-media-path="' + p + '" data-act="media" data-msg="' + esc(m.id) + '">' +
+    (fresh ? '<img alt="' + esc(m.fileName || 'التصميم') + '" src="' + esc(hit.url) + '">'
+           : '<span class="ph">بتفتح…</span>') + '</div>';
+}
+async function chatMediaUrl(path){
+  const hit = MEDIA_CACHE[path];
+  if (hit && (Date.now() - hit.at) < 480000) return hit.url;
+  let url = '';
+  try { url = await delivSignedUrl(path, 600); } catch(e){ url = ''; }
+  if (!url) throw new Error('مفيش لينك موقّع للملف');
+  MEDIA_CACHE[path] = { url: url, at: Date.now() };
+  return url;
+}
+/* the three ways this can fail say three different things: no path, no signed URL, the file itself */
+async function hydrateChat(){
+  const th = $('#cv-thread'); if (!th) return;
+  th.querySelectorAll('[data-media-path]:not([data-mdone])').forEach(async el => {
+    el.setAttribute('data-mdone', '1');
+    const path = el.getAttribute('data-media-path') || '';
+    const kind = el.getAttribute('data-media-kind') || 'image';
+    const ph = el.querySelector('.ph');
+    if (!path){ if (ph){ ph.className = 'ph bad'; ph.textContent = 'مفيش مسار للملف ده'; } return; }
+    let url = '';
+    try { url = await chatMediaUrl(path); }
+    catch(e){ if (ph){ ph.className = 'ph bad'; ph.textContent = 'الملف موجود بس اللينك ماتعملش — جرّب تاني'; } return; }
+    if (kind === 'video'){
+      if (el.querySelector('video')) return;
+      const v = document.createElement('video');
+      v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('playsinline', '');
+      v.onloadedmetadata = () => { if (ph) ph.remove(); };
+      v.onerror = () => { if (ph){ ph.className = 'ph bad'; ph.textContent = 'الفيديو مابيتشغلش — الملف وصل بس المتصفح رفضه'; } };
+      v.src = url;
+      el.appendChild(v);
+      return;
+    }
+    if (el.querySelector('img')) return;
+    const img = document.createElement('img');
+    img.alt = '';
+    img.onload = () => { if (ph) ph.remove(); };
+    img.onerror = () => { if (ph){ ph.className = 'ph bad'; ph.textContent = 'الصورة مابتفتحش — الملف وصل بس مش صورة مقروءة'; } };
+    img.src = url;
+    el.appendChild(img);
+  });
+  /* a delivery card carries a decision that lives on the delivery row, not on the message */
+  const want = [];
+  th.querySelectorAll('.cv-deliv[data-msg]').forEach(el => {
+    const hit = msgById(el.getAttribute('data-msg'));
+    const dv = hit ? dvFor(hit.m) : null;
+    if (dv && !DMETA[dv.id] && want.indexOf(dv.id) < 0) want.push(dv.id);
+  });
+  if (want.length){
+    want.forEach(id => { DMETA[id] = { decision: '' }; });   /* one query, not one per repaint */
+    try {
+      const r = await SB.from('deliveries').select('*').in('id', want);
+      const rows = (r && !r.error && r.data) ? r.data : [];
+      rows.forEach(row => {
+        const h = Array.isArray(row.history) ? row.history : [];
+        const last = h.length ? h[h.length - 1] : null;
+        const dec = String(row.review_decision || (last && (last.decision || last.d || last.action)) || '');
+        DMETA[row.id] = { decision: dec, note: String(row.review_note || row.note || '') };
+      });
+      convoRender();
+    } catch(e){}
+  }
+  workTicker();
+}
+function elLabel(ms){
+  const s2 = Math.max(0, Math.round(ms / 1000));
+  if (s2 < 60) return s2 + ' ثانية';
+  const m2 = Math.floor(s2 / 60);
+  if (m2 === 1) return 'دقيقة';
+  if (m2 === 2) return 'دقيقتين';
+  if (m2 < 60) return m2 + ' دقايق';
+  return Math.floor(m2 / 60) + ' ساعة';
+}
+/* what an employee is doing, taken from what the worker actually wrote on its message: data.steps is a
+   list of {t, at}. A step with an `at` is finished; while data.working is true the first step without one
+   is the one running. No steps and no working flag means nothing is drawn: this card never invents work. */
+function workHTML(m){
+  const steps = Array.isArray(m.steps) ? m.steps.filter(x => x && (x.t || x.title || x.text)) : [];
+  const working = !!m.working;
+  if (!steps.length && !working) return '';
+  let h = '<div class="cv-work">';
+  if (steps.length){
+    h += '<div class="wk-h">الشغل جاري</div>';
+    let tookNow = false;
+    steps.forEach(st => {
+      const done = st.done === true || !!st.at;
+      /* exactly one step is the running one: the first that is not finished. The ones after it are the
+         plan, drawn dim, so the list reads as an order and not as three things happening at once. */
+      let cls = 'wait';
+      if (done) cls = 'done';
+      else if (working && !tookNow){ cls = 'now'; tookNow = true; }
+      else if (!working) cls = 'now';
+      h += '<div class="st ' + cls + '"><i></i><span>' + esc(String(st.t || st.title || st.text)) + '</span></div>';
+    });
+  } else {
+    h += '<div class="st now"><i></i><span>شغال على طلبك…</span></div>';
+  }
+  if (working){
+    const since = Number(m.workSince || m.ts) || Date.now();
+    h += '<div class="el" data-since="' + since + '">من ' + elLabel(Date.now() - since) + '</div>';
+  }
+  return h + '</div>';
+}
+let WORK_TICK = 0;
+function workTicker(){
+  let live = null;
+  try { live = $('#cv-thread') && $('#cv-thread').querySelector('.cv-work .el[data-since]'); } catch(e){}
+  if (!live){ if (WORK_TICK){ clearInterval(WORK_TICK); WORK_TICK = 0; } return; }
+  if (WORK_TICK) return;
+  WORK_TICK = setInterval(() => {
+    const th = $('#cv-thread'); if (!th){ clearInterval(WORK_TICK); WORK_TICK = 0; return; }
+    const els = th.querySelectorAll('.cv-work .el[data-since]');
+    if (!els.length){ clearInterval(WORK_TICK); WORK_TICK = 0; return; }
+    els.forEach(el => { el.textContent = 'من ' + elLabel(Date.now() - (Number(el.getAttribute('data-since')) || Date.now())); });
+  }, 1000);
+}
+
+/* ===== a picture at full size: pinch, drag, double tap ===== */
+function viewerOpen(src){
+  let v = $('#cv-viewer');
+  if (!v){
+    v = document.createElement('div');
+    v.id = 'cv-viewer';
+    v.innerHTML = '<button class="x" aria-label="اقفل">✕</button><img alt=""><div class="hint">اقرص بصبعين للتكبير · دوس مرتين للتكبير السريع</div>';
+    document.body.appendChild(v);
+    viewerWire(v);
+  }
+  const img = v.querySelector('img');
+  v.__sc = 1; v.__tx = 0; v.__ty = 0;
+  img.style.transform = 'none';
+  img.onload = () => viewerFit(v);
+  img.src = src;
+  v.classList.add('open');
+  if (img.complete) viewerFit(v);
+}
+function viewerFit(v){
+  const img = v.querySelector('img');
+  const r = v.getBoundingClientRect();
+  const nw = img.naturalWidth || r.width, nh = img.naturalHeight || r.height;
+  const k = Math.min((r.width - 12) / nw, (r.height - 12) / nh);
+  img.style.width = Math.round(nw * k) + 'px';
+  img.style.height = Math.round(nh * k) + 'px';
+  img.style.left = Math.round((r.width - nw * k) / 2) + 'px';
+  img.style.top = Math.round((r.height - nh * k) / 2) + 'px';
+  v.__sc = 1; v.__tx = 0; v.__ty = 0; viewerApply(v);
+}
+function viewerApply(v){
+  const img = v.querySelector('img');
+  const sc = Math.max(1, Math.min(6, v.__sc));
+  v.__sc = sc;
+  if (sc === 1){ v.__tx = 0; v.__ty = 0; }
+  img.style.transform = 'translate(' + v.__tx + 'px,' + v.__ty + 'px) scale(' + sc + ')';
+}
+function viewerWire(v){
+  const img = v.querySelector('img');
+  const pts = new Map();
+  let start = null, moved = false, lastTap = 0, pinch = null;
+  v.addEventListener('click', e => { if (e.target === v || e.target.classList.contains('hint')) viewerClose(); });
+  v.querySelector('.x').addEventListener('click', viewerClose);
+  v.addEventListener('pointerdown', e => {
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved = false;
+    if (pts.size === 1) start = { x: e.clientX, y: e.clientY, tx: v.__tx, ty: v.__ty };
+    if (pts.size === 2){
+      const a = [...pts.values()];
+      pinch = { d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), sc: v.__sc };
+    }
+    try { v.setPointerCapture(e.pointerId); } catch(err){}
+  });
+  v.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch){
+      const a = [...pts.values()];
+      const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+      if (pinch.d > 0){ v.__sc = pinch.sc * (d / pinch.d); viewerApply(v); moved = true; }
+      return;
+    }
+    if (pts.size === 1 && start && v.__sc > 1){
+      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+      v.__tx = start.tx + dx; v.__ty = start.ty + dy; viewerApply(v);
+    }
+  });
+  const up = e => {
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (pts.size === 0){
+      if (!moved){
+        const now = Date.now();
+        if (now - lastTap < 320){
+          v.__sc = v.__sc > 1.2 ? 1 : 2.6; viewerApply(v); lastTap = 0;
+        } else lastTap = now;
+      }
+      start = null;
+    }
+  };
+  v.addEventListener('pointerup', up);
+  v.addEventListener('pointercancel', up);
+  v.addEventListener('wheel', e => { e.preventDefault(); v.__sc = v.__sc * (e.deltaY < 0 ? 1.15 : 0.87); viewerApply(v); }, { passive: false });
+}
+function viewerClose(){
+  const v = $('#cv-viewer');
+  if (!v) return;
+  v.classList.remove('open');
+  const img = v.querySelector('img'); if (img) img.removeAttribute('src');
 }
 function msgMenuPressStart(ev){
   const el = ev.target.closest && ev.target.closest('.cv-msg[data-msg]');
@@ -7139,10 +7559,15 @@ function convoThreadHTML(p){
     const mine = convoIsMine(m);
     const nm = mine ? (ME() ? ME().name : 'أنا') : (m.authorName || (p ? p.name : ''));
     let inner = esc(m.text || '');
+    const mpath = chatMediaPath(m, dvFor(m));
+    const mkind = chatMediaKind(m, dvFor(m));
     if (m.filePath && /^audio\//i.test(m.fileMime || '')){
       inner = '<div class="cv-voice"><button data-act="playv" data-msg="' + m.id + '">▶</button>' +
         '<div class="bar"><i></i></div><span class="dur">' + durLabel(m.dur) + '</span></div>' +
         (m.transcript ? '<span class="cv-tr">' + esc(m.transcript) + '</span>' : '<span class="cv-tr missing">مفيش نص للرسالة دي — الصوت محفوظ</span>');
+    } else if (mpath && (mkind === 'image' || mkind === 'video')){
+      /* a design shows as the design and a reel as a reel: the deliverable is the thing itself, in the message */
+      inner = inner + mediaHTML(m, mpath, mkind);
     } else if (m.filePath){
       inner = '<div class="att"><b>' + esc(m.fileName || 'ملف') + ' · ' + fileSizeLabel(m.fileSize) + '</b>' +
         '<div class="row"><button data-act="fopen" data-msg="' + m.id + '">افتح</button>' +
@@ -7154,15 +7579,12 @@ function convoThreadHTML(p){
        deliveries.file_name. The fifteen attachments with no delivery row stay plain attachments. */
     const dv = delivForMsg(m);
     const isDeliv = !!dv;
+    const work = workHTML(m);
     h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + '" data-msg="' + esc(m.id) + '">' +
       (mine ? '' : '<span class="who">' + esc(nm || '') + '</span>') +
-      (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner +
+      (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner + work +
       '<span class="when">' + fmtClock(m.ts) + '</span>' +
-      (isDeliv ? '<div class="cv-deliv-acts">' +
-        '<button data-act="dact" data-msg="' + esc(m.id) + '" data-do="changes">تعديل</button>' +
-        '<button data-act="dact" data-msg="' + esc(m.id) + '" data-do="rejected">رفض</button>' +
-        '<button data-act="dact" data-msg="' + esc(m.id) + '" data-do="approved">اعتماد</button>' +
-        '<button data-act="dact" data-msg="' + esc(m.id) + '" data-do="send">ابعت للعميل</button></div>' : '') +
+      (isDeliv ? apprHTML(m, dv) : '') +
       '</div>';
   });
   return h;
@@ -7496,6 +7918,7 @@ function convoRender(){
   if (th){
     const wasBottom = nearBottom(th), grew = th.scrollHeight;
     th.innerHTML = hintLongPress() + convoThreadHTML(p) + awaitHTML();
+    try { hydrateChat(); } catch(e){}
     if (wasBottom){ threadBottom(th); showNewPill(false); }
     else if (th.scrollHeight > grew) showNewPill(true);
   }
@@ -7522,8 +7945,6 @@ function workState(id){
   const open = t.filter(x => x.status !== 'done');
   return { working: open.length > 0, open: open.length, done: t.length - open.length, current: open[0] ? open[0].title : '' };
 }
-/* the reply path: one function to swap when the manager is a real person or the app answers */
-function managerReply(text){ return null; }
 async function convoSend(){
   const inp = $('#cv-in');
   const text = ((inp && inp.value) || '').trim();
@@ -7536,8 +7957,6 @@ async function convoSend(){
   awaitMark();                                  /* the screen says something before the network answers */
   const sent = await insertMessage(p, { text: text, threadId: dth ? dth.id : '' });
   if (!sent) { awaitClear(); if (inp) inp.value = text; toast('الرسالة مابعتتش — النص لسه عندك، جرّب تاني'); return; }
-  if (dept) return;                       /* a department thread is answered by its manager, not by the app */
-  try { const r = managerReply(text); if (r && r.text) await insertMessage(p, { text: r.text }); } catch(e){}
 }
 function shareLink(url, title, text){
   const payload = { title: title || '', text: (text ? text + '\n' : '') + (url || '') };
@@ -8913,6 +9332,20 @@ $('#cv-thread').addEventListener('click', e => {
   if (b.dataset.act === 'fdown') openChatFile(id, true);
   if (b.dataset.act === 'fshare') shareChatFile(id);
   if (b.dataset.act === 'dact') delivAction(id, b.dataset.do);
+  if (b.dataset.act === 'drej') delivReject(id);
+  if (b.dataset.act === 'dsend') delivSendClient(id);
+  if (b.dataset.act === 'media'){
+    const box = b.closest('.cv-media') || b;
+    const im = box.querySelector('img');
+    if (!im || !im.src){ toast('الصورة لسه بتفتح'); return; }
+    viewerOpen(im.src);
+  }
+});
+$('#cv-thread').addEventListener('input', e => {
+  const t = e.target.closest && e.target.closest('[data-reason]');
+  if (!t) return;
+  const rid = t.getAttribute('data-reason');
+  APPR[rid] = Object.assign({ decision: '', panel: 'reason' }, APPR[rid] || {}, { draft: t.value });
 });
 
 /* ---------- the composer: one place for typing, dictating and a voice note ---------- */
