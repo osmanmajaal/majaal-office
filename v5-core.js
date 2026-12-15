@@ -322,6 +322,33 @@
     };
   }
 
+  /* ---------------- every conversation, in one place ----------------
+     One row per person, built from the same chat rows every other screen reads: the last thing said,
+     who said it, and whether it is waiting on him. No second thread, no separate store. */
+  function chats(c) {
+    const rows = c.people.map(p => {
+      const list = (p.chat || []).filter(m => m && m.who !== 'sys');
+      const last = list[list.length - 1] || null;
+      const ts = last ? (Number(last.ts) || Date.parse(last.ts) || 0) : 0;
+      return {
+        personId: p.id, name: p.name, role: p.role || '', roleAr: p.role_ar || (p.data && p.data.role_ar) || '',
+        text: last ? String(last.text || '').slice(0, 80) : '',
+        hasFile: !!(last && last.filePath), minutes: ts ? mins(ts, c.now) : null,
+        mine: last ? !!c.isMine(last) : null, waiting: last ? !c.isMine(last) : false,
+        count: list.length
+      };
+    });
+    /* every person gets a row, including the ones he has never written to: a conversation he cannot
+       start from this screen is the complaint this screen exists to answer */
+    rows.sort((a, b) => {
+      if (a.waiting !== b.waiting) return a.waiting ? -1 : 1;
+      if ((a.count > 0) !== (b.count > 0)) return a.count > 0 ? -1 : 1;
+      return (a.minutes == null ? 1e9 : a.minutes) - (b.minutes == null ? 1e9 : b.minutes);
+    });
+    return { rows, total: rows.length, started: rows.filter(r => r.count).length,
+             waiting: rows.filter(r => r.waiting).length };
+  }
+
   /* ---------------- waiting on him ---------------- */
   function waiting(c) {
     const out = [];
@@ -453,7 +480,7 @@
   }
 
   root.V5 = {
-    ctx, posts, ladder, deliveries, dayItems, delivFor, late, waiting, money,
+    ctx, posts, ladder, deliveries, dayItems, delivFor, late, waiting, money, chats,
     departments, reportsOf, home, lateFigure, approvalLate, cairoWallMs, spanAr,
     STEPS, NODATA_FROM, DEPT_REPORTS, REPORT_STATE, POST_TYPES, TASK_ST, DELIV_ST, dayInCairo,
     PLATFORMS, PLATFORM, countFor, captionsOf, hasImage,
