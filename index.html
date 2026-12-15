@@ -482,6 +482,19 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 #ld-filters .lf{flex:0 0 auto;border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:999px;padding:6px 11px;font:inherit;font-size:12px}
 #ld-filters .lf.on{background:var(--gold);border-color:var(--gold);color:#20160a;font-weight:700}
 #ld-list{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px 24px}
+#training{position:fixed;inset:0;z-index:36;background:var(--bg);display:none;flex-direction:column}
+#training.open{display:flex}
+#tr-top{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);flex:0 0 auto}
+#tr-top b{font-size:15px}
+#tr-top span{font-size:11px;opacity:.72}
+#tr-body{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px 24px}
+#tr-body .tr-g{font-size:11px;color:var(--mut);margin:10px 0 6px;font-weight:700}
+#tr-body .tr-row{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:11px;
+  background:rgba(255,255,255,.04);border:1px solid var(--line2);margin-bottom:6px}
+#tr-body .tr-row .nm{flex:1;min-width:0}
+#tr-body .tr-row .nm b{display:block;font-size:13px}
+#tr-body .tr-row .nm i{display:block;font-size:10px;color:var(--mut);font-style:normal}
+#tr-body .tr-row .st{font-size:10px;font-weight:800;color:#e6b64c}
 .ld-card{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--panel)}
 .ld-h{display:flex;align-items:flex-start;gap:8px}
 .ld-h .nm{flex:1 1 auto;min-width:0}
@@ -811,10 +824,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1738-v5merge38"></script>
-<script src="sync-core.js?v=mj-20261215-1738-v5merge38"></script>
-<script src="v5-core.js?v=mj-20261215-1738-v5merge38"></script>
-<script src="v5-ui.js?v=mj-20261215-1738-v5merge38"></script>
+<script src="supabase.js?v=mj-20261215-1742-v5merge39"></script>
+<script src="sync-core.js?v=mj-20261215-1742-v5merge39"></script>
+<script src="v5-core.js?v=mj-20261215-1742-v5merge39"></script>
+<script src="v5-ui.js?v=mj-20261215-1742-v5merge39"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -917,7 +930,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1738-v5merge38">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1742-v5merge39">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -935,6 +948,11 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 
 <button id="cam-reset" aria-label="رجّع الكاميرا">⟲ رجّع الكاميرا</button>
 
+<div id="training">
+  <div id="tr-top"><b>مكتبة التدريب</b><span id="tr-count"></span><div class="sp"></div>
+    <button class="ibtn sm" id="tr-close" aria-label="close">&#10005;</button></div>
+  <div id="tr-body"></div>
+</div>
 <div id="leads">
   <div id="ld-top"><b>الليدز</b><span id="ld-count"></span><div class="sp"></div>
     <button class="ibtn sm" id="ld-close" aria-label="close">&#10005;</button></div>
@@ -1457,7 +1475,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1738-v5merge38';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1742-v5merge39';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -8119,6 +8137,7 @@ function listBodyHTML(){
      in the panel or it becomes a page nobody can reach */
   h += '<div class="cv-list-g">أدوات</div>';
   h += '<button class="cv-list-r" data-open-leads="1"><span class="nm"><b>الليدز</b><i>كروت · اتصال بضغطة</i></span></button>';
+  h += '<button class="cv-list-r" data-open-training="1"><span class="nm"><b>مكتبة التدريب</b><i>مواد · تكليفات</i></span></button>';
   return h;
 }
 function listOpen(){
@@ -8409,6 +8428,38 @@ function leadsRender(){
   if (!rows.length) { list.innerHTML = '<div class="empty"><b>مفيش حد بالفلاتر دي</b>جرّب فلتر تاني.</div>'; return; }
   list.innerHTML = rows.map(leadCardHTML).join('');
 }
+/* THE TRAINING LIBRARY. It used to be a section of the department board, drawn inline from training_items and
+   training_assignments. The board is gone, so it gets a door of its own and the same two lists, same wording,
+   same rows. Nothing is invented: an empty table says it is empty. */
+function trainingRender(){
+  const t = DB.training || { items: [], assignments: [] };
+  const items = Array.isArray(t.items) ? t.items : [];
+  const asg = Array.isArray(t.assignments) ? t.assignments : [];
+  const c = $('#tr-count'); if (c) c.textContent = items.length ? (items.length + ' مادة · ' + asg.length + ' تكليف') : '';
+  const body = $('#tr-body'); if (!body) return;
+  let h = '<div class="tr-g">المواد</div>';
+  h += items.length
+    ? items.map(x => '<div class="tr-row"><div class="nm"><b>' + esc(x.title || 'مادة') + '</b>' +
+        (x.kind ? '<i>' + esc(x.kind) + '</i>' : '') + '</div></div>').join('')
+    : '<div class="empty"><b>مفيش مواد تدريب متسجلة</b>لما تتحط مواد في المكتبة هتظهر هنا.</div>';
+  h += '<div class="tr-g">التكليفات</div>';
+  h += asg.length
+    ? asg.map(a => {
+        const p = a.person ? P(a.person) : null;
+        const item = a.item ? items.find(x => x && x.id === a.item) : null;
+        return '<div class="tr-row"><div class="nm"><b>' + esc(p ? p.name : 'مش معروف') + '</b><i>' +
+          esc(item ? (item.title || '') : '') + (a.due ? ' · ' + esc(a.due) : '') + '</i></div>' +
+          (a.status ? '<span class="st">' + esc(a.status) + '</span>' : '') + '</div>';
+      }).join('')
+    : '<div class="empty"><b>مفيش تكليفات لسه</b>مفيش حد متكلف بتدريب لحد دلوقتي.</div>';
+  body.innerHTML = h;
+}
+function openTraining(){
+  layerOpen($('#training'), 'training');
+  trainingRender();
+  if (!DB.training) loadShell().then(() => trainingRender());
+}
+function closeTraining(){ layerClose($('#training'), 'training'); }
 async function openLeads(){
   layerOpen($('#leads'), 'leads');
   leadsRender();
@@ -9184,7 +9235,7 @@ async function shareChatFile(id){
     if (swReg || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return swReg;
     /* the version string is part of the URL, so a new sw.js is fetched and activated instead of a cached
        worker being run forever: a stale worker with no push listener is invisible from the page */
-    const SW_V = 'v3-20261215-1738';
+    const SW_V = 'v3-20261215-1742';
     try { swReg = await navigator.serviceWorker.register('sw.js?v=' + SW_V); } catch(e){
       try { swReg = await navigator.serviceWorker.register('sw.js'); } catch(e2){ swReg = null; }
     }
@@ -9989,6 +10040,7 @@ $('#leads').addEventListener('click', e => {
   if (e.target.id === 'ld-close') closeLeads();
 });
 $('#cv-newmsg').addEventListener('click', () => { threadBottom($('#cv-thread')); showNewPill(false); });
+$('#tr-close').addEventListener('click', () => closeTraining());
 $('#cv-send').addEventListener('click', convoSend);
 /* the long press lives on the thread, one set of listeners, and it never cancels the click that opens
    things: a completed hold swallows the click that follows it, and nothing else does. */
@@ -10019,6 +10071,7 @@ $('#cv-list').addEventListener('click', e => {
   const sh = e.target.closest('[data-set-home]');
   if (sh){ setHomeWS(sh.getAttribute('data-set-home')); listLevel = 1; listOpen(); return; }
   if (e.target.closest('[data-open-leads]')){ listClose(); openLeads(); return; }
+  if (e.target.closest('[data-open-training]')){ listClose(); openTraining(); return; }
   const w = e.target.closest('[data-goto-ws]');
   if (w){
     const id = w.getAttribute('data-goto-ws') || '';
