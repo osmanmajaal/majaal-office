@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#08182c">
 <title>مجال أجنسي</title>
 <link rel="manifest" href="manifest.json">
@@ -1188,7 +1188,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1310-v5merge3';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1345-v5merge4';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -7585,9 +7585,21 @@ async function shareChatFile(id){
   let alertMem = {}; try { alertMem = JSON.parse(localStorage.getItem('mj_alert_mem') || '{}') || {}; } catch(e){ alertMem = {}; }
   async function watch(){
     try {
-      if (!mjCurrent() || !window.__pcRefresh) return;
-      if (!(await window.__pcRefresh())) return;
-      const a = window.__pcAlerts(), now = Date.now(); let n = 0;
+      if (!mjCurrent()) return;
+      /* inside the posts layer the whole row is already on screen, so keep the full refresh there. Outside it,
+         fetch only the six fields the rules read: the design and video fields never leave the server for this. */
+      const sheet = document.getElementById('posts');
+      let a;
+      if (sheet && sheet.classList.contains('open')){
+        if (!window.__pcRefresh || !(await window.__pcRefresh())) return;
+        a = window.__pcAlerts();
+      } else {
+        if (!window.__pcSlimAlerts) return;
+        const rows = await window.__pcSlimAlerts(); if (!rows) return;
+        a = window.__pcAlerts(rows);
+        try { window.__ntNavBadge && window.__ntNavBadge(Object.values(a).reduce((n, x) => n + x.length, 0)); } catch(e){}
+      }
+      const now = Date.now(); let n = 0;
       Object.keys(AL).forEach(k => {
         const ids = a[k]; if (!ids.length){ delete alertMem[k]; return; }
         const sig = ids.slice().sort().join(','), m = alertMem[k];
@@ -7606,7 +7618,7 @@ async function shareChatFile(id){
     ['posts'].forEach(k => { const b = document.querySelector('#bottomnav [data-nav="' + k + '"]'); if (!b) return; let i = b.querySelector('.nav-n'); if (!i){ i = document.createElement('u'); i.className = 'nav-n'; b.appendChild(i); } i.textContent = n > 99 ? '99+' : String(n); i.style.display = n ? 'grid' : 'none'; });
   };
   const ntFast = /[?&]__ntfast=1/.test(location.search);
-  const startW = setInterval(() => { if (mjCurrent()){ clearInterval(startW); setTimeout(watch, ntFast ? 1500 : 4000); setInterval(watch, ntFast ? 8000 : 10 * 60 * 1000); } }, 500);
+  const startW = setInterval(() => { if (mjCurrent()){ clearInterval(startW); setTimeout(watch, ntFast ? 1500 : 4000); setInterval(watch, ntFast ? 8000 : 30 * 60 * 1000); } }, 500);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) watch(); });
   window.__nt = function(){ return { count: list.length, unread: unread(), muted: muted(), push: pushState().k, first: list[0] || null, sounds: window.__ntSoundLog || [] }; };
 
@@ -7643,7 +7655,7 @@ async function shareChatFile(id){
   'use strict';
   const TYPE_L = { post:'بوست', story:'ستوري', reel:'ريل', report:'تقرير' };
   const DEC_L = { approved:'اتعتمد', changes:'مطلوب تعديل', rejected:'مرفوض' };
-  const S = { rows: null, err: '', loading: false, type: '', state: '', confirm: '', panel: {}, busy: {}, last: {}, only: null };
+  const S = { rows: null, err: '', loading: false, type: '', state: '', confirm: '', panel: {}, busy: {}, last: {}, only: null, notes: {}, moreTypes: false };
   let seenSet = {}; try { seenSet = JSON.parse(localStorage.getItem('mj_seen_posts') || '{}') || {}; } catch(e){ seenSet = {}; }
   const root = () => document.getElementById('posts');
   const $p = sel => root().querySelector(sel);
@@ -7701,9 +7713,9 @@ async function shareChatFile(id){
     if (r.is_complete && !seenSet[r.item_id]) out.push('unseen');
     return out;
   }
-  function alerts(){
+  function alerts(rows){
     const a = { late: [], risk: [], due: [], unsent: [], unseen: [] };
-    (S.rows || []).forEach(r => alertKinds(r).forEach(k => a[k].push(r.item_id)));
+    (rows || S.rows || []).forEach(r => alertKinds(r).forEach(k => a[k].push(r.item_id)));
     return a;
   }
   const isLate = r => { const d = deadlineOf(r); return !!d && d.left <= 0 && r.review_decision !== 'approved'; };
@@ -7768,6 +7780,8 @@ async function shareChatFile(id){
       '<button class="pc-btn ok' + (conf ? ' conf' : '') + '" data-act="pc-approve" data-id="' + E(id) + '"' + (canApprove ? '' : ' disabled') + '>' + (conf ? 'اضغط تاني للتأكيد' : 'اعتماد') + '</button>' +
       '<button class="pc-btn edit' + (pan && pan.mode === 'changes' ? ' on' : '') + '" data-act="pc-edit" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>تعديل</button>' +
       '<button class="pc-btn bad' + (pan && pan.mode === 'rejected' ? ' on' : '') + '" data-act="pc-reject" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>رفض</button></div>';
+    h += notesHTML(id);
+    if (S.notes[id] === undefined) { S.notes[id] = { state: 'loading', rows: [] }; setTimeout(() => { loadNotes(id); }, 0); }
     if (pan){
       const who = (key, label, nm, has) => '<button class="pc-chip' + (pan[key] ? ' on' : '') + '" data-act="pc-part" data-id="' + E(id) + '" data-part="' + key + '"' + (has ? '' : ' disabled') + '>' + label + (nm ? ' · ' + E(nm) : '') + '</button>';
       h += '<div class="pc-panel"><div class="pc-to">الملاحظة رايحة لـ:</div><div class="pc-chips">' +
@@ -7828,6 +7842,83 @@ async function shareChatFile(id){
         else toast('مش قادر أفتح الصورة');
       }, function(){ toast('مش قادر أفتح الصورة'); });
     } catch(e){ toast('مش قادر أفتح الصورة'); }
+  }
+
+  /* ---------- the notes on a card ----------
+     A note hangs off a delivery: target_id is the design delivery or the content delivery.
+     The body may end with the reference marker; the reader strips it and shows the picture. */
+  function noteParent(n){
+    const keys = ['reply_to', 'reply_to_id', 'parent_id', 'in_reply_to', 'answers'];
+    for (let i = 0; i < keys.length; i++){ const v = n[keys[i]]; if (v) return String(v); }
+    return '';
+  }
+  function noteWho(n){
+    if (n.author_name) return String(n.author_name);
+    if (n.author_kind === 'user' || n.author_kind === 'client' || n.author_kind === 'owner') return 'إنت';
+    if (n.author_kind) return String(n.author_kind);
+    return 'مش معروف';
+  }
+  function noteWhen(n){
+    const t = n.created_at || n.ts || n.at || '';
+    if (!t) return '';
+    const s = String(t), d = s.slice(0, 10).split('-'), hm = s.slice(11, 16);
+    /* day first, the way he reads a date: 15/12 · 12:09 */
+    if (d.length === 3 && d[0].length === 4 && hm) return d[2] + '/' + d[1] + ' · ' + hm;
+    return s.slice(0, 16);
+  }
+  function noteIsMine(n){
+    const k = String(n.author_kind || '');
+    return k === 'user' || k === 'owner' || k === 'client' || n.author_name === 'إنت';
+  }
+  function noteHTML(n){
+    const nr = noteRef(n.body || '');
+    let h = '<div class="pc-note-row' + (noteIsMine(n) ? ' mine' : '') + '">' +
+      '<div class="pc-note-meta">' + (noteIsMine(n) ? '<span class="pc-who-mine">إنت</span>' : '<b>' + E(noteWho(n)) + '</b>') +
+      (noteWhen(n) ? ' · ' + E(noteWhen(n)) : '') + '</div>' +
+      '<div class="pc-note-body">' + E(nr.body).replace(/\n/g, '<br>') + '</div>';
+    if (nr.path){
+      const u = refThumbUrl(nr.path);
+      h += '<div class="pc-note-ref">' + (u
+        ? '<img src="' + E(u) + '" alt="المرجع" data-act="pc-ref-open" data-path="' + E(nr.path) + '">'
+        : '<span class="pc-ref-wait">بتجهز الصورة…</span>') + '</div>';
+    }
+    return h + '</div>';
+  }
+  function notesHTML(id){
+    const st = S.notes[id];
+    let h = '<div class="pc-notes"><div class="pc-notes-h">الملاحظات<span class="ln"></span></div>';
+    if (!st || st.state === 'loading') return h + '<div class="pc-note-empty">بيحمّل الملاحظات…</div></div>';
+    if (st.state === 'err') return h + '<div class="pc-note-empty bad">الملاحظات مش مقروءة دلوقتي — ' + E(st.msg || 'الصلاحية مش مفتوحة') + '</div></div>';
+    /* an empty section on a card is worse than no section */
+    if (!st.rows.length) return '';
+    const byParent = {};
+    st.rows.forEach(n => { const p = noteParent(n); if (p) (byParent[p] = byParent[p] || []).push(n); });
+    const tops = st.rows.filter(n => !noteParent(n) || !st.rows.some(x => String(x.id) === noteParent(n)));
+    h += tops.map(n => {
+      const kids = byParent[String(n.id)] || [];
+      return '<div class="pc-note-thread">' + noteHTML(n) +
+        (kids.length ? '<div class="pc-note-kids">' + kids.map(noteHTML).join('') + '</div>' : '') + '</div>';
+    }).join('');
+    return h + '</div>';
+  }
+  async function loadNotes(id){
+    const r = rowOf(id);
+    if (!r || S.notes[id] && S.notes[id].state === 'ok') return;
+    const ids = [r.design_id, r.content_id].filter(Boolean);
+    if (!ids.length){ S.notes[id] = { state: 'ok', rows: [] }; render(); return; }
+    S.notes[id] = { state: 'loading', rows: [] };
+    let res = null;
+    /* public.notes is readable by anyone signed in (policy USING true), so the scope has to come
+       from this query: his client, and only the deliveries on this card. */
+    try {
+      let q = SB.from('notes').select('*').in('target_id', ids);
+      if (r.client_id) q = q.eq('client_id', r.client_id);
+      res = await q;
+    } catch(e){ res = { error: { message: (e && e.message) || '' } }; }
+    if (!res || res.error){ S.notes[id] = { state: 'err', msg: (res && res.error && res.error.message) || '' }; render(); return; }
+    const rows = (res.data || []).slice().sort((a, b) => String(noteWhen(a)).localeCompare(String(noteWhen(b))));
+    S.notes[id] = { state: 'ok', rows: rows };
+    render();
   }
 
   function keepNoteText(id){
@@ -8088,6 +8179,12 @@ async function shareChatFile(id){
       complete: g.complete, missing: g.missing, drawn: root().querySelectorAll('.pc-card').length, bad: document.body.getAttribute('data-pc-count-bad') || '', err: S.err }; };
     window.__pcAlerts = alerts;
     window.__pcRows = () => S.rows;
+    /* the alert watcher needs only what its rules read; it must never overwrite S.rows with a partial row */
+    window.__pcSlimAlerts = async function(){
+      try { const r = await SB.from('v_post_cards').select('item_id,publish_date,review_decision,is_complete,design_status,content_status').order('publish_date');
+        if (!r.error && Array.isArray(r.data)) return r.data; } catch(e){}
+      return null;
+    };
     window.__pcRefresh = async function(){ try { const r = await SB.from('v_post_cards').select('*').order('publish_date'); if (!r.error && Array.isArray(r.data)){ S.rows = r.data; if (root().classList.contains('open')) render(); else { try { window.__ntNavBadge && window.__ntNavBadge(Object.values(alerts()).reduce((n, x) => n + x.length, 0)); } catch(e){} } return true; } } catch(e){} return false; };
     window.__pcMarkSeen = function(id){ if (!seenSet[id]){ seenSet[id] = Date.now(); try { localStorage.setItem('mj_seen_posts', JSON.stringify(seenSet)); } catch(e){} } };
     window.__pcShowOnly = async function(kind){
@@ -9099,6 +9196,22 @@ window.__app = {
 .pc-panel{margin-top:10px;padding-top:10px;border-top:1px solid var(--line2)}
 .pc-chips-sub{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .pc-chip.more{opacity:.85}
+.pc-notes{margin-top:10px;padding-top:10px;border-top:1px solid var(--line2)}
+.pc-notes-h{font-size:12px;color:#93a8c2;font-weight:600;display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.pc-notes-h .ln{flex:1;height:1px;background:var(--line2)}
+.pc-note-thread{padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.pc-note-thread:last-child{border-bottom:0}
+.pc-note-meta{font-size:11px;color:#93a8c2}
+.pc-note-meta b{color:#e8eef7;font-weight:600}
+.pc-note-body{font-size:13px;line-height:1.7;color:#e8eef7;margin-top:3px;white-space:normal;overflow-wrap:anywhere}
+.pc-note-kids{margin:8px 12px 0 0;padding-right:10px;border-right:2px solid rgba(230,182,76,.35)}
+.pc-note-ref{margin-top:6px}
+.pc-note-ref img{width:88px;height:88px;border-radius:10px;object-fit:cover;border:1px solid rgba(255,255,255,.2)}
+.pc-note-empty{font-size:12px;color:#93a8c2;padding:6px 0}
+.pc-note-empty.bad{color:#e6b64c}
+.pc-note-row.mine{background:rgba(230,182,76,.07);border:1px solid rgba(230,182,76,.28);border-radius:12px;padding:9px 11px;margin:4px 0}
+.pc-note-row.mine .pc-note-body{color:#fff;font-weight:500}
+.pc-who-mine{display:inline-block;background:rgba(230,182,76,.2);color:#e6b64c;border-radius:8px;padding:0 7px;font-size:11px;font-weight:700}
 .pc-ref{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
 .pc-btn.ref{height:34px;padding:0 12px;border-radius:11px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:#e8eef7;font-size:13px}
 .pc-btn.ref.on{background:rgba(47,191,113,.16);border-color:rgba(47,191,113,.5);color:#8ff0bd}
