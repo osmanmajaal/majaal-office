@@ -871,10 +871,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .rp-rep .st{margin-right:auto;font-size:10.5px;border-radius:7px;padding:2px 7px;background:rgba(255,255,255,.07)}
 .rp-rep .st.ok{background:rgba(47,191,113,.16);color:#2fbf71}
 </style>
-<script src="supabase.js?v=mj-20261215-1855-v6office41"></script>
-<script src="sync-core.js?v=mj-20261215-1855-v6office41"></script>
-<script src="v5-core.js?v=mj-20261215-1855-v6office41"></script>
-<script src="v5-ui.js?v=mj-20261215-1855-v6office41"></script>
+<script src="supabase.js?v=mj-20261215-1912-chatv7"></script>
+<script src="sync-core.js?v=mj-20261215-1912-chatv7"></script>
+<script src="v5-core.js?v=mj-20261215-1912-chatv7"></script>
+<script src="v5-ui.js?v=mj-20261215-1912-chatv7"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -977,7 +977,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1855-v6office41">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1912-chatv7">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1543,7 +1543,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1855-v6office41';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1912-chatv7';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1601,7 +1601,25 @@ const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who:r.w
   senderId:r.sender_id || '', readAt:r.read_at || null,
   filePath:r.attachment_path || '', fileName:r.attachment_name || '',
   fileMime:r.attachment_mime || '', fileSize:Number(r.attachment_size) || 0,
-  threadId:r.thread_id || '' });
+  threadId:r.thread_id || '', createdAt:r.created_at || '' });
+
+/* ===== THE ORDER OF A THREAD =====
+   A message list is chronological in memory, not only where it happens to be drawn. It was neither:
+   the read had no ORDER BY, so the array was whatever order the rows came back in, and Postgres
+   rewrites a row on every UPDATE (a read_at mark, a reaction, an upload) and moves it to the end of
+   the scan. That is why opening a thread rearranged it and why his own words drifted to the bottom.
+   One comparator, used by every path that builds or extends a thread. Time first, then the row's own
+   created_at/id so two messages in the same second still have a fixed order. */
+function chatTime(m){ const t = Number(m && m.ts); return isFinite(t) ? t : 0; }
+function chatTie(m){ return String((m && (m.createdAt || m.id)) || ''); }
+function chatSort(list){
+  return (list || []).slice().sort(function(a, b){
+    const d = chatTime(a) - chatTime(b);
+    if (d) return d;
+    const ka = chatTie(a), kb = chatTie(b);
+    return ka < kb ? -1 : (ka > kb ? 1 : 0);
+  });
+}
 
 function assemble(pe, cl, ta, de, ms, of){
   const out = {
@@ -1616,6 +1634,9 @@ function assemble(pe, cl, ta, de, ms, of){
   const byId = {};
   out.people.forEach(p => { byId[p.id] = p; });
   (ms || []).forEach(r => { const p = byId[r.person_id]; if (p) p.chat.push(mapMsg(r)); });
+  /* sort once, here: every screen that reads p.chat afterwards (this thread, the person sheet, the
+     chats list, and every "who spoke last" check) then gets the real order without knowing about it */
+  out.people.forEach(p => { p.chat = chatSort(p.chat); });
   return out;
 }
 
@@ -1692,11 +1713,37 @@ async function v5Boot(){
   } catch(e){ console.warn('[v5] mount', e); }
 }
 
+/* THE ONE READ WITH NO ORDER AND NO WINDOW. `select('*')` returns rows in whatever order the table is
+   in, and the REST layer stops at its row cap without returning an error, so past the cap the newest
+   messages were never fetched at all, and his own words were simply not in the app. Read them ordered,
+   a page at a time, until the table is exhausted. */
+const MSG_PAGE = 500;
+async function loadMessages(){
+  const out = [];
+  for (let from = 0; from < 200000; from += MSG_PAGE){
+    let r = null;
+    for (let attempt = 0; attempt < 2; attempt++){
+      r = await SB.from('messages').select('*')
+        .order('ts', { ascending: true }).order('id', { ascending: true })
+        .range(from, from + MSG_PAGE - 1);
+      if (r && !r.error) break;
+      await new Promise(res => setTimeout(res, 400));
+    }
+    /* a page that never arrived must not block the whole office from opening, and it must not be
+       presented as "all of it" either: the caller says so on screen */
+    if (r && r.error) return { data: out, error: r.error, partial: true };
+    const rows = (r && r.data) || [];
+    out.push.apply(out, rows);
+    if (rows.length < MSG_PAGE) break;
+  }
+  return { data: out, error: null };
+}
 async function loadAll(){
-  const res = await Promise.all(TABLES.map(t => SB.from(t).select('*'))
-    .concat([SB.from('office').select('*').eq('id', 1).maybeSingle()]));
-  const bad = res.find(r => r.error);
+  const res = await Promise.all(TABLES.filter(t => t !== 'messages').map(t => SB.from(t).select('*'))
+    .concat([loadMessages(), SB.from('office').select('*').eq('id', 1).maybeSingle()]));
+  const bad = res.find(r => r.error && !r.partial);
   if (bad){ toast('مش قادر أجيب البيانات'); return false; }
+  if (res.some(r => r && r.partial)) toast('مش قادر أجيب كل الرسائل. اللي وصل ظاهر، جرّب تحديث الصفحة');
   const [pe, cl, ta, de, ms, of] = res.map(r => r.data);
   DB = assemble(pe, cl, ta, de, ms, of);
   if (typeof v5Boot === 'function') v5Boot();
@@ -1749,20 +1796,31 @@ function mergeRow(t, row){
   else if (t === 'clients'){ const r = mapClient(row); const i = DB.accounts.findIndex(x => x.id === r.id); if (i >= 0) DB.accounts[i] = r; else DB.accounts.push(r); }
   else if (t === 'tasks'){ const r = mapTask(row); const i = DB.tasks.findIndex(x => x.id === r.id); if (i >= 0) DB.tasks[i] = r; else DB.tasks.unshift(r); }
   else if (t === 'deliveries'){ const r = mapDeliv(row); const i = DB.deliveries.findIndex(x => x.id === r.id); if (i >= 0) DB.deliveries[i] = r; else DB.deliveries.unshift(r); }
-  else if (t === 'messages'){ const m = mapMsg(row); const p = P(row.person_id); if (!p) return; const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m); }
+  else if (t === 'messages'){ const m = mapMsg(row); const p = P(row.person_id); if (!p) return; const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m); p.chat = chatSort(p.chat); }
 }
 
 async function pull(){
   if (!CURRENT || DIRTY) return;
-  let changed = false;
+  let changed = false, lost = false;
+  /* THE WINDOW STEPPED OVER ROWS IT NEVER SAW: the mark was stamped with the clock after the queries
+     came back and it moved even when one failed, so anything written in that gap was never fetched
+     again until he reloaded the whole page. Read a minute back (the merge is by id, so an overlap
+     costs nothing) and only move the mark when every read succeeded. */
+  const t0 = Date.parse(LAST_SEEN);
+  const since = new Date((isFinite(t0) ? t0 : Date.now()) - 60000).toISOString();
   for (const [t, col] of [['employees','updated_at'], ['clients','updated_at'], ['tasks','updated_at'],
                           ['deliveries','updated_at'], ['messages','created_at'], ['office','updated_at']]){
-    const { data, error } = await SB.from(t).select('*').gt(col, LAST_SEEN);
-    if (error || !data || !data.length) continue;
+    const q = SB.from(t).select('*').gt(col, since);
+    const { data, error } = t === 'messages' ? await q.order(col, { ascending: true }) : await q;
+    if (error){ lost = true; continue; }
+    if (!data || !data.length) continue;
     if (t === 'messages'){
+      const touched = [];
       data.forEach(r => { const p = P(r.person_id); if (!p) return; const m = mapMsg(r);
         const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m);
+        if (touched.indexOf(p) < 0) touched.push(p);
         try { if (window.__ntMessage) window.__ntMessage(r); } catch(e){} });
+      touched.forEach(p => { p.chat = chatSort(p.chat); });
     } else if (t === 'office'){
       const o = data[data.length - 1];
       DB.agency = { name:o.name || '', tagline:o.tagline || '', phone:o.phone || '' };
@@ -1770,7 +1828,7 @@ async function pull(){
     } else data.forEach(row => mergeRow(t, row));
     changed = true;
   }
-  LAST_SEEN = new Date().toISOString();
+  if (!lost) LAST_SEEN = new Date().toISOString();
   if (changed){
     /* a fetched message that is not his ends the wait, and the open thread has to be redrawn or the
        answer sits in memory while the screen still shows the old last line */
@@ -8129,7 +8187,12 @@ function convoList(p){
   const ws = cvWS || homeWS();
   /* no workspace set: the messages are shown unscoped and the screen says the office workspace is not set,
      rather than guessing which one they belong to */
-  const all = ws ? convoMsgList(p).filter(m => wsOf(m) === ws) : convoMsgList(p);
+  let all = ws ? convoMsgList(p).filter(m => wsOf(m) === ws) : convoMsgList(p);
+  /* A MESSAGE WITH NO WORKSPACE IS NOT INVISIBLE: it belongs to the home workspace. When no row is
+     flagged home, unscoped rows are kept in the workspace he is standing in instead of dropping out of
+     every list. Showing his own words one place too many is a smaller wrong than losing them. */
+  if (ws && !homeWS()) all = convoMsgList(p);
+  all = chatSort(all);
   if (!cvProj) return all;
   if (cvProj === '__general') return all.filter(m => !projOf(m));
   return all.filter(m => projOf(m) === cvProj);
@@ -8363,7 +8426,7 @@ function filingLine(p){
     el.textContent = 'مكتبك مش متحدد — اختار المشروع من القائمة (☰)';
     return;
   }
-  if (t){ el.className = 'cv-fileto'; el.textContent = 'هتتحفظ في «' + (t.title || 'التاسك') + '»'; return; }
+  if (t){ el.className = 'cv-fileto'; el.textContent = 'هتتحفظ في «' + (t.title || 'التاسك') + '» عند ' + ((p && p.name) || '') + '، في محادثته'; return; }
   /* inside «الكل» nothing is filed for him: it goes to عام, and he is told so before he sends */
   const all = convoMsgList(p), seen = convoList(p);
   const lastSeen = seen.length ? seen[seen.length - 1].ts : 0;
@@ -8373,8 +8436,14 @@ function filingLine(p){
     el.innerHTML = '<button data-proj-goto="__general">فيه رسالة برّه المشروع — افتح «عام»</button>';
     return;
   }
+  /* THE LINE HE READ AS «عام» WAS TRUE AND MISLEADING. Every message is keyed to the person whose
+     thread it is (messages.person_id); «عام» is only the project bucket inside that thread. The screen
+     said the bucket and never the thread, so it read as a general pile. Name the thread first. */
+  const pname = (p && p.name) || '';
   el.className = 'cv-fileto' + (cvProj ? '' : ' warn');
-  el.textContent = 'هتتحفظ في «عام»' + (cvProj ? '' : ' — مفيش مشروع مفتوح');
+  el.textContent = cvProj
+    ? ('هتتحفظ في محادثة ' + pname + '، قسم «عام»')
+    : ('هتتحفظ في محادثة ' + pname + '، من غير مشروع (بتتحسب «عام»)');
 }
 function projSwitch(key){
   cvProj = String(key || '');
@@ -8985,6 +9054,7 @@ async function insertMessage(p, opts){
   if (ins && ins.error){ toast('مش قادر أبعت — ' + (ins.error.message || '')); return null; }
   const local = mapMsg(row);
   p.chat.push(local);
+  p.chat = chatSort(p.chat);   /* his message takes its place by its time, not by being the last appended */
   livePatchSnap('messages', row, false);
   convoRender();
   return local;
@@ -9440,7 +9510,7 @@ async function shareChatFile(id){
     if (swReg || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return swReg;
     /* the version string is part of the URL, so a new sw.js is fetched and activated instead of a cached
        worker being run forever: a stale worker with no push listener is invisible from the page */
-    const SW_V = 'v3-20261215-1742';
+    const SW_V = 'v5-20261215-1912';
     try { swReg = await navigator.serviceWorker.register('sw.js?v=' + SW_V); } catch(e){
       try { swReg = await navigator.serviceWorker.register('sw.js'); } catch(e2){ swReg = null; }
     }
