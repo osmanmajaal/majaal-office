@@ -1091,7 +1091,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1012-b80b76';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1101-d7743f';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3023,6 +3023,20 @@ function wardIndexFor(id, key){
   return h % WARDROBE.length;
 }
 /* walking: a pace that reads as a person crossing an office, not a jog */
+/* how busy the floor is at this hour of the Cairo day: 1 is a normal working hour. It scales
+   how often someone gets up, nothing else: the pace of a walk never changes with the hour. */
+const RHYTHM = [0.12,0.10,0.10,0.10,0.10,0.12, 0.18,0.35,0.70,1.00,1.00,1.00, 0.55,0.40,0.80,1.00,1.00,0.90, 0.50,0.25,0.18,0.15,0.13,0.12];
+function officeRhythm(){
+  let h = (typeof window.__forcedHour === 'number') ? window.__forcedHour : cairoNow().hours;
+  h = ((h % 24) + 24) % 24;
+  const i = Math.floor(h), f = h - i;
+  const a = RHYTHM[i], b = RHYTHM[(i + 1) % 24];
+  return Math.max(0.08, a + (b - a) * f);      /* eased between hours, no step at the hour line */
+}
+window.__rhythm = officeRhythm;
+/* a person is 1.23 units tall as modelled and the furniture is built to a 0.74 unit desk; K brings
+   the figure to 1.66 units so a person at a desk reads as an adult at a desk */
+const CHAR_K = 1.35;
 const WALK_SPEED = 0.80;      /* world units per second */
 const SWING_RATE = 4.15;      /* step cadence that matches that speed */
 
@@ -3226,7 +3240,7 @@ function buildCharacter(person, desk){
   }
 
   const g = new THREE.Group();
-  g.scale.setScalar(L.scale);
+  g.scale.setScalar(L.scale * CHAR_K);
   tagFit(core); tagFit(head); tagFit(legsSit); tagFit(legsStand);
   const coreMesh = new THREE.Mesh(bakeParts(core.concat(head)), CHAR_MAT);
   const sitMesh = new THREE.Mesh(bakeParts(legsSit), CHAR_MAT);
@@ -3242,8 +3256,8 @@ function buildCharacter(person, desk){
   [coreMesh, sitMesh, standMesh, walkMeshA, walkMeshB, armL, armR].forEach(m => { m.castShadow = false; m.receiveShadow = false; g.add(m); });
 
   const lb = makeLabel(person.name, (ROLES[person.role] || {}).short || '');
-  const label = lb.main; label.position.set(0, 1.60, 0); g.add(label);
-  const label2 = lb.name; label2.position.set(0, 1.60, 0); label2.visible = false; g.add(label2);
+  const label = lb.main; label.position.set(0, 2.03 / CHAR_K, 0); label.scale.multiplyScalar(1 / CHAR_K); g.add(label);
+  const label2 = lb.name; label2.position.set(0, 2.03 / CHAR_K, 0); label2.scale.multiplyScalar(1 / CHAR_K); label2.visible = false; g.add(label2);
 
   /* world seat transform, computed from the desk, not inherited from it */
   const seat = new THREE.Vector3(0, 0, 0.72).applyAxisAngle(CHAR_Y, desk.rot).add(new THREE.Vector3(desk.x, 0, desk.z));
@@ -3567,11 +3581,12 @@ const MOTION = {
         c.sit.visible = false; c.stand.visible = false;
         g2.position.y = 0.004 + Math.abs(Math.cos(c.swing)) * 0.018;   /* rise and fall through the step */
         /* the arms swing with the stride, opposite to the legs, and further than a shuffle */
-        c.armL.rotation.x = -1.02 + (left ? -0.46 : 0.46);
-        c.armR.rotation.x = -1.02 + (left ? 0.46 : -0.46);
+        /* a continuous swing rather than a snap between two angles at every step */
+        c.armL.rotation.x = -1.02 - s2 * 0.42;
+        c.armR.rotation.x = -1.02 + s2 * 0.42;
       } else if (c.state === 'desk'){
         g2.rotation.x += (0 - g2.rotation.x) * Math.min(1, dt * 6);
-        g2.position.y = 0;
+        g2.position.y = 0.545 * (1 - g2.scale.y);
         c.sit.visible = true; c.stand.visible = false; c.walkA.visible = false; c.walkB.visible = false;
         const typing = c.working ? (0.10 + Math.sin(now * 0.011 + c.phase) * 0.10) : 0;
         c.armL.rotation.x = -0.02 + typing;
@@ -3614,7 +3629,7 @@ const MOTION = {
     /* --- scheduler: at most three movers, one event every 4-9 s --- */
     this.next -= dt;
     if (this.next <= 0){
-      this.next = 2.5 + Math.random() * 3.5;
+      this.next = (16 + Math.random() * 18) / officeRhythm();
       if (this.movers < 3){
         const idle = ids.filter(id => {
           const c = charObjects[id];
@@ -3634,7 +3649,7 @@ const MOTION = {
           const c = charObjects[id];
           const onBreak = !idle.length;
           this.lastMover = id;                       /* never the same person twice running */
-          c.rest = 3 + Math.random() * 5;            /* a short pause before their next errand */
+          c.rest = 6 + Math.random() * 8;            /* and a pause before their next errand */
           const roll = Math.random();
           const bay = (typeof GARAGE !== 'undefined')
             ? GARAGE.bays.map((b, i) => i).filter(i => !GARAGE.bays[i].rider && !GARAGE.bays[i].dir && NAV.garage[i] != null)
@@ -3679,7 +3694,7 @@ const MOTION = {
           const back = this.goTo(c, c.backNode, 'desk');
           if (back){
             c.timer = 0;
-            c.rest = 4 + Math.random() * 6;
+            c.rest = 8 + Math.random() * 10;
             if (c.partner && charObjects[c.partner]) charObjects[c.partner].turnTo = null;
             c.partner = null;
           }
@@ -7080,7 +7095,7 @@ function tick(){
     const d2 = camera.position.distanceTo(w);
     const k = mapMode ? clamp(d2 / 26, 0.85, 1.25) : clamp(d2 / 22, 0.34, 1.1);
     const lw = (mapMode ? 2.5 : 1.5) * k, lh = (mapMode ? 0.76 : 0.46) * k;
-    lbl.scale.set(lw, lh, 1);
+    { const ps = (lbl.parent && lbl.parent.scale.x) || 1; lbl.scale.set(lw / ps, lh / ps, 1); }   /* the figure is scaled; the tag is not */
     const pr = w.clone().project(camera);
     cand.push({ lbl, d: d2, z: pr.z, x: (pr.x * 0.5 + 0.5) * window.innerWidth, y: (-pr.y * 0.5 + 0.5) * window.innerHeight, w: lw, h: lh });
   }
