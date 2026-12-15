@@ -504,6 +504,16 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 #cv-status{padding:0 12px 6px;font-size:11.5px;opacity:.62;min-height:14px}
 #cv-status.on{opacity:.82}
 #cv-thread .cv-typing{opacity:.86}
+/* a delivery gets room of its own: he said the deliveries look cramped among the ordinary bubbles */
+#cv-thread .cv-msg.cv-deliv{margin-top:22px;margin-bottom:22px;padding:12px 12px 10px;border-radius:18px;
+  background:rgba(230,182,76,.055);border:1px solid rgba(230,182,76,.28);max-width:92%}
+.cv-deliv-h{font-size:10.5px;font-weight:700;letter-spacing:.4px;color:#e6b64c;margin:0 0 8px;
+  display:flex;align-items:center;gap:6px}
+.cv-deliv-h::after{content:"";flex:1;height:1px;background:rgba(230,182,76,.25)}
+.cv-deliv-acts{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
+.cv-deliv-acts button{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);
+  color:#e8eef7;font:inherit;font-size:12px;padding:10px 8px;border-radius:12px}
+.cv-deliv-acts button:active{background:rgba(230,182,76,.16);border-color:rgba(230,182,76,.4)}
 .cv-hint{margin:10px 4px 2px;padding:7px 12px;border-radius:10px;font-size:11px;color:#9fb2c8;
   background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.12);text-align:center}
 .cv-msgmenu{position:fixed;z-index:9999;display:flex;flex-direction:column;min-width:150px;padding:6px;
@@ -618,10 +628,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1715-v5merge15"></script>
-<script src="sync-core.js?v=mj-20261215-1715-v5merge15"></script>
-<script src="v5-core.js?v=mj-20261215-1715-v5merge15"></script>
-<script src="v5-ui.js?v=mj-20261215-1715-v5merge15"></script>
+<script src="supabase.js?v=mj-20261215-1735-v5merge16"></script>
+<script src="sync-core.js?v=mj-20261215-1735-v5merge16"></script>
+<script src="v5-core.js?v=mj-20261215-1735-v5merge16"></script>
+<script src="v5-ui.js?v=mj-20261215-1735-v5merge16"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -724,7 +734,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1715-v5merge15">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1735-v5merge16">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1229,7 +1239,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1715-v5merge15';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1735-v5merge16';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4265,6 +4275,18 @@ function handleTap(cx, cy){
   ndc.x = ((cx - r.left) / r.width) * 2 - 1;
   ndc.y = -((cy - r.top) / r.height) * 2 + 1;
   ray.setFromCamera(ndc, camera);
+  /* THE PLATE WINS WHERE ITS LABEL IS LEGIBLE. The person meshes were tested first and the first hit was
+     returned without comparing distance, so anyone standing along the ray to a plate took the tap even
+     though the plate is drawn 2.6 m above them and reads clearly. At overview zoom the plates are the
+     targets; closer in they are hidden and people are. */
+  if (camState.radius > 11){
+    PLATE_HIT.forEach(h => { h.visible = h.userData.follows ? h.userData.follows.visible : true; });
+    const ph = ray.intersectObjects(PLATE_HIT.filter(h => h.visible), false);
+    if (ph.length){
+      const zid = ph[0].object.userData.zone;
+      if (zid && enterZone(zid)) return;
+    }
+  }
   const targets = [];
   Object.values(charObjects).forEach(c => c.group.traverse(o => { if (o.isMesh) targets.push(o); }));
   const hits = ray.intersectObjects(targets, false);
@@ -4281,13 +4303,7 @@ function handleTap(cx, cy){
   }
   const dh = ray.intersectObjects(delivHit.filter(m => m.visible), false);
   if (dh.length){ closeSheet(); setNav('deliv'); openDrawer('deliv'); return; }
-  /* the department's name plate, with its generous hit area, before any floor maths */
-  PLATE_HIT.forEach(h => { h.visible = h.userData.follows ? h.userData.follows.visible : (camState.radius > 11); });
-  const ph = ray.intersectObjects(PLATE_HIT.filter(h => h.visible), false);
-  if (ph.length){
-    const zid = ph[0].object.userData.zone;
-    if (zid && enterZone(zid)) return;
-  }
+  /* the plates were already read at the top of this function; what is left here is the floor */
   /* from the overview, a tap on a department's floor opens that department. Nobody and nothing was
      under the finger by this point, so the floor is the only thing left to read. */
   if (camState.radius > 11){
@@ -7028,6 +7044,25 @@ function msgMenuOpen(el, id, x, y){
     }
   });
 }
+/* THE DECISION IS HIS MESSAGE. Tapping an action writes nothing by itself: it puts the sentence in his own
+   composer and he sends it like anything else. The employee receives a normal message, the thread shows it as
+   his, and no second hidden channel records decisions the app made on his behalf. */
+const DACT_TEXT = {
+  changes:  'محتاج تعديل على التسليم ده: ',
+  rejected: 'مرفوض — ',
+  approved: 'معتمد، تمام.',
+  send:     'ابعت التسليم ده للعميل.'
+};
+function delivAction(id, what){
+  const hit = msgById(id); if (!hit) return;
+  const inp = $('#cv-in');
+  if (!inp){ toast('المحادثة مش مفتوحة'); return; }
+  const base = DACT_TEXT[what] || '';
+  if (inp.value.indexOf(base) !== 0) inp.value = base + inp.value;
+  inp.focus();
+  try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch(e){}
+  toast('زوّد كلامك لو عايز، وابعت — الطلب بيروح للموظف زي أي رسالة');
+}
 function msgMenuPressStart(ev){
   const el = ev.target.closest && ev.target.closest('.cv-msg[data-msg]');
   if (!el) return;
@@ -7095,9 +7130,20 @@ function convoThreadHTML(p){
         '<button data-act="fdown" data-msg="' + m.id + '">تنزيل</button>' +
         '<button data-act="fshare" data-msg="' + m.id + '">شير</button></div></div>';
     }
-    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + '" data-msg="' + esc(m.id) + '">' +
-      (mine ? '' : '<span class="who">' + esc(nm || '') + '</span>') + inner +
-      '<span class="when">' + fmtClock(m.ts) + '</span></div>';
+    /* mapMsg spreads the row's data jsonb onto the message, so a delivery key can be at the top level
+       or inside data: read both rather than one and wonder why nothing renders */
+    const isDeliv = !!(m.taskId || m.delivery_id || m.deliveryId || m.delivery ||
+      (m.data && (m.data.delivery_id || m.data.deliveryId || m.data.delivery)));
+    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + '" data-msg="' + esc(m.id) + '">' +
+      (mine ? '' : '<span class="who">' + esc(nm || '') + '</span>') +
+      (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner +
+      '<span class="when">' + fmtClock(m.ts) + '</span>' +
+      (isDeliv ? '<div class="cv-deliv-acts">' +
+        '<button data-act="dact" data-msg="' + esc(m.id) + '" data-do="changes">تعديل</button>' +
+        '<button data-act="dact" data-msg="' + esc(m.id) + '" data-do="rejected">رفض</button>' +
+        '<button data-act="dact" data-msg="' + esc(m.id) + '" data-do="approved">اعتماد</button>' +
+        '<button data-act="dact" data-msg="' + esc(m.id) + '" data-do="send">ابعت للعميل</button></div>' : '') +
+      '</div>';
   });
   return h;
 }
@@ -8598,6 +8644,7 @@ $('#cv-thread').addEventListener('click', e => {
   if (b.dataset.act === 'fopen') openChatFile(id, false);
   if (b.dataset.act === 'fdown') openChatFile(id, true);
   if (b.dataset.act === 'fshare') shareChatFile(id);
+  if (b.dataset.act === 'dact') delivAction(id, b.dataset.do);
 });
 
 /* ---------- the composer: one place for typing, dictating and a voice note ---------- */
