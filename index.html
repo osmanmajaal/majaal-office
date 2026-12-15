@@ -1182,7 +1182,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1201-bcaf50';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1202-4935ad';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3144,8 +3144,8 @@ window.__rhythm = officeRhythm;
 /* a person is 1.23 units tall as modelled and the furniture is built to a 0.74 unit desk; K brings
    the figure to 1.66 units so a person at a desk reads as an adult at a desk */
 const CHAR_K = 1.35;
-const WALK_SPEED = 0.55;      /* world units per second */
-const SWING_RATE = 2.85;      /* step cadence that matches that speed */
+const WALK_SPEED = 0.45;      /* world units per second. 1 unit = 1 metre here (a desk is 1.6 units wide, a figure 1.66 tall), so 0.45 m/s = 1.6 km/h: a slow stroll, a third of a normal indoor walk */
+const SWING_RATE = 2.30;      /* step cadence matched to the ground speed, so the legs never moonwalk */
 
 function pm(x, y, z, sx, sy, sz, rx, ry, rz){
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0));
@@ -3736,8 +3736,8 @@ const MOTION = {
     /* --- scheduler: at most three movers, one event every 4-9 s --- */
     this.next -= dt;
     if (this.next <= 0){
-      this.next = (16 + Math.random() * 18) / officeRhythm();
-      if (this.movers < 3){
+      this.next = (60 + Math.random() * 90) / officeRhythm();   /* one errand every one to two and a half minutes, not every few seconds */
+      if (this.movers < 2){
         const idle = ids.filter(id => {
           const c = charObjects[id];
           return c.state === 'desk' && !c.working && !c.path && (c.rest || 0) <= 0 && id !== this.lastMover;
@@ -3851,6 +3851,13 @@ function applyCam(){
       }
     }
   } catch(e){}
+  /* and it never leaves the room: no wall, no floor slab, no logo panel filling the screen.
+     Clamping the lens to the building's box is enough to guarantee something is always in view. */
+  const bx = clamp(camera.position.x, -8.9, 8.9), bz = clamp(camera.position.z, -6.9, 6.9), by = clamp(camera.position.y, 0.45, 4.6);
+  if (bx !== camera.position.x || bz !== camera.position.z || by !== camera.position.y){
+    camera.position.set(bx, by, bz);
+    camState.radius = Math.max(CAM.rMin, camera.position.distanceTo(camState.target));
+  }
   camera.lookAt(camState.target);
 }
 function flyTo(target, radius, theta, phi, ms){
@@ -8104,9 +8111,9 @@ function tick(){
        Closer than about 4 units it fades out altogether, so a name can never fill the phone. */
     const pxH = mapMode ? 30 : (d2 < 8 ? 22 : 26), aspect = mapMode ? 2.5 / 0.76 : 1.5 / 0.46;   /* close in a tag shrinks slightly so it fits the frame; it never grows */
     const lh = 2 * d2 * Math.tan(camera.fov * Math.PI / 360) * (pxH / window.innerHeight), lw = lh * aspect;
-    const fade = mapMode ? 1 : clamp((d2 - 4.0) / 3.0, 0, 1);
-    try { lbl.material.transparent = true; lbl.material.opacity = fade; } catch(e){}
-    if (fade <= 0.03) continue;
+    /* names are never transparent: constant screen size already stops them growing, and he does not want
+       to see a colleague's name half-lit. */
+    try { lbl.material.transparent = true; lbl.material.opacity = 1; } catch(e){}
     { const ps = (lbl.parent && lbl.parent.scale.x) || 1; lbl.scale.set(lw / ps, lh / ps, 1); }   /* the figure is scaled; the tag is not */
     const pr = w.clone().project(camera);
     cand.push({ lbl, d: d2, z: pr.z, x: (pr.x * 0.5 + 0.5) * window.innerWidth, y: (-pr.y * 0.5 + 0.5) * window.innerHeight, w: lw, h: lh });
