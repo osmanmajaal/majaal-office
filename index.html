@@ -467,6 +467,14 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .ld-state{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ld-state .st{font-size:11.5px;opacity:.72}
 .ld-state button{font:inherit;font-size:12px;border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:9px;padding:6px 10px}
+#cv-status{padding:0 12px 6px;font-size:11.5px;opacity:.62;min-height:14px}
+#cv-status.on{opacity:.82}
+#cv-thread .cv-typing{opacity:.86}
+#cv-thread .cv-typing .dots{display:inline-flex;gap:3px;margin:0 4px;vertical-align:middle}
+#cv-thread .cv-typing .dots i{width:5px;height:5px;border-radius:50%;background:var(--tx);opacity:.35;animation:cvdot 1.2s infinite}
+#cv-thread .cv-typing .dots i:nth-child(2){animation-delay:.18s}
+#cv-thread .cv-typing .dots i:nth-child(3){animation-delay:.36s}
+@keyframes cvdot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:.9;transform:translateY(-2px)}}
 #cv-depts{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;border-bottom:1px solid var(--line);flex:0 0 auto;-webkit-overflow-scrolling:touch}
 #cv-depts .dp{flex:0 0 auto;border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:999px;padding:6px 11px;font:inherit;font-size:12px;white-space:nowrap}
 #cv-depts .dp.on{background:var(--gold);border-color:var(--gold);color:#20160a;font-weight:700}
@@ -564,6 +572,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
     <button class="ibtn sm" id="cv-close" aria-label="close">&#10005;</button>
   </div>
   <div id="cv-thread"></div>
+  <div id="cv-status"></div>
   <div id="cv-board"></div>
   <div id="cv-composer">
     <button id="cv-attach" aria-label="مرفق">＋</button>
@@ -685,7 +694,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
     <div class="lk-field"><label>كلمة السر</label><input id="lk-pass" type="password" autocomplete="current-password" placeholder="••••••••"></div>
     <button id="lk-go">افتح المكتب</button>
     <div class="lk-err" id="lk-err"></div>
-    <div class="lk-foot">بيانات المكتب محفوظة على الجهاز ده</div>
+    <div class="lk-foot">بيانات المكتب محفوظة على الجهاز ده · إصدار <span id="lk-build">—</span></div>
   </div>
 </div>
 
@@ -945,6 +954,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
+const BUILD = 'mj-20261215-0342';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -5006,6 +5016,28 @@ async function boot(){
     }
   } catch (e) {}
 }
+try { var __b = document.getElementById('lk-build'); if (__b) __b.textContent = BUILD; } catch(e){}
+
+/* a deploy has to reach him without him knowing what a hard reload is.
+   Ask the server for its build id; if it is not this page's, reload once with a
+   cache-busting query. One reload, recorded, so it can never loop. */
+async function checkBuild(){
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    const srv = String((j && j.build) || '');
+    if (!srv || srv === BUILD) return;
+    let done = '';
+    try { done = sessionStorage.getItem('zz-build-reload') || ''; } catch(e){}
+    if (done === srv) return;
+    try { sessionStorage.setItem('zz-build-reload', srv); } catch(e){}
+    const u = location.pathname + '?v=' + encodeURIComponent(srv) + (location.hash || '');
+    location.replace(u);
+  } catch(e){}
+}
+setTimeout(checkBuild, 1200);
+
 boot();
 SB.auth.onAuthStateChange(evt => {
   if (evt === 'SIGNED_OUT'){ CURRENT = null; PROFILES = []; DB = seed(); lkShow(); }
@@ -5308,6 +5340,26 @@ function convoIsMine(m){
   if (m.author) return !!(u && m.author === u.username);
   return m.who === 'me';
 }
+/* a typing line that is tied to real state: it shows only while the last thing said in this
+   thread is his, and no answer from the other side has landed after it. */
+/* what the other side is doing, only as far as the data can prove it.
+   Nothing here is on a timer: if the app cannot tell, it shows the last true stage. */
+function threadStatus(list, name){
+  if (!list || !list.length) return '';
+  const last = list[list.length - 1];
+  if (!convoIsMine(last)) return '';
+  return 'وصلت — مستنية ' + (name || 'المدير') + ' يفتحها';
+}
+function setStatus(txt){
+  const el = $('#cv-status');
+  if (!el) return;
+  el.textContent = txt || '';
+  el.className = txt ? 'on' : '';
+}
+function typingHTML(name){
+  return '<div class="cv-msg them cv-typing" data-typing="1"><span class="who">' + esc(name || '') + '</span>' +
+    '<span class="dots"><i></i><i></i><i></i></span> بيكتب…</div>';
+}
 function convoThreadHTML(p){
   const list = convoMsgList(p);
   if (!list.length) return '<div class="empty"><b>لسه مفيش كلام</b>اكتب للمدير اللي محتاجه، وهو يوزّعه على الفريق.</div>';
@@ -5547,6 +5599,8 @@ function convoRender(){
     if (av) av.textContent = String(d.name || '؟').trim().charAt(0);
     const th = $('#cv-thread');
     if (th){ th.innerHTML = deptThreadHTML(d); th.scrollTop = 0; }
+    const _dth = deptThread(d);
+    setStatus(_dth ? threadStatus(deptMsgs(_dth), m ? m.name : ('مدير ' + d.name)) : '');
     const bd = $('#cv-board');
     if (bd) bd.innerHTML = deptBoardHTML(d);
     const dth = deptThread(d);
@@ -5563,6 +5617,7 @@ function convoRender(){
   if (av) av.textContent = p ? (p.name || '؟').trim().charAt(0) : 'م';
   const th = $('#cv-thread');
   if (th){ th.innerHTML = convoThreadHTML(p); th.scrollTop = th.scrollHeight; }
+  setStatus(threadStatus(convoMsgList(p), p ? p.name : ''));
   const bd = $('#cv-board');
   if (bd) bd.innerHTML = assignmentsBoardHTML();
   if (cp) cp.style.display = '';
