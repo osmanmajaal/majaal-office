@@ -76,10 +76,10 @@
         '<div class="why">أقدم واحد ' + esc(w.oldest.name) + '، مستني من ' + esc(U.ago(w.oldest.minutes)) + '. ' +
         '<b>' + esc(w.scope) + '</b>: واتساب مش داخل في الرقم ده لسه.</div>' +
         '<div class="v5-seats" style="margin-top:10px">' + w.list.slice(0, 3).map(x =>
-          '<button class="v5-seat" data-person="' + esc(x.personId) + '"><span class="av">' + esc((x.name || '?').trim().charAt(0)) + '</span>' +
+          seatHTML(x.personId, avatarHTML({ id: x.personId, name: x.name }) +
           '<span class="nm"><b>' + esc(x.name) + '</b><span>' + esc(x.text) + '</span></span>' +
           '<span class="st">' + esc(U.ago(x.minutes)) + '</span>' +
-          '<span class="go" aria-hidden="true"></span></button>').join('') +
+          '<span class="go" aria-hidden="true"></span>')).join('') +
         '</div></div>';
     }
 
@@ -204,7 +204,7 @@
       const mgr = (c.people.find(p => p.id === d.manager) || {}).name || '';
       return '<button class="v5-row" data-go="dept:' + esc(d.id) + '" style="background:var(--navy2);border:1px solid var(--line);border-radius:16px;margin-bottom:10px;width:100%">' +
         '<span class="main"><span class="t">' + esc(d.name) + (mgr ? ' · ' + esc(mgr) : '') + '</span>' +
-        '<span class="s">' + d.seats.length + (d.seats.length === 1 ? ' قاعد' : ' قاعدين') +
+        '<span class="s">' + d.seats.length + ' في الفريق' +
         ' · ' + d.open + ' شغل مفتوح' + (d.late == null ? ' · متأخر بيتسجل' : ' · ' + d.late + ' متأخر') +
         ' · ' + d.reportsLive + (d.reportsLive === 1 ? ' تقرير شغال' : ' تقارير شغالة') + '</span></span>' +
         '<span class="arw" aria-hidden="true"></span></button>';
@@ -219,32 +219,39 @@
     if (!d) return '<div class="v5-big-empty"><div class="t">القسم مش موجود</div></div>';
     /* today, for this department only, from the same rows النهاردة reads */
     let out = '<div class="v5-kpis">' +
-      kpi('قاعدين', d.seats.length, '') +
+      kpi('الفريق', d.seats.length, '') +
       kpi('شغل مفتوح', d.open, '') +
       (d.today.doneCounted ? kpi('خلص النهاردة', d.today.done, '') : kpi('خلص النهاردة', 'بيتسجل', 'مفيش وقت إغلاق على التاسكات')) +
       (d.today.late == null ? kpi('متأخر', 'بيتسجل', 'ميعاد مش مسجل') : kpi('متأخر', d.today.late, '')) +
       '</div>';
 
     /* who is in here and what each of them is on, right now */
-    out += '<div class="v5-sec">القاعدين<span class="ln"></span><span class="n">' + d.seats.length + '</span></div>';
+    out += '<div class="v5-sec">الفريق<span class="ln"></span><span class="n">' + d.seats.length + '</span></div>';
     out += '<div class="v5-card"><div class="v5-seats">' + (d.seats.map(p => {
       const cur = (d.current || []).find(x => x.personId === p.id) || {};
       const open = c.tasks.filter(t => t.status !== 'done' && t.person === p.id).length;
       const w = h.waiting.list.find(x => x.personId === p.id);
-      return '<button class="v5-seat" data-person="' + esc(p.id) + '"><span class="av">' + esc((p.name || '?').charAt(0)) + '</span>' +
+      return seatHTML(p.id, avatarHTML(p) +
         '<span class="nm"><b>' + esc(p.name) + '</b><span>' + (cur.title ? esc(cur.title) : (open ? open + ' شغل مفتوح' : 'مفيش شغل مفتوح')) + '</span></span>' +
         '<span class="st">' + (w ? '<span class="v5-pill warn">مستني ' + esc(U.ago(w.minutes)) + '</span>' : '') + '</span>' +
-        '<span class="go" aria-hidden="true"></span></button>';
+        '<span class="go" aria-hidden="true"></span>');
     }).join('') || '<div class="why" style="padding:8px 0">مفيش حد متسجل في القسم ده.</div>') + '</div></div>';
+
+    /* seats are not people. Five of the six in التطوير have no desk of their own yet, and a desk
+       line that read «1 مكتب» against six names would be a number he would catch. The member count
+       above is the truth; this line only exists while the desks do not. */
+    if (d.seated < d.seats.length)
+      out += '<div class="v5-note">مكاتب لسه بتتظبط: ' + d.seated + ' من ' + d.seats.length +
+        ' ليهم مكتب في القسم ده، والباقي شغالين من غير مكتب.' + '</div>';
 
     /* what in this department is waiting on him: a place he can enter is a place he acts in */
     const dWait = h.waiting.list.filter(x => d.seats.some(s => s.id === x.personId));
     out += '<div class="v5-sec">مستني منك هنا<span class="ln"></span><span class="n">' + dWait.length + '</span></div>';
     out += dWait.length
       ? '<div class="v5-card gold">' + dWait.slice(0, 4).map(x =>
-          '<button class="v5-seat" data-person="' + esc(x.personId) + '"><span class="av">' + esc((x.name || '?').trim().charAt(0)) + '</span>' +
+          seatHTML(x.personId, avatarHTML({ id: x.personId, name: x.name }) +
           '<span class="nm"><b>' + esc(x.name) + '</b><span>' + esc(x.text) + '</span></span>' +
-          '<span class="st">' + esc(U.ago(x.minutes)) + '</span><span class="go" aria-hidden="true"></span></button>').join('') + '</div>'
+          '<span class="st">' + esc(U.ago(x.minutes)) + '</span><span class="go" aria-hidden="true"></span>')).join('') + '</div>'
       : '<div class="v5-card"><div class="why">مفيش حد في القسم ده مستني رد منك.</div></div>';
 
     out += '<div class="v5-sec">تقارير القسم<span class="ln"></span></div>';
@@ -479,7 +486,7 @@
   /* The app's own storage helpers live in a closure inside index.html, so nothing here may
      reach for them as globals: they are handed in at mount. A missing hook is a loud, named
      failure, not a silent one. */
-  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null };
+  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null };
   function safeDB() { try { if (EXT.db) return EXT.db(); return DB; } catch (e) { return null; } }
   function safeSB() { try { return SB; } catch (e) { return null; } }
 
@@ -585,13 +592,36 @@
     });
   }
   /* the conversation panel belongs to the app: hand it the person and let it open their thread */
+  /* the face the app already has for this person, or their initial when it has none.
+     A placeholder face is worse than a letter: it says the app knows somebody it does not. */
+  function avatarHTML(p){
+    let src = '';
+    try { if (EXT.portraitOf && p) src = EXT.portraitOf(p) || ''; } catch (e) {}
+    if (!src && p) src = p.portrait || p.photo || '';
+    if (src) return '<span class="av" style="background-image:url(\'' + esc(src) + '\');background-size:cover;' +
+      'background-position:center 28%;background-repeat:no-repeat"></span>';
+    return '<span class="av">' + esc(((p && p.name) || '?').trim().charAt(0)) + '</span>';
+  }
+  /* A person row opens their conversation through the app's own opener, handed in at mount.
+     The opener used to be looked for on window, where it is not: the app keeps it inside its own
+     script's scope, so every tap fell through to the toast and no chat ever opened. A missing opener
+     is now a rendering decision, not a dead end: no opener, no tap. */
+  function personOpener(){
+    if (EXT.openPerson) return EXT.openPerson;
+    try { if (typeof window !== 'undefined' && typeof window.openConvo === 'function') return window.openConvo; } catch (e) {}
+    return null;
+  }
+  function canOpenPerson(){ return !!personOpener(); }
   function openPerson(id) {
     if (!id) return;
-    const f = (typeof window !== 'undefined') ? window.openConvo : null;
-    if (typeof f === 'function') {
-      try { f(id); return; } catch (e) {}
-    }
+    const f = personOpener();
+    if (f) { try { f(id); return; } catch (e) {} }
     v5toast('المحادثة مش موصولة في النسخة دي', false);
+  }
+  /* a person row is a button only when tapping it can actually go somewhere */
+  function seatHTML(id, inner){
+    if (!canOpenPerson()) return '<div class="v5-seat" style="cursor:default">' + inner + '</div>';
+    return '<button class="v5-seat" data-person="' + esc(id) + '">' + inner + '</button>';
   }
   function fileNameOf(card, path) {
     return String(card.current_file_name || path.split('/').pop() || ('design-' + card.item_id)).replace(/[^\w.\-]+/g, '-');
@@ -840,6 +870,8 @@
     EXT.pathOf = typeof o.pathOf === 'function' ? o.pathOf : null;
     EXT.signedUrl = typeof o.signedUrl === 'function' ? o.signedUrl : null;
     EXT.notes = typeof o.notes === 'function' ? o.notes : null;
+    EXT.portraitOf = typeof o.portraitOf === 'function' ? o.portraitOf : null;
+    EXT.openPerson = typeof o.openPerson === 'function' ? o.openPerson : null;
     EXT.render = null;
     /* the app replaces its DB object on every load, so the data comes through getters */
     const getDB = typeof o.DB === 'function' ? o.DB : function () { return o.DB; };
@@ -858,7 +890,7 @@
       const [k, id] = r.split(':');
       const base = T[k] || T.scene;
       let t = base.t, sub = base.sub || '';
-      if (k === 'dept') { const d = h.departments.find(x => x.id === id); t = d ? d.name : 'قسم'; sub = d ? d.seats.length + ' قاعدين' : ''; }
+      if (k === 'dept') { const d = h.departments.find(x => x.id === id); t = d ? d.name : 'قسم'; sub = d ? d.seats.length + ' في الفريق' : ''; }
       if (k === 'managers') { t = 'المديرين'; sub = h.departments.length + ' أقسام'; }
       if (k === 'report') {
         const rp = root.V5.DEPT_REPORTS.find(x => x.id === id);
