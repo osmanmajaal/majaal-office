@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261215-2210-v6cast54"></script>
-<script src="sync-core.js?v=mj-20261215-2210-v6cast54"></script>
-<script src="v5-core.js?v=mj-20261215-2210-v6cast54"></script>
-<script src="v5-ui.js?v=mj-20261215-2210-v6cast54"></script>
+<script src="supabase.js?v=mj-20261215-2225-v6cast55"></script>
+<script src="sync-core.js?v=mj-20261215-2225-v6cast55"></script>
+<script src="v5-core.js?v=mj-20261215-2225-v6cast55"></script>
+<script src="v5-ui.js?v=mj-20261215-2225-v6cast55"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-2210-v6cast54">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-2225-v6cast55">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1621,7 +1621,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-2210-v6cast54';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-2225-v6cast55';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -2892,10 +2892,15 @@ function plant(x, z, s){
 function chair(x, z, rot, color){
   const g = new THREE.Group();
   const c = color || 0x2a3a52;
-  /* seat top 0.426 instead of 0.49: the real cast's seated clip puts the hip joint at 0.426 m,
-     and the clip is right, so the furniture moves rather than the people sinking into the seat. */
-  box(0.5, 0.08, 0.5, c, 0, 0.386, 0, g);
-  box(0.5, 0.52, 0.09, c, 0, 0.656, 0.23, g);
+  /* THE CUSHION IS UNDER THE BODY, NOT AROUND IT.
+     The seated clip puts the HIP JOINT at 0.426 m and the clip is right: it is authored against a
+     0.75 m desk, so the hands land on the desk and the body must not move. The hip joint is the
+     centre of the pelvis, though, and the flesh and thigh below it are about 0.08 m deep — with the
+     cushion top at 0.426 the body was buried in its own seat up to the waist, which is what he saw
+     on نورهان at the reception counter where the chair is in full view. The cushion now tops out at
+     0.35 m, so the body rests ON it and nothing about the pose, the height or the desk changes. */
+  box(0.5, 0.08, 0.5, c, 0, 0.31, 0, g);
+  box(0.5, 0.52, 0.09, c, 0, 0.60, 0.23, g);
   cyl(0.04, 0.04, 0.4, 8, 0x1a2534, 0, 0.24, 0, g);
   box(0.5, 0.04, 0.5, 0x1a2534, 0, 0.04, 0, g);
   g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
@@ -3580,8 +3585,14 @@ function buildDesk(d, roleKey){
   box(0.24, 0.02, 0.16, 0xf6f8fc, -0.58, 0.772, 0.16, g);
   cyl(0.05, 0.045, 0.11, 12, 0xe6b64c, 0.56, 0.815, 0.06, g);
   const ch = new THREE.Group();
-  box(0.52, 0.09, 0.5, 0x2a3a52, 0, 0.45, 0, ch);
-  box(0.52, 0.56, 0.09, 0x24314a, 0, 0.74, 0.23, ch);
+  /* THE SAME SEAT SURFACE AS EVERY OTHER CHAIR IN THE OFFICE.
+     The desk chair used to top out at 0.495 m while the settle pass lowered every pelvis to 0.426 —
+     the one number the seated clip is authored against, because it puts the hands on a 0.75 m desk.
+     So all sixteen sat 7 cm below their own cushion and 15 cm below it once the pelvis flesh is
+     counted: waist-deep, in every chair, exactly as he said. The cushion is now 0.35 m in both
+     builders, so the body rests ON the seat and no pose, height or desk moves. */
+  box(0.52, 0.09, 0.5, 0x2a3a52, 0, 0.305, 0, ch);
+  box(0.52, 0.56, 0.09, 0x24314a, 0, 0.68, 0.23, ch);
   cyl(0.045, 0.045, 0.4, 8, 0x1a2534, 0, 0.24, 0, ch);
   box(0.46, 0.05, 0.46, 0x1a2534, 0, 0.04, 0, ch);
   ch.position.set(0, 0, 0.72); g.add(ch);
@@ -3696,6 +3707,12 @@ function makeLabel(name, roleLabel){
    LABEL_NEAR is the one number to change. Further out than this the floor is named by room plates and nobody
    carries a name tag; closer in, a tag appears on a person he can actually see. Metres from the camera target. */
 const LABEL_NEAR = 10.5;
+/* ---------- ONE TAG SIZE FOR EVERY PERSON IN THE OFFICE ----------
+   Not derived from the body, the head, the seat or the state: one constant, 26 px tall, the same for all
+   eighteen and in every camera, divided only by the distance to the camera. It used to be three numbers -
+   30 in the overview and 22 for anyone closer than eight metres - so the two people at the counters, who
+   are the two the camera stands nearest, carried a tag 18% smaller than everyone else's. One number now. */
+const TAG_PX = 26;
 /* ---------- room plates ----------
    One label per room, and it only exists from the overview. A sprite is a fixed size in the world, so at that
    distance the room names read and eleven name tags no longer paint over the walls and over each other. */
@@ -11751,7 +11768,7 @@ function tick(){
     const d2 = camera.position.distanceTo(w);
     /* a name tag is a fixed size ON THE SCREEN (26 px, 22 px close in), not a size in the world: it never grows
        with the zoom and it is never transparent. A tag that would be cut by the edge of the phone is not drawn. */
-    const pxH = mapMode ? 30 : (d2 < 8 ? 22 : 26), aspect = mapMode ? 2.5 / 0.76 : 1.5 / 0.46;   /* close in a tag shrinks slightly so it fits the frame; it never grows */
+    const pxH = TAG_PX, aspect = mapMode ? 2.5 / 0.76 : 1.5 / 0.46;   /* one size for every tag, near or far */
     const lh = 2 * d2 * Math.tan(camera.fov * Math.PI / 360) * (pxH / window.innerHeight), lw = lh * aspect;
     /* names are never transparent: constant screen size already stops them growing, and he does not want
        to see a colleague's name half-lit. */
@@ -12732,8 +12749,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261215-2210-v6cast54">
-<script src="mh-hire.js?v=mj-20261215-2210-v6cast54"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261215-2225-v6cast55">
+<script src="mh-hire.js?v=mj-20261215-2225-v6cast55"></script>
 
 
 
