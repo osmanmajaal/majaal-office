@@ -31,6 +31,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
   font-family:var(--fb);
   -webkit-font-smoothing:antialiased}
+html,body{overscroll-behavior:none}
 #scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .hide{display:none!important}
 input,select,textarea,button{font-family:inherit}
@@ -922,10 +923,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261215-1932-libwait"></script>
-<script src="sync-core.js?v=mj-20261215-1932-libwait"></script>
-<script src="v5-core.js?v=mj-20261215-1932-libwait"></script>
-<script src="v5-ui.js?v=mj-20261215-1932-libwait"></script>
+<script src="supabase.js?v=mj-20261215-1938-v6touch44"></script>
+<script src="sync-core.js?v=mj-20261215-1938-v6touch44"></script>
+<script src="v5-core.js?v=mj-20261215-1938-v6touch44"></script>
+<script src="v5-ui.js?v=mj-20261215-1938-v6touch44"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1028,7 +1029,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1932-libwait">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1938-v6touch44">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1613,7 +1614,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1932-libwait';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1938-v6touch44';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4717,6 +4718,12 @@ function flyTo(target, radius, theta, phi, ms){
   while (d > Math.PI){ camAnim.to.theta -= Math.PI * 2; d = camAnim.to.theta - camAnim.from.theta; }
   while (d < -Math.PI){ camAnim.to.theta += Math.PI * 2; d = camAnim.to.theta - camAnim.from.theta; }
 }
+/* A gesture paints its own frame. The office normally repaints from the render loop, but a drag that
+   only edits camState and waits for the loop is invisible if the loop is not running: that is exactly
+   how a scene feels dead under a finger. This runs the camera step and one render, right there. */
+function nudgeCam(){
+  try { stepCam(performance.now()); applyCam(); renderer.render(scene, camera); } catch(e){}
+}
 function stepCam(now){
   const dt = Math.min(50, now - (stepCam._t || now - 16));
   stepCam._t = now;
@@ -4796,7 +4803,8 @@ function twoFingers(){
   const a = [...ptrs.values()];
   return { dist: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), cx: (a[0].x + a[1].x) / 2, cy: (a[0].y + a[1].y) / 2 };
 }
-canvas.addEventListener('pointerdown', e => {
+function camDown(e){
+  if (e.cancelable){ try { e.preventDefault(); } catch(err){} }
   try { canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId); } catch(err){}
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, t0: performance.now() });
   camVel.th = 0; camVel.ph = 0;
@@ -4807,8 +4815,10 @@ canvas.addEventListener('pointerdown', e => {
     centroid = { x: t.cx, y: t.cy };
     camAnim = null; zoomTo = null;
   }
-});
-canvas.addEventListener('pointermove', e => {
+  nudgeCam();
+}
+canvas.addEventListener('pointerdown', camDown);
+function camMove(e){
   const p = ptrs.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.x = e.clientX; p.y = e.clientY;
@@ -4819,9 +4829,13 @@ canvas.addEventListener('pointermove', e => {
       const tgt = clamp(pinchRadius * (pinchStart / t.dist), CAM.rMin, CAM.rMax);
       const nz = performance.now(), dz = Math.max(8, nz - lastZoomT); lastZoomT = nz;
       zoomVel = zoomVel * 0.4 + (Math.log(tgt / (zoomTo != null ? zoomTo : camState.radius)) / dz) * 0.6;
-      zoomTo = tgt;                              /* the radius follows the fingers with a short ease, not a jump */
+      /* the radius follows the fingers directly. It used to be handed to the render loop to ease, and a
+         zoom that waits for the loop does nothing at all when the loop is not running: a pinch has to
+         answer the fingers, not the frame clock. */
+      camState.radius = tgt; zoomTo = null;
       camAnim = null;
     }
+    nudgeCam();
     if (centroid){
       const np2 = performance.now(), dtp = Math.max(8, np2 - lastPinchT); lastPinchT = np2;
       const ddx = t.cx - centroid.x, ddy = t.cy - centroid.y; camPan(ddx, ddy);
@@ -4840,8 +4854,10 @@ canvas.addEventListener('pointermove', e => {
     camState.phi = clamp(camState.phi + dph, phiMinNow(), CAM.phiMax);
     camVel.th = clamp(camVel.th * 0.4 + (dth / dms) * 0.6, -0.012, 0.012);
     camVel.ph = clamp(camVel.ph * 0.4 + (dph / dms) * 0.6, -0.012, 0.012);
+    nudgeCam();
   }
-});
+}
+canvas.addEventListener('pointermove', camMove);
 function endPointer(e){
   const p = ptrs.get(e.pointerId); if (!p) return;
   const dt = performance.now() - p.t0;
@@ -4861,8 +4877,30 @@ function endPointer(e){
       if (now - lastTapAt > 250){ lastTapAt = now; handleTap(e.clientX, e.clientY); }
     }
   }
+  nudgeCam();
 }
 canvas.addEventListener('pointerup', endPointer);
+/* the same three handlers on the document, in the capture phase. If anything is laid over the canvas
+   in a signed-in session, the gesture still reaches the camera instead of being swallowed, and a
+   finger on a sheet, a drawer, the bottom bar or a form control is left alone. */
+const CAM_UI = '#sheet,#drawer,#bottomnav,#posts,#convo,#leads,#notifs,#training,#pdfview,#lock,#loading,.modal,.cv-sheet,.cv-list,#cv-viewer,#cv-light,#cv-ws,button,input,textarea,select,a,label';
+function camUI(el){ try { return !!(el && el.closest && el.closest(CAM_UI)); } catch(e){ return false; } }
+document.addEventListener('pointerdown', e => {
+  if (e.target === canvas || camUI(e.target) || ptrs.size) return;
+  camDown(e);
+}, true);
+document.addEventListener('pointermove', e => { if (ptrs.has(e.pointerId) && e.target !== canvas) camMove(e); }, true);
+document.addEventListener('pointerup', e => { if (ptrs.has(e.pointerId) && e.target !== canvas) endPointer(e); }, true);
+document.addEventListener('pointercancel', e => { if (ptrs.has(e.pointerId) && e.target !== canvas){ ptrs.delete(e.pointerId); centroid = null; pinchStart = 0; } }, true);
+/* a touch that starts on the office must not scroll, bounce or pull-to-refresh the page under it */
+document.addEventListener('touchstart', e => {
+  const t = e.target;
+  if (e.cancelable && (t === canvas || !camUI(t))) { try { e.preventDefault(); } catch(err){} }
+}, { passive: false });
+document.addEventListener('touchmove', e => {
+  const t = e.target;
+  if (e.cancelable && (t === canvas || (ptrs.size && !camUI(t)))) { try { e.preventDefault(); } catch(err){} }
+}, { passive: false });
 canvas.addEventListener('click', e => {
   if (performance.now() - lastTapAt < 500) return;
   if (dragMoved > 12) return;
@@ -4874,7 +4912,8 @@ canvas.addEventListener('wheel', e => {
   e.preventDefault();
   camAnim = null;
   const base = zoomTo == null ? camState.radius : zoomTo;
-  zoomTo = clamp(base * (1 + e.deltaY * 0.0014), CAM.rMin, CAM.rMax);
+  camState.radius = clamp(base * (1 + e.deltaY * 0.0014), CAM.rMin, CAM.rMax); zoomTo = null;
+  nudgeCam();
 }, { passive: false });
 
 const ray = new THREE.Raycaster();
