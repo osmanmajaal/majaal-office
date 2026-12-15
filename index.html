@@ -628,10 +628,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1910-v5merge22"></script>
-<script src="sync-core.js?v=mj-20261215-1910-v5merge22"></script>
-<script src="v5-core.js?v=mj-20261215-1910-v5merge22"></script>
-<script src="v5-ui.js?v=mj-20261215-1910-v5merge22"></script>
+<script src="supabase.js?v=mj-20261215-1925-v5merge23"></script>
+<script src="sync-core.js?v=mj-20261215-1925-v5merge23"></script>
+<script src="v5-core.js?v=mj-20261215-1925-v5merge23"></script>
+<script src="v5-ui.js?v=mj-20261215-1925-v5merge23"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -734,7 +734,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1910-v5merge22">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1925-v5merge23">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1239,7 +1239,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1910-v5merge22';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1925-v5merge23';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -7925,8 +7925,11 @@ async function shareChatFile(id){
       step = 'service worker';
       const reg = await ensureSW();
       if (!reg){ window.__pushState = 'nosw'; return 'nosw'; }
+      /* reuse what the browser already holds before creating anything: a second subscribe for the same
+         registration is what produced two rows in the first place */
       let sub = null;
       try { sub = await reg.pushManager.getSubscription(); } catch(e){}
+      if (sub && !sub.endpoint) sub = null;
       if (!sub){
         step = 'subscribe';
         /* the key must reach subscribe as bytes, not as the base64url string. Bytes first, and the underlying
@@ -7970,14 +7973,18 @@ async function shareChatFile(id){
       try { const q = await SB.from('push_subscriptions').select('id,endpoint').eq('user_id', uid); rows = (q && q.data) || []; } catch(e){}
       const same = rows.find(r => r.endpoint === sub.endpoint);
       if (!same){
-        /* ONE ROW PER ENDPOINT, AND NOTHING ELSE TOUCHED. The first version deleted every other endpoint for
-           this user, which silently unsubscribed his phone the moment he opened the app on a second device.
-           Dropping a device is a deliberate act, never a side effect of subscribing this one. */
-        let ins = await SB.from('push_subscriptions').insert(Object.assign({}, row, { vapid_key: key }));
-        if (ins && ins.error && /column|schema|PGRST204/i.test(String(ins.error.message || ins.error.code || ''))){
-          ins = await SB.from('push_subscriptions').insert(row);      /* the table has no key column: the row still stands */
+        /* ONE ROW PER ENDPOINT, AND NOTHING ELSE TOUCHED. An upsert on endpoint makes a repeat write the same
+           row instead of a second one; where the table has no unique constraint on endpoint the upsert is
+           rejected, and the select-then-insert below is the fallback. No row is ever deleted here. */
+        let up = null;
+        try { up = await SB.from('push_subscriptions').upsert(Object.assign({}, row, { vapid_key: key }), { onConflict: 'endpoint' }); } catch(e){ up = { error: e }; }
+        if (up && up.error && /column|schema|PGRST204/i.test(String(up.error.message || up.error.code || ''))){
+          try { up = await SB.from('push_subscriptions').upsert(row, { onConflict: 'endpoint' }); } catch(e){ up = { error: e }; }
         }
-        if (ins && ins.error){ window.__pushState = 'db'; window.__pushError = 'insert: ' + (ins.error.message || ins.error.code || ''); return window.__pushState; }
+        if (up && up.error){
+          let ins = await SB.from('push_subscriptions').insert(row);
+          if (ins && ins.error){ window.__pushState = 'db'; window.__pushError = 'insert: ' + (ins.error.message || ins.error.code || ''); return window.__pushState; }
+        }
       } else if (mismatch){
         try { await SB.from('push_subscriptions').update({ p256dh: row.p256dh, auth: row.auth }).eq('id', same.id); } catch(e){}
       }
@@ -7987,12 +7994,22 @@ async function shareChatFile(id){
       return 'ok';
     } catch(e){ window.__pushState = 'err'; window.__pushError = step + ': ' + ((e && e.name) || '') + ' ' + ((e && e.message) || ''); return window.__pushState; }
   }
-  window.__ensurePush = ensurePush;
+  /* ONE SUBSCRIBE AT A TIME. The init path, the sign-in path and the auth-state event can all fire inside the
+     same few milliseconds, and two concurrent runs each found no subscription and each made one: that is the
+     pair of rows four milliseconds apart, one page, one device. */
+  let pushRun = null;
+  function ensurePushOnce(){
+    if (pushRun) return pushRun;
+    pushRun = Promise.resolve().then(ensurePush).catch(function(){ return window.__pushState; })
+      .then(function(v){ pushRun = null; return v; });
+    return pushRun;
+  }
+  window.__ensurePush = ensurePushOnce;
   try {
     if (SB && SB.auth && SB.auth.onAuthStateChange){
       SB.auth.onAuthStateChange(function(evt, sess){
         if (sess && (evt === 'SIGNED_IN' || evt === 'TOKEN_REFRESHED' || evt === 'INITIAL_SESSION')){
-          if (window.__pushState !== 'ok') ensurePush();
+          if (window.__pushState !== 'ok') ensurePushOnce();
         }
       });
     }
@@ -8001,7 +8018,7 @@ async function shareChatFile(id){
      the first tap. Nothing is asked twice and a denial is never overridden. */
   document.addEventListener('pointerdown', function once(){
     document.removeEventListener('pointerdown', once);
-    if (window.Notification && Notification.permission === 'default') ensurePush();
+    if (window.Notification && Notification.permission === 'default') ensurePushOnce();
   }, { passive: true });
 
   function pushState(){
@@ -8047,7 +8064,7 @@ async function shareChatFile(id){
      local banner and calling that proof. */
   async function testPush(){
     toast('بجرّب الجهاز…');
-    const st = await ensurePush();
+    const st = await ensurePushOnce();
     /* This proves the PHONE and nothing else: permission, the service worker, the sound and the banner on his
        device. There is no server sender in the project yet (every /functions/v1/ path returns 404), so nothing
        here is allowed to claim that a push would arrive with the app closed. */
@@ -8200,7 +8217,7 @@ async function shareChatFile(id){
       const b = e.target.closest('[data-ntact]'); if (b){
         const a = b.getAttribute('data-ntact');
         if (a === 'enable') return enable();
-        if (a === 'retrypush'){ toast('بجرّب التسجيل…'); return ensurePush().then(st => { renderList(); toast(st === 'ok' ? 'اتسجل' : ('لسه: ' + st)); }); }
+        if (a === 'retrypush'){ toast('بجرّب التسجيل…'); return ensurePushOnce().then(st => { renderList(); toast(st === 'ok' ? 'اتسجل' : ('لسه: ' + st)); }); }
         if (a === 'trypush'){ return testPush(); }
         if (a === 'try'){ const ok = tone(b.getAttribute('data-k'), 'p-mj-cnt', true); if (!ok) toast('الجهاز لسه مسمحش بالصوت — اضغط تاني'); return; }
         if (a === 'mute'){ try { localStorage.setItem(MUTE, muted() ? '0' : '1'); } catch(e){} return renderList(); }
@@ -8209,7 +8226,7 @@ async function shareChatFile(id){
       const r = e.target.closest('[data-ntid]'); if (r){ const n = list.find(x => x.id === r.getAttribute('data-ntid')); if (n) goTo(n); }
     });
     badge();
-    if ('Notification' in window && Notification.permission === 'granted'){ ensureSW().then(() => ensurePush()); }
+    if ('Notification' in window && Notification.permission === 'granted'){ ensureSW().then(() => ensurePushOnce()); }
     /* a tap on a phone notification: the service worker sends the target to the open app, or opens the app with it in the address */
     try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.addEventListener('message', ev => { const d = ev.data || {}; if (d.type === 'mj-open') window.__ntOpenRef(d.ref, d.refKind); }); } catch(e){}
     try {
