@@ -1016,7 +1016,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0310-795c14';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0328-981db1';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3615,12 +3615,12 @@ function selectPerson(id, fly){
   const c = charObjects[id];
   if (c) c.ring.visible = true;
   renderSheet(p);
-  $('#sheet').classList.add('open');
+  layerOpen($('#sheet'));
   document.body.classList.add('sheet-open');
   if (fly) flyToPerson(p);
 }
 function closeSheet(){
-  $('#sheet').classList.remove('open');
+  layerClose($('#sheet'));
   document.body.classList.remove('sheet-open');
   if (selectedId && charObjects[selectedId]) charObjects[selectedId].ring.visible = false;
   selectedId = null;
@@ -4011,14 +4011,38 @@ function runRequest(p){
   } catch(e){}
 }
 
+/* ---------- back button ----------
+   On Android the hardware back used to leave the app from any screen. Now every layer he opens
+   puts one entry on the history stack, so back closes that layer and returns him to the screen
+   before; only the home screen lets the press leave the app. */
+const BACK = { depth:0, ignore:0 };
+function backPush(){ BACK.depth++; try { history.pushState({ mj:BACK.depth }, ''); } catch(e){} }
+function backPop(){ if (BACK.depth <= 0) return; BACK.depth--; BACK.ignore++; try { history.back(); } catch(e){ BACK.ignore--; } }
+function layerOpen(el){ if (!el || el.classList.contains('open')) return; el.classList.add('open'); backPush(); }
+function layerClose(el){ if (!el) return; if (el.classList.contains('open')) backPop(); el.classList.remove('open'); }
+function backTarget(){
+  const d = $('#drawer'), c = $('#convo'), s = $('#sheet'), l = $('#leads');
+  if (l && l.classList.contains('open')) return function(){ closeLeads(); };
+  if (s && s.classList.contains('open')) return function(){ closeSheet(); };
+  if (c && c.classList.contains('open')) return function(){ closeConvo(); };
+  if (d && d.classList.contains('open')) return function(){ closeDrawer(); setNav('office'); };
+  return null;
+}
+window.addEventListener('popstate', function(){
+  if (BACK.ignore > 0){ BACK.ignore--; return; }
+  if (BACK.depth > 0) BACK.depth--;
+  const t = backTarget();
+  if (t) t();   /* nothing open means he is on the home screen, and the press leaves the app */
+});
+
 /* ---------- drawer ---------- */
 function openDrawer(t){
   if (t) drTab = t;
-  $('#drawer').classList.add('open');
+  layerOpen($('#drawer'));
   $$('#dr-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === drTab));
   renderDrawer();
 }
-function closeDrawer(){ $('#drawer').classList.remove('open'); }
+function closeDrawer(){ layerClose($('#drawer')); }
 function renderDrawer(){
   const b = $('#dr-body');
   $$('#dr-tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === drTab));
@@ -5844,11 +5868,11 @@ function leadsRender(){
   list.innerHTML = rows.map(leadCardHTML).join('');
 }
 async function openLeads(){
-  $('#leads').classList.add('open');
+  layerOpen($('#leads'));
   leadsRender();
   if (!leadsState.rows){ await loadLeads(); leadsRender(); }
 }
-function closeLeads(){ $('#leads').classList.remove('open'); }
+function closeLeads(){ layerClose($('#leads')); }
 async function leadPatch(id, patch){
   if (leadsState.busy) return;
   leadsState.busy = true;
@@ -6018,11 +6042,11 @@ function convoRender(){
   const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = false;
 }
 function openConvo(){
-  $('#convo').classList.add('open');
+  layerOpen($('#convo'));
   convoRender();
   if (!DB.depts || !DB.depts.length) loadShell().then(() => convoRender());
 }
-function closeConvo(){ $('#convo').classList.remove('open'); setNav('office'); }
+function closeConvo(){ layerClose($('#convo')); setNav('office'); }
 /* the single source of truth for whether someone is working: DB.tasks and nothing else */
 function workState(id){
   const t = (DB.tasks || []).filter(x => x.person === id);
