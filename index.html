@@ -1185,7 +1185,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1202-4935ad';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1220-v5merge';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1494,9 +1494,11 @@ function threadWaiting(){
   } catch(e){ return false; }
 }
 setInterval(() => {
-  if (document.hidden || !CURRENT) return;
-  const stale = (Date.now() - __lastEvent) > 15000;
-  if (LIVE !== 'SUBSCRIBED' || (stale && threadWaiting())) pull();
+  try {
+    if (document.hidden || !mjCurrent()) return;
+    const stale = (Date.now() - __lastEvent) > 15000;
+    if (LIVE !== 'SUBSCRIBED' || (stale && threadWaiting())) pull();
+  } catch(e){}
 }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && CURRENT) pull(); });
 function normalize(){
@@ -3840,6 +3842,11 @@ const MOTION = {
 /* ============================================================
    CAMERA + POINTER
    ============================================================ */
+/* Reading CURRENT must never throw. It is declared with let far below this point, so any timer that runs
+   before that declaration is evaluated hits the temporal dead zone and throws
+   «Cannot access 'CURRENT' before initialization». A try/catch is the only form that survives it:
+   even typeof throws on a let in its dead zone. */
+function mjCurrent(){ try { return CURRENT; } catch(e){ return null; } }
 const camState = { target: new THREE.Vector3(0, 0.7, 0), radius: 24, theta: 0.34, phi: 0.95 };
 window.__cam = function(){ return { r: camState.radius, th: camState.theta, ph: camState.phi, t: camState.target.toArray(), zoomTo: zoomTo, vth: camVel.th, vph: camVel.ph, px: panVel.x, py: panVel.y }; };
 let camAnim = null;
@@ -4820,6 +4827,20 @@ function delivStoragePath(link){
   if (!m) return '';
   try { return decodeURIComponent(m[1]); } catch(e){ return m[1]; }
 }
+/* The design's path can live in two places: inside the delivery's data.current.file_path (which the app turns
+   into a link) or on the row's own file_path column, which is a bare object path like
+   «<uid>/majaal-collage-v2-53ed430c.png». Both are valid; the card must not give up on one because the other is empty. */
+function delivPathOf(link, ownPath){
+  const fromLink = delivStoragePath(link);
+  if (fromLink) return fromLink;
+  let raw = String(ownPath || '').trim();
+  if (!raw) return '';
+  const m = raw.match(/\/office-files\/([^?]+)/);
+  if (m) raw = m[1];
+  try { raw = decodeURIComponent(raw); } catch(e){}
+  raw = raw.replace(/^\/+/, '');
+  return /^[A-Za-z0-9._\/-]+$/.test(raw) ? raw : '';
+}
 function delivFileName(link){
   const p = delivStoragePath(link);
   return p ? (p.split('/').pop() || '') : '';
@@ -4873,7 +4894,7 @@ async function delivTextOf(path){
 
 /* ---- media, minted per card after the list is in the DOM ---- */
 function delivMediaHTML(d){
-  const kind = delivFileKind(d.link), path = delivStoragePath(d.link);
+  const kind = delivFileKind(d.link || (d._file && d._file.path) || ''), path = delivPathOf(d.link, d._file && d._file.path);
   const hit = path ? DV_URL_CACHE.get(path) : null;
   if (kind === 'image' && path && hit && hit.exp - 60000 > Date.now()){
     /* already minted once this session: draw it now, synchronously. A drawer re-render used to
@@ -5152,8 +5173,8 @@ function dvPartCard(a, p){
   h += '<div class="dv-ph"><b>' + esc(p.title || dvPartLabel(p)) + '</b><em style="color:' + st.c + '">' + esc(st.l) + '</em></div>';
   h += '<div class="dv-meta"><span>' + esc(a ? a.name : 'بدون عميل') + '</span><span>' + esc(dvPartLabel(p)) + '</span>' +
     (when ? '<span>' + esc(when) + '</span>' : '') + (p._file && p._file.name ? '<span>' + esc(p._file.name) + '</span>' : '') + '</div>';
-  if (k === 'image' && delivStoragePath(p.link)) h += '<button class="dv-media" data-act="dv-open" data-dl="' + esc(p.id) + '"><span class="dv-loading">اضغط تشوف التصميم</span></button>';
-  if (k === 'text' && delivStoragePath(p.link)) h += '<div class="dv-paper"><span class="dv-tag">نص — مش تصميم</span><pre data-dvtext="' + esc(delivStoragePath(p.link)) + '">…</pre></div>';
+  if (k === 'image' && delivPathOf(p.link, p._file && p._file.path)) h += '<button class="dv-media" data-act="dv-open" data-dl="' + esc(p.id) + '"><span class="dv-loading">اضغط تشوف التصميم</span></button>';
+  if (k === 'text' && delivPathOf(p.link, p._file && p._file.path)) h += '<div class="dv-paper"><span class="dv-tag">نص — مش تصميم</span><pre data-dvtext="' + esc(delivPathOf(p.link, p._file && p._file.path)) + '">…</pre></div>';
   h += '<button class="dv-open" data-act="dv-open" data-dl="' + esc(p.id) + '">افتح الملف</button>';
   h += '</div>';
   return h;
@@ -7549,7 +7570,7 @@ async function shareChatFile(id){
   let alertMem = {}; try { alertMem = JSON.parse(localStorage.getItem('mj_alert_mem') || '{}') || {}; } catch(e){ alertMem = {}; }
   async function watch(){
     try {
-      if (typeof CURRENT === 'undefined' || !CURRENT || !window.__pcRefresh) return;
+      if (!mjCurrent() || !window.__pcRefresh) return;
       if (!(await window.__pcRefresh())) return;
       const a = window.__pcAlerts(), now = Date.now(); let n = 0;
       Object.keys(AL).forEach(k => {
@@ -7570,7 +7591,7 @@ async function shareChatFile(id){
     ['posts'].forEach(k => { const b = document.querySelector('#bottomnav [data-nav="' + k + '"]'); if (!b) return; let i = b.querySelector('.nav-n'); if (!i){ i = document.createElement('u'); i.className = 'nav-n'; b.appendChild(i); } i.textContent = n > 99 ? '99+' : String(n); i.style.display = n ? 'grid' : 'none'; });
   };
   const ntFast = /[?&]__ntfast=1/.test(location.search);
-  const startW = setInterval(() => { if (typeof CURRENT !== 'undefined' && CURRENT){ clearInterval(startW); setTimeout(watch, ntFast ? 1500 : 4000); setInterval(watch, ntFast ? 8000 : 10 * 60 * 1000); } }, 500);
+  const startW = setInterval(() => { if (mjCurrent()){ clearInterval(startW); setTimeout(watch, ntFast ? 1500 : 4000); setInterval(watch, ntFast ? 8000 : 10 * 60 * 1000); } }, 500);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) watch(); });
   window.__nt = function(){ return { count: list.length, unread: unread(), muted: muted(), push: pushState().k, first: list[0] || null, sounds: window.__ntSoundLog || [] }; };
 
@@ -7595,7 +7616,7 @@ async function shareChatFile(id){
     try {
       const q = new URLSearchParams(location.search).get('open');
       if (q){ const k = q.indexOf(':'); const kind = q.slice(0, k), ref = q.slice(k + 1); history.replaceState({}, '', location.pathname);
-        const wait = setInterval(() => { if (typeof CURRENT !== 'undefined' && CURRENT){ clearInterval(wait); setTimeout(() => window.__ntOpenRef(ref, kind), 800); } }, 300); }
+        const wait = setInterval(() => { if (mjCurrent()){ clearInterval(wait); setTimeout(() => window.__ntOpenRef(ref, kind), 800); } }, 300); }
     } catch(e){}
   }
   init();
@@ -7790,11 +7811,12 @@ async function shareChatFile(id){
            and a fresh signed URL is minted from it. */
         let d = (DB.deliveries || []).find(x => x && x.id === did);
         let link = d ? d.link : '';
-        if (!link){
-          const r = await SB.from('deliveries').select('id,link').eq('id', did).maybeSingle();
-          link = r && r.data ? r.data.link : '';
+        let own = d && d._file ? d._file.path : '';
+        if (!delivPathOf(link, own)){
+          const r = await SB.from('deliveries').select('id,link,file_path').eq('id', did).maybeSingle();
+          if (r && r.data){ link = r.data.link || link; own = r.data.file_path || own; }
         }
-        const path = delivStoragePath(link);
+        const path = delivPathOf(link, own);
         if (!path) throw new Error('no file path');
         const url = await delivSignedUrl(path, 600);
         img.onload = function(){ img.setAttribute('data-nw', String(img.naturalWidth)); const l = img.parentNode.querySelector('.pc-load'); if (l) l.remove(); img.style.display = 'block'; };
