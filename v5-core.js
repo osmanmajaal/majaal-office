@@ -339,12 +339,15 @@
         count: list.length
       };
     });
-    /* every person gets a row, including the ones he has never written to: a conversation he cannot
-       start from this screen is the complaint this screen exists to answer */
+    /* THE ORDER HE ASKED FOR, in his words: the ones waiting on him at the top with a mark, the newest of
+       those first; then the ones he has answered, oldest conversation first, so replying to one drops it
+       below the waiting block immediately. People he has never written to come last, because there is
+       nothing to order them by. */
+    const ageOf = r => (r.minutes == null ? 1e9 : r.minutes);   /* not `mins`: that name is the module's own helper */
     rows.sort((a, b) => {
       if (a.waiting !== b.waiting) return a.waiting ? -1 : 1;
       if ((a.count > 0) !== (b.count > 0)) return a.count > 0 ? -1 : 1;
-      return (a.minutes == null ? 1e9 : a.minutes) - (b.minutes == null ? 1e9 : b.minutes);
+      return a.waiting ? (ageOf(a) - ageOf(b)) : (ageOf(b) - ageOf(a));
     });
     return { rows, total: rows.length, started: rows.filter(r => r.count).length,
              waiting: rows.filter(r => r.waiting).length };
