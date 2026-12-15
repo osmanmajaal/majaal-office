@@ -616,6 +616,28 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .cv-fileto.warn{color:#e6c68a}
 .cv-fileto button{font:inherit;font-size:10.5px;font-weight:700;color:#20160a;background:#e6b64c;
   border:0;border-radius:999px;padding:5px 11px}
+/* the side panel: it slides over the chat and never pushes it, so the conversation behind keeps its place */
+.cv-list{position:fixed;inset:0;z-index:10025;background:rgba(3,7,12,.5);display:flex;justify-content:flex-end}
+.cv-list.hide{display:none}
+.cv-list-in{width:84%;max-width:330px;height:100%;background:#0c1927;border-inline-start:1px solid rgba(230,182,76,.3);
+  display:flex;flex-direction:column;animation:cvin .16s ease-out}
+@keyframes cvin{from{transform:translateX(100%)}to{transform:none}}
+.cv-list-h{display:flex;align-items:center;gap:8px;padding:14px 14px 10px;border-bottom:1px solid rgba(255,255,255,.07)}
+.cv-list-h b{flex:1;font-size:14px}
+.cv-list-h button{background:none;border:0;color:#9fb2c8;font-size:16px;padding:4px 6px}
+.cv-list-b{flex:1;overflow-y:auto;padding:6px 8px 20px;overscroll-behavior:contain}
+.cv-list-g{font-size:10.5px;font-weight:800;color:#e6b64c;letter-spacing:.3px;padding:12px 8px 6px}
+.cv-list-e{font-size:11.5px;color:#8ea4bb;padding:2px 8px 8px}
+.cv-list-r{display:flex;align-items:center;gap:9px;width:100%;box-sizing:border-box;text-align:right;
+  background:none;border:0;border-radius:12px;padding:10px 9px;color:#e8eef7;font:inherit}
+.cv-list-r:active{background:rgba(230,182,76,.12)}
+.cv-list-r.on{background:rgba(230,182,76,.14);box-shadow:inset 2px 0 0 #e6b64c}
+.cv-list-r .nm{flex:1;min-width:0}
+.cv-list-r .nm b{display:block;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-list-r .nm i{display:block;font-size:10.5px;font-style:normal;color:#8ea4bb;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.cv-list-r .bd{flex:none;min-width:18px;text-align:center;font-size:10px;font-weight:800;color:#20160a;
+  background:#e6b64c;border-radius:999px;padding:2px 6px}
 /* the attach sheet: the four ways to send something, one row each */
 .cv-sheet{position:fixed;inset:0;z-index:10030;background:rgba(3,7,12,.55);display:flex;
   align-items:flex-end;justify-content:center}
@@ -629,6 +651,33 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .cv-sheet-in button.x{background:none;border:0;color:#9fb2c8;font-weight:400;font-size:13px;padding:10px}
 @keyframes cvstep{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes cvpulse{0%,100%{box-shadow:0 0 0 0 rgba(230,182,76,.35)}50%{box-shadow:0 0 0 5px rgba(230,182,76,0)}}
+/* a set of pictures: one bubble, swipe through it, one counter */
+.cv-strip-files{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:8px;
+  border-radius:12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.cv-strip-files::-webkit-scrollbar{display:none}
+.cv-slide{flex:none;width:82%;scroll-snap-align:center;position:relative;border-radius:12px;overflow:hidden;
+  background:rgba(0,0,0,.3);border:1px solid var(--line);min-height:120px;display:flex;align-items:center;
+  justify-content:center}
+.cv-slide img{display:block;width:100%;height:auto;max-height:340px;object-fit:cover}
+.cv-slide .ph{font-size:11px;color:var(--mut);padding:26px 8px}
+.cv-count{margin-top:6px;text-align:center;font-size:10.5px;color:#8ea4bb}
+.cv-up{margin-top:8px;padding:9px 10px;border-radius:10px;background:rgba(230,182,76,.1);
+  border:1px solid rgba(230,182,76,.35);font-size:11.5px;color:#f0d79b;line-height:1.7}
+.cv-up b{color:#fff}
+.cv-up .bar{height:4px;border-radius:99px;background:rgba(0,0,0,.3);margin-top:6px;overflow:hidden}
+.cv-up .bar i{display:block;height:100%;background:#e6b64c;border-radius:99px;transition:width .2s}
+.cv-up .bad{color:#ffb7ab;font-size:11px}
+.cv-up button{margin-top:7px;font:inherit;font-size:11px;font-weight:700;color:#20160a;background:#e6b64c;
+  border:0;border-radius:999px;padding:6px 12px}
+/* the lighter-upload offer */
+#cv-light{position:fixed;inset:0;z-index:10035;background:rgba(3,7,12,.6);display:flex;align-items:flex-end}
+#cv-light.hide{display:none}
+#cv-light .in{width:100%;max-width:520px;background:#0e1c2c;border-top:1px solid rgba(230,182,76,.35);
+  border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));display:grid;gap:9px}
+#cv-light p{margin:0;font-size:12.5px;line-height:1.7;color:#dbe6f2}
+#cv-light button{font:inherit;font-size:13px;font-weight:700;padding:13px;border-radius:12px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);color:#e8eef7}
+#cv-light button.ok{background:linear-gradient(160deg,#e6b64c,#c9972a);color:#20160a;border-color:rgba(230,182,76,.9)}
 /* a picture at full size */
 #cv-viewer{position:fixed;inset:0;z-index:10020;background:rgba(3,7,12,.97);display:none;
   touch-action:none;overscroll-behavior:contain}
@@ -754,10 +803,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1614-v5merge31"></script>
-<script src="sync-core.js?v=mj-20261215-1614-v5merge31"></script>
-<script src="v5-core.js?v=mj-20261215-1614-v5merge31"></script>
-<script src="v5-ui.js?v=mj-20261215-1614-v5merge31"></script>
+<script src="supabase.js?v=mj-20261215-1655-v5merge34"></script>
+<script src="sync-core.js?v=mj-20261215-1655-v5merge34"></script>
+<script src="v5-core.js?v=mj-20261215-1655-v5merge34"></script>
+<script src="v5-ui.js?v=mj-20261215-1655-v5merge34"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -860,7 +909,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1614-v5merge31">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1655-v5merge34">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -891,7 +940,8 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
     <div class="who"><b id="cv-name">&#1575;&#1604;&#1605;&#1583;&#1610;&#1585;</b><small id="cv-role">&#1605;&#1583;&#1610;&#1585; &#1575;&#1604;&#1578;&#1588;&#1594;&#1610;&#1604;</small></div>
     <div class="sp"></div>
     <button id="cv-voicebtn" aria-label="صوت الموظف"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
-     <button class="ibtn sm" id="cv-close" aria-label="close">&#10005;</button>
+     <button class="ibtn sm" id="cv-open-list" aria-label="المشاريع والمحادثات">&#9776;</button>
+    <button class="ibtn sm" id="cv-close" aria-label="close">&#10005;</button>
   </div>
   <div id="cv-proj" class="cv-proj hide"></div>
   <div id="cv-thread"></div>
@@ -907,6 +957,20 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
     <button id="cv-mic" aria-label="سجّل رسالة صوتية"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button id="cv-send" aria-label="إرسال"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M11 5l-7 7 7 7"/></svg></button>
     <input id="cv-file" type="file" class="hide">
+  </div>
+  <div id="cv-light" class="hide">
+    <div class="in">
+      <p id="cv-light-t"></p>
+      <button class="ok" data-light="light">ابعتهم أخف (أطول ضلع 1600)</button>
+      <button data-light="orig">ابعتهم زي ما هم</button>
+      <button data-light="cancel">إلغاء</button>
+    </div>
+  </div>
+  <div id="cv-list" class="cv-list hide">
+    <div class="cv-list-in">
+      <div class="cv-list-h"><b>المكتب</b><button id="cv-list-x" aria-label="اقفل">&#10005;</button></div>
+      <div class="cv-list-b" id="cv-list-body"></div>
+    </div>
   </div>
   <div id="cv-sheet" class="cv-sheet hide">
     <div class="cv-sheet-in">
@@ -1378,7 +1442,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1614-v5merge31';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1655-v5merge34';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4928,7 +4992,8 @@ function runRequest(p){
   const lastMe = p.chat.slice().reverse().find(m => m.who === 'me');
   const msg = typed || (lastMe ? lastMe.text : '');
   if (!msg){ toast('اكتب طلبك الأول'); return; }
-  if (typed) p.chat.push({ id: uid('m'), who:'me', ts: Date.now(), text: typed });
+  /* through the one insert path, so the row reaches the server instead of only this tab's memory */
+  if (typed) insertMessage(p, { text: typed });
   const acc = DB.accounts.length ? (DB.accounts[0].id) : null;
   const title = msg.length > 46 ? msg.slice(0, 46) + '…' : msg;
   const task = {
@@ -4936,7 +5001,7 @@ function runRequest(p){
     due: isoDay(2), status: 'new', notes: [], history: [{ ts: Date.now(), status: 'new' }], fromChat: true
   };
   DB.tasks.unshift(task);
-  p.chat.push({ id: uid('m'), who:'sys', ts: Date.now(), taskId: task.id, title: task.title, text: requestText(task) });
+  insertMessage(p, { who: 'sys', taskId: task.id, data: { sysTitle: task.title }, text: requestText(task) });
   save();
   renderSheet(p);
   const sc = $('#sh-body');
@@ -7347,6 +7412,37 @@ async function delivReject(id){
     toast('الرفض ماتسجلش — ' + ((e && e.message) || 'جرّب تاني'));
   }
 }
+/* retry only what failed, into the same row. The files live in this page's memory, so after a reload the
+   app says so instead of pretending it can resend what the browser no longer holds. */
+async function retryFailed(id){
+  const hit = msgById(id); if (!hit) return;
+  const m = hit.m;
+  const files = (m._retry || []).slice();
+  if (!files.length){ toast('الملفات اللي فشلت مش موجودة في الصفحة دي — اختارها تاني'); return; }
+  const uid0 = await myUid();
+  if (!uid0){ toast('مش عارف أتأكد من الحساب'); return; }
+  m.uploading = true; m.failed = [];
+  try { convoRender(); } catch(e){}
+  const still = [];
+  for (const f of files){
+    try {
+      const path = uid0 + '/' + Date.now() + '-' + safeName(f.name || 'file');
+      const up = await SB.storage.from(CHAT_BUCKET).upload(path, f, { contentType: f.type || 'application/octet-stream' });
+      if (up && up.error) throw new Error(up.error.message || 'upload failed');
+      m.files = (m.files || []).concat([{ path: path, name: f.name || '', mime: f.type || '', size: f.size || 0, state: 'ok' }]);
+      m.filesDone = m.files.length;
+    } catch(e){ still.push(f.name || 'ملف'); }
+  }
+  m._retry = files.filter(f => still.indexOf(f.name) > -1);
+  m.uploading = false;
+  m.failed = still;
+  try {
+    await SB.from('messages').update({ data: { files: m.files, count: m.count, filesDone: m.filesDone,
+      uploading: false, failed: still, light: !!m.light } }).eq('id', m.id);
+  } catch(e){}
+  try { convoRender(); } catch(e){}
+  toast(still.length ? ('لسه فشل ' + still.length) : 'كله وصل');
+}
 async function delivSendClient(id){
   const hit = msgById(id); if (!hit) return;
   const m = hit.m, dv = dvFor(m);
@@ -7402,6 +7498,32 @@ function mediaHTML(m, path, kind){
     (fresh ? '<img alt="' + esc(m.fileName || 'التصميم') + '" src="' + esc(hit.url) + '">'
            : '<span class="ph">بتفتح…</span>') + '</div>';
 }
+function filesStripHTML(m){
+  const fs = (m.files || []).filter(f => f && f.path);
+  if (!fs.length) return '';
+  if (fs.length === 1) return mediaHTML(m, fs[0].path, kindOfMime(fs[0].mime, fs[0].name));
+  return '<div class="cv-strip-files" data-strip="' + esc(m.id) + '">' +
+    fs.map((f, i) => '<div class="cv-slide" data-slide="' + i + '" data-media-path="' + esc(f.path) +
+      '" data-media-kind="' + esc(kindOfMime(f.mime, f.name)) + '"><span class="ph">' + (i + 1) + '</span></div>').join('') +
+    '</div><div class="cv-count" data-count-for="' + esc(m.id) + '">1 من ' + fs.length + '</div>';
+}
+/* the batch says how far it has got, in files, and names what failed */
+function uploadHTML(m){
+  if (!m) return '';
+  const n = Number(m.count) || 0;
+  const done = Number(m.filesDone) || 0;
+  const failed = Array.isArray(m.failed) ? m.failed : [];
+  if (!m.uploading && !failed.length) return '';
+  const pct = n ? Math.round(done / n * 100) : 0;
+  let h = '<div class="cv-up">';
+  if (m.uploading) h += 'بيترفع <b>' + done + '</b> من <b>' + n + '</b><div class="bar"><i style="width:' + pct + '%"></i></div>';
+  else h += 'وصل <b>' + done + '</b> من <b>' + n + '</b>';
+  if (failed.length){
+    h += '<div class="bad">مفشلش: ' + esc(failed.slice(0, 4).join('، ')) + (failed.length > 4 ? ' و' + (failed.length - 4) + ' كمان' : '') + '</div>' +
+      '<button data-act="retry" data-msg="' + esc(m.id) + '">جرّب الفاشل</button>';
+  }
+  return h + '</div>';
+}
 async function chatMediaUrl(path){
   const hit = MEDIA_CACHE[path];
   if (hit && (Date.now() - hit.at) < 480000) return hit.url;
@@ -7415,6 +7537,15 @@ async function chatMediaUrl(path){
 async function hydrateChat(){
   const th = $('#cv-thread'); if (!th) return;
   th.querySelectorAll('[data-media-path]:not([data-mdone])').forEach(async el => {
+    /* a slide is minted only when it is near the one he is looking at; a hundred at once would be a hundred
+       signed URLs and a hundred image requests */
+    if (el.classList.contains('cv-slide')){
+      const strip = el.closest('.cv-strip-files');
+      if (strip){
+        const sr = strip.getBoundingClientRect(), er = el.getBoundingClientRect();
+        if (er.left > sr.right + sr.width * 1.5 || er.right < sr.left - sr.width * 1.5) return;
+      }
+    }
     el.setAttribute('data-mdone', '1');
     const path = el.getAttribute('data-media-path') || '';
     const kind = el.getAttribute('data-media-kind') || 'image';
@@ -7513,6 +7644,26 @@ function workHTML(m){
   }
   return h + '</div>';
 }
+/* swiping a set updates «n من N» and mints the next pictures as they come near */
+(function(){
+  let t = 0;
+  const th = $('#cv-thread');
+  if (!th) return;
+  th.addEventListener('scroll', e => {
+    const strip = e.target.closest && e.target.closest('.cv-strip-files');
+    if (!strip) return;
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const slides = Array.from(strip.querySelectorAll('.cv-slide'));
+      if (!slides.length) return;
+      const w = slides[0].getBoundingClientRect().width || 1;
+      const idx = Math.min(slides.length - 1, Math.max(0, Math.round(strip.scrollLeft / w)));
+      const cnt = document.querySelector('[data-count-for="' + strip.getAttribute('data-strip') + '"]');
+      if (cnt) cnt.textContent = (idx + 1) + ' من ' + slides.length;
+      try { hydrateChat(); } catch(err){}
+    }, 140);
+  }, true);
+})();
 let WORK_TICK = 0;
 function workTicker(){
   let live = null;
@@ -7773,6 +7924,61 @@ function kindHTML(p){
   if (cvDept || !p) return '';
   return KINDS.map(x => '<button data-kind="' + x.k + '"' + (cvKind === x.k ? ' class="on' + (x.k ? '' : ' plain') + '"' : (x.k ? '' : ' class="plain"')) + '>' + x.l + '</button>').join('');
 }
+/* ===== the side panel: projects and chats, one tap each =====
+   It slides OVER the chat and does not re-render it, so opening it never moves the conversation he was
+   reading. The current row is marked, and a row with something new carries a count. */
+function unreadOf(list){ return (list || []).filter(m => m && m.who !== 'me' && !m.readAt).length; }
+function listBodyHTML(){
+  const peer = convoPeer();
+  const pid = peer ? peer.id : '';
+  let h = '<div class="cv-list-g">مشاريعي</div>';
+  const tasks = (DB.tasks || []).filter(t => t && t.status !== 'done')
+    .concat((DB.tasks || []).filter(t => t && t.status === 'done'));
+  if (!tasks.length) h += '<div class="cv-list-e">مفيش مشاريع لسه — افتح واحد من الشات</div>';
+  tasks.forEach(t => {
+    const p = P(t.person);
+    const n = unreadOf((p ? p.chat : []).filter(m => projOf(m) === String(t.id)));
+    const on = String(cvProj) === String(t.id) && pid === t.person;
+    h += '<button class="cv-list-r' + (on ? ' on' : '') + '" data-goto-proj="' + esc(t.id) + '" data-goto-who="' + esc(t.person || '') + '">' +
+      '<span class="nm"><b>' + esc(t.title || 'مشروع') + '</b><i>' + esc(p ? p.name : 'مفيش موظف') +
+      (t.due ? ' · ' + esc(t.due) : '') + (t.status === 'done' ? ' · خلص' : '') + '</i></span>' +
+      (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
+  });
+  h += '<div class="cv-list-g">المحادثات</div>';
+  if (!(DB.people || []).length) h += '<div class="cv-list-e">مفيش فريق لسه</div>';
+  (DB.people || []).forEach(p => {
+    const n = unreadOf(p.chat);
+    const on = !cvDept && pid === p.id && !cvProj;
+    h += '<button class="cv-list-r' + (on ? ' on' : '') + '" data-goto-person="' + esc(p.id) + '">' +
+      '<span class="nm"><b>' + esc(p.name) + '</b><i>' + esc((roleOf(p) || {}).label || '') + '</i></span>' +
+      (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
+  });
+  return h;
+}
+function listOpen(){
+  const b = $('#cv-list-body'); if (b) b.innerHTML = listBodyHTML();
+  const el = $('#cv-list'); if (el) el.classList.remove('hide');
+}
+function listClose(){ const el = $('#cv-list'); if (el) el.classList.add('hide'); }
+/* what he has looked at is a server fact, not a browser one: read_at on the message rows. One update for
+   the whole visible list, and if it is refused the marks stay — nothing is claimed as read. */
+let __markBusy = false;
+async function markRead(list){
+  if (__markBusy) return;
+  const ids = (list || []).filter(m => m && m.who !== 'me' && !m.readAt).map(m => m.id);
+  if (!ids.length) return;
+  __markBusy = true;
+  const at = new Date().toISOString();
+  const touched = [];
+  ids.forEach(id => { const h = msgById(id); if (h && h.m){ h.m.readAt = at; touched.push(h.m); } });
+  try {
+    const r = await SB.from('messages').update({ read_at: at }).in('id', ids).select('id,read_at');
+    if (r && r.error) throw new Error(r.error.message || '');
+  } catch(e){
+    touched.forEach(m => { m.readAt = null; });
+  }
+  __markBusy = false;
+}
 /* the composer says where the next message lands, before he types a word */
 function filingLine(p){
   const el = $('#cv-fileto'); if (!el) return;
@@ -7834,6 +8040,8 @@ function convoThreadHTML(p){
       inner = '<div class="cv-voice"><button data-act="playv" data-msg="' + m.id + '">▶</button>' +
         '<div class="bar"><i></i></div><span class="dur">' + durLabel(m.dur) + '</span></div>' +
         (m.transcript ? '<span class="cv-tr">' + esc(m.transcript) + '</span>' : '<span class="cv-tr missing">مفيش نص للرسالة دي — الصوت محفوظ</span>');
+    } else if (Array.isArray(m.files) && m.files.length){
+      inner = inner + filesStripHTML(m);
     } else if (mpath && (mkind === 'image' || mkind === 'video')){
       /* a design shows as the design and a reel as a reel: the deliverable is the thing itself, in the message */
       inner = inner + mediaHTML(m, mpath, mkind);
@@ -7851,7 +8059,7 @@ function convoThreadHTML(p){
     const work = workHTML(m);
     h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + '" data-msg="' + esc(m.id) + '">' +
       (mine ? '' : '<span class="who">' + esc(nm || '') + '</span>') +
-      (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner + work +
+      (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner + uploadHTML(m) + work +
       '<span class="when">' + fmtClock(m.ts) + '</span>' +
       apprHTML(m, dv) +
       '</div>';
@@ -8205,6 +8413,7 @@ function convoRender(){
     else if (th.scrollHeight > grew) showNewPill(true);
   }
   setStatus(threadStatus(convoList(p), p ? p.name : ''));
+  try { markRead(convoList(p)); } catch(e){}
   const bd = $('#cv-board');
   if (bd) bd.innerHTML = assignmentsBoardHTML();
   if (cp) cp.style.display = '';
@@ -8293,12 +8502,142 @@ async function uploadChatFile(file){
   if (up && up.error){ toast('الرفع فشل — ' + (up.error.message || '')); return null; }
   return { path: path, name: file.name, mime: file.type || '', size: file.size };
 }
+/* ===== a batch of pictures, one message row =====
+   He asked for a hundred at once. The limits are refused BEFORE a byte moves, and the row is written before
+   the first upload, so a dropped connection leaves a row that shows what actually arrived. */
+const BATCH_MAX_FILES = 100;
+const FILE_MAX_BYTES = 50 * 1024 * 1024;
+const BATCH_MAX_BYTES = 300 * 1024 * 1024;
+const WARN_BYTES = 700 * 1024 * 1024;
+const OFFER_BYTES = 900 * 1024 * 1024;
+function mb(n){ return (Math.round((Number(n) || 0) / 1024 / 1024 * 10) / 10) + ' م.ب'; }
+/* what the office has stored is the sum of the byte sizes the rows already carry: a server fact, not a
+   browser counter, and it heals itself if a row is ever removed */
+function storageUsedBytes(){
+  let n = 0;
+  (DB.people || []).forEach(p => (p.chat || []).forEach(m => {
+    if (m.fileSize) n += Number(m.fileSize) || 0;
+    if (Array.isArray(m.files)) m.files.forEach(f => { n += Number(f && f.size) || 0; });
+  }));
+  return n;
+}
+function kindOfMime(mime, name){
+  const t = String(mime || '').toLowerCase();
+  if (/^image\//.test(t)) return 'image';
+  if (/^video\//.test(t)) return 'video';
+  if (/^audio\//.test(t)) return 'audio';
+  const p = String(name || '');
+  if (/\.(png|jpe?g|webp|gif|avif|heic)$/i.test(p)) return 'image';
+  if (/\.(mp4|webm|mov|m4v)$/i.test(p)) return 'video';
+  return '';
+}
+/* the lighter copy: 1600px on the long edge, only when he chooses it, never behind his back */
+function shrinkImage(file){
+  return new Promise(resolve => {
+    try {
+      const url = URL.createObjectURL(file);
+      const im = new Image();
+      im.onload = () => {
+        try {
+          const k = Math.min(1, 1600 / Math.max(im.naturalWidth || 1, im.naturalHeight || 1));
+          if (k >= 1){ URL.revokeObjectURL(url); resolve(file); return; }
+          const c = document.createElement('canvas');
+          c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          c.toBlob(blob => {
+            URL.revokeObjectURL(url);
+            if (!blob){ resolve(file); return; }
+            const nm = String(file.name || 'image').replace(/\.[^.]+$/, '') + '.jpg';
+            resolve(new File([blob], nm, { type: 'image/jpeg' }));
+          }, 'image/jpeg', 0.82);
+        } catch(e){ URL.revokeObjectURL(url); resolve(file); }
+      };
+      im.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+      im.src = url;
+    } catch(e){ resolve(file); }
+  });
+}
+function askLight(total, cb){
+  const el = $('#cv-light'); if (!el){ cb(false); return; }
+  const t = $('#cv-light-t');
+  if (t) t.textContent = 'المكتب قرب يمتلي. الـ' + total + ' صورة (' + mb(total) + ') ممكن تتبعت أخف — نفس الصور بأطول ضلع 1600، وحجمها يبقى حوالي عشر الحجم.';
+  el.classList.remove('hide');
+  const once = ev => {
+    const b = ev.target.closest('[data-light]'); if (!b) return;
+    el.classList.add('hide');
+    el.removeEventListener('click', once);
+    cb(b.getAttribute('data-light') || 'cancel');
+  };
+  el.addEventListener('click', once);
+}
+async function uploadBatch(files, p, taskId){
+  const list = Array.from(files || []).filter(Boolean);
+  if (!list.length || !p) return;
+  if (list.length > BATCH_MAX_FILES){ toast('أقصى عدد في المرة ' + BATCH_MAX_FILES + ' — اخترت ' + list.length); return; }
+  const big = list.filter(f => f.size > FILE_MAX_BYTES);
+  if (big.length){ toast('«' + big[0].name + '» أكبر من 50 ميجا'); return; }
+  let total = list.reduce((n, f) => n + (Number(f.size) || 0), 0);
+  if (total > BATCH_MAX_BYTES){ toast('المجموع ' + mb(total) + ' أكبر من الحد ' + mb(BATCH_MAX_BYTES) + ' — اقسمهم على مرتين'); return; }
+  let payload = list;
+  if (storageUsedBytes() + total > OFFER_BYTES){
+    const choice = await new Promise(res => askLight(list.length, res));
+    if (choice === 'cancel') return;
+    if (choice === 'light'){
+      payload = [];
+      for (const f of list) payload.push(kindOfMime(f.type, f.name) === 'image' ? await shrinkImage(f) : f);
+      total = payload.reduce((n, f) => n + (Number(f.size) || 0), 0);
+    }
+  }
+  const uid0 = await myUid();
+  if (!uid0){ toast('مش عارف أتأكد من الحساب — جرّب تاني'); return; }
+  /* the row exists before the first byte, so nothing he sent can vanish with a dropped connection */
+  const local = await insertMessage(p, { text: '', taskId: taskId || null,
+    data: { files: [], count: payload.length, filesDone: 0, uploading: true, light: payload !== list } });
+  if (!local) return;
+  const got = [];
+  const failed = [];
+  const failedFiles = [];
+  const save = async (final) => {
+    const data = { files: got.slice(), count: payload.length, filesDone: got.length,
+      uploading: !final, failed: failed.slice(), light: payload !== list };
+    local.files = got.slice(); local.count = payload.length; local.filesDone = got.length;
+    local.uploading = !final; local.failed = failed.slice();
+    try { await SB.from('messages').update({ data: data }).eq('id', local.id); } catch(e){}
+    try { convoRender(); } catch(e){}
+  };
+  let idx = 0;
+  const worker = async () => {
+    while (idx < payload.length){
+      const i = idx++;
+      const f = payload[i];
+      try {
+        const path = uid0 + '/' + Date.now() + '-' + safeName(f.name || ('file-' + i));
+        const up = await SB.storage.from(CHAT_BUCKET).upload(path, f, { contentType: f.type || 'application/octet-stream' });
+        if (up && up.error) throw new Error(up.error.message || 'upload failed');
+        got.push({ path: path, name: f.name || '', mime: f.type || '', size: f.size || 0, state: 'ok' });
+        if (got.length % 5 === 0 || got.length + failed.length === payload.length) await save(false);
+      } catch(e){ failed.push(f.name || ('ملف ' + (i + 1))); failedFiles.push(f); }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  /* the first file's own columns keep every older reader working */
+  if (got.length){
+    local.filePath = got[0].path; local.fileName = got[0].name; local.fileMime = got[0].mime; local.fileSize = got[0].size;
+    try { await SB.from('messages').update({ attachment_path: got[0].path, attachment_name: got[0].name,
+      attachment_mime: got[0].mime, attachment_size: got[0].size, data: { files: got.slice(), count: payload.length,
+      filesDone: got.length, uploading: false, failed: failed.slice(), light: payload !== list } }).eq('id', local.id); } catch(e){}
+  }
+  local._retry = failedFiles.slice();
+  await save(true);
+  if (failed.length) toast('وصل ' + got.length + ' من ' + payload.length + ' — الفاشل: ' + failed.slice(0, 3).join('، ') + (failed.length > 3 ? '…' : ''));
+}
+
 /* one row per attachment, written straight to the messages table so the new columns land */
 async function insertMessage(p, opts){
   opts = opts || {};
   const uid = await myUid();
   const row = {
-    id: uid_(), person_id: p.id, who: 'me', ts: new Date().toISOString(),
+    id: uid_(), person_id: p.id, who: opts.who || 'me', ts: new Date().toISOString(),
     body: opts.text || '', task_id: opts.taskId || null, title: null, data: opts.data || {},
     sender_id: uid || null
   };
@@ -9605,6 +9944,25 @@ $('#cv-send').addEventListener('click', convoSend);
     if (m && !m.contains(e.target)) msgMenuClose();
   }, true);
 })();
+$('#cv-open-list').addEventListener('click', () => listOpen());
+$('#cv-list-x').addEventListener('click', () => listClose());
+$('#cv-list').addEventListener('click', e => {
+  if (e.target.id === 'cv-list'){ listClose(); return; }
+  const b = e.target.closest('[data-goto-person],[data-goto-proj]');
+  if (!b) return;
+  listClose();
+  if (b.hasAttribute('data-goto-person')){
+    cvDept = null; cvProj = ''; cvNewProj = false;
+    cvPerson = b.getAttribute('data-goto-person');
+    convoRender();
+    return;
+  }
+  const who = b.getAttribute('data-goto-who');
+  if (who){ cvDept = null; cvPerson = who; }
+  cvProj = b.getAttribute('data-goto-proj') || '';
+  cvNewProj = false;
+  convoRender();
+});
 $('#cv-kind').addEventListener('click', e => {
   const b = e.target.closest('[data-kind]'); if (!b) return;
   cvKind = b.getAttribute('data-kind') || '';
@@ -9632,16 +9990,18 @@ $('#cv-sheet').addEventListener('click', e => {
   f.click();
 });
 $('#cv-file').addEventListener('change', async e => {
-  const f = e.target.files && e.target.files[0];
+  const fs = Array.from(e.target.files || []);
   const p = convoPeer();
-  if (!f || !p) return;
-  const btn = $('#cv-attach'); if (btn) btn.textContent = '…';
-  const info = await uploadChatFile(f);
-  if (btn) btn.textContent = '＋';
   e.target.value = '';
-  if (!info) return;
+  if (!fs.length || !p) return;
   const ft = (!cvDept && cvProj && cvProj !== '__general') ? cvProj : null;
-  await insertMessage(p, { file: info, text: '', taskId: ft });
+  /* one file keeps the old single-attachment shape; two or more become one row with the set */
+  if (fs.length === 1){
+    const info = await uploadChatFile(fs[0]);
+    if (info) await insertMessage(p, { file: info, text: '', taskId: ft });
+    return;
+  }
+  await uploadBatch(fs, p, ft);
 });
 $('#cv-newmsg').addEventListener('click', () => { threadBottom($('#cv-thread')); showNewPill(false); });
 $('#cv-thread').addEventListener('click', e => {
@@ -9653,6 +10013,7 @@ $('#cv-thread').addEventListener('click', e => {
   if (b.dataset.act === 'dact') delivAction(id, b.dataset.do);
   if (b.dataset.act === 'drej') delivReject(id);
   if (b.dataset.act === 'dsend') delivSendClient(id);
+  if (b.dataset.act === 'retry'){ retryFailed(id); return; }
   if (b.dataset.act === 'wkopen'){ WK_OPEN[id] = true; convoRender(); return; }
   if (b.dataset.act === 'wkclose'){ delete WK_OPEN[id]; convoRender(); return; }
   if (b.dataset.act === 'media'){

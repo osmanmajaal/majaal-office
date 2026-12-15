@@ -66,6 +66,11 @@
     const out = { insert: {}, update: {}, remove: {} };
     Object.keys(next).forEach(t => {
       out.insert[t] = []; out.update[t] = []; out.remove[t] = [];
+      /* MESSAGES ARE NOT SYNCED FROM MEMORY. Every message is written by one function (insertMessage) and
+         changed by one function (messageReview); this diff used to rewrite message rows from whatever the
+         page happened to hold, which could insert a message a second time and could overwrite a worker's
+         steps with a stale copy the moment the app saved anything else. */
+      if (t === 'messages') return;
       const before = new Map((prev[t] || []).map(r => [r.id, r]));
       const seen = new Set();
       (next[t] || []).forEach(row => {
