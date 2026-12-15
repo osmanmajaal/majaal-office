@@ -702,10 +702,6 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 #cv-thread .cv-typing .dots i:nth-child(2){animation-delay:.18s}
 #cv-thread .cv-typing .dots i:nth-child(3){animation-delay:.36s}
 @keyframes cvdot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:.9;transform:translateY(-2px)}}
-#cv-depts{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;border-bottom:1px solid var(--line);flex:0 0 auto;-webkit-overflow-scrolling:touch}
-#cv-depts .dp-av{width:20px;height:20px;border-radius:50%;object-fit:cover;object-position:center 28%;margin-inline-end:6px;vertical-align:-5px;border:1px solid rgba(230,182,76,.55)}
-.dp{flex:0 0 auto;border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:999px;padding:6px 11px;font:inherit;font-size:12px;white-space:nowrap}
-#cv-depts .dp.on{background:var(--gold);border-color:var(--gold);color:#20160a;font-weight:700}
 #cv-top{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 10px;border-bottom:1px solid var(--line)}
 #cv-top .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#0b1f3a;background:linear-gradient(150deg,#e6b64c,#c9932c)}
 #cv-top .who b{font-size:15px;display:block}
@@ -803,10 +799,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1714-v5merge36"></script>
-<script src="sync-core.js?v=mj-20261215-1714-v5merge36"></script>
-<script src="v5-core.js?v=mj-20261215-1714-v5merge36"></script>
-<script src="v5-ui.js?v=mj-20261215-1714-v5merge36"></script>
+<script src="supabase.js?v=mj-20261215-1718-v5merge37"></script>
+<script src="sync-core.js?v=mj-20261215-1718-v5merge37"></script>
+<script src="v5-core.js?v=mj-20261215-1718-v5merge37"></script>
+<script src="v5-ui.js?v=mj-20261215-1718-v5merge37"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -909,7 +905,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1714-v5merge36">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1718-v5merge37">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -934,7 +930,6 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
   <div id="ld-list"></div>
 </div>
 <div id="convo">
-  <div id="cv-depts"></div>
   <div id="cv-top">
     <div class="av" id="cv-av">&#1605;</div>
     <div class="who"><b id="cv-name">&#1575;&#1604;&#1605;&#1583;&#1610;&#1585;</b><small id="cv-role">&#1605;&#1583;&#1610;&#1585; &#1575;&#1604;&#1578;&#1588;&#1594;&#1610;&#1604;</small></div>
@@ -1450,7 +1445,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1714-v5merge36';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1718-v5merge37';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1527,7 +1522,6 @@ function assemble(pe, cl, ta, de, ms, of){
 }
 
 /* ---------- department shell: departments, their threads, who sits where, the training library ---------- */
-let cvDept = null;
 /* a conversation opened on one person from the today screen; null means the ops manager */
 let cvPerson = null;
 function convoPeer(){ return cvPerson ? P(cvPerson) : opsManager(); }
@@ -1782,7 +1776,6 @@ let __awaitAt = 0, __awaitKey = '';
 const AWAIT_LATE_MS = 45000;
 function convoKeyNow(){
   try {
-    if (cvDept) return 'dept:' + cvDept;
     const p = convoPeer(); return p ? 'p:' + p.id : '';
   } catch(e){ return ''; }
 }
@@ -1796,12 +1789,6 @@ function awaitState(){
 /* did the other side speak last? that is what ends the wait */
 function lastFromThem(key){
   try {
-    if (String(key).indexOf('dept:') === 0){
-      const d = (DB.depts || []).find(x => x.id === String(key).slice(5)); if (!d) return false;
-      const th = deptThread(d); const rows = th ? deptMsgs(th) : [];
-      const last = rows[rows.length - 1];
-      return !!(last && !convoIsMine(last));
-    }
     const p = convoPeer(); if (!p) return false;
     const list = convoMsgList(p); const last = list[list.length - 1];
     return !!(last && !convoIsMine(last));
@@ -1819,13 +1806,6 @@ let __lastEvent = Date.now();
 function threadWaiting(){
   try {
     if (!$('#convo') || !$('#convo').classList.contains('open')) return false;
-    const d = cvDept ? (DB.depts || []).find(x => x.id === cvDept) : null;
-    if (d){
-      const th = deptThread(d);
-      const rows = th ? deptMsgs(th) : [];
-      const last = rows[rows.length - 1];
-      return !!(last && convoIsMine(last));
-    }
     const list = convoMsgList(opsManager());
     const last = list[list.length - 1];
     return !!(last && convoIsMine(last));
@@ -7843,20 +7823,34 @@ function delivForMsg(m){
 let cvWS = '';                     /* '' = the workspace list is showing, not a chat */
 let listLevel = 1;                 /* the panel always opens on the workspaces, which is the level he named first */
 function wsList(){ return (DB.accounts || []).filter(a => a && a.id); }
+/* The home workspace is ONE row that says so: clients.data.workspace.home === true (the bridge writes
+   {"home": true, "key": "majaal"}). There is no name matching and no first-row fallback on purpose: filing a
+   message under a client because it happened to be row one is the silent wrong this whole afternoon was about.
+   If no row says it, the app says so and lets him pick. */
 function homeWS(){
   const list = wsList();
-  const h = list.find(a => a && a.data && a.data.home);
-  if (h) return h.id;
-  const named = list.find(a => a && String(a.name || '').indexOf('مجال') > -1);
-  if (named) return named.id;
-  return list.length ? list[0].id : '__home';
+  /* mapClient spreads the row's data onto the object, so data.workspace arrives as a.workspace. Both shapes are
+     read, because the row is the truth either way. */
+  const h = list.find(a => a && ((a.workspace && a.workspace.home) || (a.data && a.data.workspace && a.data.workspace.home)));
+  return h ? h.id : '';
+}
+function wsSet(){ return !!homeWS(); }
+function setHomeWS(id){
+  const a = wsList().find(x => x && x.id === id);
+  if (!a) return;
+  /* written where mapClient reads it, and the sync writer puts it back into the row's data.workspace */
+  a.workspace = { home: true, key: (a.workspace && a.workspace.key) || 'home' };
+  try { save(); } catch(e){}
+  cvWS = id;
+  convoRender();
+  toast('المكتب اتحدد: ' + (a.name || ''));
 }
 function wsName(id){
   const a = wsList().find(x => x && x.id === id);
   if (a) return a.name || 'مشروع';
   return id === '__home' ? 'مجال' : 'مشروع';
 }
-function wsOf(m){ return (m && m.workspace) || homeWS(); }
+function wsOf(m){ return (m && m.workspace) || homeWS() || ''; }
 function wsTasks(){ return (DB.tasks || []).filter(t => t && t.account === cvWS); }
 function wsUnread(id){
   let n = 0;
@@ -7912,7 +7906,9 @@ function projOf(m){
 }
 function convoList(p){
   const ws = cvWS || homeWS();
-  const all = convoMsgList(p).filter(m => wsOf(m) === ws);
+  /* no workspace set: the messages are shown unscoped and the screen says the office workspace is not set,
+     rather than guessing which one they belong to */
+  const all = ws ? convoMsgList(p).filter(m => wsOf(m) === ws) : convoMsgList(p);
   if (!cvProj) return all;
   if (cvProj === '__general') return all.filter(m => !projOf(m));
   return all.filter(m => projOf(m) === cvProj);
@@ -7930,7 +7926,7 @@ function taskStatusLabel(t){
   return hit ? hit.l : (t.status || '');
 }
 function projRailHTML(p){
-  if (cvDept || !p) return '';
+  if (!p) return '';
   const all = convoMsgList(p);
   const counts = {};
   let general = 0;
@@ -7992,7 +7988,7 @@ const KINDS = [
 let cvKind = '';
 function kindLabel(k){ const h = KINDS.find(x => x.k === k); return h ? h.l : ''; }
 function kindHTML(p){
-  if (cvDept || !p) return '';
+  if (!p) return '';
   return KINDS.map(x => '<button data-kind="' + x.k + '"' + (cvKind === x.k ? ' class="on' + (x.k ? '' : ' plain') + '"' : (x.k ? '' : ' class="plain"')) + '>' + x.l + '</button>').join('');
 }
 /* ===== the side panel: projects and chats, one tap each =====
@@ -8010,9 +8006,11 @@ function listBodyHTML(){
     list.forEach(a => {
       const n = wsUnread(a.id);
       const tcount = (DB.tasks || []).filter(t => t && t.account === a.id).length;
-      h += '<button class="cv-list-r" data-goto-ws="' + esc(a.id) + '">' +
-        '<span class="nm"><b>' + esc(a.name || 'مشروع') + '</b><i>' + tcount + ' تاسك</i></span>' +
+      const isHome = !!(a.workspace && a.workspace.home) || !!(a.data && a.data.workspace && a.data.workspace.home);
+      h += '<button class="cv-list-r' + (isHome ? ' on' : '') + '" data-goto-ws="' + esc(a.id) + '">' +
+        '<span class="nm"><b>' + esc(a.name || 'مشروع') + '</b><i>' + tcount + ' تاسك' + (isHome ? ' · مكتبك' : '') + '</i></span>' +
         (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
+      if (!wsSet()) h += '<button class="cv-list-r sethome" data-set-home="' + esc(a.id) + '">خليها مكتبي</button>';
     });
     return h;
   }
@@ -8023,7 +8021,7 @@ function listBodyHTML(){
   if (!(DB.people || []).length) h += '<div class="cv-list-e">مفيش فريق لسه</div>';
   (DB.people || []).forEach(p => {
     const n = unreadOf((p.chat || []).filter(m => wsOf(m) === cvWS));
-    const on = !cvDept && pid === p.id && !cvProj;
+    const on = pid === p.id && !cvProj;
     h += '<button class="cv-list-r' + (on ? ' on' : '') + '" data-goto-person="' + esc(p.id) + '">' +
       '<span class="nm"><b>' + esc(p.name) + '</b><i>' + esc((roleOf(p) || {}).label || '') + '</i></span>' +
       (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
@@ -8040,6 +8038,10 @@ function listBodyHTML(){
       (t.due ? ' · ' + esc(t.due) : '') + (t.status === 'done' ? ' · خلص' : '') + '</i></span>' +
       (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
   });
+  /* the leads screen used to open from the department board; that branch is gone, so it needs a door
+     in the panel or it becomes a page nobody can reach */
+  h += '<div class="cv-list-g">أدوات</div>';
+  h += '<button class="cv-list-r" data-open-leads="1"><span class="nm"><b>الليدز</b><i>كروت · اتصال بضغطة</i></span></button>';
   return h;
 }
 function listOpen(){
@@ -8072,10 +8074,15 @@ async function markRead(list){
 /* the composer says where the next message lands, before he types a word */
 function filingLine(p){
   const el = $('#cv-fileto'); if (!el) return;
-  if (cvDept || !p){ el.classList.add('hide'); el.textContent = ''; return; }
+  if (!p){ el.classList.add('hide'); el.textContent = ''; return; }
   const t = activeTask();
   el.classList.remove('hide');
-  if (t){ el.className = 'cv-fileto'; el.textContent = 'هتتحفظ في «' + (t.title || 'المشروع') + '»'; return; }
+  if (!cvWS && !wsSet()){
+    el.className = 'cv-fileto warn';
+    el.textContent = 'مكتبك مش متحدد — اختار المشروع من القائمة (☰)';
+    return;
+  }
+  if (t){ el.className = 'cv-fileto'; el.textContent = 'هتتحفظ في «' + (t.title || 'التاسك') + '»'; return; }
   /* inside «الكل» nothing is filed for him: it goes to عام, and he is told so before he sends */
   const all = convoMsgList(p), seen = convoList(p);
   const lastSeen = seen.length ? seen[seen.length - 1].ts : 0;
@@ -8348,62 +8355,6 @@ function meEmployeeId(){
   const p = (DB.people || []).find(x => x.name && u.name && x.name === u.name);
   return p ? p.id : null;
 }
-function deptBarHTML(){
-  let h = '<button class="dp' + (cvDept ? '' : ' on') + '" data-dept="">المدير</button>';
-  (DB.depts || []).forEach(d => {
-    const m = d.manager ? P(d.manager) : null;
-    const ps = portraitOf(m);
-    h += '<button class="dp' + (cvDept === d.id ? ' on' : '') + '" data-dept="' + esc(d.id) + '">' +
-      (ps ? '<img class="dp-av" src="' + ps + '" alt="">' : '') + esc(d.name) +
-      (m ? ' · ' + esc(String(m.name || '').split(' ')[0]) : '') + '</button>';
-  });
-  return h;
-}
-function deptThread(d){
-  const list = DB.threads || [];
-  if (!d) return null;
-  /* the bridge names a department thread 'th-' + department id and gives it kind 'dm',
-     so the id convention is the link; owner is the fallback, kind/id the legacy shape */
-  return list.find(x => x.id === 'th-' + d.id)
-      || (d.manager ? list.find(x => x.owner && x.owner === d.manager) : null)
-      || list.find(x => x.kind === d.id)
-      || list.find(x => x.id === d.id)
-      || null;
-}
-function deptMsgs(th){
-  if (!th) return [];
-  /* read through the thread's owner rather than the thread_id column: one render of one conversation,
-     and a row that somehow still has no thread id cannot vanish from the department view again */
-  const p = (DB.people || []).find(x => x && x.id === th.owner);
-  return p ? convoMsgList(p) : allMsgs().filter(m => m.threadId === th.id);
-}
-function allMsgs(){
-  const out = [];
-  (DB.people || []).forEach(p => (p.chat || []).forEach(m => out.push(m)));
-  return out.sort((a, b) => (a.ts || 0) - (b.ts || 0));
-}
-function deptThreadHTML(d){
-  const st = DB.threadsState || 'idle';
-  if (st === 'loading') return '<div class="empty"><b>بجيب المحادثة…</b>لحظة.</div>';
-  if (st === 'fail') return '<div class="empty"><b>مش قادر أفتح المحادثة</b>الثريد موجود في قاعدة البيانات بس القراءة فشلت — مش معناه إن القسم ساكت.' +
-    '<button class="btn" data-act="deptretry" style="margin-top:8px">جرّب تاني</button></div>';
-  const th = deptThread(d);
-  if (!th){
-    if (st !== 'ok') return '<div class="empty"><b>مش عارف حالة المحادثة</b>الثريدات لسه ما اتحمّلتش.</div>';
-    return '<div class="empty"><b>القسم ده لسه مفيش فيه محادثة</b>مفيش ثريد متسجل للقسم ده في قاعدة البيانات.</div>';
-  }
-  const rows = deptMsgs(th);
-  if (!rows.length) return '<div class="empty"><b>مفيش رسايل لسه</b>الثريد مفتوح وقرأته — مفيش رسالة واحدة فيه. أول رسالة تتبعت هنا هتظهر.</div>';
-  let h = '';
-  rows.forEach(m => {
-    const mine = convoIsMine(m);
-    const nm = mine ? (ME() ? ME().name : 'أنا') : (m.authorName || '');
-    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + '"><span class="who">' + esc(nm || '') + '</span>' +
-      esc(m.text || '') + '<span class="when">' + fmtClock(m.ts) + '</span></div>';
-  });
-  return h;
-}
-
 /* what a person is doing, only from rows that exist: their open task, a message of his they
    have not answered, and the last time they actually did something. No spinners, no guesses. */
 function personStateLine(p){
@@ -8420,73 +8371,10 @@ function personStateLine(p){
   if (last && last.ts) line += ' · آخر شغل: ' + fmtClock(last.ts);
   return line;
 }
-function deptBoardHTML(d){
-  const ppl = (DB.people || []).filter(p => (DB.deptOf || {})[p.id] === d.id);
-  const m = d.manager ? P(d.manager) : null;
-  let h = '<div class="bd-h"><b>' + esc(d.name) + '</b><span>' + ppl.length + ' في القسم' +
-    (m ? ' · المدير ' + esc(m.name) : '') + '</span></div>';
-  if (!ppl.length) h += '<div class="empty"><b>مفيش حد في القسم ده</b>لما حد يتسجل على القسم هيتحسب هنا.</div>';
-  ppl.slice().sort((a, b) => {
-    const oa = workState(a.id).open, ob = workState(b.id).open;
-    return ob - oa;
-  }).forEach(p => {
-    const w = workState(p.id);
-    const role = (roleOf(p)).short || '';
-    h += '<div class="bd-row" data-act="person" data-id="' + p.id + '">' +
-      '<div class="nm"><b>' + esc(p.name) + '</b><i>' + esc(role) + ' · ' + esc(personStateLine(p)) + '</i></div>' +
-      '<span class="bd-o">' + w.open + '</span><span class="bd-n">' + w.done + '</span></div>';
-  });
-  if (d.id === 'sales'){
-    h += '<div class="bd-h" style="margin-top:10px"><b>ليدز المبيعات</b><span>كروت · اتصال بضغطة</span></div>' +
-      '<button class="btn" data-act="leads" style="margin:2px 0 8px">افتح الليدز</button>';
-  }
-  if (d.id === 'hr'){
-    const t = DB.training || { items: [], assignments: [] };
-    h += '<div class="bd-h" style="margin-top:10px"><b>مكتبة التدريب</b><span>' + t.items.length + ' مادة</span></div>';
-    h += t.items.length
-      ? t.items.map(x => '<div class="bd-row"><div class="nm"><b>' + esc(x.title || 'مادة') + '</b><i>' + esc(x.kind || '') + '</i></div></div>').join('')
-      : '<div class="empty"><b>مفيش مواد تدريب متسجلة</b>لما تتحط مواد في المكتبة هتظهر هنا.</div>';
-    h += '<div class="bd-h" style="margin-top:10px"><b>تكليفات التدريب</b><span>' + t.assignments.length + ' تكليف</span></div>';
-    h += t.assignments.length
-      ? t.assignments.map(a => { const p = a.person ? P(a.person) : null;
-          return '<div class="bd-row"><div class="nm"><b>' + esc(p ? p.name : 'مش معروف') + '</b><i>' + esc(a.status || '') + '</i></div></div>'; }).join('')
-      : '<div class="empty"><b>مفيش تكليفات لسه</b>مفيش حد متكلف بتدريب لحد دلوقتي.</div>';
-  }
-  return h;
-}
 function convoRender(){
-  /* the strip across the top is gone: navigation is the side panel alone */
-  const bar = $('#cv-depts'); if (bar){ bar.innerHTML = ''; bar.style.display = 'none'; }
-  const d = cvDept ? (DB.depts || []).find(x => x.id === cvDept) : null;
+  /* navigation is the side panel alone: there is no department strip and no department thread */
   const nm = $('#cv-name'), rl = $('#cv-role'), av = $('#cv-av');
   const cp = $('#cv-composer');
-  if (d){
-    const m = d.manager ? P(d.manager) : null;
-    if (nm) nm.textContent = d.name;
-    if (rl) rl.textContent = m ? ('مدير القسم · ' + m.name) : 'قسم';
-    if (av){ av.textContent = String(d.name || '؟').trim().charAt(0); const s0 = portraitOf(m); if (s0){ av.style.backgroundImage = 'url("' + s0 + '")'; av.style.backgroundSize = 'cover'; av.style.backgroundPosition = 'center 28%'; av.textContent = ''; } else av.style.backgroundImage = ''; }
-    const th = $('#cv-thread');
-    if (th){
-      const wasBottom = nearBottom(th), grew = th.scrollHeight;
-      th.innerHTML = deptThreadHTML(d) + awaitHTML();
-      if (wasBottom){ threadBottom(th); showNewPill(false); }
-      else if (th.scrollHeight > grew) showNewPill(true);
-    }
-    const _dth = deptThread(d);
-    setStatus(_dth ? threadStatus(deptMsgs(_dth), m ? m.name : ('مدير ' + d.name)) : '');
-    const bd = $('#cv-board');
-    if (bd) bd.innerHTML = deptBoardHTML(d);
-    const dth = deptThread(d);
-    const canWrite = !!(dth && m);
-    if (cp) cp.style.display = canWrite ? '' : 'none';
-    const inp = $('#cv-in');
-    if (inp) inp.placeholder = m ? ('اكتب لـ' + m.name + ' — مدير ' + d.name) : 'اكتب لمدير القسم…';
-    const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = !canWrite;
-    const prd = $('#cv-proj'); if (prd){ prd.innerHTML = ''; prd.classList.add('hide'); }
-    const fld = $('#cv-fileto'); if (fld){ fld.classList.add('hide'); fld.textContent = ''; }
-    const krd = $('#cv-kind'); if (krd){ krd.innerHTML = ''; krd.classList.add('hide'); }
-    return;
-  }
   const p = convoPeer();
   /* a project that is not this person's task any more is not a place to stand */
   if (cvProj && cvProj !== '__general' && !(DB.tasks || []).some(t => t && t.id === cvProj && t.person === (p && p.id))) cvProj = '';
@@ -8520,8 +8408,7 @@ function convoRender(){
 function openConvo(personId){
   cvPerson = personId || null;
   cvProj = ''; cvNewProj = false;
-  if (!cvWS) cvWS = homeWS();
-  if (personId) cvDept = null;
+  if (!cvWS) cvWS = homeWS();   /* '' when the office workspace is not set: the screen says so */
   layerOpen($('#convo'), 'convo');
   convoRender();
   if (!DB.depts || !DB.depts.length) loadShell().then(() => convoRender());
@@ -8538,28 +8425,25 @@ async function convoSend(){
   const inp = $('#cv-in');
   const text = ((inp && inp.value) || '').trim();
   if (!text) return;
-  const dept = cvDept ? (DB.depts || []).find(x => x.id === cvDept) : null;
-  const dth = dept ? deptThread(dept) : null;
-  const p = dept ? (dept.manager ? P(dept.manager) : null) : convoPeer();
-  if (!p) { toast('مفيش مدير للقسم ده'); return; }
+  const p = convoPeer();
+  if (!p) { toast('مفيش محادثة مفتوحة'); return; }
   /* before anything is written: does this belong to another workspace? */
-  if (!dept){
-    const other = otherWSIn(text);
-    if (other){
-      const ans = await askWrongWS(other.name, wsName(cvWS || homeWS()));
-      if (ans === 'cancel') return;
-      if (ans === 'open'){ cvWS = other.id; cvProj = ''; convoRender(); return; }
-    }
+  const other = otherWSIn(text);
+  if (other){
+    const ans = await askWrongWS(other.name, wsName(cvWS || homeWS()));
+    if (ans === 'cancel') return;
+    if (ans === 'open'){ cvWS = other.id; cvProj = ''; convoRender(); return; }
   }
   if (inp) inp.value = '';
   awaitMark();                                  /* the screen says something before the network answers */
   /* where this message is filed is decided here, once, from the project he is standing in */
-  const fileTask = (dept || !cvProj || cvProj === '__general') ? null : cvProj;
-  const kindNow = dept ? '' : cvKind;
+  const fileTask = (!cvProj || cvProj === '__general') ? null : cvProj;
+  const kindNow = cvKind;
   const wsNow = cvWS || homeWS();
-  const dataNow = { workspace: wsNow };
+  const dataNow = {};
+  if (wsNow) dataNow.workspace = wsNow;      /* never a guessed workspace, and never an empty one written */
   if (kindNow) dataNow.kind = kindNow;
-  const sent = await insertMessage(p, { text: text, threadId: dth ? dth.id : '', taskId: fileTask, data: dataNow });
+  const sent = await insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow });
   if (!sent) { awaitClear(); if (inp) inp.value = text; toast('الرسالة مابعتتش — النص لسه عندك، جرّب تاني'); return; }
   /* the choice belongs to the message he just sent, not to the next one */
   if (cvKind){ cvKind = ''; convoRender(); }
@@ -8818,7 +8702,7 @@ async function shareChatFile(id){
     return { eg: eg, other: a.filter(v => eg.indexOf(v) < 0), all: eg.concat(a.filter(v => eg.indexOf(v) < 0)) };
   }
   function curPerson(){
-    try { const dept = cvDept ? (DB.depts || []).find(x => x.id === cvDept) : null; return dept ? (dept.manager ? P(dept.manager) : null) : opsManager(); } catch(e){ return null; }
+    try { return convoPeer() || opsManager(); } catch(e){ return null; }
   }
   /* a person's settings: what is stored on the employee record, or a fixed derived default so two people never sound alike */
   function settings(p){
@@ -9221,7 +9105,7 @@ async function shareChatFile(id){
     if (swReg || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return swReg;
     /* the version string is part of the URL, so a new sw.js is fetched and activated instead of a cached
        worker being run forever: a stale worker with no push listener is invisible from the page */
-    const SW_V = 'v3-20261215-1940';
+    const SW_V = 'v3-20261215-1728';
     try { swReg = await navigator.serviceWorker.register('sw.js?v=' + SW_V); } catch(e){
       try { swReg = await navigator.serviceWorker.register('sw.js'); } catch(e2){ swReg = null; }
     }
@@ -10022,14 +9906,6 @@ $('#leads').addEventListener('click', e => {
   if (e.target.id === 'ld-close') closeLeads();
 });
 $('#cv-newmsg').addEventListener('click', () => { threadBottom($('#cv-thread')); showNewPill(false); });
-$('#cv-thread').addEventListener('click', e => {
-  const b = e.target.closest('[data-act="deptretry"]');
-  if (b){ DB.threadsState = 'idle'; loadShell().then(() => convoRender()); }
-});
-$('#cv-depts').addEventListener('click', e => {
-  const b = e.target.closest('[data-dept]'); if (!b) return;
-  cvDept = b.dataset.dept || null; cvPerson = null; convoRender();
-});
 $('#cv-send').addEventListener('click', convoSend);
 /* the long press lives on the thread, one set of listeners, and it never cancels the click that opens
    things: a completed hold swallows the click that follows it, and nothing else does. */
@@ -10057,6 +9933,9 @@ $('#cv-open-list').addEventListener('click', () => listOpen());
 $('#cv-list-x').addEventListener('click', () => listClose());
 $('#cv-list').addEventListener('click', e => {
   if (e.target.id === 'cv-list'){ listClose(); return; }
+  const sh = e.target.closest('[data-set-home]');
+  if (sh){ setHomeWS(sh.getAttribute('data-set-home')); listLevel = 1; listOpen(); return; }
+  if (e.target.closest('[data-open-leads]')){ listClose(); openLeads(); return; }
   const w = e.target.closest('[data-goto-ws]');
   if (w){
     const id = w.getAttribute('data-goto-ws') || '';
@@ -10074,13 +9953,13 @@ $('#cv-list').addEventListener('click', e => {
   if (!b) return;
   listClose();
   if (b.hasAttribute('data-goto-person')){
-    cvDept = null; cvProj = ''; cvNewProj = false;
+    cvProj = ''; cvNewProj = false;
     cvPerson = b.getAttribute('data-goto-person');
     convoRender();
     return;
   }
   const who = b.getAttribute('data-goto-who');
-  if (who){ cvDept = null; cvPerson = who; }
+  if (who){ cvPerson = who; }
   cvProj = b.getAttribute('data-goto-proj') || '';
   cvNewProj = false;
   convoRender();
@@ -10121,7 +10000,7 @@ $('#cv-file').addEventListener('change', async e => {
   const p = convoPeer();
   e.target.value = '';
   if (!fs.length || !p) return;
-  const ft = (!cvDept && cvProj && cvProj !== '__general') ? cvProj : null;
+  const ft = (cvProj && cvProj !== '__general') ? cvProj : null;
   /* one file keeps the old single-attachment shape; two or more become one row with the set */
   if (fs.length === 1){
     const info = await uploadChatFile(fs[0]);
@@ -10204,9 +10083,8 @@ function recStop(cancel){
       const file = new File([blob], 'voice-' + Date.now() + '.' + ext, { type: type });
       const info = await uploadChatFile(file);
       if (!info){ toast('مش قادر أرفع التسجيل'); return; }
-      const d = cvDept ? (DB.depts || []).find(x => x.id === cvDept) : null;
-      const p = d ? (d.manager ? P(d.manager) : null) : opsManager();
-      const ftv = (!cvDept && cvProj && cvProj !== '__general') ? cvProj : null;
+      const p = convoPeer() || opsManager();
+      const ftv = (cvProj && cvProj !== '__general') ? cvProj : null;
       if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { dur: dur, transcript: REC_TX || '', kind: 'voice' } });
     } catch(e){ toast('التسجيل مابعتش — ' + ((e && e.message) || '')); }
     finally { REC_BUSY = false; REC_CH = []; }
