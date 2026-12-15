@@ -610,10 +610,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1600-v5merge12"></script>
-<script src="sync-core.js?v=mj-20261215-1600-v5merge12"></script>
-<script src="v5-core.js?v=mj-20261215-1600-v5merge12"></script>
-<script src="v5-ui.js?v=mj-20261215-1600-v5merge12"></script>
+<script src="supabase.js?v=mj-20261215-1615-v5merge13"></script>
+<script src="sync-core.js?v=mj-20261215-1615-v5merge13"></script>
+<script src="v5-core.js?v=mj-20261215-1615-v5merge13"></script>
+<script src="v5-ui.js?v=mj-20261215-1615-v5merge13"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -716,7 +716,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1600-v5merge12">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1615-v5merge13">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -982,8 +982,18 @@ const ROLE_KEYS = Object.keys(ROLES);
 function roleOf(p){
   const r = (p && ROLES[p.role]) || null;
   const ar = String((p && (p.role_ar || (p.data && p.data.role_ar))) || '').trim();
-  return { label: ar || (r && r.label) || 'فريق مجال', short: ar || (r && r.short) || 'فريق مجال',
-           color: (r && r.color) || 0x8899aa };
+  let label = ar || (r && r.label) || 'فريق مجال';
+  let short = ar || (r && r.short) || 'فريق مجال';
+  /* «manager» is a company-level key, and two people carry it. The one who manages a department is
+     that department's manager, not the company's: his title names the department. Same rule the old
+     person-row helper used, moved here so every screen gets it, not just the one that remembered. */
+  try {
+    if (!ar && p && p.role === 'manager' && p._dept && !isCompanyManager(p)){
+      const dn = deptName(p._dept);
+      if (dn){ label = 'مدير ' + dn; short = 'مدير ' + dn; }
+    }
+  } catch(e){}
+  return { label: label, short: short, color: (r && r.color) || 0x8899aa };
 }
 const STATUS = [ {k:'new', l:'جديد', c:'#8fa3bc'}, {k:'doing', l:'شغال', c:'#4f8df0'}, {k:'review', l:'مراجعة', c:'#7b6cf6'}, {k:'done', l:'خلص', c:'#2fbf71'} ];
 const PRIO = { 1:{l:'عالي', c:'p1'}, 2:{l:'متوسط', c:'p2'}, 3:{l:'عادي', c:'p3'} };
@@ -1209,7 +1219,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1600-v5merge12';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1615-v5merge13';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1340,6 +1350,7 @@ async function v5Boot(){
       portraitOf: portraitOf,
       /* the conversation opener lives in this script's scope, not on window: hand it over like the rest */
       openPerson: openConvo,
+      roleOf: roleOf,
       notes: async function(card){
         const ids = [card.design_id, card.content_id].filter(Boolean);
         if (!ids.length) return { ok: true, rows: [] };
