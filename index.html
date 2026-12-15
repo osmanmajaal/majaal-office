@@ -602,10 +602,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-1500-v5merge8"></script>
-<script src="sync-core.js?v=mj-20261215-1500-v5merge8"></script>
-<script src="v5-core.js?v=mj-20261215-1500-v5merge8"></script>
-<script src="v5-ui.js?v=mj-20261215-1500-v5merge8"></script>
+<script src="supabase.js?v=mj-20261215-1520-v5merge9"></script>
+<script src="sync-core.js?v=mj-20261215-1520-v5merge9"></script>
+<script src="v5-core.js?v=mj-20261215-1520-v5merge9"></script>
+<script src="v5-ui.js?v=mj-20261215-1520-v5merge9"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -708,7 +708,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-1500-v5merge8">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-1520-v5merge9">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1188,7 +1188,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-1500-v5merge8';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-1520-v5merge9';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1306,6 +1306,9 @@ async function v5Boot(){
   if (typeof V5UI === 'undefined') return;
   if (window.__V5){ try { window.__V5.refresh(); } catch(e){} return; }
   await v5LoadCards();
+  /* the departments table is what the v5 IA draws. The legacy shell only loaded it on demand, so the
+     new screens were reading an empty DB.depts and would have fallen back to ids. Load it before paint. */
+  if (!DB.depts || !DB.depts.length) { try { await loadShell(); } catch(e){} }
   try {
     window.__V5 = V5UI.mount({
       DB: () => DB, cards: () => V5_CARDS, me: () => ME(), isMine: convoIsMine, agency: DB.agency,
