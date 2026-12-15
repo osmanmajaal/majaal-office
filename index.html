@@ -889,8 +889,8 @@ const DESKS = [
   { id:'d-2',   x:-1.2, z:-1.6, rot:0,            room:'open'       },
   { id:'d-3',   x: 1.2, z:-1.6, rot:0,            room:'open'       },
   { id:'d-4',   x: 3.5, z:-1.6, rot:0,            room:'open'       },
-  { id:'d-5',   x: 0.0, z: 0.0, rot:Math.PI,      room:'open'       },
-  { id:'d-s2',  x:-3.5, z: 0.0, rot:0,            room:'open'       },
+  { id:'d-5',   x: 0.0, z:-2.20, rot:Math.PI,      room:'open'       },
+  { id:'d-s2',  x:-3.5, z: 1.6, rot:Math.PI,      room:'open'       },
   { id:'d-6',   x:-1.2, z: 1.6, rot:Math.PI,      room:'open'       },
   { id:'d-7',   x: 1.2, z: 1.6, rot:Math.PI,      room:'open'       }
 ];
@@ -1066,7 +1066,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-0448-64afd4';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-0951-78f12c';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1585,23 +1585,28 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-(function(){
+const SKY = (function(){
   const c = document.createElement('canvas'); c.width = 8; c.height = 256;
   const g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, '#050e1a'); gr.addColorStop(0.45, '#0a1e34'); gr.addColorStop(1, '#123049');
-  g.fillStyle = gr; g.fillRect(0, 0, 8, 256);
   const t = new THREE.CanvasTexture(c);
   if ('sRGBEncoding' in THREE) t.encoding = THREE.sRGBEncoding;
   scene.background = t;
+  function draw(top, mid, bot){
+    const gr = g.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, top); gr.addColorStop(0.45, mid); gr.addColorStop(1, bot);
+    g.fillStyle = gr; g.fillRect(0, 0, 8, 256);
+    t.needsUpdate = true;
+  }
+  draw('#050e1a', '#0a1e34', '#123049');
+  return { draw: draw };
 })();
 scene.fog = new THREE.Fog(0x0d2440, 56, 92);
 
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 200);
 
 /* ---------- lights ---------- */
-scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x171d28, 0.30));
-scene.add(new THREE.AmbientLight(0x223044, 0.10));
+const hemi = new THREE.HemisphereLight(0xcfe2ff, 0x171d28, 0.30); scene.add(hemi);
+const amb = new THREE.AmbientLight(0x223044, 0.10); scene.add(amb);
 const sun = new THREE.DirectionalLight(0xfff1d8, 0.98);
 sun.position.set(8, 17, 10);
 sun.castShadow = true;
@@ -1616,9 +1621,78 @@ sun.shadow.radius = 2.2;
 scene.add(sun);
 const fill = new THREE.DirectionalLight(0x9ec2ff, 0.22);
 fill.position.set(-11, 8, -9); scene.add(fill);
+const POINTS = [];
 [[6.9, 2.5, 4.8, 0xffd39a, 0.55, 11], [-6.8, 2.5, -5.0, 0xbcd6ff, 0.45, 10],
  [6.8, 2.4, 0.2, 0x9fe4d8, 0.35, 9]]
-  .forEach(l => { const p = new THREE.PointLight(l[3], l[4], l[5]); p.position.set(l[0], l[1], l[2]); scene.add(p); });
+  .forEach(l => {
+    const p = new THREE.PointLight(l[3], l[4], l[5]); p.position.set(l[0], l[1], l[2]);
+    p.userData.base = l[4]; POINTS.push(p); scene.add(p);
+  });
+
+/* ---------- Cairo time ----------
+   The room runs on Cairo's clock, not the device's: the lighting and the wall clock both read
+   the same source, so a phone set to another timezone still shows the office as it is in Cairo. */
+const CAIRO_TZ = 'Africa/Cairo';
+function cairoNow(){
+  const now = new Date();
+  try {
+    const t = o => new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: CAIRO_TZ }, o)).format(now);
+    const hour = Number(t({ hour: '2-digit', hourCycle: 'h23' }));
+    const min = Number(t({ minute: '2-digit' }));
+    const day = t({ day: '2-digit' }), mon = t({ month: '2-digit' }), year = t({ year: 'numeric' });
+    const wd = new Intl.DateTimeFormat('ar-EG', { timeZone: CAIRO_TZ, weekday: 'long' }).format(now);
+    return { hour: hour, min: min, day: day, mon: mon, year: year, wd: wd,
+      hours: hour + min / 60, dateKey: year + '-' + mon + '-' + day,
+      text: String(hour).padStart(2, '0') + ':' + String(min).padStart(2, '0') };
+  } catch (e) {
+    /* an old browser without timezone support still gets a clock, from the device */
+    return { hour: now.getHours(), min: now.getMinutes(), day: String(now.getDate()).padStart(2, '0'),
+      mon: String(now.getMonth() + 1).padStart(2, '0'), year: String(now.getFullYear()), wd: '',
+      hours: now.getHours() + now.getMinutes() / 60,
+      dateKey: now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate(),
+      text: String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') };
+  }
+}
+/* one curve for the whole day: sun colour and strength, fill light, and the fog that sets depth */
+const LIGHT_KEYS = [
+  { h: 0,  sun: 0x5f79ad, si: 0.06, hemi: 0.07, amb: 0.035, pl: 0.55, fog: 0x050a14, s1: 0x02040a, s2: 0x050a16, s3: 0x0a1220 },
+  { h: 5,  sun: 0x6b81b4, si: 0.10, hemi: 0.10, amb: 0.05,  pl: 0.60, fog: 0x081420, s1: 0x03060d, s2: 0x081220, s3: 0x0f1c2c },
+  { h: 7,  sun: 0xffd7a4, si: 0.62, hemi: 0.24, amb: 0.09,  pl: 0.80, fog: 0x2a4a5e, s1: 0x1a3048, s2: 0x3a6076, s3: 0x6a8a96 },
+  { h: 10, sun: 0xfff0d4, si: 0.98, hemi: 0.33, amb: 0.10,  pl: 0.92, fog: 0x2c5c85, s1: 0x1c3c5c, s2: 0x356b96, s3: 0x74a0bc },
+  { h: 13, sun: 0xfffaf0, si: 1.06, hemi: 0.37, amb: 0.11,  pl: 1.00, fog: 0x2f6a94, s1: 0x1f4468, s2: 0x3a78a4, s3: 0x82b0c8 },
+  { h: 16, sun: 0xffe9c4, si: 0.94, hemi: 0.32, amb: 0.10,  pl: 0.95, fog: 0x2b5c82, s1: 0x1d3e5c, s2: 0x356a92, s3: 0x769cb4 },
+  { h: 18, sun: 0xffa860, si: 0.58, hemi: 0.22, amb: 0.08,  pl: 0.85, fog: 0x53344a, s1: 0x2e1e34, s2: 0x6a3f52, s3: 0xb0706a },
+  { h: 20, sun: 0x8f7fb8, si: 0.20, hemi: 0.12, amb: 0.06,  pl: 0.68, fog: 0x141c2e, s1: 0x070a12, s2: 0x0e1626, s3: 0x1a2436 },
+  { h: 24, sun: 0x5f79ad, si: 0.06, hemi: 0.07, amb: 0.035, pl: 0.55, fog: 0x050a14, s1: 0x02040a, s2: 0x050a16, s3: 0x0a1220 }
+];
+const _cA = new THREE.Color(), _cB = new THREE.Color(), _cMix = new THREE.Color();
+function applyCairoLight(forceHour){
+  if (typeof forceHour !== 'number' && typeof window.__forcedHour === 'number') forceHour = window.__forcedHour;
+  let h = (typeof forceHour === 'number') ? forceHour : cairoNow().hours;
+  h = ((h % 24) + 24) % 24;
+  let a = LIGHT_KEYS[0], b = LIGHT_KEYS[LIGHT_KEYS.length - 1];
+  for (let i = 0; i < LIGHT_KEYS.length - 1; i++){
+    if (h >= LIGHT_KEYS[i].h && h <= LIGHT_KEYS[i + 1].h){ a = LIGHT_KEYS[i]; b = LIGHT_KEYS[i + 1]; break; }
+  }
+  const t = (b.h === a.h) ? 0 : (h - a.h) / (b.h - a.h);
+  _cA.setHex(a.sun); _cB.setHex(b.sun); _cMix.copy(_cA).lerp(_cB, t);
+  sun.color.copy(_cMix);
+  sun.intensity = a.si + (b.si - a.si) * t;
+  hemi.intensity = a.hemi + (b.hemi - a.hemi) * t;
+  amb.intensity = a.amb + (b.amb - a.amb) * t;
+  _cA.setHex(a.fog); _cB.setHex(b.fog); _cMix.copy(_cA).lerp(_cB, t);
+  if (scene.fog) scene.fog.color.copy(_cMix);
+  const pl = a.pl + (b.pl - a.pl) * t;
+  if (typeof POINTS !== 'undefined') POINTS.forEach(p => { p.intensity = p.userData.base * pl; });
+  if (typeof SKY !== 'undefined' && SKY && SKY.draw){
+    const mix = (x, y) => { _cA.setHex(x); _cB.setHex(y); return '#' + _cMix.copy(_cA).lerp(_cB, t).getHexString(); };
+    SKY.draw(mix(a.s1, b.s1), mix(a.s2, b.s2), mix(a.s3, b.s3));
+  }
+  window.__lightHour = h;
+}
+try { applyCairoLight(); } catch (e) {}
+/* a test hook: the hour can be forced so a screenshot can prove 9am and 11pm look different */
+window.__setHour = function(h){ try { window.__forcedHour = h; applyCairoLight(h); } catch (e) {} };
 
 /* ---------- materials ---------- */
 const MAT = {};
@@ -1862,6 +1936,38 @@ function mountArt(tex, w, h, x, y, z, ry, framed){
   p.position.z = 0.004; g.add(p);
   return g;
 }
+/* ---------- the wall clock: Cairo time and date, hung on the back wall ---------- */
+let WARD_DATE_KEY = cairoNow().dateKey;      /* the day the wardrobe is dressed for */
+const CLOCK = (function(){
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  if ('sRGBEncoding' in THREE) tex.encoding = THREE.sRGBEncoding;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  function draw(){
+    const t = cairoNow();
+    g.fillStyle = '#0c1e33'; g.fillRect(0, 0, 512, 512);
+    g.strokeStyle = 'rgba(230,182,76,.85)'; g.lineWidth = 9; g.strokeRect(16, 16, 480, 480);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'ltr';
+    g.fillStyle = '#e6b64c'; g.font = '900 156px ' + AR;
+    g.fillText(t.text, 256, 190);
+    g.fillStyle = '#dbe7f6'; g.font = '700 52px ' + AR;
+    g.fillText('القاهرة', 256, 300);
+    g.fillStyle = 'rgba(219,231,246,.82)'; g.font = '600 38px ' + AR;
+    g.fillText((t.wd ? t.wd + ' · ' : '') + t.day + '/' + t.mon + '/' + t.year, 256, 380);
+    tex.needsUpdate = true;
+    WARD_DATE_KEY = t.dateKey;
+    return t;
+  }
+  draw();
+  mountArt(tex, 0.92, 0.92, -1.86, 2.10, -6.955, 0, true);
+  return { redraw: draw, tex: tex };
+})();
+/* the clock, the light and the wardrobe all read the same tick */
+setInterval(function(){
+  try { CLOCK.redraw(); applyCairoLight(); } catch (e) {}
+}, 15000);
+
 const GOLD = '#e6b64c', BLUE = '#2f6fb8', LITE = '#dbe7f6';
 function artBg(g, w, h, a, b){
   const gr = g.createLinearGradient(0, 0, w * 0.3, h);
@@ -2614,6 +2720,36 @@ roomLight(ZN.accounts.x, ZN.accounts.z, 0xdbe8ff, 0.36, 7.0, 1.40, 0.85);
 plant(-2.02, 2.32, 0.90);
 plant(1.92, 2.32, 0.90);
 
+/* ---------- the research corner ----------
+   The north edge of the open floor, between the two plants: a work table with binders and a
+   low bookcase, where anyone with no task goes to read up on our own work and on the client
+   accounts. It is furniture on the floor, not a wall hanging, so nothing collides with the
+   screens on the back wall and the camera sees it from the front. */
+(function(){
+  const TZ = 2.18;                       /* table line, just inside the north edge */
+  box(1.60, 0.06, 0.60, 0x3c4a5c, 0, 0.74, TZ);
+  [[-0.72, TZ - 0.24], [0.72, TZ - 0.24], [-0.72, TZ + 0.24], [0.72, TZ + 0.24]].forEach(p => {
+    box(0.06, 0.72, 0.06, 0x2b3543, p[0], 0.36, p[1]);
+  });
+  /* binders standing on the table, a stack of paper: research at a glance */
+  const BIND = [0x2f6fb8, 0xe6b64c, 0x2fbf71, 0xc2503f, 0x7b6cf6, 0x3c8f8f];
+  for (let i = 0; i < 6; i++) box(0.09, 0.26, 0.20, BIND[i], -0.46 + i * 0.13, 0.90, TZ - 0.06);
+  box(0.36, 0.03, 0.26, 0xf1f4f8, 0.40, 0.79, TZ + 0.06);
+  box(0.30, 0.03, 0.22, 0xe8eef4, 0.40, 0.82, TZ + 0.08);
+  /* the bookcase behind the table, against the edge of the block */
+  box(1.70, 1.30, 0.32, 0x33404f, 0, 0.65, TZ + 0.44);
+  [0.32, 0.66, 1.00].forEach(y => box(1.62, 0.04, 0.30, 0x1f2833, 0, y, TZ + 0.44));
+  for (let r = 0; r < 3; r++){
+    for (let i = 0; i < 7; i++){
+      box(0.10, 0.22, 0.20, BIND[(r * 7 + i) % BIND.length], -0.62 + i * 0.20, 0.45 + r * 0.34, TZ + 0.44);
+    }
+  }
+  /* a stool, and the soft shadow that ties it to the floor */
+  cyl(0.17, 0.19, 0.42, 12, 0x2b3543, 0, 0.21, TZ - 0.62);
+  aoBlob(0, TZ, 2.0, 1.2, scene, 0.005);
+  aoBlob(0, TZ - 0.62, 0.7, 0.7, scene, 0.005);
+})();
+
 /* 9 · the band between the open block and the back wall (x -4.4..4.4, z -7..-2.6) had
         no floor finish at all and read as a hole behind the desks. It is not a
         department zone, so it gets the quiet back-corridor finish plus a water station,
@@ -2628,6 +2764,8 @@ plant(1.92, 2.32, 0.90);
   aoBlob(-1.30, -6.45, 0.8, 0.8, scene, 0.006);
   plant(-3.85, -6.35, 0.85);
   plant(3.85, -6.35, 0.85);
+
+  /* (the research corner now stands on the north edge of the open floor, built further down) */
 })();
 
 const deskObjects = {};
@@ -2847,6 +2985,16 @@ const WARDROBE = [
   { shirt: 0xeef2ec, outer: 0x3c4a63, trouser: 0x232b3d },
   { shirt: 0xf2e9ee, outer: 0x7a4a52, trouser: 0x2c3348 }
 ];
+/* which outfit a person wears on a given Cairo day: fixed by the person and the date */
+function wardIndexFor(id, key){
+  let h = 0; const str = String(id) + '|' + String(key);
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) & 0x7fffffff;
+  return h % WARDROBE.length;
+}
+/* walking: a pace that reads as a person crossing an office, not a jog */
+const WALK_SPEED = 0.80;      /* world units per second */
+const SWING_RATE = 4.15;      /* step cadence that matches that speed */
+
 function pm(x, y, z, sx, sy, sz, rx, ry, rz){
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0));
   return new THREE.Matrix4().compose(new THREE.Vector3(x || 0, y || 0, z || 0), q,
@@ -3123,6 +3271,10 @@ const NAV = (function(){
     const wj = add(-0.60, -2.90);
     link(w, wj); link(wj, spine[near(-0.60)]);
     refs.water = w;
+    /* research corner: the north edge of the open floor, between the two plants */
+    const rs = add(0, 1.72);
+    link(rs, spine[near(0)]);
+    refs.research = rs;
     /* meeting room: round the back of the block and in through the west door */
     const m1 = add(3.85, -1.60), m2 = add(4.30, -3.60), m3 = add(4.30, -6.30),
           m4 = add(5.30, -6.35), m5 = add(6.30, -5.60), m6 = add(6.70, -4.10);
@@ -3174,11 +3326,15 @@ const NAV = (function(){
   return { build: build, path: path, node: i => nodes[i], deskNode: () => deskNode,
     get water(){ return refs.water; }, get meeting(){ return refs.meeting; },
     get manager(){ return refs.manager; }, get hr(){ return refs.hr; },
-    get garage(){ return refs.garage || []; } };
+    get garage(){ return refs.garage || []; },
+    get research(){ return refs.research; } };
 })();
 
 /* debug hooks for the test harness */
-setTimeout(function(){ window.__nav = NAV; window.__motion = MOTION; window.__garage = GARAGE; }, 0);
+setTimeout(function(){ window.__nav = NAV; window.__motion = MOTION; window.__garage = GARAGE;
+  window.__chars = charObjects; window.__clock = function(){ return cairoNow(); };
+  window.__wardrobe = function(){ return { day: WARD_DATE_KEY, idx: Object.keys(charObjects).map(k => charObjects[k].wardI) }; };
+}, 0);
 
 /* ============================================================
    MOTION — five states, one scheduler, at most three movers.
@@ -3271,11 +3427,13 @@ const MOTION = {
           if (c.state !== 'desk' && c.state !== 'walk' && c.state !== 'board' && c.state !== 'away' && !c.path) this.goTo(c, c.backNode, 'desk');
         }
       }
-      /* --- wardrobe: the same person turns up in a different shirt another day --- */
-      c.wardT -= dt;
-      if (c.wardT <= 0){
-        c.wardT = 110 + Math.random() * 150;
-        c.wardI = ((c.wardI || 0) + 1) % WARDROBE.length;
+      /* --- wardrobe: one outfit per Cairo day ---
+         The outfit is picked from the person's id and the date, so the same person wears the same
+         clothes on every reload and every device, and the whole office changes at Cairo midnight. */
+      c.rest = Math.max(0, (c.rest || 0) - dt);
+      if (c.wardKey !== WARD_DATE_KEY){
+        c.wardKey = WARD_DATE_KEY;
+        c.wardI = wardIndexFor(ids[i], WARD_DATE_KEY);
         const w = WARDROBE[c.wardI];
         recolorTag(c.core, 'shirt', w.shirt);
         recolorTag(c.core, 'outer', w.outer);
@@ -3290,7 +3448,7 @@ const MOTION = {
         const target = c.path[c.pi];
         const dx = target.x - c.group.position.x, dz = target.z - c.group.position.z;
         const dist = Math.hypot(dx, dz);
-        const speed = 0.95 * dt;
+        const speed = WALK_SPEED * dt;
         if (dist <= speed){
           c.group.position.x = target.x; c.group.position.z = target.z;
           c.pi++;
@@ -3311,7 +3469,7 @@ const MOTION = {
           c.group.position.z += dz / dist * speed;
           c.heading = Math.atan2(-dx, -dz);   /* the model faces -z, so face the way we are going */
         }
-        c.swing += dt * 6.5;
+        c.swing += dt * SWING_RATE;
       }
       /* --- errand: board, drive out, and come back when the task or the clock says so --- */
       if (c.veh >= 0 && (c.state === 'board' || c.state === 'away')){
@@ -3376,6 +3534,17 @@ const MOTION = {
         c.sit.visible = false; c.stand.visible = true; c.walkA.visible = false; c.walkB.visible = false;
         c.armL.rotation.x = -0.95 + Math.sin(now * 0.0016 + c.phase) * 0.03;
         c.armR.rotation.x = -0.95 - Math.sin(now * 0.0016 + c.phase) * 0.03;
+        if (c.state === 'study'){
+          /* reading: hands up in front, a slow turn of the page every few seconds */
+          const read = Math.sin(now * 0.0013 + c.phase);
+          c.armL.rotation.x = -0.62 + read * 0.06;
+          c.armR.rotation.x = -0.62 - read * 0.06;
+          if (NAV.research != null){
+            const rn = NAV.node(NAV.research);
+            const a = Math.atan2(g2.position.x - rn.x, g2.position.z - (rn.z + 1.1));
+            g2.rotation.y += ((((a - g2.rotation.y) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 4);
+          }
+        }
         /* a conversation: both of them face each other, no two people staring at a wall */
         if (c.state === 'talk' && c.partner && charObjects[c.partner]){
           const o = charObjects[c.partner].group.position;
@@ -3391,11 +3560,14 @@ const MOTION = {
       if (this.movers < 3){
         const idle = ids.filter(id => {
           const c = charObjects[id];
-          return c.state === 'desk' && !c.working && !c.path;
+          return c.state === 'desk' && !c.working && !c.path && (c.rest || 0) <= 0 && id !== this.lastMover;
         });
+        const studying = ids.filter(id => charObjects[id].state === 'study').length;
         if (idle.length){
           const id = idle[Math.floor(Math.random() * idle.length)];
           const c = charObjects[id];
+          this.lastMover = id;                       /* never the same person twice running */
+          c.rest = 6 + Math.random() * 8;            /* and a pause before their next errand */
           const roll = Math.random();
           const bay = (typeof GARAGE !== 'undefined')
             ? GARAGE.bays.map((b, i) => i).filter(i => !GARAGE.bays[i].rider && !GARAGE.bays[i].dir && NAV.garage[i] != null)
@@ -3406,19 +3578,23 @@ const MOTION = {
             if (this.goTo(c, NAV.garage[vi], 'board')){
               GARAGE.bays[vi].rider = id; c.veh = vi; c.timer = 0.7;
             }
-          } else if (roll < 0.52 && idle.length > 1){
-            /* go and talk to someone */
-            const other = idle.filter(o => {
+          } else if (roll < 0.46 && idle.length > 1){
+            /* go and talk to someone: a random partner, so it is never the same pair */
+            const cands = idle.filter(o => {
               if (o === id) return false;
               const d = this.seats[o];
               return d && d.room === 'open';
-            })[0];
+            });
+            const other = cands.length ? cands[Math.floor(Math.random() * cands.length)] : null;
             const oc = charObjects[other];
             if (other && this.goTo(c, oc.backNode, 'talk')){
               c.partner = other; c.timer = 5 + Math.random() * 5;
               charObjects[other].turnTo = id;
             }
-          } else if (roll < 0.78){
+          } else if (roll < 0.76 && studying < 2 && NAV.research != null){
+            /* the research corner: reading up on our own work and on the clients we run */
+            if (this.goTo(c, NAV.research, 'study')) c.timer = 9 + Math.random() * 8;
+          } else if (roll < 0.89){
             if (this.goTo(c, NAV.water, 'stand')) c.timer = 4 + Math.random() * 4;
           } else {
             if (this.goTo(c, NAV.meeting, 'stand')) c.timer = 5 + Math.random() * 5;
@@ -3430,12 +3606,13 @@ const MOTION = {
     /* send standers home */
     for (let i = 0; i < ids.length; i++){
       const c = charObjects[ids[i]];
-      if ((c.state === 'stand' || c.state === 'talk') && !c.path){
+      if ((c.state === 'stand' || c.state === 'talk' || c.state === 'study') && !c.path){
         c.timer -= dt;
         if (c.timer <= 0 && this.movers < 3){
           const back = this.goTo(c, c.backNode, 'desk');
           if (back){
             c.timer = 0;
+            c.rest = 8 + Math.random() * 10;
             if (c.partner && charObjects[c.partner]) charObjects[c.partner].turnTo = null;
             c.partner = null;
           }
