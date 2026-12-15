@@ -504,6 +504,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 #cv-status{padding:0 12px 6px;font-size:11.5px;opacity:.62;min-height:14px}
 #cv-status.on{opacity:.82}
 #cv-thread .cv-typing{opacity:.86}
+.nt-ask{margin:10px 0 2px;padding:12px;border-radius:14px;background:rgba(230,182,76,.08);
+  border:1px solid rgba(230,182,76,.35)}
+.nt-ask p{margin:0 0 10px;font-size:12.5px;color:#f0e2c4}
+.nt-ask>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 /* a delivery gets room of its own: he said the deliveries look cramped among the ordinary bubbles */
 #cv-thread .cv-msg.cv-deliv{margin-top:22px;margin-bottom:22px;padding:12px 12px 10px;border-radius:18px;
   background:rgba(230,182,76,.055);border:1px solid rgba(230,182,76,.28);max-width:92%}
@@ -628,10 +632,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lrow em.wait{background:rgba(240,162,58,.16);color:#f7c37a}
 .lrow small{color:#8ea3bd;font-size:9.5px}
 </style>
-<script src="supabase.js?v=mj-20261215-2005-v5merge25"></script>
-<script src="sync-core.js?v=mj-20261215-2005-v5merge25"></script>
-<script src="v5-core.js?v=mj-20261215-2005-v5merge25"></script>
-<script src="v5-ui.js?v=mj-20261215-2005-v5merge25"></script>
+<script src="supabase.js?v=mj-20261215-2020-v5merge26"></script>
+<script src="sync-core.js?v=mj-20261215-2020-v5merge26"></script>
+<script src="v5-core.js?v=mj-20261215-2020-v5merge26"></script>
+<script src="v5-ui.js?v=mj-20261215-2020-v5merge26"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -734,7 +738,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-2005-v5merge25">
+<link rel="stylesheet" href="v5.css?v=mj-20261215-2020-v5merge26">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1239,7 +1243,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-2005-v5merge25';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261215-2020-v5merge26';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -8077,6 +8081,7 @@ async function shareChatFile(id){
   /* «جرّب الإشعار»: the honest version of a test. It makes sure the phone is subscribed, then asks the server
      half to send a real push if that sender exists; if it does not exist yet it says so instead of showing a
      local banner and calling that proof. */
+  let PUSH_ASK = false;
   async function testPush(){
     toast('بجرّب الجهاز…');
     const st = await ensurePushOnce();
@@ -8088,12 +8093,15 @@ async function shareChatFile(id){
       const reg = swReg || await ensureSW();
       if (reg && window.Notification && Notification.permission === 'granted'){
         await reg.showNotification('مجال أجنسي', {
-          body: 'تجربة: دي بتقول إن الجهاز بيستقبل إشعارات. الإرسال من السيرفر شغال ومتبني.',
-          tag: 'mj-test', lang: 'ar', dir: 'rtl', icon: 'icon192.png'
+          body: 'تجربة من التطبيق — لو شفتها قول آه.',
+          tag: 'mj-test', lang: 'ar', dir: 'rtl', icon: 'icon192.png', vibrate: [120, 60, 120]
         });
-        toast('الجهاز بيستقبل إشعارات');
+        /* showNotification resolving means the notification was CREATED, not that the phone displayed it.
+           So the app asks him instead of telling him: nothing in this flow claims success until he says he
+           saw it. */
+        PUSH_ASK = true; window.__pushAsk = true;
         renderList();
-        return 'device-ok';
+        return 'asked';
       }
       toast('مش قادر أعرض إشعار على الجهاز: ' + st);
     } catch(e){ toast('مش قادر أعرض إشعار: ' + ((e && e.message) || '')); }
@@ -8104,11 +8112,19 @@ async function shareChatFile(id){
 
   function renderList(){
     const st = pushState();
+    let localOk = ''; try { localOk = localStorage.getItem('mj-local-ok') || ''; } catch(e){}
     let h = '<div class="nt-push ' + st.k + '"><p>' + E(st.msg) + '</p>' +
+      (localOk === '0' ? '<p class="nt-why">الجهاز نفسه مبيظهرش الإشعارات: الإعدادات على الأندرويد هي المشكلة، مش السيرفر.</p>' : '') +
+      (localOk === '1' ? '<p class="nt-why">الجهاز بيعرض الإشعارات (اتأكدت إنت).</p>' : '') +
       (window.__pushState && window.__pushState !== 'ok' && window.__pushError ? '<p class="nt-why">' + E(window.__pushState + ' · ' + window.__pushError) + '</p>' : '') +
       (st.btn ? '<button class="nt-btn' + (st.k === 'ask' || st.retry ? '' : ' off') + '" data-ntact="' +
         (st.k === 'ask' ? 'enable' : (st.retry ? 'retrypush' : 'enable')) + '"' +
         (st.k === 'ask' || st.retry ? '' : ' disabled') + '>' + E(st.btn) + '</button>' : '') + '</div>';
+    if (PUSH_ASK){
+      h += '<div class="nt-ask"><p>بعتّ إشعار للتليفون دلوقتي — شوفته؟</p>' +
+        '<div><button class="nt-chip" data-ntact="pushyes">آه شوفته</button>' +
+        '<button class="nt-chip" data-ntact="pushno">لأ مفيش حاجة</button></div></div>';
+    }
     h += '<div class="nt-tools"><button class="nt-chip" data-ntact="trypush">جرّب الإشعار</button><button class="nt-chip" data-ntact="try" data-k="finished">جرّب صوت «خلّص»</button><button class="nt-chip" data-ntact="try" data-k="delivery">جرّب صوت «تسليم»</button>' +
          '<button class="nt-chip' + (muted() ? ' on' : '') + '" data-ntact="mute">' + (muted() ? 'الصوت مقفول' : 'الصوت شغّال') + '</button>' +
          '<button class="nt-chip" data-ntact="readall">علّم الكل مقروء</button></div>';
@@ -8234,6 +8250,10 @@ async function shareChatFile(id){
         if (a === 'enable') return enable();
         if (a === 'retrypush'){ toast('بجرّب التسجيل…'); return ensurePushOnce().then(st => { renderList(); toast(st === 'ok' ? 'اتسجل' : ('لسه: ' + st)); }); }
         if (a === 'trypush'){ return testPush(); }
+        if (a === 'pushyes'){ PUSH_ASK = false; window.__pushAsk = false; try { localStorage.setItem('mj-local-ok', '1'); } catch(e){}
+          toast('تمام، الجهاز بيعرض الإشعارات'); return renderList(); }
+        if (a === 'pushno'){ PUSH_ASK = false; window.__pushAsk = false; try { localStorage.setItem('mj-local-ok', '0'); } catch(e){}
+          toast('يبقى إشعارات التطبيق مقفولة من إعدادات الأندرويد'); return renderList(); }
         if (a === 'try'){ const ok = tone(b.getAttribute('data-k'), 'p-mj-cnt', true); if (!ok) toast('الجهاز لسه مسمحش بالصوت — اضغط تاني'); return; }
         if (a === 'mute'){ try { localStorage.setItem(MUTE, muted() ? '0' : '1'); } catch(e){} return renderList(); }
         if (a === 'readall'){ list.forEach(n => n.read = true); save(); badge(); return renderList(); }
