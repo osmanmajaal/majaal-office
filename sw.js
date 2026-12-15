@@ -8,14 +8,21 @@ self.addEventListener('push', function(e){
   var title = d.title || 'مجال أجنسي';
   e.waitUntil(self.registration.showNotification(title, {
     body: d.body || '', tag: d.tag || 'majaal', renotify: true, lang: 'ar', dir: 'rtl',
-    icon: 'icon192.png', badge: 'icon192.png', data: { url: d.url || './' }
+    icon: 'icon192.png', badge: 'icon192.png', data: { url: d.url || './', ref: d.ref || '', refKind: d.refKind || '' }
   }));
 });
 self.addEventListener('notificationclick', function(e){
   e.notification.close();
-  var url = (e.notification.data && e.notification.data.url) || './';
+  var dd = e.notification.data || {};
+  var url = dd.url || './';
+  if (dd.ref) url += (url.indexOf('?') < 0 ? '?' : '&') + 'open=' + encodeURIComponent((dd.refKind || 'task') + ':' + dd.ref);
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(list){
-    for (var i = 0; i < list.length; i++){ if ('focus' in list[i]) return list[i].focus(); }
+    for (var i = 0; i < list.length; i++){
+      if ('focus' in list[i]){
+        if (dd.ref) list[i].postMessage({ type: 'mj-open', ref: dd.ref, refKind: dd.refKind || 'task' });
+        return list[i].focus();
+      }
+    }
     return self.clients.openWindow(url);
   }));
 });
