@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-2200-v6cast90"></script>
-<script src="sync-core.js?v=mj-20261216-2200-v6cast90"></script>
-<script src="v5-core.js?v=mj-20261216-2200-v6cast90"></script>
-<script src="v5-ui.js?v=mj-20261216-2200-v6cast90"></script>
+<script src="supabase.js?v=mj-20261216-2315-v6cast91"></script>
+<script src="sync-core.js?v=mj-20261216-2315-v6cast91"></script>
+<script src="v5-core.js?v=mj-20261216-2315-v6cast91"></script>
+<script src="v5-ui.js?v=mj-20261216-2315-v6cast91"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-2200-v6cast90">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-2315-v6cast91">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1662,7 +1662,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-2200-v6cast90';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-2315-v6cast91';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3750,31 +3750,54 @@ function placeAll(){
      The sixteen plan seats are filled above. Anyone else on his list stands at the reception counter
      or the coffee bar first, then takes an overflow seat in the studios or the dev lab. With no login
      the list is empty and the scene is exactly the sixteen, which is what it does today. */
-  const taken = {};
-  Object.keys(charObjects).forEach(id => { const c = charObjects[id]; if (c.deskId) taken[c.deskId] = true; });
+  const taken = {}, takenBy = {};
+  Object.keys(charObjects).forEach(id => { const c = charObjects[id]; if (c.deskId){ taken[c.deskId] = true; takenBy[c.deskId] = c.name || id; } });
   const spare = (DB.people || []).filter(p => p && !charObjects[p.id]);
   const freeStations = STATIONS.filter(st => !taken[st.id]);
-  /* A COUNTER ROLE GOES TO ITS COUNTER. An unseated hire used to take whatever spare spot came first,
-     which put the receptionist at the bar. The role names the counter; anything else still takes the
-     first free spot, because a person the app cannot seat at all would vanish without a word. */
   const ROLE_STATION = { reception:'d-rcp', buffet:'d-buf' };
   const freeSeats = EXTRA_SEATS.filter(d => !taken[d.id]);
-  spare.forEach(p => {
+  /* WHO SITS WHERE. Three passes, strongest claim first, and the roster order cannot change the answer.
+     The old order was: the row's own desk, then the counter its role names, then the FIRST FREE COUNTER,
+     then an overflow seat — all in one pass over the list. That third step handed a counter to whoever
+     came first in the roster whatever their job, so the receptionist ended up on a studio bench half a
+     metre from a designer while a designer stood at reception. Measured on the shipped loop with three
+     rosters: with the benches full, the first spare took reception and the receptionist was dropped.
+       pass 1  a row that names a desk takes that desk;
+       pass 2  a row whose role names a counter takes that counter;
+       pass 3  everyone left takes a bench, and only when every bench is gone, a counter.
+     A row naming a desk somebody else already sits at is a CONFLICT, recorded in window.__seatConflicts
+     with both names and logged once: two people pointed at one chair is a fact about the roster, and
+     swallowing it is how the last two people went missing. A person who ends up with no seat at all is
+     recorded too, rather than dropped in silence. */
+  window.__seatConflicts = [];
+  const want = spare.map(p => {
+    const named = (p.deskId && deskOf(p.deskId)) ? p.deskId : '';
+    const st = ROLE_STATION[String(p.role || '').trim()] || '';
+    return { p: p, named: named, st: st, seat: null };
+  });
+  const note = function(o){ try { window.__seatConflicts.push(o); if (window.__seatConflicts.length <= 5) console.warn('[seats] ' + JSON.stringify(o)); } catch(e){} };
+  const claim = function(w, seat){
+    w.seat = seat; taken[seat.id] = true; takenBy[seat.id] = w.p.name || w.p.id;
+    const a = freeStations.findIndex(st => st.id === seat.id); if (a >= 0) freeStations.splice(a, 1);
+    const b = freeSeats.findIndex(d => d.id === seat.id); if (b >= 0) freeSeats.splice(b, 1);
+  };
+  want.forEach(w => {
+    if (!w.named) return;
+    if (!taken[w.named]) claim(w, deskOf(w.named));
+    else note({ kind:'desk-taken', person: w.p.name || w.p.id, id: w.p.id, wanted: w.named, held_by: takenBy[w.named] || 'someone' });
+  });
+  want.forEach(w => { if (!w.seat && w.st && !taken[w.st] && deskOf(w.st)) claim(w, deskOf(w.st)); });
+  want.forEach(w => {
+    if (w.seat) return;
     let seat = null;
-    /* somebody the list already pinned to a desk keeps that desk */
-    if (p.deskId && deskOf(p.deskId) && !taken[p.deskId]) seat = deskOf(p.deskId);
-    if (!seat){
-      const wantSt = ROLE_STATION[String(p.role || '').trim()];
-      if (wantSt && !taken[wantSt] && deskOf(wantSt)){
-        seat = deskOf(wantSt);
-        const si = freeStations.findIndex(st => st.id === wantSt);
-        if (si >= 0) freeStations.splice(si, 1);
-      }
-    }
-    if (!seat && freeStations.length) seat = freeStations.shift();
-    if (!seat && freeSeats.length) seat = freeSeats.shift();
+    if (freeSeats.length) seat = freeSeats.shift();
+    else if (freeStations.length) seat = freeStations.shift();
+    if (seat) claim(w, seat);
+    else note({ kind:'no-seat', person: w.p.name || w.p.id, id: w.p.id });
+  });
+  want.forEach(w => {
+    const p = w.p, seat = w.seat;
     if (!seat) return;
-    taken[seat.id] = true;
     const o = deskObjects[seat.id];
     if (o && o.empty){ o.empty.label.visible = false; o.empty.plus.visible = false; }
     buildCharacter(p, seat);
@@ -13291,8 +13314,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2200-v6cast90">
-<script src="mh-hire.js?v=mj-20261216-2200-v6cast90"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2315-v6cast91">
+<script src="mh-hire.js?v=mj-20261216-2315-v6cast91"></script>
 
 
 
@@ -13341,6 +13364,32 @@ const CAST = [
 ];
 const RIG = { height: 1.75, bodies: {}, ready: false, placed: [], errors: [] };
 window.__cast = RIG;
+/* THE WAIT IS SHOWN, NOT HIDDEN. The room comes up furnished in about a second and the real bodies
+   arrive 15-25 seconds later on a phone, because nineteen bodies (3.29 MB) are fetched in one batch and
+   nothing is attached until the last one lands. Until then the app's own placeholder figures stand in
+   their rest pose, which reads as a fault rather than a wait. One line, from before the first byte until
+   the last body is on, with the count as they land, and a different sentence at thirty seconds so a slow
+   connection is information instead of a mystery. It never covers the login screen and it never blocks a
+   tap. */
+const castLoad = (function(){
+  let el = null, done = false;
+  const mount = function(){ if (el || !document.body) return; el = document.createElement('div'); el.id = 'cast-load';
+    el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:112px;z-index:9996;'
+      + 'background:rgba(9,22,40,.94);color:#e8eef7;border:1px solid rgba(230,182,76,.55);'
+      + 'font:700 14px/1.7 system-ui,-apple-system,sans-serif;padding:10px 16px;border-radius:14px;'
+      + 'direction:rtl;text-align:center;pointer-events:none;max-width:88vw;display:none';
+    document.body.appendChild(el); };
+  const set = function(txt){ try { if (done) return; mount(); if (!el) return;
+      const lk = document.getElementById('lock');
+      /* the login screen owns the whole viewport; a line about the office behind it would be noise */
+      if (lk && lk.classList.contains('open')){ el.style.display = 'none'; return; }
+      el.textContent = txt; el.style.display = 'block'; } catch(e){} };
+  const end = function(){ try { done = true; if (el && el.parentNode) el.parentNode.removeChild(el); } catch(e){} };
+  return { set: set, end: end, isDone: function(){ return done; } };
+})();
+window.__castLoad = castLoad;
+castLoad.set('بنجهّز المكتب…');
+setTimeout(function(){ castLoad.set('بنجهّز المكتب… لسه بيحمّل، النت بطيء شوية.'); }, 30000);
 (async function(){
   try {
     const shim = await import('three');
@@ -13554,6 +13603,7 @@ window.__cast = RIG;
       /* the label the room shows is the table's name, never this table's shorthand */
       const label = nameOf[id] || String(name).trim();
       RIG.placed.push(label + ':' + id + ' via ' + (viaId || 'name'));
+      castLoad.set('بنجهّز المكتب… ' + mixers.length + ' من ' + CAST.length);
       if (!RIG.mats) RIG.mats = [];
       obj.traverse(mm => { if (mm.isMesh) RIG.mats.push(((mm.material && mm.material.name) || '?') + (mm.material && mm.material.map ? '+' : '-')); });
       }
@@ -13593,6 +13643,7 @@ window.__cast = RIG;
     window.__castNotice = syncNotice;
     syncNotice();
     RIG.ready = true;
+    castLoad.end();
     RIG.diag = mixers.slice(0,3).map(m => ({ n:m.name, st:(m.c&&m.c.state)||'?', sit:!!m.aS,
       wS: m.aS? m.aS.getEffectiveWeight() : -1, wW: m.aW? m.aW.getEffectiveWeight() : -1,
       tracks: m.aS? m.aS.getClip().tracks.length : 0, dur: m.aS? m.aS.getClip().duration : -1 }));
@@ -13766,6 +13817,9 @@ window.__cast = RIG;
   } catch (e){
     RIG.errors.push(String(e && e.message || e));
     try { console.error('cast failed', e); } catch(x){}
+    /* a failed cast must not leave the line up for ever saying it is still working */
+    try { castLoad.set('مش قادر أجهّز الناس دلوقتي — المكتب شغال من غيرهم.'); } catch(x2){}
+    setTimeout(function(){ try { castLoad.end(); } catch(x3){} }, 8000);
   }
 })();
 </script>
