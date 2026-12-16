@@ -1673,7 +1673,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-0715-v6cast111';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0745-v6cast112';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -8820,7 +8820,11 @@ async function inviteFlow(){
             '<div data-pid="' + esc(p.id) + '" data-name="' + esc(p.name) + '" class="iv-row" ' +
             'style="padding:11px 12px;border-radius:12px;background:#131c29;margin-bottom:7px;cursor:pointer">' +
             '<b style="font-size:14px;color:#eaf1f9">' + esc(p.name) + '</b>' +
-            '<span style="font-size:11.5px;color:#8fa2b8"> · ' + esc(p.role || '') + '</span></div>').join('') + '</div>'
+            /* THE JOB IN ARABIC, from the same labeller the plate and the row use — not the raw role_key.
+               An unknown key prints nothing rather than a wrong job (roleOf's own rule), and the separator
+               goes with it, so a person whose role the app does not know reads as a name, not as «· accadmin». */
+            (function(){ const rl = (roleOf(p) || {}).label || ''; return rl ? '<span style="font-size:11.5px;color:#8fa2b8"> · ' + esc(rl) + '</span>' : ''; })() +
+            '</div>').join('') + '</div>'
         : '<div style="padding:12px;border-radius:12px;background:#131c29;color:#9fb0c6;font-size:13px">' +
           'كل الناس الحقيقيين عندهم حسابات خلاص.</div>') +
       '<div id="iv-form" style="display:none;margin-top:12px">' +
@@ -10195,7 +10199,21 @@ function listBodyHTML(){
      IF NOBODY IS MARKED HUMAN the split is not drawn at all: a broken kind column would otherwise put the
      whole team under «موظفين المكتب» and show an empty human section, which reads as the app having lost
      his staff. The old single list is the safe degradation. */
-  const _ppl = (DB.people || []);
+  /* HE IS NOT IN HIS OWN LIST. «ازاي هبعت لنفسي اكيد لا». The signed-in person is named by the same identity
+     the rest of the app uses — myPersonId(), which is CURRENT.personId, read from profiles.employee_id at
+     sign-in — and never by an owner id or a name, because he renames things and a hardcoded id outlives its
+     truth. If the profile carries no employee_id nobody is excluded: showing one row too many is a smaller
+     fault than hiding the wrong person. */
+  const _mePid = (function(){
+    try { const a = myPersonId(); if (a) return a; } catch(e){}
+    try {
+      const c = ME(); if (!c) return '';
+      const row = (PROFILES || []).find(function(x){ return x && x.id === c.id; });
+      return row ? String(row.personId || '') : '';
+    } catch(e){ return ''; }
+  })();
+  const _allPpl = (DB.people || []);
+  const _ppl = _mePid ? _allPpl.filter(function(p){ return !(p && p.id === _mePid); }) : _allPpl.slice();
   const personRow = (p) => {
     const n = unreadOf((p.chat || []).filter(m => wsOf(m) === cvWS));
     const on = pid === p.id && !cvProj;
@@ -10203,20 +10221,57 @@ function listBodyHTML(){
       '<span class="nm"><b>' + esc(p.name) + '</b><i>' + esc((roleOf(p) || {}).label || '') + '</i></span>' +
       (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
   };
-  const _humans = _ppl.filter(isHumanPerson);
-  const _bots = _ppl.filter(p => !isHumanPerson(p));
-  if (!_ppl.length) h += '<div class="cv-list-e">مفيش فريق لسه</div>';
-  else if (!_humans.length){
-    h += '<div class="cv-list-g" style="padding-top:2px">المحادثات</div>';
-    _ppl.forEach(p => { h += personRow(p); });
-  } else {
-    h += '<div class="cv-list-g" style="padding-top:2px">الفريق الحقيقي · ' + _humans.length + '</div>';
-    _humans.forEach(p => { h += personRow(p); });
-    if (_humans.some(p => !(p.chat || []).length))
-      h += '<div class="cv-list-e">حساباتهم بتتعمل — أول ما يدخلوا هتلاقيهم هنا</div>';
-    h += '<div class="cv-list-g">موظفين المكتب · ' + _bots.length + '</div>';
-    if (!_bots.length) h += '<div class="cv-list-e">مفيش موظفين مكتب لسه</div>';
-    _bots.forEach(p => { h += personRow(p); });
+  /* ---------- الجديد فوق، وكل حاجة تانية تحت ----------
+     His rule in his words: «الرسائل الجديده ... تظهر فوق في مكان الرسائل لوحدها ولما ارد عليها تنزل تحت ...
+     اول لما افتحها واقراها حتى لو ما ردتش تنزل تحت». So the top section means «لسه ما شفتهوش» and NOT «ما
+     ردتش عليه»: reading is enough, and a conversation he answered stays up until he opens it.
+     SEEN IS A SERVER FACT, NOT A SCREEN ONE. It is messages.read_at, written by markRead() when a conversation
+     is OPENED (convoRender), and this function only reads it. That is the whole reason the section survives a
+     reload and the reason opening the app does not empty it: a list that marked things read as it drew itself
+     would clear the section the moment he looked at it.
+     ONE SECTION FOR EVERYONE: a real person and an office employee sit here together, because he asked for
+     «ايجنت اي ايجنت او موظف حقيقي» and a split here would hide half his new messages behind a heading. */
+  /* THE PROJECTION IS PERSON × WORKSPACE, which is what the badge on the row already counts: a message in
+     another project must not make him look unseen in the one he is standing in. The task axis of the
+     projection only exists inside a thread (projOf), and this list is never drawn inside one. */
+  const unseenOf = function(p){ return unreadOf((p.chat || []).filter(function(m){ return wsOf(m) === cvWS; })); };
+  /* newest first, by the newest unread message in that conversation: the thing that just landed is the thing
+     he opens, and a section sorted by anything else makes him hunt in it */
+  const newestUnread = function(p){
+    let t = 0;
+    (p.chat || []).forEach(function(m){
+      if (!m || m.who === 'me' || m.readAt || rxMine(m)) return;
+      if (wsOf(m) !== cvWS) return;
+      const at = Number(m.ts) || Date.parse(m.ts || '') || 0;
+      if (at > t) t = at;
+    });
+    return t;
+  };
+  const _new = _ppl.filter(function(p){ return unseenOf(p) > 0; })
+                   .sort(function(a, b){ return newestUnread(b) - newestUnread(a); });
+  const _rest = _ppl.filter(function(p){ return unseenOf(p) === 0; });
+  const _humans = _rest.filter(isHumanPerson);
+  const _bots = _rest.filter(function(p){ return !isHumanPerson(p); });
+  if (!_ppl.length) h += '<div class="cv-list-e">' + (_allPpl.length ? 'مفيش حد غيرك هنا لسه' : 'مفيش فريق لسه') + '</div>';
+  else {
+    if (_new.length){
+      h += '<div class="cv-list-g" style="padding-top:2px">جديد · ' + _new.length + '</div>';
+      _new.forEach(function(p){ h += personRow(p); });
+    }
+    if (!_humans.length){
+      if (_rest.length){
+        h += '<div class="cv-list-g">المحادثات</div>';
+        _rest.forEach(function(p){ h += personRow(p); });
+      }
+    } else {
+      h += '<div class="cv-list-g">الفريق الحقيقي · ' + _humans.length + '</div>';
+      _humans.forEach(function(p){ h += personRow(p); });
+      if (_humans.some(function(p){ return !(p.chat || []).length; }))
+        h += '<div class="cv-list-e">حساباتهم بتتعمل — أول ما يدخلوا هتلاقيهم هنا</div>';
+      h += '<div class="cv-list-g">موظفين المكتب · ' + _bots.length + '</div>';
+      if (!_bots.length) h += '<div class="cv-list-e">مفيش موظفين مكتب لسه</div>';
+      _bots.forEach(function(p){ h += personRow(p); });
+    }
   }
   h += '<div class="cv-list-g">التاسكات</div>';
   const ts = (DB.tasks || []).filter(t => t && t.account === cvWS);
@@ -10432,7 +10487,28 @@ function assignmentsBoardHTML(){
 }
 
 /* ---------- sales leads: cards, tap-to-call, real state only ---------- */
-let leadsState = { rows: null, pri: '', city: '', contact: '', q: '', busy: false };
+/* ===== THE ACTIVITY MAP =====
+   business_type in the table is 133 different strings across 173 rows: a chip per raw value is a wall, and
+   guessing two strings into one trade is how a pharmacy ends up in the furniture list. The bridge normalised
+   them into fourteen trades and this is that map as DATA — no business name appears anywhere in the code
+   below, and a string the map does not know is «غير مصنّف» rather than the nearest trade.
+   SOURCE: trade-map.json, sha256 10f6ecd8289c87a5d5f5d4c3a11aa99b3b3435a254859c7e0c0868fcf5d00649, 14 trades, 133 raw strings, rows sum 173. Copied verbatim;
+   when the map grows, it is a deliberate edit and a new build. */
+const TRADE_MAP = {"trades":[{"key":"cafe","ar":"كافيهات","rows":26,"raws":["كافيه","كافيه / بلياردو وبلاي ستيشن","كافيه / شيشة وحلويات","كافيه / قهوة","كافيه / قهوة مختصة","كافيه / كافيتيريا","كافيه / مطعم خفيف","كافيه روفتوب","كافيه وبيكري","كافيه وقهوة مختصة","كافيه وقهوة مختصة ومخبوزات","كافيه ولاونج","كافيه ومطعم","مطعم وكافيه"]},{"key":"restaurant","ar":"مطاعم","rows":20,"raws":["أكل شرقي ومشويات ووجبات بيتي","برجر وكريب وساندوتشات","شاورما سوري ومعجنات","شاورما ومعجنات سوري","فرايد تشيكن ووجبات سريعة","فطار شرقي وفول وطعمية وساندوتشات","كبدة ومخ وساندوتشات شعبية","مأكولات بحرية","مشويات وشاورما وفراخ وحواوشي","مشويات وكباب وكفتة وبرجر","مشويات وكبدة ومخ","مطعم","مطعم برجر وساندويتشات","مطعم سريع (بيتزا وكريب وفطير)","مطعم شاورما ومأكولات شامية","مطعم فرايد تشيكن","مطعم مشويات","مطعم مشويات وبيتزا","مطعم ومقهى"]},{"key":"bakery","ar":"مخابز وحلويات","rows":13,"raws":["آيس كريم / وافل","حلويات","حلويات شرقية وغربية","حلويات شرقية وكنافة وكاترينج","حلويات ودونتس","حلويات ومخبوزات","مخبز ومخبوزات","مخبز ومخبوزات لبنانية","مخبوزات","مخبوزات وحلويات"]},{"key":"fitness","ar":"رياضة ولياقة","rows":25,"raws":["أكاديمية سباحة (Sports & Recreation)","أكاديمية سباحة للأطفال (Athlete / Swimming)","أكاديمية/نادي كرة قدم للناشئين والبراعم","جيم","جيم / صالة لياقة بدنية (Gym/Physical Fitness Center)","جيم رجالي ونسائي","جيم نسائي","جيم نسائي / لياقة وكارديو (أول وأكبر صالة سيدات في الشروق حسب وصف الصفحة)","جيم نسائي وسبا","جيم وسبا","جيم وسبا وكروس فيت","جيم وصالة رياضة (أقسام رجالي ونسائي منفصلة)","جيم وصالة لياقة (Gym/Physical Fitness Center)","جيم وكروس فيت (Gym / CrossFit / Power Center)","جيم ومركز لياقة (Gymnastics Center / Fitness)","مركز لياقة للسيدات فقط (بِلاتس، باريه، سبينينج، سبا)","ملاعب بادل وحجز ملاعب (Padel Club)","نادي صحي رياضي متكامل (جيم + فيتنس + سباحة + ساونا)"]},{"key":"salon","ar":"صالونات ومراكز تجميل","rows":23,"raws":["سبا ومركز تجميل","صالون تجميل حريمي","صالون تجميل حريمي (شعر وعروس)","صالون تجميل حريمي وبشرة","صالون تجميل نسائي","صالون تجميل وسبا","صالون تجميل وعناية","صالون تجميل ومكياج","صالون رجالي وعناية بالبشرة","صالون شعر وأظافر ورموش","صالون شعر وتجميل","صالون شعر وتجميل نسائي","صالون شعر ومكياج وأظافر وسبا","صالون نسائي","مركز تجميل","مركز تجميل وعرايس"]},{"key":"barber","ar":"باربر شوب","rows":8,"raws":["باربر شوب","صالون حلاقة رجالي","صالون رجالي","صالون رجالي وحلاقة"]},{"key":"clinic","ar":"عيادات","rows":11,"raws":["بوليكلينيك أسنان وجلدية وتغذية","عيادة أسنان","عيادة أسنان تجميلية","عيادة أسنان وتجميل الوجه","عيادة أسنان وجلدية","عيادة تغذية وغدد صماء","عيادة جلدية وتجميل"]},{"key":"pharmacy","ar":"صيدليات","rows":2,"raws":["صيدلية وتوصيل"]},{"key":"realestate","ar":"عقارات","rows":10,"raws":["صفحة وساطة عقارية (بيع وشراء أراضٍ ومصانع وعقارات سكنية)","مكتب تسويق واستشارات عقارية (بيع وإيجار وحدات بالشروق)","مكتب وساطة عقارية (بيع وإيجار شقق وفيلات بالشروق)","مكتب وساطة عقارية (بيع وشراء وإيجار ومشاركات وتشطيبات)","مكتب وساطة عقارية (شقق وفيلات بالشروق)","مكتب وساطة عقارية وإدارة أملاك","مكتب وساطة واستثمار عقاري (بيع وإيجار شقق ومحلات)","مكتب وساطة واستثمار عقاري ومقاولات","مكتب وساطة وتسويق عقاري (بيع وإيجار شقق وأراضٍ)","مكتب وساطة وتمويل عقاري (شقق وفيلات بمدينتي)"]},{"key":"auto","ar":"سيارات وخدماتها","rows":12,"raws":["detailing وPDR وخدمات سيارات","كاوتش وبطاريات","كاوتش وبطاريات وخدمات سيارات","كاوتش وزيوت وبطاريات (خدمات سيارات)","مركز صيانة سيارات","مركز صيانة سيارات فارهة","مركز صيانة سيارات متكامل","معرض سيارات (بيع وشراء سيارات)","مغسلة سيارات وتلميع","مغسلة سيارات وتلميع (car care / detailing)","مغسلة وتلميع سيارات (detailing ونانو سيراميك)","مغسلة وصيانة سيارات وتلميع"]},{"key":"home","ar":"خدمات منزلية","rows":3,"raws":["خدمات تنظيف منازل وسجاد وانتريهات","نقل وتغليف أثاث","نقل ورفع أثاث (ونش)"]},{"key":"furniture","ar":"أثاث ومفروشات ومطابخ","rows":6,"raws":["محل ستائر وأقمشة تنجيد","معرض أثاث أوتليت","معرض أثاث دمياطي ومفروشات","معرض أثاث ومطابخ ودريسنج روم","معرض وتصنيع مطابخ","ملابس جاهزة رجالي/حريمي، ملابس محجبات، شنط مدرسية ومفروشات"]},{"key":"fashion","ar":"ملابس وأحذية","rows":9,"raws":["أحذية رجالي/حريمي/أطفال + شنط ترند","أحذية رياضية (كوتشيات ميرور/مستورد) + ملابس","ملابس أطفال (أولادي وبناتي) + شنط مدرسية وأحذية أطفال","ملابس أطفال (أولادي/بناتي)","ملابس استوكات رجالي/حريمي/أطفال وعبايات","ملابس حريمي (كاجوال/فورمال/سواريه)","ملابس حريمي تركي (فساتين وخروجات) + متجر أونلاين بغرفة عرض","ملابس رجالي (سبورت/كاجوال/ستريت وير)","ملابس وأحذية شبابي/رجالي (ترنجات، تيشيرتات، كوتشيات)"]},{"key":"education","ar":"حضانات وتعليم","rows":5,"raws":["حضانة / Preschool","حضانة أطفال","حضانة مونتيسوري / Preschool","مركز تعليمي / سنتر دروس"]}],"mapping":{"برجر وكريب وساندوتشات":"restaurant","مشويات وكبدة ومخ":"restaurant","أكل شرقي ومشويات ووجبات بيتي":"restaurant","شاورما ومعجنات سوري":"restaurant","مشويات وشاورما وفراخ وحواوشي":"restaurant","مأكولات بحرية":"restaurant","فرايد تشيكن ووجبات سريعة":"restaurant","شاورما سوري ومعجنات":"restaurant","فطار شرقي وفول وطعمية وساندوتشات":"restaurant","مشويات وكباب وكفتة وبرجر":"restaurant","كبدة ومخ وساندوتشات شعبية":"restaurant","كافيه / شيشة وحلويات":"cafe","آيس كريم / وافل":"bakery","كافيه / بلياردو وبلاي ستيشن":"cafe","مخبوزات":"bakery","كافيه":"cafe","مخبوزات وحلويات":"bakery","كافيه / قهوة مختصة":"cafe","كافيه / قهوة":"cafe","كافيه / مطعم خفيف":"cafe","كافيه ولاونج":"cafe","مطعم وكافيه":"cafe","كافيه وبيكري":"cafe","كافيه روفتوب":"cafe","مطعم برجر وساندويتشات":"restaurant","حلويات ودونتس":"bakery","كافيه ومطعم":"cafe","مطعم شاورما ومأكولات شامية":"restaurant","كافيه / كافيتيريا":"cafe","حلويات ومخبوزات":"bakery","مطعم مشويات":"restaurant","مطعم":"restaurant","مطعم سريع (بيتزا وكريب وفطير)":"restaurant","مطعم مشويات وبيتزا":"restaurant","أحذية رجالي/حريمي/أطفال + شنط ترند":"fashion","ملابس استوكات رجالي/حريمي/أطفال وعبايات":"fashion","ملابس وأحذية شبابي/رجالي (ترنجات، تيشيرتات، كوتشيات)":"fashion","ملابس جاهزة رجالي/حريمي، ملابس محجبات، شنط مدرسية ومفروشات":"furniture","ملابس رجالي (سبورت/كاجوال/ستريت وير)":"fashion","ملابس أطفال (أولادي وبناتي) + شنط مدرسية وأحذية أطفال":"fashion","ملابس حريمي تركي (فساتين وخروجات) + متجر أونلاين بغرفة عرض":"fashion","أحذية رياضية (كوتشيات ميرور/مستورد) + ملابس":"fashion","ملابس أطفال (أولادي/بناتي)":"fashion","ملابس حريمي (كاجوال/فورمال/سواريه)":"fashion","مكتب تسويق واستشارات عقارية (بيع وإيجار وحدات بالشروق)":"realestate","مكتب وساطة عقارية (بيع وشراء وإيجار ومشاركات وتشطيبات)":"realestate","مكتب وساطة وتسويق عقاري (بيع وإيجار شقق وأراضٍ)":"realestate","مكتب وساطة عقارية (بيع وإيجار شقق وفيلات بالشروق)":"realestate","مكتب وساطة واستثمار عقاري ومقاولات":"realestate","مكتب وساطة عقارية وإدارة أملاك":"realestate","مكتب وساطة وتمويل عقاري (شقق وفيلات بمدينتي)":"realestate","مكتب وساطة واستثمار عقاري (بيع وإيجار شقق ومحلات)":"realestate","مكتب وساطة عقارية (شقق وفيلات بالشروق)":"realestate","صفحة وساطة عقارية (بيع وشراء أراضٍ ومصانع وعقارات سكنية)":"realestate","كاوتش وبطاريات":"auto","مغسلة وتلميع سيارات (detailing ونانو سيراميك)":"auto","مركز صيانة سيارات":"auto","كاوتش وزيوت وبطاريات (خدمات سيارات)":"auto","كاوتش وبطاريات وخدمات سيارات":"auto","مغسلة وصيانة سيارات وتلميع":"auto","مغسلة سيارات وتلميع":"auto","مغسلة سيارات وتلميع (car care / detailing)":"auto","معرض سيارات (بيع وشراء سيارات)":"auto","مركز صيانة سيارات متكامل":"auto","detailing وPDR وخدمات سيارات":"auto","عيادة أسنان تجميلية":"clinic","صالون حلاقة رجالي":"barber","صالون تجميل حريمي":"salon","عيادة تغذية وغدد صماء":"clinic","عيادة أسنان":"clinic","صالون تجميل حريمي وبشرة":"salon","سبا ومركز تجميل":"salon","صالون تجميل حريمي (شعر وعروس)":"salon","ملاعب بادل وحجز ملاعب (Padel Club)":"fitness","جيم / صالة لياقة بدنية (Gym/Physical Fitness Center)":"fitness","جيم وصالة لياقة (Gym/Physical Fitness Center)":"fitness","أكاديمية/نادي كرة قدم للناشئين والبراعم":"fitness","جيم وكروس فيت (Gym / CrossFit / Power Center)":"fitness","جيم نسائي / لياقة وكارديو (أول وأكبر صالة سيدات في الشروق حسب وصف الصفحة)":"fitness","مركز لياقة للسيدات فقط (بِلاتس، باريه، سبينينج، سبا)":"fitness","أكاديمية سباحة (Sports & Recreation)":"fitness","جيم ومركز لياقة (Gymnastics Center / Fitness)":"fitness","أكاديمية سباحة للأطفال (Athlete / Swimming)":"fitness","نادي صحي رياضي متكامل (جيم + فيتنس + سباحة + ساونا)":"fitness","معرض أثاث ومطابخ ودريسنج روم":"furniture","محل ستائر وأقمشة تنجيد":"furniture","خدمات تنظيف منازل وسجاد وانتريهات":"home","نقل ورفع أثاث (ونش)":"home","نقل وتغليف أثاث":"home","معرض وتصنيع مطابخ":"furniture","حضانة مونتيسوري / Preschool":"education","مركز تعليمي / سنتر دروس":"education","حضانة / Preschool":"education","معرض أثاث دمياطي ومفروشات":"furniture","كافيه وقهوة مختصة ومخبوزات":"cafe","جيم وصالة رياضة (أقسام رجالي ونسائي منفصلة)":"fitness","صالون شعر وتجميل نسائي":"salon","جيم نسائي وسبا":"fitness","صالون تجميل ومكياج":"salon","صالون شعر ومكياج وأظافر وسبا":"salon","صالون تجميل نسائي":"salon","صالون تجميل وعناية":"salon","جيم نسائي":"fitness","صالون شعر وتجميل":"salon","صالون شعر وأظافر ورموش":"salon","مركز تجميل":"salon","مركز تجميل وعرايس":"salon","صالون نسائي":"salon","حلويات شرقية وغربية":"bakery","حضانة أطفال":"education","حلويات شرقية وكنافة وكاترينج":"bakery","صالون رجالي وحلاقة":"barber","باربر شوب":"barber","صالون رجالي وعناية بالبشرة":"salon","مطعم ومقهى":"restaurant","مخبز ومخبوزات":"bakery","صالون رجالي":"barber","حلويات":"bakery","عيادة جلدية وتجميل":"clinic","بوليكلينيك أسنان وجلدية وتغذية":"clinic","مخبز ومخبوزات لبنانية":"bakery","جيم رجالي ونسائي":"fitness","جيم وسبا":"fitness","جيم وسبا وكروس فيت":"fitness","جيم":"fitness","كافيه وقهوة مختصة":"cafe","مطعم فرايد تشيكن":"restaurant","صيدلية وتوصيل":"pharmacy","عيادة أسنان وجلدية":"clinic","عيادة أسنان وتجميل الوجه":"clinic","معرض أثاث أوتليت":"furniture","صالون تجميل وسبا":"salon","مركز صيانة سيارات فارهة":"auto"}};
+function leadTradeKey(l){
+  const bt = String((l && l.business_type) || '').trim();
+  const m = (TRADE_MAP && TRADE_MAP.mapping) || {};
+  return bt && m[bt] ? String(m[bt]) : '';
+}
+function leadTradeLabel(l){
+  const k = leadTradeKey(l);
+  const t = k ? ((TRADE_MAP && TRADE_MAP.trades) || []).find(function(x){ return x && x.key === k; }) : null;
+  return t ? t.ar : 'غير مصنّف';
+}
+function leadsUnmapped(){
+  return (leadsState.rows || []).filter(function(l){ return l && !leadTradeKey(l); }).length;
+}
+let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeAll: false, q: '', busy: false };
 async function loadLeads(){
   try {
     const r = await SB.from('leads').select('*');
@@ -10466,6 +10542,10 @@ function leadsFiltered(){
     if (leadsState.city && (l.city || '').trim() !== leadsState.city) return false;
     if (leadsState.contact === 'yes' && !leadContacted(l)) return false;
     if (leadsState.contact === 'no' && leadContacted(l)) return false;
+    /* the trade filter reads the map, never the string: an unmapped row is reachable only under «غير مصنّف»,
+       which is the honest place for it and the reason he can see the map needs an edit */
+    if (leadsState.trade === '__unmapped'){ if (leadTradeKey(l)) return false; }
+    else if (leadsState.trade && leadTradeKey(l) !== leadsState.trade) return false;
     return true;
   });
 }
@@ -10484,6 +10564,21 @@ function leadsFiltersHTML(){
   h += row('الأولوية', chip('pri', '', 'الكل') + ['A','B','C'].map(p => chip('pri', p, p)).join(''));
   h += row('المنطقة', chip('city', '', 'كل المناطق') + leadsCities().map(c => chip('city', c, c)).join(''));
   h += row('التواصل', chip('contact', '', 'الكل') + chip('contact', 'no', 'لسه متصلناش') + chip('contact', 'yes', 'اتصلنا'));
+  /* ---------- النشاط ----------
+     Fourteen chips do not fit across his phone, so the eight biggest are shown and the rest wait behind
+     «كل الأنشطة». They are NOT merged to save space: a pharmacy, a moving company and a furniture showroom
+     get three different messages from us. «غير مصنّف» appears only when a row actually is unmapped. */
+  const trades = (TRADE_MAP && Array.isArray(TRADE_MAP.trades)) ? TRADE_MAP.trades.slice() : [];
+  if (trades.length){
+    const byRows = trades.sort(function(a,b){ return (b.rows||0) - (a.rows||0); });
+    const shown = leadsState.tradeAll ? byRows : byRows.slice(0, 8);
+    h += row('النشاط', chip('trade', '', 'الكل') + shown.map(function(t){ return chip('trade', t.key, t.ar); }).join('') +
+      (byRows.length > 8
+        ? '<button class="lf' + (leadsState.tradeAll ? ' on' : '') + '" data-trade-all="1">' +
+          (leadsState.tradeAll ? 'أقل' : 'كل الأنشطة') + '</button>'
+        : '') +
+      (leadsUnmapped() ? chip('trade', '__unmapped', 'غير مصنّف') : ''));
+  }
   return h;
 }
 
@@ -10569,7 +10664,7 @@ function leadCardHTML(l){
     ? '<button data-waundo="' + esc(l.id) + '" style="background:transparent;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:3px 9px;font-size:11.5px;margin-inline-start:6px;cursor:pointer">ترجيع</button>'
     : '';
   return '<div class="ld-card" data-lead="' + esc(l.id) + '">' +
-    '<div class="ld-h"><div class="nm"><b>' + esc(l.name || '') + '</b><i>' + esc([l.business_type, l.city].filter(Boolean).join(' · ')) + '</i></div>' +
+    '<div class="ld-h"><div class="nm"><b>' + esc(l.name || '') + '</b><i>' + esc([leadTradeKey(l) ? l.business_type : (String(l.business_type || '').trim() ? 'غير مصنّف · ' + l.business_type : ''), l.city].filter(Boolean).join(' · ')) + '</i></div>' +
     (pri ? '<span class="ld-pri ' + esc(pri) + '">' + esc(pri) + '</span>' : '') + '</div>' +
     (tel ? '<a class="ld-call" href="tel:' + esc(tel) + '">اتصل · ' + esc(l.phone || '') + '</a>' : '<div class="ld-call" style="background:transparent;border:1px solid var(--line);color:var(--tx)">مفيش رقم</div>') +
     '<div class="ld-acts">' +
@@ -12587,6 +12682,8 @@ $('#leads').addEventListener('click', e => {
   if (wa){ leadMarkWhatsApp(wa.dataset.wa); return; }
   const un = e.target.closest('[data-waundo]');
   if (un){ leadMarkWhatsApp(un.dataset.waundo, { undo: true }); return; }
+  const ta = e.target.closest('[data-trade-all]');
+  if (ta){ leadsState.tradeAll = !leadsState.tradeAll; leadsRender(); return; }
   const f = e.target.closest('[data-lf]');
   if (f){ leadsState[f.dataset.lf] = f.dataset.v || ''; leadsRender(); return; }
   const m = e.target.closest('[data-lm]');
