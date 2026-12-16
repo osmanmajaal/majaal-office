@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-2030-v6cast86"></script>
-<script src="sync-core.js?v=mj-20261216-2030-v6cast86"></script>
-<script src="v5-core.js?v=mj-20261216-2030-v6cast86"></script>
-<script src="v5-ui.js?v=mj-20261216-2030-v6cast86"></script>
+<script src="supabase.js?v=mj-20261216-2100-v6cast87"></script>
+<script src="sync-core.js?v=mj-20261216-2100-v6cast87"></script>
+<script src="v5-core.js?v=mj-20261216-2100-v6cast87"></script>
+<script src="v5-ui.js?v=mj-20261216-2100-v6cast87"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-2030-v6cast86">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-2100-v6cast87">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1662,7 +1662,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-2030-v6cast86';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-2100-v6cast87';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4021,11 +4021,20 @@ const HEAD_MOUNT = new THREE.Vector3(0, 0.9834, 0.005);
    The socket is a bare Object3D named headMount at this point, -Z forward, +Y up; a replacement head
    parents to it at local (0,0,0) and may rotate about it freely. The placeholder head below is built
    to their box: 180 wide, 211 tall chin to crown, ~196 deep, rescaled from the older skull. */
-const SWING_RATE = 2.30;      /* step cadence matched to the ground speed, so the legs never moonwalk */
+/* STEP CADENCE, DERIVED FROM THE GROUND SPEED RATHER THAN TUNED BY EYE.
+   One full swing cycle is 2*PI of c.swing and covers one stride, two steps. A relaxed office walk of
+   0.9 m/s at a 1.1 m stride is 0.82 strides a second, so the cycle runs at 2*PI*0.82 = 5.14 rad/s. The
+   old 2.30 described a 2.5 m stride, which is why the legs and the floor disagreed. */
+const STRIDE_M = 1.1;
+const SWING_RATE = 2 * Math.PI * (0.9 / STRIDE_M);   /* 5.14 rad/s at 0.9 m/s */
 /* metres per second along a character's path. This name was USED inside tick() and declared nowhere in
    the file, so the first frame in which a character walked threw a ReferenceError, the frame loop
    stopped, and the office froze with nothing on screen to say why. */
-const WALK_SPEED = 0.9;
+/* PACING, FROM THE ROOM'S OWN SCALE. The desk top in this scene measures 1.60 x 0.82 with its surface at
+   0.735, and a standing figure 1.66 tall, so one world unit is one metre. A person crossing one desk
+   width in 1.8 seconds is walking at 1.6 / 1.8 = 0.89 m/s: a relaxed pace across an office, not a stride
+   down a street. That is where 0.9 comes from instead of from a guess. */
+const WALK_SPEED = 1.6 / 1.8;
 
 function pm(x, y, z, sx, sy, sz, rx, ry, rz){
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0));
@@ -12252,7 +12261,13 @@ function tick(){
   wallArtFade();
   /* the merged character is animated by MOTION.tick above; the old torso/head breathing
      loop belonged to the replaced buildCharacter and has no parts to drive */
-  if (typeof MOTION !== 'undefined') MOTION.tick(dt, nowMs);
+  /* MILLISECONDS ARE NOT METRES, AND THEY ARE NOT SECONDS EITHER. `dt` above is milliseconds, clamped at
+     50. MOTION multiplies it straight into distance and into the errand timer, so every figure advanced a
+     whole nav node per frame and the errand that should come every 60-90 seconds came every couple of
+     seconds. The walk speed was therefore the node spacing times the frame rate: 30 to 60 metres a second
+     on a phone, which is exactly the «سريعة جدا جدا جدا» he reported, and no constant could fix it.
+     Handing MOTION seconds makes both the distance and the clock mean what they say at any frame rate. */
+  if (typeof MOTION !== 'undefined') MOTION.tick(dt / 1000, nowMs);
   /* the chip goes away only if HE zooms back out after arriving, never during the flight in */
   if (zoneChip.style.display !== 'none' && camState.radius > 13 && performance.now() - zoneShownAt > 1600) zoneChip.style.display = 'none';
   const mapMode = camState.phi < 0.42;
@@ -13276,8 +13291,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2030-v6cast86">
-<script src="mh-hire.js?v=mj-20261216-2030-v6cast86"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2100-v6cast87">
+<script src="mh-hire.js?v=mj-20261216-2100-v6cast87"></script>
 
 
 
