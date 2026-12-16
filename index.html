@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-0930-v6cast72"></script>
-<script src="sync-core.js?v=mj-20261216-0930-v6cast72"></script>
-<script src="v5-core.js?v=mj-20261216-0930-v6cast72"></script>
-<script src="v5-ui.js?v=mj-20261216-0930-v6cast72"></script>
+<script src="supabase.js?v=mj-20261216-0950-v6cast73"></script>
+<script src="sync-core.js?v=mj-20261216-0950-v6cast73"></script>
+<script src="v5-core.js?v=mj-20261216-0950-v6cast73"></script>
+<script src="v5-ui.js?v=mj-20261216-0950-v6cast73"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-0930-v6cast72">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-0950-v6cast73">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1623,7 +1623,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-0930-v6cast72';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0950-v6cast73';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -12934,8 +12934,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0930-v6cast72">
-<script src="mh-hire.js?v=mj-20261216-0930-v6cast72"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0950-v6cast73">
+<script src="mh-hire.js?v=mj-20261216-0950-v6cast73"></script>
 
 
 
@@ -13282,10 +13282,47 @@ window.__cast = RIG;
        upper arm's quaternion ranges about 1.04 per component across its keys), so the motion was there
        and the playback was slow. Clamped so a stalled tab does not teleport a body across its cycle. */
     let lastMixT = performance.now();
+    /* THE MIXER LIST REPAIRS ITSELF, because nothing else in the app would ever notice the one fault
+       that leaves a person frozen for the rest of the session: a body worn on a live group whose mixer
+       entry is gone. The prune in attachAll removes entries whose group has left the scene, which is
+       right, but if a rebuild ever leaves the mark on a group that survived, the entry is gone and the
+       attach pass skips that character for ever because __castBody is set — a photograph with no error
+       anywhere. Once a second, not on the frame path, this walks the live characters and checks the one
+       condition that matters: is this body the root of a mixer that is actually in the list. If not, the
+       orphan is lifted out, the mark cleared, and the app's own attach pass runs again, which rebuilds
+       body, height, yaw and mixer by the normal route rather than by a second copy of that code. */
+    let lastRepairT = 0;
+    const repairMixers = function(now){
+      try {
+        const chars = window.__chars || {};
+        const driven = {};
+        for (const m of mixers){
+          if (!m || !m.id || !m.mx || !m.c || !m.c.__castBody) continue;
+          try { if (m.mx.getRoot() === m.c.__castBody) driven[m.id] = true; } catch(e){}
+        }
+        for (const id in chars){
+          const c = chars[id];
+          if (!c || !c.__castBody || !c.group || !c.group.parent) continue;
+          if (driven[id]) continue;
+          if (typeof window.__castAttach !== 'function') return;
+          const orphan = c.__castBody;
+          try { c.group.remove(orphan); } catch(e){}
+          c.__castBody = null;
+          RIG.repairs = (RIG.repairs || 0) + 1;
+          RIG.lastRepair = id;
+          Promise.resolve(window.__castAttach()).catch(function(){
+            /* if the re-attach fails, put the body back: a frozen body beats a naked primitive */
+            try { c.group.add(orphan); c.__castBody = orphan; } catch(e2){}
+          });
+          return;                        /* one repair per pass; the next pass takes the next one */
+        }
+      } catch(e){ RIG.repairErr = e.message; }
+    };
     const tickMix = () => {
       const now = performance.now();
       const mixDt = Math.min(0.05, Math.max(0.001, (now - lastMixT) / 1000));
       lastMixT = now;
+      if (now - lastRepairT > 1000){ lastRepairT = now; repairMixers(now); }
       for (const m of mixers){
         /* three states, not two: walking gets the walk clip, sitting gets the seated clip, and
            everything else gets the standing idle. Feeding a still figure the walk clip leaves it in
