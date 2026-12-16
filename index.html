@@ -1941,6 +1941,7 @@ async function loadAll(){
   if (res.some(r => r && r.partial)) toast('مش قادر أجيب كل الرسائل. اللي وصل ظاهر، جرّب تحديث الصفحة');
   const [pe, cl, ta, de, ms, of] = res.map(r => r.data);
   DB = assemble(pe, cl, ta, de, ms, of);
+  try { await loadReads(); } catch(e){}   /* per-person read state, before anything draws a count */
   if (typeof v5Boot === 'function') v5Boot();
   if (typeof paintBrand === 'function') paintBrand();
   if (typeof rosterMark === 'function') rosterMark();
@@ -10392,6 +10393,32 @@ function threadVisibleToMe(p){
 function visiblePeople(){
   return (DB.people || []).filter(function(p){ return p && threadVisibleToMe(p); });
 }
+/* ===== READ IS PER PERSON NOW =====
+   public.message_reads(message_id, person_id, read_at), primary key (message_id, person_id). A message is unread
+   for the viewer when there is no row for (that message, their person id). messages.read_at was one shared
+   timestamp, so one person opening a thread marked it read for everybody — which is why «unread first» could not
+   be made true on it. This table is the fact; the column is history and is no longer written.
+   If the table has not loaded, the app falls back to the old column so the list is never nonsense. */
+let READS = {};             /* message id -> 1, for the signed-in person only */
+let READS_AT = 0;           /* when a successful read of the table last happened */
+function myPidNow(){ try { return String(myPersonId() || ''); } catch(e){ return ''; } }
+async function loadReads(){
+  const pid = myPidNow();
+  if (!pid) return false;
+  try {
+    const r = await SB.from('message_reads').select('message_id,person_id').eq('person_id', pid);
+    if (!r || r.error) return false;
+    const next = {};
+    (r.data || []).forEach(function(row){ if (row && row.message_id) next[String(row.message_id)] = 1; });
+    READS = next; READS_AT = Date.now();
+    return true;
+  } catch(e){ return false; }
+}
+function isReadByMe(m){
+  if (!m) return true;
+  if (READS_AT){ return !!READS[String(m.id)]; }
+  return !!m.readAt;                       /* the table has not loaded yet: the old column is the only signal */
+}
 function unreadOf(list){
   /* an acknowledgement is not an unread message: it says his own message arrived, and counting it would put a
      thread at the top of «ما اتقرتش» for something that needs no answer. */
@@ -10402,7 +10429,7 @@ function unreadOf(list){
   /* MINE IS A PER-VIEWER QUESTION. The stored `who` column was written from the owner's side, so on a staff
      account his messages read as «me» and theirs as «them» — the count would be exactly inverted. convoIsMine()
      already resolves this from the row's author, and it is the same test the bubbles use. */
-  return (list || []).filter(m => m && !convoIsMine(m) && !m.readAt && !rxMine(m) && !ack(m)).length;
+  return (list || []).filter(m => m && !convoIsMine(m) && !isReadByMe(m) && !rxMine(m) && !ack(m)).length;
 }
 /* the last thing actually said in a thread: system notes are not somebody waiting for an answer */
 function lastRealOf(p){
@@ -10610,12 +10637,14 @@ const _mePid = (function(){
      sorting by it is what put unread messages below read ones. Until there is a per-person read table, the only
      per-person fact in the row is WHO SENT THE LAST MESSAGE, so that is what the top section is built from.
      The unread count still shows on the row, and it orders the lower sections — but it does not decide the top. */
-  const _wait = _ppl.filter(function(p){ const m = lastRealOf(p); return !!(m && !convoIsMine(m)); })
-                    .sort(function(a, b){ return lastTsOf(b) - lastTsOf(a); });
-  const _unread = _ppl.filter(function(p){ return _wait.indexOf(p) < 0 && unseenAny(p) > 0; })
+  /* unread is a row in message_reads for MY person id, so «did I open this» no longer depends on whether the
+     other person opened it. His order: unread first, then opened-and-answered-not, then the rest. */
+  const _unread = _ppl.filter(function(p){ return unseenAny(p) > 0; })
                      .sort(function(a, b){ return newestUnreadAny(b) - newestUnreadAny(a); });
+  const _wait = _ppl.filter(function(p){ if (unseenAny(p) > 0) return false; const m = lastRealOf(p); return !!(m && !convoIsMine(m)); })
+                    .sort(function(a, b){ return lastTsOf(b) - lastTsOf(a); });
 
-  const _rest = _ppl.filter(function(p){ return _wait.indexOf(p) < 0 && unseenAny(p) === 0; });
+  const _rest = _ppl.filter(function(p){ return unseenAny(p) === 0 && _wait.indexOf(p) < 0; });
   const _humans = _rest.filter(isHumanPerson);
   const _bots = _rest.filter(function(p){ return !isHumanPerson(p); });
   /* THE ORDER, AS DATA, IN THE ORDER THE LIST DRAWS IT. The last section is drawn as the real team and then the
@@ -10627,17 +10656,17 @@ const _mePid = (function(){
                                    last: lastTsOf(p), lastMine: (function(){ const m = lastRealOf(p); return m ? !!convoIsMine(m) : null; })() }; };
     };
     const restDrawn = _humans.length ? _humans.concat(_bots) : _rest;
-    window.__convoRows = [].concat(_wait.map(mkRow('مستني ردك')), _unread.map(mkRow('ما اتقرتش')), restDrawn.map(mkRow('الباقي')));
+    window.__convoRows = [].concat(_unread.map(mkRow('ما اتقرتش')), _wait.map(mkRow('مستني ردك')), restDrawn.map(mkRow('الباقي')));
   } catch(e){}
   if (!_ppl.length) h += '<div class="cv-list-e">' + (_allPpl.length ? 'مفيش حد غيرك هنا لسه' : 'مفيش فريق لسه') + '</div>';
   else {
-    if (_wait.length){
-      h += '<div class="cv-list-g" style="padding-top:2px">مستني ردك · ' + _wait.length + '</div>';
-      _wait.forEach(function(p){ h += personRow(p); });
-    }
     if (_unread.length){
       h += '<div class="cv-list-g" style="padding-top:2px">ما اتقرتش · ' + _unread.length + '</div>';
       _unread.forEach(function(p){ h += personRow(p); });
+    }
+    if (_wait.length){
+      h += '<div class="cv-list-g" style="padding-top:2px">مستني ردك · ' + _wait.length + '</div>';
+      _wait.forEach(function(p){ h += personRow(p); });
     }
     if (!_humans.length){
       if (_rest.length){
@@ -10698,17 +10727,21 @@ function openUnreadList(){
 let __markBusy = false;
 async function markRead(list){
   if (__markBusy) return;
-  const ids = (list || []).filter(m => m && m.who !== 'me' && !m.readAt).map(m => m.id);
+  const pid = myPidNow();
+  if (!pid) return;
+  /* ONLY HIS OWN ROWS. One row per message for this person id; the table's own rule refuses anybody else's, so a
+     mistake here fails loudly instead of silently marking someone else's messages read. messages.read_at is not
+     written any more — it was the shared column that made this impossible to get right. */
+  const ids = (list || []).filter(m => m && !convoIsMine(m) && !isReadByMe(m)).map(m => m.id);
   if (!ids.length) return;
   __markBusy = true;
-  const at = new Date().toISOString();
-  const touched = [];
-  ids.forEach(id => { const h = msgById(id); if (h && h.m){ h.m.readAt = at; touched.push(h.m); } });
+  const rows = ids.map(function(id){ return { message_id: id, person_id: pid, read_at: new Date().toISOString() }; });
+  ids.forEach(function(id){ READS[String(id)] = 1; });
   try {
-    const r = await SB.from('messages').update({ read_at: at }).in('id', ids).select('id,read_at');
+    const r = await SB.from('message_reads').upsert(rows, { onConflict: 'message_id,person_id', ignoreDuplicates: true });
     if (r && r.error) throw new Error(r.error.message || '');
   } catch(e){
-    touched.forEach(m => { m.readAt = null; });
+    ids.forEach(function(id){ delete READS[String(id)]; });
   }
   __markBusy = false;
 }
