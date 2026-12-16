@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-0420-v6cast66"></script>
-<script src="sync-core.js?v=mj-20261216-0420-v6cast66"></script>
-<script src="v5-core.js?v=mj-20261216-0420-v6cast66"></script>
-<script src="v5-ui.js?v=mj-20261216-0420-v6cast66"></script>
+<script src="supabase.js?v=mj-20261216-0650-v6cast67"></script>
+<script src="sync-core.js?v=mj-20261216-0650-v6cast67"></script>
+<script src="v5-core.js?v=mj-20261216-0650-v6cast67"></script>
+<script src="v5-ui.js?v=mj-20261216-0650-v6cast67"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-0420-v6cast66">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-0650-v6cast67">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1623,7 +1623,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-0420-v6cast66';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0650-v6cast67';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -12875,8 +12875,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0420-v6cast66">
-<script src="mh-hire.js?v=mj-20261216-0420-v6cast66"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0650-v6cast67">
+<script src="mh-hire.js?v=mj-20261216-0650-v6cast67"></script>
 
 
 
@@ -13201,8 +13201,18 @@ window.__cast = RIG;
     window.__castAttach = async function(){ await attachAll(); settleSeated(); };
     setTimeout(function(){ document.title = 'CAST n=' + RIG.placed.length + ' err=' + RIG.errors.join(';') + ' ' + JSON.stringify(RIG.diag); }, 2500);
     const KEEP_V = new T.Vector3(), KEEP_S = new T.Vector3();
+    /* THE CLIP RUNS AT REAL TIME, NOT AT A FIXED STEP PER FRAME. The mixers used to be advanced by a
+       hard-coded 0.016 s on every rendered frame, so the animation's speed was whatever the frame rate
+       happened to be: at 60 fps that is right, at 30 fps the walk plays at half speed while the body is
+       moved by the app at full speed, and a person crossing the floor reads as a mannequin sliding with
+       their arms barely moving. Measured on the clip itself: the walk carries a real swing (the left
+       upper arm's quaternion ranges about 1.04 per component across its keys), so the motion was there
+       and the playback was slow. Clamped so a stalled tab does not teleport a body across its cycle. */
+    let lastMixT = performance.now();
     const tickMix = () => {
       const now = performance.now();
+      const mixDt = Math.min(0.05, Math.max(0.001, (now - lastMixT) / 1000));
+      lastMixT = now;
       for (const m of mixers){
         /* three states, not two: walking gets the walk clip, sitting gets the seated clip, and
            everything else gets the standing idle. Feeding a still figure the walk clip leaves it in
@@ -13217,7 +13227,7 @@ window.__cast = RIG;
            so the hide has to happen after it, every frame, not once at placement */
         if (m.prim) for (let i = 0; i < m.prim.length; i++) m.prim[i].visible = false;
         if (m.primParts) for (let i = 0; i < m.primParts.length; i++){ if (m.primParts[i].visible) m.primParts[i].visible = false; }
-        m.mx.update(0.016);
+        m.mx.update(mixDt);
         /* ORDER DOES NOT GET A VOTE. The app can lower the group after the settle on some loads, which is
            how the same code read 0.429 on one load and 0.175 to 0.215 on another. So the hip is re-read
            every frame and corrected by a delta: measured on two loads, all sixteen desks sit at 0.426 to
