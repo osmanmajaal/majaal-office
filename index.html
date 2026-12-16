@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-0225-v6cast101"></script>
-<script src="sync-core.js?v=mj-20261216-0225-v6cast101"></script>
-<script src="v5-core.js?v=mj-20261216-0225-v6cast101"></script>
-<script src="v5-ui.js?v=mj-20261216-0225-v6cast101"></script>
+<script src="supabase.js?v=mj-20261216-0250-v6cast102"></script>
+<script src="sync-core.js?v=mj-20261216-0250-v6cast102"></script>
+<script src="v5-core.js?v=mj-20261216-0250-v6cast102"></script>
+<script src="v5-ui.js?v=mj-20261216-0250-v6cast102"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-0225-v6cast101">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-0250-v6cast102">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1662,7 +1662,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-0225-v6cast101';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0250-v6cast102';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -10428,11 +10428,117 @@ function closeTraining(){ layerClose($('#training'), 'training'); }
 async function openLeads(){
   layerOpen($('#leads'), 'leads');
   leadsRender();
+  /* the way into the send queue, next to the close button */
+  const top = $('#ld-top');
+  if (top && !document.getElementById('waq-open')){
+    const b = document.createElement('button');
+    b.id = 'waq-open'; b.className = 'ibtn sm'; b.title = 'ابعت اللي وافق عليه';
+    b.setAttribute('aria-label', 'ابعت اللي وافق عليه'); b.textContent = '✈';
+    b.onclick = waqOpen;
+    const cl = document.getElementById('ld-close');
+    if (cl) top.insertBefore(b, cl); else top.appendChild(b);
+  }
   if (!leadsState.rows){ await loadLeads(); leadsRender(); }
 }
 function closeLeads(){
   layerClose($('#leads'), 'leads');
   if (!menuIsOpen('#convo') && !menuIsOpen('#sheet')) setNav('office');
+}
+
+/* ===== THE SEND QUEUE =====
+   He sends from his own WhatsApp — one lead at a time, because wa.me is one link per tap and there is no
+   API in this project. What the queue adds is the record: a tap that leaves no trace is how the same
+   person gets messaged twice, and that is the most likely way his number gets reported.
+   THREE RULES, and they are the whole design:
+     1. It offers ONLY rows at wa_state «ready». A pending message is never shown here — the gate is not
+        something this may route around.
+     2. The daily count is read from the table every time the queue opens, so a reload cannot reset it.
+     3. If the write fails, it says so and does not move. A queue that silently loses the record is worse
+        than no queue. */
+const WAQ = { rows: null, i: 0, busy: false, sent: 0, cap: 5 };
+
+function waqCairoDay(d){
+  try { return new Date(d).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); }
+  catch(e){ return new Date(d).toISOString().slice(0, 10); }
+}
+async function waqLoad(){
+  const r = await SB.from('leads').select('*').eq('wa_state', 'ready');
+  if (r.error){ toast('مش قادر أجيب الليدز — ' + r.error.message); return false; }
+  const all = r.data || [];
+  const today = waqCairoDay(Date.now());
+  WAQ.sent = all.filter(x => x.contacted_at && waqCairoDay(x.contacted_at) === today).length;
+  WAQ.rows = all.filter(x => !x.contacted_at)
+                .sort((a, b) => String(a.updated_at || '').localeCompare(String(b.updated_at || '')));
+  WAQ.i = 0;
+  return true;
+}
+function waqEl(){ return document.getElementById('waq'); }
+async function waqOpen(){
+  if (!(await waqLoad())) return;
+  let el = waqEl();
+  if (!el){
+    el = document.createElement('div');
+    el.id = 'waq';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0b1f3a;color:#eef2f7;padding:18px;overflow:auto';
+    document.body.appendChild(el);
+  }
+  waqRender();
+}
+function waqRender(){
+  const el = waqEl(); if (!el) return;
+  const left = Math.max(0, WAQ.cap - WAQ.sent);
+  let h = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">' +
+    '<b style="font-size:16px">ابعت اللي وافق عليه</b>' +
+    '<span style="opacity:.7;font-size:12px">اتبعت النهاردة ' + WAQ.sent + ' من ' + WAQ.cap + '</span>' +
+    '<div style="flex:1"></div>' +
+    '<button id="waq-x" style="background:transparent;border:1px solid #2b4260;color:#eef2f7;border-radius:8px;padding:6px 10px;font-size:12px">إغلاق</button></div>';
+  if (left <= 0){
+    h += '<div style="border:1px solid #2b4260;border-radius:12px;padding:16px;line-height:1.7">' +
+      'وصلت ' + WAQ.cap + ' النهاردة. الباقي بكرة — الرقم بيتبهدل لو بعت كتير في يوم واحد.</div>';
+  } else if (!WAQ.rows || WAQ.i >= WAQ.rows.length){
+    h += '<div style="border:1px solid #2b4260;border-radius:12px;padding:16px;line-height:1.7">' +
+      'مفيش ليدز موافق عليها ومتبعتش. الموافقة بتتعمل من الكارت في تاب الليدز.</div>';
+  } else {
+    const l = WAQ.rows[WAQ.i];
+    const num = leadWaNumber(l.phone), text = leadWaText(l);
+    const can = num.ok && !!text;
+    const href = can ? 'https://wa.me/' + num.intl + '?text=' + encodeURIComponent(text) : '';
+    h += '<div style="border:1px solid #2b4260;border-radius:12px;padding:14px">' +
+      '<div style="font-size:12px;opacity:.7;margin-bottom:6px">' + (WAQ.i + 1) + ' من ' + WAQ.rows.length + '</div>' +
+      '<b style="font-size:15px">' + esc(l.name || '') + '</b>' +
+      '<div style="font-size:11px;opacity:.7;margin:2px 0 10px">' +
+        esc([l.business_type, l.city].filter(Boolean).join(' · ')) + '</div>' +
+      '<div style="border:1px solid #2b4260;border-radius:10px;padding:10px 12px;white-space:pre-wrap;line-height:1.6;font-size:14px">' +
+        esc(text || 'مفيش رسالة') + '</div>' +
+      (can ? '' : '<div style="font-size:12px;opacity:.8;margin-top:8px">' +
+        esc(num.ok ? 'مفيش رسالة جاهزة على الليد ده' : num.why) + '</div>') +
+      '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">' +
+        (can ? '<a id="waq-go" href="' + esc(href) + '" target="_blank" rel="noopener" style="flex:1;text-align:center;background:#d9ae69;color:#0b1f3a;text-decoration:none;border-radius:10px;padding:10px;font-weight:600;font-size:13px">افتح واتساب</a>' : '') +
+        '<button id="waq-done" style="flex:1;background:transparent;border:1px solid #2b4260;color:#eef2f7;border-radius:10px;padding:10px;font-size:13px">اتبعت</button>' +
+        '<button id="waq-skip" style="background:transparent;border:1px solid #2b4260;color:#eef2f7;border-radius:10px;padding:10px;font-size:13px">بعدين</button>' +
+      '</div></div>';
+  }
+  el.innerHTML = h;
+  const x = document.getElementById('waq-x'); if (x) x.onclick = function(){ const e2 = waqEl(); if (e2) e2.remove(); };
+  const sk = document.getElementById('waq-skip'); if (sk) sk.onclick = function(){ WAQ.i++; waqRender(); };
+  const dn = document.getElementById('waq-done'); if (dn) dn.onclick = waqMarkSent;
+}
+async function waqMarkSent(){
+  if (WAQ.busy) return;
+  const l = WAQ.rows && WAQ.rows[WAQ.i]; if (!l) return;
+  WAQ.busy = true;
+  try {
+    const r = await SB.from('leads')
+      .update({ contacted_at: new Date().toISOString(), contact_outcome: 'اتبعت على واتساب' })
+      .eq('id', l.id).select('id');
+    /* the write IS the record. Nothing moves unless the row comes back updated. */
+    if (r.error || !r.data || !r.data.length){
+      toast('مش قادر أسجل الإرسال — ' + ((r.error && r.error.message) || 'مفيش صف اتحدث'));
+      return;
+    }
+    WAQ.sent++; WAQ.i++;
+    waqRender();
+  } finally { WAQ.busy = false; }
 }
 /* DELETING A LEAD, AND SAYING SO WHEN THE SERVER REFUSES.
    This app has had a silent delete failure already: with no delete policy, PostgREST answers 204 and
@@ -13484,8 +13590,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0225-v6cast101">
-<script src="mh-hire.js?v=mj-20261216-0225-v6cast101"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0250-v6cast102">
+<script src="mh-hire.js?v=mj-20261216-0250-v6cast102"></script>
 
 
 
