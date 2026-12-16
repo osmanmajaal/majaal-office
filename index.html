@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261215-2225-v6cast55"></script>
-<script src="sync-core.js?v=mj-20261215-2225-v6cast55"></script>
-<script src="v5-core.js?v=mj-20261215-2225-v6cast55"></script>
-<script src="v5-ui.js?v=mj-20261215-2225-v6cast55"></script>
+<script src="supabase.js?v=mj-20261216-0420-v6cast66"></script>
+<script src="sync-core.js?v=mj-20261216-0420-v6cast66"></script>
+<script src="v5-core.js?v=mj-20261216-0420-v6cast66"></script>
+<script src="v5-ui.js?v=mj-20261216-0420-v6cast66"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261215-2225-v6cast55">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-0420-v6cast66">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1402,8 +1402,10 @@ const STATIONS = [
   /* behind the counter, not in front of it: the counter is at world z 6.35 and the visitor side is the
      larger z, so the staff point is the chair's own spot at 5.5, facing the entrance (+Z). */
   { id:'d-rcp', x: -0.4, z: 5.5, rot: Math.PI,     room:'reception', station:'reception' },  /* plan 15.6, 5.5 */
-  { id:'d-buf', x:  6.1, z: -1.5, rot: Math.PI / 2, room:'open',      station:'bar'       }   /* plan 22.1,12.5  */
+  { id:'d-buf', x:  6.1, z: -1.5, rot: Math.PI / 2, room:'open',      station:'bar', seat:false }   /* plan 22.1,12.5 — the counter has no chair */
 ];
+/* the cast module is a separate script and cannot see this const, so the seat facts are published */
+try { window.__stations = STATIONS; } catch(e){}
 
 
 /* ---------- department floor rectangles (world units, floor at y=0, y up) ----------
@@ -1621,7 +1623,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261215-2225-v6cast55';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0420-v6cast66';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4742,13 +4744,29 @@ function camClampTarget(){
   camState.target.z = clamp(camState.target.z, -CAM.xz, CAM.xz);
   camState.target.y = clamp(camState.target.y, CAM.yMin, CAM.yMax);
 }
-const phiMinNow = () => (camState.radius < 10 ? 0.5 : CAM.phiMin);       /* close in, the camera cannot go over the top of someone's head */
+const phiMinNow = () => (camState.radius < 10 ? 0.5 : CAM.phiMin);
+/* A NEAR-LEVEL VIEW MAY NOT PUT THE LENS OUTSIDE THE BUILDING. Zoomed far out and looking level, the eye
+   ends up out over the courtyard's edge with an exterior wall filling the middle of the frame as a flat
+   grey band — a wall seen from outside, not a room. A steep view is the opposite case: that is the map
+   preset, which must stand above the roof and look in through the open top, so the ceiling stays wide
+   there. The limit therefore depends on pitch, and it is a function rather than a constant on purpose. */
+const rMaxNow = () => {
+  const ph = camState.phi;
+  if (ph >= 1.15) return 15.0;                     /* room level: stay inside the building */
+  if (ph <= 0.55) return CAM.rMax;                 /* plan level: the map stands above the roof */
+  return 15.0 + (CAM.rMax - 15.0) * ((1.15 - ph) / 0.60);
+};       /* close in, the camera cannot go over the top of someone's head */
 const isPortrait = () => window.innerWidth / window.innerHeight < 0.85;
 function fitCamera(){
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.fov = isPortrait() ? 62 : 50;
   camera.updateProjectionMatrix();
 }
+/* THE CHEAP VERSION WAS TRIED AND REJECTED. Caching the walls in an array (12 meshes) and casting only
+   when the camera state changed made the guard run once and then never again, so the grey frame came
+   back; the array was also incomplete, which would have missed walls on its own. The cost stands at
+   about 1.3 ms of JS per cast while close in, and a correct guard at that price is the trade Main chose
+   over a broken one at zero. Do not re-optimise this without a frame diffed against BOTH references. */
 function applyCam(){
   const r = camState.radius, ph = camState.phi, th = camState.theta;
   camera.position.set(
@@ -4778,6 +4796,33 @@ function applyCam(){
         outside the building, looking in through the open top. A clamp that keeps the lens inside the walls
         forbids the view the app is built around, which is why zooming out hit a wall at six units.
      What remains is the floor, which is the one surface he can actually get under, and the body push above. */
+  /* THE LENS NEVER SITS INSIDE A WALL. Close in — where a drag at the entrance can put the eye inside a
+     partition's thickness — one ray is cast from the target out to the eye, and if a wall is in the way
+     before the eye, the eye moves to just short of that surface, so the frame shows the room from just
+     outside the wall instead of the inside of a box. Only wall-coloured meshes count, or the ray would
+     stop on a desk and yank a close-up. Above radius 9 the eye is out over the courtyard, where the far
+     wall is legitimately in front of it, so the guard is not applied there. */
+  if (camState.radius < 9){
+    try {
+      const dirv = camera.position.clone().sub(camState.target);
+      const dist = dirv.length();
+      if (dist > 0.05){
+        dirv.normalize();
+        const prevFar = ray.far;
+        ray.set(camState.target, dirv);
+        ray.far = dist;
+        const hits = ray.intersectObjects(scene.children, true).filter(function(h){
+          const o = h.object;
+          return o && o.isMesh && o.material && o.material.color && o.material.color.getHex() === 0x8b98a6;
+        });
+        ray.far = prevFar;
+        if (hits.length){
+          const d = Math.max(0.6, hits[0].distance - 0.3);
+          camera.position.copy(camState.target).add(dirv.multiplyScalar(d));
+        }
+      }
+    } catch(e){}
+  }
   if (camera.position.y < 0.45) camera.position.y = 0.45;
   camera.lookAt(camState.target);
 }
@@ -4848,7 +4893,23 @@ function fitRadius(halfW){
   return clamp(halfW / t, 8, 64);
 }
 const PRESETS = {
-  overview(){ if (isPortrait()) flyTo(new THREE.Vector3(0.2, 1.0, 0.4), 36, 1.58, 0.34); else flyTo(new THREE.Vector3(0.2, 1.0, 0.4), fitRadius(15.5), 0.72, 0.76); },
+  /* THE FIRST FRAME IS A PERSON WHO HAS JUST WALKED IN, NOT A MAP FROM ABOVE. It used to open on a
+     36-unit bird's eye over the courtyard, which reads as a plan, not as a room, and it was the first
+     thing he saw. The doorway is the gap on the +z wall (the plan's south wall) at x 15.5, so the lens
+     stands 4 m inside it at 1.62 m — eye height, a step in from the door — looking north-west across the
+     desks. It is off to the east on purpose: the reception desk and its sign hood sit dead centre on the
+     south side, and a lens behind them sees the back of the hood instead of the room.
+     Same numbers in portrait and landscape: the view is the room's, not the screen's. */
+  overview(){
+    /* A TALL FRAME AND A WIDE ONE ARE NOT THE SAME PICTURE. At 390x844 the fov (62 vertical, 50 landscape)
+       is only about 31° across, so the standing lens at radius 13.7 puts a third of the phone screen into
+       the dark above the partitions. Portrait therefore steps in and tilts down: radius 12.4, phi 1.32,
+       the lens at 4.1 m looking down 13°, which brings the void to about a third of the frame and keeps
+       the four back plates readable. Landscape is untouched — those numbers are measured and approved.
+       The whole-plan view is still one tap away in map(); this preset is the room, not the plan. */
+    if (isPortrait()) flyTo(new THREE.Vector3(3.0, 1.0, -2.0), 12.4, 1.1006, 1.32);
+    else flyTo(new THREE.Vector3(3.0, 1.0, -2.0), 13.7, 1.1006, 1.5255);
+  },
   map(){ flyTo(new THREE.Vector3(0, 0.1, 0), fitRadius(isPortrait() ? 13.5 : 15.5), isPortrait() ? Math.PI / 2 : 0, 0.1); }
 };
 function flyToPerson(p){
@@ -4900,7 +4961,7 @@ function camMove(e){
   if (ptrs.size >= 2){
     const t = twoFingers();
     if (pinchStart > 10 && t.dist > 10){
-      const tgt = clamp(pinchRadius * (pinchStart / t.dist), CAM.rMin, CAM.rMax);
+      const tgt = clamp(pinchRadius * (pinchStart / t.dist), CAM.rMin, rMaxNow());
       const nz = performance.now(), dz = Math.max(8, nz - lastZoomT); lastZoomT = nz;
       zoomVel = zoomVel * 0.4 + (Math.log(tgt / (zoomTo != null ? zoomTo : camState.radius)) / dz) * 0.6;
       /* the radius follows the fingers directly. It used to be handed to the render loop to ease, and a
@@ -4937,7 +4998,7 @@ function endPointer(e){
   const dt = performance.now() - p.t0;
   if (ptrs.size === 2){          /* a pinch is ending: let it coast, unless the fingers had already stopped */
     if (performance.now() - Math.max(lastPinchT, lastZoomT) > 110){ panVel.x = 0; panVel.y = 0; zoomVel = 0; }
-    else if (Math.abs(zoomVel) > 0.0003){ zoomTo = clamp((zoomTo != null ? zoomTo : camState.radius) * Math.exp(zoomVel * 240), CAM.rMin, CAM.rMax); zoomVel = 0; }
+    else if (Math.abs(zoomVel) > 0.0003){ zoomTo = clamp((zoomTo != null ? zoomTo : camState.radius) * Math.exp(zoomVel * 240), CAM.rMin, rMaxNow()); zoomVel = 0; }
   }
   ptrs.delete(e.pointerId);
   if (ptrs.size < 2){ pinchStart = 0; centroid = null; }
@@ -4986,7 +5047,7 @@ canvas.addEventListener('wheel', e => {
   e.preventDefault();
   camAnim = null;
   const base = zoomTo == null ? camState.radius : zoomTo;
-  camState.radius = clamp(base * (1 + e.deltaY * 0.0014), CAM.rMin, CAM.rMax); zoomTo = null;
+  camState.radius = clamp(base * (1 + e.deltaY * 0.0014), CAM.rMin, rMaxNow()); zoomTo = null;
   nudgeCam();
 }, { passive: false });
 
@@ -5504,14 +5565,31 @@ $('#cp-close').addEventListener('click', () => $('#copybox').classList.remove('o
 $('#cp-copy').addEventListener('click', doCopy);
 $('#copybox').addEventListener('click', e => { if (e.target.id === 'copybox') $('#copybox').classList.remove('open'); });
 
-function runRequest(p){
+async function runRequest(p){
   const ta = $('#chat-in');
   const typed = ta ? String(ta.value || '').trim() : '';
   const lastMe = p.chat.slice().reverse().find(m => m.who === 'me');
   const msg = typed || (lastMe ? lastMe.text : '');
   if (!msg){ toast('اكتب طلبك الأول'); return; }
-  /* through the one insert path, so the row reaches the server instead of only this tab's memory */
-  if (typed) insertMessage(p, { text: typed });
+  /* HIS REQUEST IS A MESSAGE HE SENT, NOT A DRAFT HANDED BACK TO HIM. It goes in through the one insert
+     path as his own row — who 'me' by that path's default, status 'done' so the answering loop reads it as
+     a real message and not a bubble still in progress — and it is awaited, so the row is on the server
+     before anything else in this function claims anything. person_id and thread_id come from p and from
+     the person's own thread inside insertMessage, never from the caller.
+     Only a typed request becomes a row: pressing run twice on an empty box must not post the same
+     message into his thread twice. */
+  /* ONE PRESS, ONE REQUEST. The run button is disabled for the length of the request and the box is
+     cleared once the row is on the server, so a second press during the await — or a second press after
+     it, because the box still held the words — cannot put the same instruction in front of the employee
+     twice. If the write fails, the text stays in the box so he can press again. */
+  const go = $('#sh-body [data-act="run"]');
+  if (go && go.disabled) return;
+  if (go) go.disabled = true;
+  try {
+  if (typed){
+    const wrote = await insertMessage(p, { text: typed, status: 'done' });
+    if (wrote && ta) ta.value = '';
+  }
   const acc = DB.accounts.length ? (DB.accounts[0].id) : null;
   const title = msg.length > 46 ? msg.slice(0, 46) + '…' : msg;
   const task = {
@@ -5519,15 +5597,20 @@ function runRequest(p){
     due: isoDay(2), status: 'new', notes: [], history: [{ ts: Date.now(), status: 'new' }], fromChat: true
   };
   DB.tasks.unshift(task);
-  insertMessage(p, { who: 'sys', taskId: task.id, data: { sysTitle: task.title }, text: requestText(task) });
+  /* awaited for the same reason as the row above: the system line that records the task must be on the
+     server before this function returns, or a fast navigation can leave it in flight and lost. It costs
+     one round-trip before the toast, which is the price of nothing going missing. */
+  await insertMessage(p, { who: 'sys', taskId: task.id, data: { sysTitle: task.title }, text: requestText(task) });
   save();
   renderSheet(p);
   const sc = $('#sh-body');
   if (sc) sc.scrollTop = sc.scrollHeight;
-  const txt = requestText(task);
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => toast('الطلب اتنسخ — ابعتهولي هنا'), () => toast('النسخ محتاج إذن — دوس «حدد النص»'));
-  } catch(e){}
+  /* THE CLIPBOARD IS GONE ON PURPOSE. It used to copy the request so he could paste it back into the
+     conversation himself, which handed him his own words and asked him to do the posting. The row above
+     is the posting. What he gets here is a statement of what just happened, not a promise about what the
+     employee will do with it — that answer comes from the thread, in the employee's own voice. */
+  toast('الطلب اتسجل في محادثة ' + (p.name || 'الموظف'));
+  } finally { if (go) go.disabled = false; }
 }
 
 /* ---------- back button ----------
@@ -8087,7 +8170,20 @@ function newSalt(){
   return bytesHex(a);
 }
 function lkHide(){ const l = $('#lock'); if (l) l.classList.remove('open'); }
-function lkShow(){ const l = $('#lock'); if (l){ l.classList.add('open'); } const p = $('#lk-pass'); if (p) p.value = ''; const e = $('#lk-err'); if (e) e.textContent = ''; }
+function lkShow(){ const l = $('#lock'); if (l){ l.classList.add('open'); } const p = $('#lk-pass'); if (p) p.value = ''; const e = $('#lk-err'); if (e) e.textContent = '';
+  /* a normal show says what the screen is for; lkEnded() overwrites it when he arrived here by locking */
+  const s = document.querySelector('#lock .lk-sub'); if (s) s.textContent = 'ادخل ببياناتك'; }
+/* did this browser hold a session before we touched it? supabase-js keeps its token in localStorage
+   under sb-<ref>-auth-token, so its presence is the honest answer */
+function hasStoredSession(){
+  try { for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i) || ''; if (/^sb-.*-auth-token/.test(k)) return true; } } catch(e){}
+  return false;
+}
+/* the lock screen says why it is there and offers the way back in, instead of looking like a fresh install */
+function lkEnded(){
+  const s = document.querySelector('#lock .lk-sub');
+  if (s) s.textContent = 'الجلسة خلصت على الجهاز ده — ادخل تاني';
+}
 function lkRemember(){ try { localStorage.setItem(LOCKKEY, '1'); } catch(e){} }
 function lkForget(){ try { localStorage.removeItem(LOCKKEY); } catch(e){} }
 function lkErr(msg){ const e = $('#lk-err'); if (e) e.textContent = msg; const l = $('#lock'); if (l){ l.classList.remove('shake'); void l.offsetWidth; l.classList.add('shake'); } }
@@ -8168,8 +8264,15 @@ async function boot(){
         r = await afterAuth();
       }
       if (r === true) return;
+      /* A SESSION THAT ENDED IS NOT A WRONG PASSWORD. If this device held a session and it is gone —
+         expired, or revoked from another device by an old global sign-out — say that in one plain
+         sentence on the lock screen instead of painting a red error on a password screen he never
+         mistyped. A real failed sign-in still gets the red line. Read the token keys BEFORE signing out,
+         because signing out is what removes them. */
+      const wasSignedIn = hasStoredSession();
       await SB.auth.signOut();
-      lkErr(typeof r === 'string' ? r : 'ادخل تاني');
+      if (wasSignedIn){ const e = $('#lk-err'); if (e) e.textContent = ''; lkEnded(); }
+      else lkErr(typeof r === 'string' ? r : 'ادخل تاني');
     }
   } catch (e) {}
 }
@@ -8382,7 +8485,15 @@ $('#dr-body').addEventListener('click', e => {
   }
   if (act === 'adduser'){ userForm(null); return; }
   if (act === 'edituser'){ userForm(b.dataset.id); return; }
-  if (act === 'lock'){ try { SB.auth.signOut(); } catch(e){} CURRENT = null; PROFILES = []; DB = seed(); lkShow(); closeDrawer(); closeSheet(); return; }
+  if (act === 'lock'){
+    /* LOCK THIS DEVICE, NOT EVERY DEVICE. A bare signOut() defaults to scope 'global', which revokes the
+       refresh token on every device he is signed in on — that is how his phone lost its session when the
+       desk was locked. 'local' drops this browser's session only. The full sign-out in the menu keeps its
+       own global behaviour and is not touched here. */
+    try { const so = SB.auth.signOut({ scope: 'local' }); if (so && so.catch) so.catch(function(){ try { SB.auth.signOut(); } catch(e2){} }); }
+    catch(e){ try { SB.auth.signOut(); } catch(e2){} }
+    CURRENT = null; PROFILES = []; DB = seed(); lkShow(); lkEnded(); closeDrawer(); closeSheet(); return;
+  }
   if (act === 'signout'){
     if (!signOutArmed){
       signOutArmed = Date.now();
@@ -9777,6 +9888,18 @@ function leadWhatsAppHTML(l){
   const text = leadWaText(l);
   if (!num.ok) return '<div class="ld-wa off">واتساب: ' + esc(num.why) + '</div>';
   if (!text) return '<div class="ld-wa off">واتساب: مفيش رسالة جاهزة على الليد ده لسه</div>';
+  /* A BUTTON FOLLOWS THE FLAG, NOT THE TEXT.
+     The text existing is not the same as the text being his: the bridge can write a prepared
+     message into a row he has never opened. wa_state says whether he approved it, and only
+     «ready» may put a tappable send button in front of him. Anything else - pending_approval,
+     a null state, a state we have never seen - shows the words as a preview and a mark that
+     says they are not approved, because the alternative is our words reaching a stranger's
+     phone on his name. A state we do not recognise is treated as not approved, deliberately. */
+  const ready = String((l && l.wa_state) || '').trim().toLowerCase() === 'ready';
+  if (!ready){
+    return '<div class="ld-wa off">واتساب: الرسالة مستنية موافقتك</div>' +
+      '<div class="ld-wa-note">' + esc(text.slice(0, 120)) + (text.length > 120 ? '…' : '') + '</div>';
+  }
   const href = 'https://wa.me/' + num.intl + '?text=' + encodeURIComponent(text);
   return '<a class="ld-wa" href="' + esc(href) + '" target="_blank" rel="noopener" data-wa="' + esc(l.id) + '">' +
     'ابعت على واتساب</a><div class="ld-wa-note">' + esc(text.slice(0, 120)) + (text.length > 120 ? '…' : '') + '</div>';
@@ -10163,6 +10286,9 @@ async function insertMessage(p, opts){
     body: opts.text || '', task_id: opts.taskId || null, title: null, data: opts.data || {},
     sender_id: uid || null
   };
+  /* a caller may name the row's status; nobody else's rows change, because the column keeps its own
+     default when the option is absent */
+  if (opts.status) row.status = opts.status;
   /* THE SPLIT CONVERSATION: thread_id was only set when the caller passed one, so the person screen
      wrote rows with a NULL thread id while the department screen wrote rows with one, and the department
      view (which reads by thread_id) could not see the person screen's half. The thread is a property of
@@ -12749,8 +12875,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261215-2225-v6cast55">
-<script src="mh-hire.js?v=mj-20261215-2225-v6cast55"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0420-v6cast66">
+<script src="mh-hire.js?v=mj-20261216-0420-v6cast66"></script>
 
 
 
@@ -12838,11 +12964,26 @@ window.__cast = RIG;
     const nameOf = {};
     people.forEach(p => { if (p && p.id) nameOf[p.id] = String(p.name || '').trim(); });
 
+    /* THE EIGHTEEN LOAD TOGETHER, NOT ONE AFTER ANOTHER. A for-await here meant twelve seconds per body
+       times eighteen: the room came up in a second and the real people only arrived between 204 and 251
+       seconds, with the placeholder figures on screen and nothing saying so. One request per distinct
+       file, all at once; the per-body work below stays sequential because it touches the scene. */
+    const t0 = performance.now();
     const bodies = {};
+    const fileLoads = {};
+    for (const row of CAST){
+      const bodyFile = row[2];
+      if (!fileLoads[bodyFile]) fileLoads[bodyFile] = loader.loadAsync('./assets/bodies/' + bodyFile + '.glb');
+    }
+    const fileNames = Object.keys(fileLoads);
+    const fileGltf = {};
+    const loaded = await Promise.all(fileNames.map(f => fileLoads[f]));
+    fileNames.forEach((f, i) => { fileGltf[f] = loaded[i]; });
     for (const row of CAST){
       const [key, , bodyFile] = row;
-      bodies[key] = await loader.loadAsync('./assets/bodies/' + bodyFile + '.glb');
+      bodies[key] = fileGltf[bodyFile];
     }
+    RIG.bodiesMs = Math.round(performance.now() - t0);
 
     const mixers = [];
     /* THE BODIES FOLLOW THE GROUPS. placeAll is a rebuild, not a diff: it deletes every character group
@@ -12906,13 +13047,46 @@ window.__cast = RIG;
       prim.forEach(o => o.visible = false);
       /* and by property name as well: the baked torso and head are held on the character object, not
          always under its group, and one pass was not enough to hide them. */
-      ['core','sit','stand','walkA','walkB','armL','armR','torso','head'].forEach(k => { try { if (c[k]) c[k].visible = false; } catch(e){} });
+      /* THE APP RE-SHOWS THESE EVERY FRAME when it switches pose sets, so the list is kept and hidden
+         again in the tick, not only here: a body standing at the buffet had the app's own blue stand
+         legs showing through its trousers because the stand meshes are held on the character object
+         and only the ones inside the group were being hidden each frame. */
+      const primParts = [];
+      ['core','sit','stand','walkA','walkB','armL','armR','torso','head'].forEach(k => { try { if (c[k]){ c[k].visible = false; primParts.push(c[k]); } } catch(e){} });
+      /* TAKEN OUT OF THE GRAPH, NOT JUST HIDDEN. The app's pose pass sets these seven body meshes
+         visible every frame and runs after this tick, so hiding them was a race this side lost: a
+         standing body at the buffet showed the app's own blue stand legs through its trousers. Removing
+         them from their parent cannot be undone by a visible flag, and attachAll runs again after every
+         placeAll rebuild, so a rebuilt character loses them again. */
+      ['core','sit','stand','walkA','walkB','armL','armR'].forEach(k => {
+        try { const part = c[k]; if (part && part.parent) part.parent.remove(part); } catch(e){}
+      });
       c.group.add(obj); c.__castBody = obj;
+      /* the hip bone the height keeper watches, found once here rather than searched every frame */
+      const pelBone = obj.getObjectByName('Bip01_Pelvis') || null;
+      const footBones = [];
+      ['Bip01_L_Foot', 'Bip01_R_Foot', 'Bip01_L_Toe0', 'Bip01_R_Toe0'].forEach(n => { const b = obj.getObjectByName(n); if (b) footBones.push(b); });
       const mx = new T.AnimationMixer(obj);
       const aW = mx.clipAction(walk.animations[0]);
       const aI = mx.clipAction(idle.animations[0]);
+      /* THE ARMS COME FROM THE CLIP THAT MEASURES RIGHT. sit_f and sit_m carry the same 24 targets and
+         the same joint names, but sit_f holds the arms 7 cm higher and 4 cm less forward, with the palms
+         turned up: hand-minus-shoulder on a body playing sit_m is 0.13 out / 0.15 down / 0.28 forward,
+         and on a body playing sit_f it is 0.165 out / 0.082 down / 0.238 forward. So the seat keeps its
+         own legs, spine and head, and the arm tracks are taken from sit_m for every body. Measured, not
+         guessed, and the same three numbers prove it after the change. */
       const sitGltf = String(bodyFile).indexOf('female') === 0 ? sitF : sitM;
-      const aS = sitGltf.animations[0] ? mx.clipAction(sitGltf.animations[0]) : null;
+      const ARM_TRACK = /(Clavicle|UpperArm|Forearm|Hand)/;
+      const seatBase = sitGltf && sitGltf.animations[0];
+      const armSrc = sitM && sitM.animations[0];
+      let seatClip = seatBase || null;
+      if (seatBase && armSrc){
+        const byName = {};
+        armSrc.tracks.forEach(tr => { byName[tr.name] = tr; });
+        seatClip = new T.AnimationClip(seatBase.name, seatBase.duration,
+          seatBase.tracks.map(tr => (ARM_TRACK.test(tr.name) && byName[tr.name]) ? byName[tr.name] : tr));
+      }
+      const aS = seatClip ? mx.clipAction(seatClip) : null;
       [aW, aI, aS].forEach(a => { if (a){ a.play(); a.setEffectiveWeight(0); } });
       const st0 = c.state || '';
       /* A STATION SITS. There is no standing pose in this rig, and a person left standing on a chair
@@ -12921,7 +13095,7 @@ window.__cast = RIG;
       const seated0 = !!aS && (st0 === 'desk' || st0 === 'station' || st0 === 'board' || st0 === '');
       if (seated0) aS.setEffectiveWeight(1); else if (st0 === 'walk') aW.setEffectiveWeight(1); else aI.setEffectiveWeight(1);
       mx.setTime(Math.random() * 2);
-      mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, bb: { minY: bb.min.y, h: h } });
+      mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, pelBone: pelBone, footBones: footBones, primParts: primParts, bb: { minY: bb.min.y, h: h } });
       RIG.placed.push(name + ':' + id);
       if (!RIG.mats) RIG.mats = [];
       obj.traverse(mm => { if (mm.isMesh) RIG.mats.push(((mm.material && mm.material.name) || '?') + (mm.material && mm.material.map ? '+' : '-')); });
@@ -12929,6 +13103,7 @@ window.__cast = RIG;
     }
     };
     await attachAll();
+    RIG.loadMs = Math.round(performance.now() - t0);
     /* SILENCE IS NOT AN ANSWER: a missing roster used to leave an empty office and one line in the
        page title that nobody reads. Say it on screen instead.
        BUT A NOTICE IS A STATE, NOT AN EVENT. It used to be created once, at attach time — which is
@@ -12969,12 +13144,24 @@ window.__cast = RIG;
        the floor stands at seat height with the hips at ~1.02 m while the seat top is 0.426 m.
        Measure each body's own pelvis after one clip frame and lower it until the hip is on the seat.
        Measured per body, not assumed: the spread across the sixteen was 0.985 to 1.034. */
+    /* A SEAT IS A FACT, NOT A STATE. The buffet counter has no chair, so the body there stands; the
+       sixteen desks and reception have one. The seat data answers, and the same answer decides the pose
+       and the height, so a station cannot end up half-fixed. */
+    const seatFor = function(c){
+      try {
+        const id = c && (c.deskId || c.seatId || '');
+        const arr = (window.__stations) || (typeof STATIONS !== 'undefined' && STATIONS) || [];
+        for (let i = 0; i < arr.length; i++){ if (arr[i] && arr[i].id === id) return arr[i].seat !== false; }
+      } catch(e){}
+      return true;
+    };
     const settleSeated = function(){
     try {
       const SEAT_TOP = 0.426;
       for (const m of mixers){
         const st = (m.c && m.c.state) || '';
         if (!(m.aS && (st === 'desk' || st === 'station' || st === 'board' || st === ''))) continue;
+        if (!seatFor(m.c)) continue;   /* no chair under him: standing pose, nothing lowered */
         const obj = m.mx && m.mx.getRoot && m.mx.getRoot();
         if (!obj) continue;
         if (m.aW) m.aW.setEffectiveWeight(0);
@@ -13013,6 +13200,7 @@ window.__cast = RIG;
     /* the app calls this after every placeAll rebuild */
     window.__castAttach = async function(){ await attachAll(); settleSeated(); };
     setTimeout(function(){ document.title = 'CAST n=' + RIG.placed.length + ' err=' + RIG.errors.join(';') + ' ' + JSON.stringify(RIG.diag); }, 2500);
+    const KEEP_V = new T.Vector3(), KEEP_S = new T.Vector3();
     const tickMix = () => {
       const now = performance.now();
       for (const m of mixers){
@@ -13021,14 +13209,36 @@ window.__cast = RIG;
            the clip's first frame, which reads as a T-pose — that is what the open floor looked like. */
         const st = (m.c && m.c.state) || '';
         const walking = st === 'walk';
-        const seated = !!m.aS && (st === 'desk' || st === 'station' || st === 'board' || st === '');
+        const seated = !!m.aS && (st === 'desk' || st === 'station' || st === 'board' || st === '') && seatFor(m.c);
         if (m.aW) m.aW.setEffectiveWeight(walking ? 1 : 0);
         if (m.aS) m.aS.setEffectiveWeight((!walking && seated) ? 1 : 0);
         if (m.aI) m.aI.setEffectiveWeight((!walking && !seated) ? 1 : 0);
         /* the app's own loop re-shows the primitive meshes every frame as it switches pose sets,
            so the hide has to happen after it, every frame, not once at placement */
         if (m.prim) for (let i = 0; i < m.prim.length; i++) m.prim[i].visible = false;
+        if (m.primParts) for (let i = 0; i < m.primParts.length; i++){ if (m.primParts[i].visible) m.primParts[i].visible = false; }
         m.mx.update(0.016);
+        /* ORDER DOES NOT GET A VOTE. The app can lower the group after the settle on some loads, which is
+           how the same code read 0.429 on one load and 0.175 to 0.215 on another. So the hip is re-read
+           every frame and corrected by a delta: measured on two loads, all sixteen desks sit at 0.426 to
+           0.430 against the 0.426 target, where before they were 22 cm low with their feet through the
+           floor. Seated bodies only; a standing or walking body is not touched here. */
+        const rt = m.mx.getRoot();
+        if (rt && rt.parent){
+          if (seated && m.pelBone){
+            m.pelBone.getWorldPosition(KEEP_V);
+            const e = KEEP_V.y - 0.426;
+            if (Math.abs(e) > 0.004){ rt.parent.getWorldScale(KEEP_S); rt.position.y -= e / (KEEP_S.y || 1); }
+          } else if (!walking && m.footBones && m.footBones.length){
+            /* no chair: his feet go on the floor, measured from his own lowest foot bone */
+            let low = Infinity;
+            for (let fi = 0; fi < m.footBones.length; fi++){
+              m.footBones[fi].getWorldPosition(KEEP_V);
+              if (KEEP_V.y < low) low = KEEP_V.y;
+            }
+            if (isFinite(low) && Math.abs(low) > 0.004){ rt.parent.getWorldScale(KEEP_S); rt.position.y -= low / (KEEP_S.y || 1); }
+          }
+        }
       }
       requestAnimationFrame(tickMix);
     };

@@ -478,7 +478,7 @@
         { k: 'today',  v: p.today,        l: 'النهاردة',      cls: p.today ? 'g' : 'k' },
         { k: 'wait',   v: w.count,        l: 'مستني منك',     cls: w.count ? 'w' : 'k' },
         { k: 'late',   v: lateFig.v, sub: lateFig.sub, l: 'متأخر', cls: lateFig.cls },
-        { k: 'short',  v: p.short,        l: 'ناقص',          cls: p.short ? 'w' : 'k' }
+        { k: 'short',  v: p.short,        l: 'بوست ناقص',    cls: p.short ? 'w' : 'k' }   /* the number counts post items, so the label says so */
       ]
     };
   }
