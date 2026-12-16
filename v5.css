@@ -113,7 +113,12 @@ body.v5-on #bottomnav{display:none}
 .v5-pill.new{background:rgba(123,108,246,.16); color:#a99cff}
 
 /* ---- ladder: five fixed-width steps, the label size is what keeps اتنشر readable ---- */
-.v5-ladder{display:flex; align-items:flex-start; padding:12px 4px 7px; position:relative}
+/* THE LADDER WAS IN THE WRONG GRID COLUMN. .v5-row is a two-column grid — the content column and an
+   auto column for the status pill — and the ladder was auto-placed into the SECOND one, so the whole
+   five-step stepper was squeezed into the pill's column: about 161 px at 412 wide, five labels at 31 px
+   each, butting against one another with no air between them. That is the grey line. Spanning both
+   columns gives it the card's full width, which is what makes the five stages read as a stepper. */
+.v5-ladder{display:flex; align-items:flex-start; padding:12px 4px 7px; position:relative; grid-column:1 / -1; width:100%}
 .v5-ladder .step{flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; gap:6px; position:relative}
 .v5-ladder .step::before{content:''; position:absolute; top:8px; right:50%; width:100%; height:2px; background:rgba(255,255,255,.16)}
 .v5-ladder .step:last-child::before{display:none}
@@ -124,11 +129,18 @@ body.v5-on #bottomnav{display:none}
 .v5-ladder .step.now .dot{background:#0b1420; border-color:var(--gold); box-shadow:0 0 0 3px rgba(230,182,76,.16)}
 .v5-ladder .step.todo .dot{border-color:rgba(255,255,255,.13)}
 .v5-ladder .step.nodata .dot{border-style:dashed; border-color:rgba(147,168,194,.35)}
-.v5-ladder .lb{display:block; width:100%; text-align:center; font-size:13.5px; line-height:1.3;
-  color:var(--mut); white-space:nowrap; overflow:visible}
+.v5-ladder .lb{display:block; width:100%; text-align:center; font-size:13px; line-height:1.35; letter-spacing:.1px;
+  color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .v5-ladder .step.done .lb{color:var(--txt)}
 .v5-ladder .step.now .lb{color:var(--gold); font-weight:700}
 .v5-ladder .step.nodata .lb{color:var(--mut2); font-size:12px}
+/* A HAIRLINE BETWEEN STEPS, because five words in a row with nothing between them read as one grey
+   line at 11 px on a phone. The rule gives each label its own cell, so the row reads as a stepper
+   with five named stages rather than a caption. */
+.v5-ladder .step + .step::after{content:''; position:absolute; right:-1px; top:-2px; width:1px; height:44px;
+  background:rgba(255,255,255,.08)}
+.v5-ladder .step{padding:0 2px}
+.v5-ladder .step.now .lb{font-size:13.5px}
 
 /* ---- kpi grid ---- */
 .v5-kpis{display:grid; grid-template-columns:1fr 1fr; gap:10px}

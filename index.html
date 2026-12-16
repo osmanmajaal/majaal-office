@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-0950-v6cast73"></script>
-<script src="sync-core.js?v=mj-20261216-0950-v6cast73"></script>
-<script src="v5-core.js?v=mj-20261216-0950-v6cast73"></script>
-<script src="v5-ui.js?v=mj-20261216-0950-v6cast73"></script>
+<script src="supabase.js?v=mj-20261216-1030-v6cast74"></script>
+<script src="sync-core.js?v=mj-20261216-1030-v6cast74"></script>
+<script src="v5-core.js?v=mj-20261216-1030-v6cast74"></script>
+<script src="v5-ui.js?v=mj-20261216-1030-v6cast74"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-0950-v6cast73">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-1030-v6cast74">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1623,7 +1623,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-0950-v6cast73';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1030-v6cast74';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3005,8 +3005,16 @@ function glassRun(x1, z1, x2, z2, opt){
   });
   (opt.gaps || []).forEach(g => {
     const L = g[1] - g[0], c = (g[0] + g[1]) / 2, top = opt.doorTop || 2.15;
-    if (horiz) wallRegister(box(L, V6.H - top, WT, opt.color || 0x8b98a6, wx(c), (V6.H + top) / 2, wz(z1)));
-    else wallRegister(box(WT, V6.H - top, L, opt.color || 0x8b98a6, wx(x1), (V6.H + top) / 2, wz(c)));
+    /* THE SOLID STRIP OVER A DOOR IS PART OF THE PARTITION, SO IT WEARS THE PARTITION'S COLOUR.
+       It used to be painted the default wall grey, which made every doorway in a glass run carry a
+       blank grey board over it — 2.0 by 0.85 m, untextured, and the brightest flat thing in the room
+       when the eye is at the entrance. It is not a screen and nothing ever drew on it: it is the
+       filler above the opening. The partition already has a vocabulary — a solid dado band at
+       DADO_COL and a metal frame at METAL — so the filler takes the dado's colour where there is a
+       dado and the frame's colour where the run is all glass. */
+    const headCol = dado ? DADO_COL : METAL;
+    if (horiz) wallRegister(box(L, V6.H - top, WT, headCol, wx(c), (V6.H + top) / 2, wz(z1)));
+    else wallRegister(box(WT, V6.H - top, L, headCol, wx(x1), (V6.H + top) / 2, wz(c)));
   });
 }
 function doorFrame(x, z, horiz, w){
@@ -3316,6 +3324,34 @@ wallRun(0, 0, 32, 0, { color: 0x71818f, gaps: [[1.2, 5.4], [14.9, 17.1]] });
 wallRun(32, 0, 32, 22, { color: 0x71818f });
 wallRun(0, 22, 32, 22, { color: 0x71818f });
 wallRun(0, 0, 0, 22, { color: 0x71818f });
+
+/* THE BUILDING HAS AN OUTSIDE. The shell was painted one flat grey on both faces, and from outside it
+   read as a grey box the size of the building — the second «grey screen at the wall» in the app, and the
+   bigger one, because when the eye is dragged out of the north door it fills the top half of the frame.
+   This does not repaint the room: the interior face stays exactly as it was, and the outside gets a thin
+   skin in the partitions' own metal navy with a gold band over the entrance, so the front of the office
+   reads as the front of an office. The skins are 4 cm thick, cast no shadows and receive none, so they
+   cost almost nothing; they sit outside the shell, so the wall guard still hits the shell first and
+   nothing about the guard changes. */
+(function facade(){
+  const SKIN = 0x1e2c3d, BAND = 0xe6b64c, T = 0.04;
+  function skin(w, h, x, y, z){
+    const m = box(w, h, T, SKIN, x, y, z);
+    m.castShadow = false; m.receiveShadow = false;
+    return m;
+  }
+  /* the +z face carries the two doorways, so its skin is in three pieces and a band over the main door */
+  skin(1.20, V6.H, -15.40, V6.H / 2, 11.10);
+  skin(9.50, V6.H, -5.80, V6.H / 2, 11.10);
+  skin(14.85, V6.H, 8.575, V6.H / 2, 11.10);
+  /* the other three faces are solid */
+  skin(32.0, V6.H, 0, V6.H / 2, -11.10);
+  const east = box(T, V6.H, 22.0, SKIN, 16.10, V6.H / 2, 0); east.castShadow = false; east.receiveShadow = false;
+  const west = box(T, V6.H, 22.0, SKIN, -16.10, V6.H / 2, 0); west.castShadow = false; west.receiveShadow = false;
+  /* the band over the entrance: the same gold as the room's own signage, and no invented lettering */
+  const band = box(6.0, 0.42, 0.06, BAND, 0.05, 2.50, 11.13);
+  band.castShadow = false; band.receiveShadow = false;
+})();
 
 /* ---------- signs on the walls: the room says what it is, in the room's own hand ----------
    Frosted plates hung on the courtyard side of the partitions, at eye height, so a person who walks
@@ -12934,8 +12970,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0950-v6cast73">
-<script src="mh-hire.js?v=mj-20261216-0950-v6cast73"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1030-v6cast74">
+<script src="mh-hire.js?v=mj-20261216-1030-v6cast74"></script>
 
 
 
