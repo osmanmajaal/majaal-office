@@ -1696,7 +1696,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1730-v6cast121';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1745-v6cast121a';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11904,6 +11904,21 @@ async function shareChatFile(id){
   const PUSH_WRITE = true;
   let list = [];
   try { list = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch(e){ list = []; }
+  /* THE OLD ROWS ARE RE-LABELLED, NOT THROWN AWAY. Every acknowledgement that rang before this build was stored
+     as an ordinary message, so a badge that ignores new acks would still be counting sixty old ones on his phone
+     until he cleared them by hand. A stored row keeps the first 90 characters of the message it announced, so
+     the same narrow test can tell an ack from a reply and move it to its own kind — the notification stays in
+     the list as a record that something arrived, it just stops counting as unanswered work. */
+  (function migrateAcks(){
+    let changed = false;
+    (list || []).forEach(function(n){
+      if (!n || n.kind !== 'message') return;
+      const t = String(n.sub || '').trim();
+      if (!t) return;
+      if (/^(وصلتن[يى]|رسالتك وصلت|وصلت رسالتك|تم الاستلام)/.test(t)){ n.kind = 'ack'; if (!n.title || /رد عليك/.test(n.title)) n.title = 'رسالتك وصلت'; changed = true; }
+    });
+    if (changed){ try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 60))); } catch(e){} }
+  })();
   let swReg = null, ctx = null, bannerT = 0;
   const E = s => esc(s);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 60))); } catch(e){} };
