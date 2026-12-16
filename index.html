@@ -1696,7 +1696,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1700-v6cast120';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1730-v6cast121';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -10319,7 +10319,15 @@ async function rxToggle(id, k){
    reading. The current row is marked, and a row with something new carries a count. */
 /* THE ONE QUESTION THE SPLIT ASKS, in one place so the two surfaces cannot disagree. */
 function isHumanPerson(p){ try { return String((p && p._kind) || '').trim().toLowerCase() === 'human'; } catch(e){ return false; } }
-function unreadOf(list){ return (list || []).filter(m => m && m.who !== 'me' && !m.readAt && !rxMine(m)).length; }
+function unreadOf(list){
+  /* an acknowledgement is not an unread message: it says his own message arrived, and counting it would put a
+     thread at the top of «ما اتقرتش» for something that needs no answer. */
+  const ack = function(m){
+    try { if (window.__isAckMsg) return !!window.__isAckMsg(m); } catch(e){}
+    return /^(وصلتن[يى]|رسالتك وصلت|وصلت رسالتك|تم الاستلام)/.test(String((m && m.text) || '').trim());
+  };
+  return (list || []).filter(m => m && m.who !== 'me' && !m.readAt && !rxMine(m) && !ack(m)).length;
+}
 /* the last thing actually said in a thread: system notes are not somebody waiting for an answer */
 function lastRealOf(p){
   const ch = ((p && p.chat) || []).filter(function(m){ return m && m.who !== 'sys'; })
@@ -10462,23 +10470,32 @@ const _mePid = (function(){
      unanswered — which is why he has asked for this three times. The test is the last real message in the
      thread: if it is not his, the thread is waiting for him. No workspace filter either, because a message
      in another project is still a message he has not answered. */
-  const _needs = _ppl.filter(function(p){ const m = lastRealOf(p); return !!(m && !convoIsMine(m)); })
+  /* THE ORDER IS THREE TIERS, AND THE FIRST ONE IS «ما فتحتوش», NOT «مستني ردك». He has said this four times:
+     a conversation goes to the top because a message arrived in it, and it leaves when he OPENS it — not when
+     he answers it. So: unopened first (read_at is unset on a message), then conversations he has opened whose
+     last message is not his, then everything else. A new message in an opened thread puts it back on top by
+     itself, because that message is unread. */
+  /* THE TOP SECTION IS NOT SCOPED TO A PROJECT. The badge on a row counts the workspace he is standing in, but
+     «did I open this conversation» cannot be: a message in another project is still a message he has not read,
+     and scoping it meant a thread could sit unopened and never rise. One list, every project. */
+  const unseenAny = function(p){ return unreadOf(p.chat || []); };
+  const _unread = _ppl.filter(function(p){ return unseenAny(p) > 0; })
+                     .sort(function(a, b){ return newestUnread(b) - newestUnread(a); });
+  const _wait = _ppl.filter(function(p){ if (unseenAny(p) > 0) return false; const m = lastRealOf(p); return !!(m && !convoIsMine(m)); })
                     .sort(function(a, b){ return lastTsOf(b) - lastTsOf(a); });
-  const _new = _ppl.filter(function(p){ return _needs.indexOf(p) < 0 && unseenOf(p) > 0; })
-                   .sort(function(a, b){ return newestUnread(b) - newestUnread(a); });
 
-  const _rest = _ppl.filter(function(p){ return _needs.indexOf(p) < 0 && unseenOf(p) === 0; });
+  const _rest = _ppl.filter(function(p){ return unseenAny(p) === 0 && _wait.indexOf(p) < 0; });
   const _humans = _rest.filter(isHumanPerson);
   const _bots = _rest.filter(function(p){ return !isHumanPerson(p); });
   if (!_ppl.length) h += '<div class="cv-list-e">' + (_allPpl.length ? 'مفيش حد غيرك هنا لسه' : 'مفيش فريق لسه') + '</div>';
   else {
-    if (_needs.length){
-      h += '<div class="cv-list-g" style="padding-top:2px">مستني ردك · ' + _needs.length + '</div>';
-      _needs.forEach(function(p){ h += personRow(p); });
+    if (_unread.length){
+      h += '<div class="cv-list-g" style="padding-top:2px">ما اتقرتش · ' + _unread.length + '</div>';
+      _unread.forEach(function(p){ h += personRow(p); });
     }
-    if (_new.length){
-      h += '<div class="cv-list-g" style="padding-top:2px">جديد · ' + _new.length + '</div>';
-      _new.forEach(function(p){ h += personRow(p); });
+    if (_wait.length){
+      h += '<div class="cv-list-g" style="padding-top:2px">مستني ردك · ' + _wait.length + '</div>';
+      _wait.forEach(function(p){ h += personRow(p); });
     }
     if (!_humans.length){
       if (_rest.length){
@@ -11890,10 +11907,27 @@ async function shareChatFile(id){
   let swReg = null, ctx = null, bannerT = 0;
   const E = s => esc(s);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 60))); } catch(e){} };
-  const unread = () => list.filter(n => !n.read).length;
+  /* AN ACK IS NOT SOMETHING WAITING FOR HIM. «وصلتني» told him a message landed; it is not a reply and it must
+     not raise the bell, or the badge counts acknowledgements as unanswered work — which is how it reached 60. */
+  const unread = () => list.filter(n => !n.read && n.kind !== 'ack').length;
   const muted = () => { try { return localStorage.getItem(MUTE) === '1'; } catch(e){ return false; } };
   const KIND = { finished: { icon: '✔', tag: 'خلّص' }, delivery: { icon: '▣', tag: 'تسليم' },
-                 alert: { icon: '⚠', tag: 'تنبيه' }, message: { icon: '💬', tag: 'رسالة' } };
+                 alert: { icon: '⚠', tag: 'تنبيه' }, message: { icon: '💬', tag: 'رسالة' },
+                 ack: { icon: '✓', tag: 'وصلت' } };
+  /* ONE PLACE DECIDES WHAT AN ACK IS, and everything else asks it. The bridge writes an acknowledgement row as
+     soon as his message lands («وصلتني»), so a row that merely acknowledges arrival was being announced as
+     «رد عليك» — the same lie as a canned reply. A flag in the row's data wins when it is there; the text is
+     the fallback for the rows that carry no flag, and it is deliberately narrow. */
+  function isAckMsg(row){
+    try {
+      const d = (row && row.data) || {};
+      if (d.ack === true || d.is_ack === true || String(d.kind || '') === 'ack' || String(d.type || '') === 'ack') return true;
+      const t = String((row && (row.body || row.text)) || '').trim();
+      if (!t) return false;
+      return /^(وصلتن[يى]|رسالتك وصلت|وصلت رسالتك|تم الاستلام)/.test(t) || /^وصلتن[يى][\s.!،,]*$/.test(t);
+    } catch(e){ return false; }
+  }
+  window.__isAckMsg = isAckMsg;
 
   /* ---------- tones: one pattern per kind, nudged in pitch per employee so two people do not ring alike ---------- */
   function unlock(){
@@ -11929,7 +11963,7 @@ async function shareChatFile(id){
   function add(kind, personId, title, sub, ref, refKind){
     const n = { id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ts: Date.now(), kind: kind, who: personId || '', title: title, sub: sub || '', ref: ref || '', refKind: refKind || (kind === 'alert' ? 'alert' : (kind === 'delivery' ? 'delivery' : 'task')), read: false };
     list.unshift(n); list = list.slice(0, 60); save(); badge();
-    const played = tone(kind, personId);
+    const played = (kind === 'ack') ? false : tone(kind, personId);   /* an ack does not ring: nothing happened yet */
     banner(n, played);
     /* the app is alive but hidden (an Android tab in the background): a real phone notification through the service worker */
     try {
@@ -12190,7 +12224,18 @@ async function shareChatFile(id){
     if (!n) return;
     n.read = true; save(); badge();
     if (n.refKind === 'person' && n.ref){
-      try { if (typeof openConvo === 'function'){ if ($('#notifs').classList.contains('open')) closeNotifs(); openConvo(n.ref); return; } } catch(e){}
+      try {
+        if (typeof openConvo === 'function'){
+          $('#nt-banner').className = '';
+          if ($('#notifs').classList.contains('open')) closeNotifs();
+          openConvo(n.ref);
+          /* READY TO TYPE, NOT ONE TAP LATER. He tapped a notification to answer it; landing in the thread with
+             the keyboard still down means a second tap before he can say anything. The focus waits for the
+             composer to be painted, because focusing a field that is not on screen yet does nothing on Android. */
+          setTimeout(function(){ const inp = $('#cv-in'); if (inp){ try { inp.focus(); } catch(e){} } }, 320);
+          return;
+        }
+      } catch(e){}
     }
     $('#nt-banner').className = '';
     if (n.refKind === 'alert'){
@@ -12231,10 +12276,15 @@ async function shareChatFile(id){
       const created = Date.parse(row.created_at || row.ts || '') || 0;
       if (created && created < (window.__ntStart || 0) - 2000) return;  /* history, not news */
       const p = P(row.person_id); const who = p ? p.name : '';
-      /* the workspace belongs in the title: a name alone does not tell him which of his projects is talking */
       const wsId = (row.data && row.data.workspace) || '';
       const ws = wsId ? ((DB.accounts || []).find(a => a && a.id === wsId) || {}).name || '' : '';
-      const title = who ? (who + (ws ? ' · ' + ws : '  رد عليك')) : ((ws || 'موظف') + ' رد عليك');
+      /* TWO EVENTS, TWO SENTENCES. An acknowledgement says the message arrived and claims nothing else; only a
+         row that is not an acknowledgement is announced as a reply. */
+      if (isAckMsg(row)){
+        add('ack', row.person_id, 'رسالتك وصلت لـ ' + (who || 'الفريق'), ws ? ws : '', row.person_id, 'person');
+        return;
+      }
+      const title = who ? (who + ' رد عليك' + (ws ? ' · ' + ws : '')) : ((ws || 'موظف') + ' رد عليك');
       add('message', row.person_id, title, String(row.body || '').slice(0, 90), row.person_id, 'person');
     } catch(e){}
   }
