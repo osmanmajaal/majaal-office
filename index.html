@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-2315-v6cast91"></script>
-<script src="sync-core.js?v=mj-20261216-2315-v6cast91"></script>
-<script src="v5-core.js?v=mj-20261216-2315-v6cast91"></script>
-<script src="v5-ui.js?v=mj-20261216-2315-v6cast91"></script>
+<script src="supabase.js?v=mj-20261216-2345-v6cast92"></script>
+<script src="sync-core.js?v=mj-20261216-2345-v6cast92"></script>
+<script src="v5-core.js?v=mj-20261216-2345-v6cast92"></script>
+<script src="v5-ui.js?v=mj-20261216-2345-v6cast92"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-2315-v6cast91">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-2345-v6cast92">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1662,7 +1662,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-2315-v6cast91';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-2345-v6cast92';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3787,13 +3787,20 @@ function placeAll(){
     else note({ kind:'desk-taken', person: w.p.name || w.p.id, id: w.p.id, wanted: w.named, held_by: takenBy[w.named] || 'someone' });
   });
   want.forEach(w => { if (!w.seat && w.st && !taken[w.st] && deskOf(w.st)) claim(w, deskOf(w.st)); });
-  want.forEach(w => {
+  /* WHO GETS THE LAST BENCH. With 25 rows and 7 spare seats, two people get no character at all, and
+     plain roster order decided which two: on build 91 a straight reload dropped أنس from the room while
+     the five new staff took his bench. The nineteen who have a body come first, because a person
+     without a body cannot appear whatever seat they are given, and the people left out are then the
+     ones who would not have been drawn anyway. Recorded either way, never silent. */
+  const castIds = (window.__castIds || []);
+  const castRank = function(w){ const k = castIds.indexOf(w.p.id); return k < 0 ? 1000 : k; };
+  want.slice().sort(function(a, b){ return castRank(a) - castRank(b); }).forEach(w => {
     if (w.seat) return;
     let seat = null;
     if (freeSeats.length) seat = freeSeats.shift();
     else if (freeStations.length) seat = freeStations.shift();
     if (seat) claim(w, seat);
-    else note({ kind:'no-seat', person: w.p.name || w.p.id, id: w.p.id });
+    else note({ kind:'no-seat', person: w.p.name || w.p.id, id: w.p.id, has_body: castIds.indexOf(w.p.id) >= 0 });
   });
   want.forEach(w => {
     const p = w.p, seat = w.seat;
@@ -13314,8 +13321,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2315-v6cast91">
-<script src="mh-hire.js?v=mj-20261216-2315-v6cast91"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2345-v6cast92">
+<script src="mh-hire.js?v=mj-20261216-2345-v6cast92"></script>
 
 
 
@@ -13362,6 +13369,11 @@ const CAST = [
   ['buf','m','male-adult-14',1,'سيد','p-mj-buf'],
   ['anas','m','male-adult-13',1,'أنس دعية','p-mj-anas']
 ];
+/* WHO HAS A BODY, PUBLISHED. The room gives a seat, and therefore a character, to whoever is on the
+   list until the seats run out — so with more employees than seats the person who loses their place is
+   decided by roster order, and on 91 that was أنس, the partner. The app cannot see this table (it is a
+   separate module), so the nineteen ids are published and the seat handout gives them the first call. */
+try { window.__castIds = CAST.map(function(r){ return r[5]; }); } catch(e){}
 const RIG = { height: 1.75, bodies: {}, ready: false, placed: [], errors: [] };
 window.__cast = RIG;
 /* THE WAIT IS SHOWN, NOT HIDDEN. The room comes up furnished in about a second and the real bodies
@@ -13372,20 +13384,37 @@ window.__cast = RIG;
    connection is information instead of a mystery. It never covers the login screen and it never blocks a
    tap. */
 const castLoad = (function(){
-  let el = null, done = false;
+  let el = null, done = false, msg = 'بنجهّز المكتب…', timer = null;
   const mount = function(){ if (el || !document.body) return; el = document.createElement('div'); el.id = 'cast-load';
-    el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:112px;z-index:9996;'
+    /* TOP OF THE SCREEN, not the bottom: the bottom slot belongs to the app's own toast, and the first
+       thing after a login is «أهلاً محمد» in exactly that place. A progress line under a greeting reads
+       as the app announcing it has finished. */
+    el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:76px;z-index:9996;'
       + 'background:rgba(9,22,40,.94);color:#e8eef7;border:1px solid rgba(230,182,76,.55);'
-      + 'font:700 14px/1.7 system-ui,-apple-system,sans-serif;padding:10px 16px;border-radius:14px;'
+      + 'font:700 13.5px/1.7 system-ui,-apple-system,sans-serif;padding:9px 15px;border-radius:14px;'
       + 'direction:rtl;text-align:center;pointer-events:none;max-width:88vw;display:none';
     document.body.appendChild(el); };
-  const set = function(txt){ try { if (done) return; mount(); if (!el) return;
-      const lk = document.getElementById('lock');
-      /* the login screen owns the whole viewport; a line about the office behind it would be noise */
-      if (lk && lk.classList.contains('open')){ el.style.display = 'none'; return; }
-      el.textContent = txt; el.style.display = 'block'; } catch(e){} };
-  const end = function(){ try { done = true; if (el && el.parentNode) el.parentNode.removeChild(el); } catch(e){} };
-  return { set: set, end: end, isDone: function(){ return done; } };
+  /* WHY THIS REPEATS ITSELF. The line used to be written once at start and once per body, and the
+     first of those runs while the login screen is up, where it hides itself on purpose. If the cast
+     finished before he logged in, nothing ever wrote it again and the line was never seen — which is
+     exactly what the first frame of build 91 showed: a greeting, no progress. So while a load is in
+     flight the visibility is re-decided a few times a second, and the load itself is unchanged. */
+  /* IT SHOWS OVER THE LOGIN SCREEN TOO. Most of the wait happens there, because the cast starts
+     fetching the moment the page loads — hiding the line until the lock closes was the second reason it
+     was never seen. One small line above the login card is honest: the office is being prepared while he
+     types. Nothing is blocked; the element takes no taps. */
+  const paint = function(){ try { if (done) return; mount(); if (!el) return;
+      el.textContent = msg; el.style.display = 'block'; } catch(e){} };
+  const set = function(t){ msg = t; paint(); if (!done && !timer){ timer = setInterval(paint, 400); } };
+  const end = function(){ try { done = true; if (timer){ clearInterval(timer); timer = null; }
+      if (el && el.parentNode) el.parentNode.removeChild(el); } catch(e){} };
+  /* RE-ARMED BY EVERY REAL ATTACH. The cast finishes its first pass while the login screen is still up,
+     because the app's people do not exist yet: it records one "no character" per row, marks itself
+     ready and, in build 91, removed the line for good. The attach that actually puts bodies on people
+     happens later, when the app calls back after login — and that call had no line at all. So the line
+     is armed at the start of a pass that has characters to work with, not at the start of the page. */
+  const rearm = function(){ done = false; msg = 'بنجهّز المكتب…'; if (!timer){ timer = setInterval(paint, 400); } paint(); };
+  return { set: set, end: end, rearm: rearm, isDone: function(){ return done; } };
 })();
 window.__castLoad = castLoad;
 castLoad.set('بنجهّز المكتب…');
@@ -13464,6 +13493,9 @@ setTimeout(function(){ castLoad.set('بنجهّز المكتب… لسه بيح�
        timer — and it is idempotent because the mark lives on the character object, which placeAll
        recreates. That is the difference between a fix and a retry. */
     const attachAll = async function(){
+      /* only a pass that has characters to hang bodies on is a wait the person should see */
+      const haveChars = !!(window.__chars && Object.keys(window.__chars).length);
+      if (haveChars) castLoad.rearm();
       /* A REBUILD ORPHANS A BODY'S MIXER, AND NOTHING WAS COLLECTING THEM. placeAll deletes every character
          group and makes new ones, so this pass attaches again and pushes a new entry per body while the
          entries for the deleted groups stay in the array for ever: the loop keeps updating detached mixers
@@ -13608,6 +13640,8 @@ setTimeout(function(){ castLoad.set('بنجهّز المكتب… لسه بيح�
       obj.traverse(mm => { if (mm.isMesh) RIG.mats.push(((mm.material && mm.material.name) || '?') + (mm.material && mm.material.map ? '+' : '-')); });
       }
     }
+      /* the pass is over: nothing is left to wait for, so the line goes */
+      castLoad.end();
     };
     await attachAll();
     RIG.loadMs = Math.round(performance.now() - t0);
