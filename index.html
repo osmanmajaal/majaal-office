@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-2345-v6cast92"></script>
-<script src="sync-core.js?v=mj-20261216-2345-v6cast92"></script>
-<script src="v5-core.js?v=mj-20261216-2345-v6cast92"></script>
-<script src="v5-ui.js?v=mj-20261216-2345-v6cast92"></script>
+<script src="supabase.js?v=mj-20261216-2359-v6cast93"></script>
+<script src="sync-core.js?v=mj-20261216-2359-v6cast93"></script>
+<script src="v5-core.js?v=mj-20261216-2359-v6cast93"></script>
+<script src="v5-ui.js?v=mj-20261216-2359-v6cast93"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-2345-v6cast92">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-2359-v6cast93">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1662,7 +1662,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-2345-v6cast92';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-2359-v6cast93';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -2076,10 +2076,28 @@ function convoKeyNow(){
 function awaitMark(){ __awaitAt = Date.now(); __awaitKey = convoKeyNow(); }
 function awaitClear(){ __awaitAt = 0; __awaitKey = ''; }
 function awaitState(){
-  if (!__awaitAt) return '';
-  if (convoKeyNow() !== __awaitKey) return '';
-  return (Date.now() - __awaitAt) > AWAIT_LATE_MS ? 'late' : 'working';
+  /* READ FROM THE ROWS, NOT FROM A FLAG IN MEMORY.
+     This used to be a timestamp set when he tapped send and cleared when a reply landed. Two things were
+     wrong with that. A reload wiped it, so he could come back to a thread whose last word was his and see
+     nothing at all — the same silence he is angry about. And it could only ever describe a send that this
+     tab had made, so a message sent from his phone and opened on the laptop showed nothing.
+     What the app actually knows is in the thread: his message is the last word in it, so it went, and
+     nothing has answered it. That is what this reads, and it cannot lie: the moment a reply lands the last
+     row is no longer his and the line disappears by itself. No server, no wake chain, no timer to leak.
+     A thread whose last word is his from half a day ago is history rather than a wait, so it stops. */
+  try {
+    const p = convoPeer(); if (!p) return '';
+    const list = convoMsgList(p); if (!list || !list.length) return '';
+    const last = list[list.length - 1];
+    if (!convoIsMine(last)) return '';
+    const at = Date.parse(last.ts || '') || 0;
+    if (!at) return '';
+    const age = Date.now() - at;
+    if (age > AWAIT_QUIET_MS) return '';
+    return age > AWAIT_LATE_MS ? 'late' : 'working';
+  } catch(e){ return ''; }
 }
+const AWAIT_QUIET_MS = 12 * 3600000;
 /* did the other side speak last? that is what ends the wait */
 function lastFromThem(key){
   try {
@@ -2091,8 +2109,11 @@ function lastFromThem(key){
 function awaitHTML(){
   const st = awaitState();
   if (!st) return '';
-  if (st === 'late') return '<div class="cv-await late">الرسالة اتبعتت، ومفيش رد لسه. مش هفضل أقول إن حد شغال من غير رد — استنى شوية أو ابعت تاني.</div>';
-  return '<div class="cv-await working"><i></i> مستني رد…</div>';
+  /* both sentences say only what is true: the row went in, and nothing has answered it. Neither claims
+     an employee is working on it, because we do not know that — the whole reason this line exists is
+     that the thing that answers can be silent for minutes. */
+  if (st === 'late') return '<div class="cv-await late">اتبعتت — لسه مفيش رد من المكتب. الرد بيظهر هنا أول ما يوصل، ومش محتاج تعمل حاجة.</div>';
+  return '<div class="cv-await working"><i></i> اتبعتت — المكتب لسه مجاوبش…</div>';
 }
 /* a feed that says it is alive but delivers nothing is worse than a dead one: if the channel
    claims SUBSCRIBED but nothing has arrived while he is waiting on a reply, poll anyway */
@@ -13321,8 +13342,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2345-v6cast92">
-<script src="mh-hire.js?v=mj-20261216-2345-v6cast92"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2359-v6cast93">
+<script src="mh-hire.js?v=mj-20261216-2359-v6cast93"></script>
 
 
 
