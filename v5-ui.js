@@ -55,7 +55,7 @@
     out += '<div class="v5-sec">خطة النهاردة<span class="ln"></span><span class="n">' + p.today + '</span></div>';
     if (!p.todayItems.length) {
       out += '<div class="v5-big-empty"><div class="ic">☾</div><div class="t">مفيش حاجة مخططة النهاردة</div>' +
-        '<div class="s">الخطة بتيجي من v_post_cards. لو الشهر لسه مش منشور، مفيش صفوف تتحسب.</div></div>';
+        '<div class="s">الخطة بتتبني من عناصر الشهر المنشور. لو الشهر لسه مش منشور، مفيش حاجة تتحسب.</div></div>';
     } else {
       out += '<div class="v5-rows">' + p.todayItems.map(x => {
         const lad = root.V5.ladder(x, null);
@@ -130,7 +130,7 @@
 
     if (!d.days.length) {
       out += '<div class="v5-big-empty"><div class="ic">☾</div><div class="t">مفيش تسليمات في الأسبوع ده</div>' +
-        '<div class="s">الخطة بتقرأ من v_post_cards. لو الشهر مش منشور مفيش صفوف.</div></div>';
+        '<div class="s">الخطة بتتبني من عناصر الشهر المنشور. لو الشهر مش منشور، مفيش تسليمات.</div></div>';
     } else {
       d.days.forEach(day => {
         const isToday = day.date === c.today;
@@ -152,8 +152,8 @@
 
     out += '<div class="v5-sec">خطوتين لسه مالهمش مكان<span class="ln"></span></div>';
     out += gapCard('استلمت و اتنشر بيتسجلوا',
-      'الخطوة الأولى والتانية والتالتة ليها عمود في الجدول. آخر خطوتين لأ: مفيش <b>ack_at</b> ولا <b>published_at</b> في <b>deliveries</b>، ' +
-      'فالسلم بيوقف عند «اتبعت» وبيكمّل بعلامة رمادية. لما يتضاف العمودين، الخطوتين بيشتغلوا من غير أي تغيير في الشاشة.');
+      'التلات خطوات الأولى متسجلة: اتعمل، وجهز، واتبع. آخر خطوتين لأ — مفيش عندنا تسجيل لوصول التسليم ولا لنشره، ' +
+      'فالسلم بيوقف عند «اتبعت» وبيكمّل بعلامة رمادية. أول ما التسجيل ده يتضاف، الخطوتين بيشتغلوا من غير أي تغيير في الشاشة.');
     return out;
   }
 
@@ -372,7 +372,7 @@
     const p = h.posts, l = h.late, m = h.money, w = h.waiting;
     if (id === 'posts') {
       let out = '<div class="v5-kpis">' +
-        kpi('عناصر ' + U.fmtMonth(p.month), p.total, 'من v_post_cards') +
+        kpi('عناصر ' + U.fmtMonth(p.month), p.total, 'من خطة الشهر') +
         kpi('جاهز', p.ready, 'تصميم وكابشن') +
         kpi('ناقص', p.short, '') +
         kpi('النهاردة', p.today, U.dayName(c.today)) +
@@ -402,7 +402,7 @@
           ? '<div style="font-size:32px;font-weight:700;font-variant-numeric:tabular-nums">' + esc(money(m.total)) + '</div>' +
             '<div style="font-size:11.5px;color:var(--mut);margin-top:8px">' + m.withFee.length + ' عميل ليه رقم متعاقد عليه</div>'
           : '<div style="font-size:26px;font-weight:700;color:var(--gold)">بيتسجل</div>' +
-            '<div style="font-size:11.5px;color:var(--mut);margin-top:8px">مفيش عميل متسجل عليه رقم في clients.fee</div>') +
+            '<div style="font-size:11.5px;color:var(--mut);margin-top:8px">مفيش عميل متسجل عليه قيمة الاتفاق</div>') +
         '</div>';
       out += '<div class="v5-sec">كل عميل<span class="ln"></span></div>';
       out += '<div class="v5-rows">' + m.withFee.map(r =>
@@ -444,8 +444,15 @@
     }
     return '<div class="v5-big-empty"><div class="t">تقرير مش معروف</div></div>';
   }
+  /* A NOTE TO OURSELVES, NOT TO HIM. This printed «المصدر: v_post_cards · item_id, title, item_type,
+     publish_date…» in the same weight as the real copy, on four screens, including the bottom of the
+     plan item screen where everything above it is genuine product writing. A table name and a column
+     list in the middle of a screen tells the person holding the phone that the product is held together
+     with string. The information is genuinely useful when a number looks wrong, so it goes to the
+     console where it costs nothing and where he will never see it. */
   function srcNote(table, cols) {
-    return '<div class="v5-note">المصدر: <b>' + esc(table) + '</b> · ' + esc(cols) + '</div>';
+    try { console.debug('[v5 source] ' + table + ' · ' + cols); } catch (e) {}
+    return '';
   }
 
   /* ---------- screen: post card ---------- */

@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-1140-v6cast76"></script>
-<script src="sync-core.js?v=mj-20261216-1140-v6cast76"></script>
-<script src="v5-core.js?v=mj-20261216-1140-v6cast76"></script>
-<script src="v5-ui.js?v=mj-20261216-1140-v6cast76"></script>
+<script src="supabase.js?v=mj-20261216-1300-v6cast78"></script>
+<script src="sync-core.js?v=mj-20261216-1300-v6cast78"></script>
+<script src="v5-core.js?v=mj-20261216-1300-v6cast78"></script>
+<script src="v5-ui.js?v=mj-20261216-1300-v6cast78"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-1140-v6cast76">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-1300-v6cast78">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1628,7 +1628,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1140-v6cast76';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1300-v6cast78';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -6037,7 +6037,7 @@ const LB_STATE = [
   { k:'changes',  l:'مطلوب تعديل', c:'#e6b64c' },
   { k:'waiting',  l:'مستني رأيك',  c:'#7b6cf6' },
   { k:'rejected', l:'مرفوض',       c:'#ff6b6b' },
-  { k:'approved', l:'اتعمد',       c:'#2fbf71' },
+  { k:'approved', l:'اتعتمد',      c:'#2fbf71' },   /* «اتعمد» means was intended; «اتعتمد» means was approved */
   { k:'wip',      l:'لسه بيتعمل',  c:'#4f8df0' }
 ];
 const LB_SENDABLE = ['ready', 'approved', 'sent'];
@@ -6079,7 +6079,10 @@ function lbDecisionAt(p){
    وأي حكم موجود بكلمة مش معروفة بيتقرا «مطلوب تعديل» — اعتراض مش واضح يبقى اعتراض،
    ومش بيتحسب افتراضي عشان ما يطلعش معتمد وهو مرفوض. */
 const LB_V_WORD = {
-  approved:'approved', 'تمام':'approved', 'معتمد':'approved', 'اتعمد':'approved', 'ok':'approved',
+  /* BOTH SPELLINGS, FOR EVER. The display strings say «اتعتمد» now, but rows already saved with
+     «اتعمد» must keep reading as approved, so the old key stays beside the new one — renaming a key
+     in this map would silently un-approve everything written before today. */
+  approved:'approved', 'تمام':'approved', 'معتمد':'approved', 'اتعمد':'approved', 'اتعتمد':'approved', 'ok':'approved',
   changes:'changes', 'مطلوب تعديل':'changes', 'تعديل':'changes', 'تغيير':'changes', 'edit':'changes',
   rejected:'rejected', 'مرفوض':'rejected', 'رفض':'rejected', 'reject':'rejected'
 };
@@ -6380,7 +6383,7 @@ function lbPartsWord(e){
   return bits.join(' + ');
 }
 function lbSrcWord(src){
-  return src === 'chat' ? 'من كلامه في المحادثة' : src === 'default' ? 'اتعمد افتراضي — مفيش كلام منه عليها' : src === 'button' ? 'قرار متسجل على التسليم' : '';
+  return src === 'chat' ? 'من كلامه في المحادثة' : src === 'default' ? 'اتعتمد افتراضي — مفيش كلام منه عليها' : src === 'button' ? 'قرار متسجل على التسليم' : '';
 }
 function lbPartLine(p){
   const st = delivStatus(p.status);
@@ -11982,9 +11985,26 @@ $('#cv-in').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shift
   closeConvo(); selectPerson(b.dataset.id, true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeSheet(); closeDrawer(); } });
+/* THE PRESET IS A FRAME FOR A SCREEN, AND THE SCREEN CAN CHANGE UNDER IT. Rotating to landscape
+   resized the renderer and switched the fov to 50, but never re-applied the camera, so 915×412 kept
+   the portrait framing — radius 12.4, phi 1.21 — squeezed into a 412 px tall screen with a third of the
+   height empty and the stats sheet lying across the only part that had the room in it. The landscape
+   numbers already existed in PRESETS.overview and were simply never reached by a rotation. This
+   re-applies them when the orientation class actually flips, and only when the camera is still sitting
+   at the overview: if he has flown to a person, rotating leaves him with that person. */
+let camWasPortrait = isPortrait();
 window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   fitCamera(); applyCam();
+  const nowP = isPortrait();
+  if (nowP !== camWasPortrait){
+    camWasPortrait = nowP;
+    try {
+      const atOverview = Math.abs(camState.target.x - 3.0) < 1.6 && Math.abs(camState.target.z + 2.0) < 1.6
+        && camState.radius > 9;
+      if (atOverview) PRESETS.overview();
+    } catch(e){}
+  }
 });
 
 /* ============================================================
@@ -13040,8 +13060,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1140-v6cast76">
-<script src="mh-hire.js?v=mj-20261216-1140-v6cast76"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1300-v6cast78">
+<script src="mh-hire.js?v=mj-20261216-1300-v6cast78"></script>
 
 
 
