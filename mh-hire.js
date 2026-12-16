@@ -6,8 +6,11 @@
    row into `employees`, and lets the app's own loader place the person.
 
    Contract it relies on (all of it is the app's, none of it is new):
-     employees columns : id, name, role_key, desk_id, gender, phone,
+     employees columns : id, name, kind, role_key, desk_id, gender, phone,
                          hair_style, glasses, method, department_id, data(jsonb)
+    kind              : 'human'. The office adds real people, and every screen that splits the staff
+                        reads this column. Without it a person hired here is a real person on one
+                        screen and an AI employee on another, which is one row giving two answers.
      data.portrait     : the face (2D avatar today, head texture input later)
      data.bio          : the line under the name on the employee card
      desk_id           : which desk the scene seats them at
@@ -381,6 +384,7 @@
     var row = {
       id: id,
       name: String(S.name || '').trim(),
+      kind: 'human',
       role_key: S.role,
       desk_id: null,
       gender: S.gender,

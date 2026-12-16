@@ -316,14 +316,19 @@
       '</div>';
     /* ---------- TWO SECTIONS, AND THE KIND COMES FROM THE ROW ----------
        He asked for this twice: the AI employees in one place and the real people in another. The split
-       reads `kind` off each conversation row, which came from that person's employee row, so it never
-       asks a second array whether somebody is real — the first attempt did, and on a live session that
-       array was empty, so it drew one list and looked like it had ignored him.
-       IF NO ROW SAYS HUMAN the split is not drawn and the single list stays: a broken kind column must
-       not be able to put his whole team under «موظفين المكتب». */
+       reads `kind` off each conversation row, which came from that person's employee row. The first
+       attempt asked a second array whether somebody was real, and on a live session that array was
+       empty, so it drew one list and looked like it had ignored him. Now the row's own kind decides,
+       and that array is only a tiebreak for a row that carries no kind at all.
+       IF NO ROW CARRIES A KIND the split is not drawn and the single list stays: a broken kind column
+       must not be able to put his whole team under «موظفين المكتب». */
     const _rows = ch.rows || [];
     /* THREE-WAY, AND THE FALLBACK IS CHOSEN RATHER THAN LEFT TO CHANCE.
-       'human' is a real person and 'virtual' is an AI employee. A row with no kind at all is decided by
+       'human' is a real person and ANY other kind is an AI employee. The rule is written that way on
+       purpose: the column's values are not a closed set I can see from here, the live data says human|ai
+       while my own note said human|virtual, and a rule that names one literal is a rule that silently
+       stops matching the day the vocabulary moves. So the test is 'is it human', and everything else
+       that carries a kind is office staff. A row with no kind at all is decided by
        whether that person has a body in the cast table — every virtual employee does and no real hire
        does — and only when that list is actually a non-empty array. If __castIds is missing, empty or not
        an array, it decides nothing and the row defaults to a human: a global that may not have loaded
@@ -335,7 +340,7 @@
     const kindOf = (r) => {
       const k = String((r && r.kind) || '').trim().toLowerCase();
       if (k === 'human') return 'human';
-      if (k === 'virtual') return 'bot';
+      if (k) return 'bot';
       if (_cast && _cast.indexOf(r.personId) >= 0) return 'bot';
       return 'human';
     };
@@ -345,7 +350,7 @@
        three-way rule would default every person to a human and draw an empty «موظفين المكتب» under a full
        «الفريق الحقيقي» — a wrong answer that looks authoritative. With no kind anywhere, the honest thing
        is the single list he had before, and the guard below already knows how to draw it. */
-    const _anyKind = _rows.some(r => { const k = String((r && r.kind) || '').trim().toLowerCase(); return k === 'human' || k === 'virtual'; });
+    const _anyKind = _rows.some(r => !!String((r && r.kind) || '').trim());
     const rowHTML = (r) => {
       /* every row carries a role, not only the rows whose record happens to hold an Arabic one */
       let role = r.roleAr || '';
