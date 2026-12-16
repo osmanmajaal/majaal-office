@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-2340-v6cast95"></script>
-<script src="sync-core.js?v=mj-20261216-2340-v6cast95"></script>
-<script src="v5-core.js?v=mj-20261216-2340-v6cast95"></script>
-<script src="v5-ui.js?v=mj-20261216-2340-v6cast95"></script>
+<script src="supabase.js?v=mj-20261216-0025-v6cast96"></script>
+<script src="sync-core.js?v=mj-20261216-0025-v6cast96"></script>
+<script src="v5-core.js?v=mj-20261216-0025-v6cast96"></script>
+<script src="v5-ui.js?v=mj-20261216-0025-v6cast96"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-2340-v6cast95">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-0025-v6cast96">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1662,7 +1662,13 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-2340-v6cast95';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0025-v6cast96';   /* the id this page carries; version.json must match it */
+/* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
+   replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
+   after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
+   is a new URL, so there is nothing to invalidate: it is a miss, it fetches once, and every visit after
+   that is served from the cache. Published here because the cast is a separate module. */
+try { window.__build = BUILD; } catch(e){}
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -10261,7 +10267,13 @@ function leadWhatsAppHTML(l){
   }
   const href = 'https://wa.me/' + num.intl + '?text=' + encodeURIComponent(text);
   return '<a class="ld-wa" href="' + esc(href) + '" target="_blank" rel="noopener" data-wa="' + esc(l.id) + '">' +
-    'ابعت على واتساب</a><div class="ld-wa-note">' + esc(text.slice(0, 120)) + (text.length > 120 ? '…' : '') + '</div>';
+    /* THE MESSAGE IS THE TEXT HE READS. It used to be cut to 120 characters in small grey type under the
+       button while the analysis below it ran full width, so the card read as if the analysis were the
+       message. The message is now shown whole, in its own labelled block, above the button. */
+    '<div class="ld-msg" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0;white-space:pre-wrap;line-height:1.6;font-size:14px;color:var(--tx)">' +
+      '<div style="font-size:11px;opacity:.7;margin-bottom:6px">الرسالة</div>' + esc(text) + '</div>' +
+    '<a class="ld-wa" href="' + esc(href) + '" target="_blank" rel="noopener" data-wa="' + esc(l.id) + '">' +
+    'ابعت على واتساب</a>';
 }
 function leadCardHTML(l){
   const conf = leadConf(l);
@@ -10284,11 +10296,16 @@ function leadCardHTML(l){
     '<div class="ld-conf' + (conf.warn ? ' warn' : '') + '">' + esc(conf.text) + '</div>' +
     '<div class="ld-meta">' +
       (l.followers ? '<span>' + esc(l.followers) + ' متابع</span>' : '') +
-      (l.page_strength ? '<span>' + esc(l.page_strength) + '</span>' : '') +
       (l.facebook_url ? '<a href="' + esc(l.facebook_url) + '" target="_blank" rel="noopener">فيسبوك</a>' : '') +
       (l.instagram_url ? '<a href="' + esc(l.instagram_url) + '" target="_blank" rel="noopener">انستجرام</a>' : '') +
     '</div>' +
-    (l.opportunity_note ? '<p class="ld-note">' + esc(l.opportunity_note) + '</p>' : '') +
+    /* The analysis stays reachable — it is what explains why the message says what it says — but it is
+       folded behind one label so it stops being the loudest text on the card. Nothing is deleted. */
+    ((l.page_strength || l.opportunity_note) ?
+      '<details class="ld-an"><summary style="cursor:pointer;font-size:12px;opacity:.75;margin:4px 0">التحليل</summary>' +
+        (l.page_strength ? '<div style="font-size:13px;line-height:1.6;opacity:.9;margin:4px 0">' + esc(l.page_strength) + '</div>' : '') +
+        (l.opportunity_note ? '<p class="ld-note" style="font-size:13px;line-height:1.6;opacity:.9">' + esc(l.opportunity_note) + '</p>' : '') +
+      '</details>' : '') +
     '<div class="ld-state">' + st +
       '<button data-lm="mine" data-id="' + esc(l.id) + '">خده ليّا</button>' +
       '<button data-lm="called" data-id="' + esc(l.id) + '">كلّمت العميل</button>' +
@@ -11196,7 +11213,10 @@ async function shareChatFile(id){
     if (swReg || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return swReg;
     /* the version string is part of the URL, so a new sw.js is fetched and activated instead of a cached
        worker being run forever: a stale worker with no push listener is invisible from the page */
-    const SW_V = 'v5-20261215-1912';
+    /* MUST MATCH self.SW_VERSION IN sw.js. It was pinned at v5 and never moved, so every registration
+       asked for the same URL and the browser kept whatever worker it already had — which is why the
+       asset cache never ran even once. */
+    const SW_V = 'v22-20261216-0005';
     try { swReg = await navigator.serviceWorker.register('sw.js?v=' + SW_V); } catch(e){
       try { swReg = await navigator.serviceWorker.register('sw.js'); } catch(e2){ swReg = null; }
     }
@@ -11401,6 +11421,10 @@ async function shareChatFile(id){
     });
     badge();
     if ('Notification' in window && Notification.permission === 'granted'){ ensureSW().then(() => ensurePushOnce()); }
+    /* THE WORKER IS NOT ONLY FOR PUSH. It is what caches the 4 MB of cast assets, so it has to register
+       for everyone, not only for someone who has allowed notifications. Registering is cheap and it is
+       idempotent; without this line the cache existed in the code and never ran for a normal visit. */
+    try { ensureSW(); } catch(e){}
     /* a tap on a phone notification: the service worker sends the target to the open app, or opens the app with it in the address */
     try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.addEventListener('message', ev => { const d = ev.data || {}; if (d.type === 'mj-open') window.__ntOpenRef(d.ref, d.refKind); }); } catch(e){}
     try {
@@ -13355,8 +13379,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2340-v6cast95">
-<script src="mh-hire.js?v=mj-20261216-2340-v6cast95"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0025-v6cast96">
+<script src="mh-hire.js?v=mj-20261216-0025-v6cast96"></script>
 
 
 
@@ -13448,6 +13472,12 @@ const castLoad = (function(){
       const R = (typeof window.__cast === 'object' && window.__cast) ? window.__cast : null;
       const placed = R ? (R.placed ? R.placed.length : 0) : 0;
       const want = (typeof CAST === 'object' && CAST && CAST.length) ? CAST.length : 0;
+      /* COUNT WHAT ACTUALLY MOVES. Nineteen bodies land in one batch, so a count of attached bodies can
+         only ever read 0 or 19 — a number that goes 0, 0, 0, gone looks stuck. The files are the thing
+         that arrives a few at a time, so the count follows the files until the first body is on, and the
+         bodies after that. */
+      const fd = R ? (R.filesDone || 0) : 0, ft = R ? (R.filesTotal || 0) : 0;
+      const step = placed > 0 ? (placed + ' من ' + want) : (ft ? (fd + ' من ' + ft + ' ملف') : '');
       if (R && R.ready && placed > 0){ end(); return; }
       /* on the login screen there is no count to give: nothing can be placed until the app has built its
          people, which happens after sign-in. A «0 من 19» sitting on the login card would read as stuck. */
@@ -13457,7 +13487,7 @@ const castLoad = (function(){
         ? 'مش قادر أجهّز الناس دلوقتي — المكتب شغال من غيرهم.'
         : (msg === 'slow')
           ? 'بنجهّز المكتب… لسه بيحمّل، النت بطيء شوية.'
-          : (onLock ? 'بنجهّز المكتب…' : ('بنجهّز المكتب… ' + placed + ' من ' + want));
+          : (onLock ? 'بنجهّز المكتب…' : ('بنجهّز المكتب… ' + step));
       el.style.display = 'block'; } catch(e){} };
   const set = function(t){ if (t === 'slow' || t === 'fail') msg = t; paint(); if (!done && !timer){ timer = setInterval(paint, 400); } };
   const end = function(){ try { done = true; if (timer){ clearInterval(timer); timer = null; }
@@ -13483,6 +13513,8 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
     const { clone: skClone } = await import('./assets/jsm/utils/SkeletonUtils.js');
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
+    /* one place builds every asset URL, so the version cannot be forgotten on one of them */
+    const AV = (u) => u + (window.__build ? ('?v=' + encodeURIComponent(window.__build)) : '');
     const texLoader = new T.TextureLoader();
     const tex = (url) => new Promise((res, rej) => texLoader.load(url, t => {
       /* r149 has no texture.colorSpace: the same thing here is encoding. Leaving the cast's
@@ -13494,14 +13526,17 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
       res(t);
     }, undefined, rej));
 
+    RIG.filesTotal = 4 + CAST.length + CAST.filter(c => c[3]).length;   /* clips + bodies + faces */
+    RIG.filesDone = 0;
+    const tick1 = (pr) => pr.then(v => { RIG.filesDone++; return v; });
     const [walk, idle, sitM, sitF] = await Promise.all([
-      loader.loadAsync('./assets/walk.glb'),
-      loader.loadAsync('./assets/idle.glb'),
-      loader.loadAsync('./assets/sit_m.glb'),
-      loader.loadAsync('./assets/sit_f.glb')
+      tick1(loader.loadAsync(AV('./assets/walk.glb'))),
+      tick1(loader.loadAsync(AV('./assets/idle.glb'))),
+      tick1(loader.loadAsync(AV('./assets/sit_m.glb'))),
+      tick1(loader.loadAsync(AV('./assets/sit_f.glb')))
     ]);
     const faces = {};
-    await Promise.all(CAST.filter(c => c[3]).map(([k]) => tex('./assets/faces/' + k + '_head.webp').then(t => faces[k] = t)));
+    await Promise.all(CAST.filter(c => c[3]).map(([k]) => tick1(tex(AV('./assets/faces/' + k + '_head.webp')).then(t => { faces[k] = t; }))));
 
     /* the app builds its people on boot; wait for them rather than assume */
     let chars = null;
@@ -13528,7 +13563,7 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
     const fileLoads = {};
     for (const row of CAST){
       const bodyFile = row[2];
-      if (!fileLoads[bodyFile]) fileLoads[bodyFile] = loader.loadAsync('./assets/bodies/' + bodyFile + '.glb');
+      if (!fileLoads[bodyFile]) fileLoads[bodyFile] = tick1(loader.loadAsync(AV('./assets/bodies/' + bodyFile + '.glb')));
     }
     const fileNames = Object.keys(fileLoads);
     const fileGltf = {};
