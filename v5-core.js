@@ -354,7 +354,11 @@
         text: last ? previewText(last.text) : '',
         hasFile: !!(last && last.filePath), minutes: ts ? mins(ts, c.now) : null,
         mine: last ? !!c.isMine(last) : null, waiting: last ? !c.isMine(last) : false,
-        count: list.length
+        count: list.length,
+        /* WHAT HE HAS NOT READ. Same predicate the badges use in the office: inbound, and no read_at on
+           the row. read_at is written when a conversation is OPENED, so this falls the moment he reads,
+           and it is per conversation, both kinds, no separation. */
+        unread: list.filter(m => m && m.who !== 'me' && !m.readAt && !c.isMine(m)).length
       };
     });
     /* THE ORDER HE ASKED FOR, in his words: the ones waiting on him at the top with a mark, the newest of
@@ -368,7 +372,9 @@
       return a.waiting ? (ageOf(a) - ageOf(b)) : (ageOf(b) - ageOf(a));
     });
     return { rows, total: rows.length, started: rows.filter(r => r.count).length,
-             waiting: rows.filter(r => r.waiting).length };
+             waiting: rows.filter(r => r.waiting).length,
+             unread: rows.filter(r => r.unread > 0).length,
+             unreadMsgs: rows.reduce((n, r) => n + r.unread, 0) };
   }
 
   /* ---------------- waiting on him ---------------- */

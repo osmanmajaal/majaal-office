@@ -143,7 +143,11 @@ body.v5-on #bottomnav{display:none}
 .v5-ladder .step.now .lb{font-size:13.5px}
 
 /* ---- kpi grid ---- */
-.v5-kpis{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+.v5-kpis{display:grid; grid-template-columns:repeat(auto-fit,minmax(0,1fr)); gap:10px}
+/* A BOX THAT DROPS TO ITS OWN ROW IS NOT A THIRD BOX. Two fixed columns put the third card alone on a second
+   row with half the screen empty, which is what he saw. auto-fit gives one column per box, and the label wraps
+   to two lines instead of being clipped to an ellipsis. */
+.v5-kpi .l{white-space:normal !important; overflow:visible !important; text-overflow:clip !important; line-height:1.3; min-height:2.6em}
 .v5-kpi{background:var(--navy2); border:1px solid var(--line); border-radius:var(--r2); padding:12px 13px}
 .v5-kpi .l{font-size:11.5px; color:var(--mut); margin-bottom:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .v5-kpi .v{font-size:24px; font-weight:700; line-height:1.05; font-variant-numeric:tabular-nums}

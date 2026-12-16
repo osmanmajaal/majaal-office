@@ -2,7 +2,7 @@
    brings the app forward when the notification is tapped. It caches nothing. */
 /* SW_VERSION: bump this line whenever this file changes. The page registers sw.js?v=SW_VERSION, so a new
    version string makes the browser fetch and activate a new worker instead of running a cached one. */
-self.SW_VERSION = 'v22-20261216-0005';
+self.SW_VERSION = 'v23-20261216-0900';
 self.addEventListener('install', function(){ self.skipWaiting(); });
 self.addEventListener('activate', function(e){ e.waitUntil(self.clients.claim()); });
 self.addEventListener('push', function(e){
@@ -52,6 +52,23 @@ self.addEventListener('notificationclick', function(e){
    WHAT IS NOT CACHED: index.html, the app's own scripts, version.json. Those must always come from the
    network or a new build could be missed, which is the failure this app has already had once.
    ============================================================ */
+/* ============================================================
+   THE SHELL: OPEN WHEN THE SIGNAL IS BAD, NEVER STALE WHEN IT IS GOOD.
+   Network first, always: a request goes to the network, and only a FAILED request is answered from the
+   cache. That is the whole anti-stale guarantee — while the phone has any connection it gets the build the
+   server has, and a deploy cannot be served from a cache because the cache is never consulted first.
+   The cached copy exists for the case that made him ask for this: a weak connection where the app would
+   otherwise show nothing at all. One cache name, emptied on activate, so it cannot grow into a second
+   source of truth.
+   ============================================================ */
+const SHELL_CACHE = 'mj-shell-v1';
+const SHELL_RE = /\.(html|js|css|json)$/i;
+self.addEventListener('activate', function(e){
+  e.waitUntil(caches.keys().then(function(keys){
+    return Promise.all(keys.filter(function(k){ return k.indexOf('mj-shell') === 0 && k !== SHELL_CACHE; })
+      .map(function(k){ return caches.delete(k); }));
+  }));
+});
 const CAST_CACHE = 'mj-cast';
 const CAST_ASSET = /\/assets\/(bodies|faces)\//;
 const CAST_CLIP = /\/assets\/(walk|idle|sit_m|sit_f)\.glb$/;
@@ -61,7 +78,27 @@ self.addEventListener('fetch', function(e){
   if (!req || req.method !== 'GET') return;
   let u; try { u = new URL(req.url); } catch(x){ return; }
   if (u.origin !== self.location.origin) return;
-  if (!isCastAsset(u)) return;                       /* everything else stays network-fresh */
+  if (!isCastAsset(u)){
+    /* the shell: network first, cache only when the network fails */
+    if (req.mode === 'navigate' || SHELL_RE.test(u.pathname)){
+      e.respondWith((async function(){
+        try {
+          const res = await fetch(req);
+          try { if (res && res.ok && res.type !== 'opaque'){ const c = await caches.open(SHELL_CACHE); await c.put(req, res.clone()); } } catch(x){}
+          return res;
+        } catch(x){
+          try {
+            const c = await caches.open(SHELL_CACHE);
+            const hit = await c.match(req, { ignoreSearch: true });
+            if (hit) return hit;
+          } catch(y){}
+          return new Response('<meta charset="utf-8"><body style="background:#011633;color:#eaf1f9;font:16px system-ui;padding:24px;text-align:center">مفيش نت ومفيش نسخة محفوظة — افتح لما النت يرجع.</body>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+      })());
+      return;
+    }
+    return;                                          /* everything else stays network-fresh */
+  }
   const v = u.searchParams.get('v') || '';
   if (!v) return;                                    /* unversioned: never cache it */
   const MK = new URL('__castv', self.registration.scope).href;

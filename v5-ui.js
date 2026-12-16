@@ -310,9 +310,15 @@
      One row per person, the same conversation the department screen shows, and the tap opens it. */
   function scrChats(c, h) {
     const ch = h.chats;
+    /* THE THIRD BOX, ALWAYS THERE. He asked for a box in the same row as the other two, not a section
+       that appears when something is unread: a thing that is only visible when it has content reads as
+       not existing. It shows zero when nothing is unread, and it counts conversations, not messages.
+       «مستنية ردك» answers a different question — who spoke last — so the two are not the same number and
+       both belong here. */
     let out = '<div class="v5-kpis">' +
       kpi('في الفريق', ch.total, '') +
       kpi('مستنية ردك', ch.waiting, '') +
+      kpi('ما اتقرتش', ch.unread || 0, '').replace('class="v5-kpi"', 'class="v5-kpi" data-unread="1" role="button" tabindex="0" style="cursor:pointer" onclick="window.__openUnread&&window.__openUnread()"') +
       '</div>';
     /* ---------- TWO SECTIONS, AND THE KIND COMES FROM THE ROW ----------
        He asked for this twice: the AI employees in one place and the real people in another. The split
@@ -1243,6 +1249,8 @@
       if (sd && !sd.disabled) { doSend(sd.getAttribute('data-send')); return; }
       const cp = ev.target.closest('[data-copy]');
       if (cp && !cp.disabled) { doCopy(cp.getAttribute('data-copy')); return; }
+      const ub = ev.target.closest('[data-unread]');
+      if (ub){ if (o.openUnread) { try { o.openUnread(); } catch(e){} } return; }
       const b = ev.target.closest('[data-go]');
       if (!b) return;
       go(b.getAttribute('data-go'));

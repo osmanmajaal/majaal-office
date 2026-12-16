@@ -1,6 +1,6 @@
 {
-  "name": "Majaal Agency — Office",
-  "short_name": "Majaal Agency",
+  "name": "مكتب مجال",
+  "short_name": "مكتب مجال",
   "description": "مكتب مجال أجنسي الافتراضي — الفريق، العملاء، الخطط والتسليمات",
   "start_url": "./index.html",
   "scope": "./",
@@ -8,8 +8,8 @@
   "orientation": "portrait",
   "dir": "rtl",
   "lang": "ar",
-  "background_color": "#08182c",
-  "theme_color": "#0b1f3a",
+  "background_color": "#011633",
+  "theme_color": "#011633",
   "icons": [
     {
       "src": "icon192.png",
@@ -22,6 +22,12 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "icon-maskable512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
