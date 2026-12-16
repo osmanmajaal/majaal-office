@@ -383,7 +383,8 @@
       const inner = avatarHTML({ id: r.personId, name: r.name }) +
         '<span class="nm"><b>' + esc(r.name) + (role ? ' · ' + esc(role) : '') + '</b>' +
         '<span>' + (line ? (r.mine ? 'إنت: ' : '') + esc(line) : 'مفيش رسائل') + '</span></span>' +
-        '<span class="st">' + (r.waiting ? '<span class="v5-pill warn">مستني ردك</span>' : '<span class="st-when">' + esc(when) + '</span>') + '</span>' +
+        '<span class="st">' + (r.unread > 0 ? '<span class="v5-pill warn">' + r.unread + ' ما اتقرتش</span>'
+          : (r.waiting ? '<span class="v5-pill warn">مستني ردك</span>' : '<span class="st-when">' + esc(when) + '</span>')) + '</span>' +
         '<span class="go" aria-hidden="true"></span>';
       return seatHTML(r.personId, inner);
     };
@@ -1179,7 +1180,10 @@
             (s.k === 'deliv' && route === 'late');
           return '<button class="' + (on ? 'on' : '') + '" data-go="' + s.k + '">' +
             '<span class="ic">' + s.ic + '</span><span>' + esc(s.l) + '</span>' +
-            (s.k === 'today' && h.home.today.waiting ? '<span class="dot">' + h.home.today.waiting + '</span>' : '') + '</button>';
+            /* ONE NUMBER, ONE MEANING. The dot used to be today's waiting count on «النهاردة», so the screen
+               carried three different counts in three badges. It is now the unread count, on the messages tab,
+               which is the same number the bell and «ما اتقرشت» show. */
+            (s.k === 'chats' && h.chats && h.chats.unread ? '<span class="dot">' + h.chats.unread + '</span>' : '') + '</button>';
         }).join('') + '</div>';
       el.hidden = false;
       el.querySelectorAll('[data-shot]').forEach(hydrateShot);

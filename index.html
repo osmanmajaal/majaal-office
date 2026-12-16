@@ -95,6 +95,11 @@ body.sheet-open #cam-pad{opacity:0;pointer-events:none}
   box-shadow:0 8px 22px rgba(0,0,0,.42);transition:opacity .2s}
 #cam-reset:active{transform:scale(.97)}
 body.sheet-open #cam-reset{opacity:0;pointer-events:none}
+/* THE CAST PROGRESS LINE BELONGS TO THE SCENE. It is a fixed pill at the top of the screen, and on a slow
+   connection it stays up for up to thirty seconds — over the v5 screens' header, which is a floating element
+   on top of text, the same complaint as the update pill. The cast is what the SCENE needs; a screen that is
+   not the scene does not show its progress. */
+body.v5-panel #cast-load{display:none !important}
 
 /* ---------- toast ---------- */
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);transform:translate(-50%,12px);
@@ -1696,7 +1701,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-2015-v6cast126';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-2050-v6cast128';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build

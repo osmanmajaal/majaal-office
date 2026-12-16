@@ -74,7 +74,11 @@
       today: i.today || dayInCairo(new Date()),
       month: i.month || monthKey(),
       /* the app's own test for "he wrote it". Reused, never re-invented. */
-      isMine: i.isMine || defaultIsMine(i.me || null)
+      isMine: i.isMine || defaultIsMine(i.me || null),
+      /* READ IS PER PERSON (message_reads). Without this the screens fell back to the shared read_at column,
+         which says «read» for a message the viewer has never opened — the count was 0 while two threads were
+         unread. */
+      isRead: typeof i.isRead === 'function' ? i.isRead : null
     };
   }
   function defaultIsMine(me) {
@@ -335,7 +339,11 @@
      One row per person, built from the same chat rows every other screen reads: the last thing said,
      who said it, and whether it is waiting on him. No second thread, no separate store. */
   function chats(c) {
-    const rows = c.people.map(p => {
+    /* HIMSELF IS NOT A CONVERSATION. His own row was drawn in this list as «محمد عثمان · مفيش رسائل» — the same
+       mistake he reported in the office panel, in a second surface that had never been given the filter. */
+    const _myPid = String((c.me && c.me.personId) || '');
+    const _people = (c.people || []).filter(p => p && !(_myPid && String(p.id) === _myPid));
+    const rows = _people.map(p => {
       const list = (p.chat || []).filter(m => m && m.who !== 'sys');
       const last = list[list.length - 1] || null;
       const ts = last ? (Number(last.ts) || Date.parse(last.ts) || 0) : 0;
