@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-0045-v6cast97"></script>
-<script src="sync-core.js?v=mj-20261216-0045-v6cast97"></script>
-<script src="v5-core.js?v=mj-20261216-0045-v6cast97"></script>
-<script src="v5-ui.js?v=mj-20261216-0045-v6cast97"></script>
+<script src="supabase.js?v=mj-20261216-0110-v6cast98"></script>
+<script src="sync-core.js?v=mj-20261216-0110-v6cast98"></script>
+<script src="v5-core.js?v=mj-20261216-0110-v6cast98"></script>
+<script src="v5-ui.js?v=mj-20261216-0110-v6cast98"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-0045-v6cast97">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-0110-v6cast98">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1662,7 +1662,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-0045-v6cast97';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0110-v6cast98';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -10316,6 +10316,11 @@ function leadCardHTML(l){
     '<div class="ld-state">' + st +
       '<button data-lm="mine" data-id="' + esc(l.id) + '">خده ليّا</button>' +
       '<button data-lm="called" data-id="' + esc(l.id) + '">كلّمت العميل</button>' +
+      /* A LEAD HE DOES NOT WANT HAS TO BE REMOVABLE. There is no delete anywhere in the app, so a test
+         row and a wrong import both sit in his list for ever. Only the two roles that can change the
+         roster see it, and the server decides in the end: the policy is what actually allows this. */
+      (((ME() || {}).role === 'super' || (ME() || {}).role === 'manager')
+        ? '<button data-ldel="' + esc(l.id) + '" style="color:#ff9b91">امسح</button>' : '') +
     '</div></div>';
 }
 function leadsRender(){
@@ -10370,6 +10375,31 @@ async function openLeads(){
 function closeLeads(){
   layerClose($('#leads'), 'leads');
   if (!menuIsOpen('#convo') && !menuIsOpen('#sheet')) setNav('office');
+}
+/* DELETING A LEAD, AND SAYING SO WHEN THE SERVER REFUSES.
+   This app has had a silent delete failure already: with no delete policy, PostgREST answers 204 and
+   removes nothing, so a delete looks like it worked and the row is still there. So the call asks for the
+   deleted rows back and checks that something came back. If nothing did, the card stays and he is told
+   the permission is closed rather than being shown a lie. */
+async function leadDelete(id){
+  const row = (leadsState.rows || []).find(x => x.id === id);
+  const nm = row ? String(row.name || row.page_name || id) : id;
+  let ok = false;
+  try { ok = confirm('امسح «' + nm + '» من الليدز نهائي؟'); } catch(e){ ok = false; }
+  if (!ok) return;
+  if (leadsState.busy) return;
+  leadsState.busy = true;
+  try {
+    const r = await SB.from('leads').delete().eq('id', id).select('id');
+    if (r && r.error){ toast('مش قادر أمسح — ' + (r.error.message || '')); return; }
+    const gone = !!(r && r.data && r.data.length);
+    if (!gone){ toast('مش قادر أمسح — الصلاحية مش مفتوحة على السيرفر'); return; }
+    leadsState.rows = (leadsState.rows || []).filter(x => x.id !== id);
+    leadsRender();
+    toast('اتمسح');
+  } catch(e){
+    toast('مش قادر أمسح — ' + ((e && e.message) || 'خطأ'));
+  } finally { leadsState.busy = false; }
 }
 async function leadPatch(id, patch){
   if (leadsState.busy) return;
@@ -12059,6 +12089,8 @@ $('#leads').addEventListener('click', e => {
      text he just read is the text the link carries — nothing is regenerated on the way through. */
   const okb = e.target.closest('[data-waok]');
   if (okb){ leadPatch(okb.dataset.waok, { wa_state: 'ready' }); return; }
+  const delb = e.target.closest('[data-ldel]');
+  if (delb){ leadDelete(delb.dataset.ldel); return; }
   if (e.target.id === 'ld-close') closeLeads();
 });
 $('#ld-q').addEventListener('input', e => {
@@ -13390,8 +13422,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0045-v6cast97">
-<script src="mh-hire.js?v=mj-20261216-0045-v6cast97"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0110-v6cast98">
+<script src="mh-hire.js?v=mj-20261216-0110-v6cast98"></script>
 
 
 
