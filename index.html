@@ -1696,7 +1696,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1635-v6cast118a';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1645-v6cast119';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -10755,6 +10755,18 @@ function leadContacted(l){ return !!(l && (l.contacted_at || l.contact_outcome))
 /* the one string this app writes when a WhatsApp message was sent, named once so the card, the queue and
    the tap handler cannot drift apart */
 const WA_OUTCOME = 'اتبعت على واتساب';
+/* ===== THE NUMBER THAT GETS BLOCKED =====
+   He set the rule himself: «٢٠ رسالة أولى لناس حقيقية، موزعة على ٤ أيام، من غير ما الرقم يتقفل». Nothing in
+   the app enforced it, and with 173 leads approved a single sitting could send all of them from his personal
+   number. This is a SOFT guard: past the cap the button says so and needs a second tap, and it never refuses.
+   A hard stop on a day he genuinely wants to push would read as the office telling him no. */
+const LEAD_DAY_CAP = 20;
+function leadsSentToday(){
+  const t = waqCairoDay(Date.now());
+  return (leadsState.rows || []).filter(function(l){
+    return l && l.contacted_at && String(l.contact_outcome || '') === WA_OUTCOME && waqCairoDay(l.contacted_at) === t;
+  }).length;
+}
 function leadConf(l){
   const c = (l && l.phone_confidence) || '';
   return { text: c || 'مش متأكد', warn: c === 'يحتاج تأكيد' || !c };
@@ -10879,6 +10891,14 @@ function leadWhatsAppHTML(l){
     return box + '<div class="ld-wa off">اتبعت له على واتساب · لو ده غلط اضغط «ترجيع»</div>';
   }
   const href = 'https://wa.me/' + num.intl + '?text=' + encodeURIComponent(text);
+  /* TWENTY IS THE LINE HE DREW. Past it the button stops being a green one-tap send and becomes a warning with
+     a second button under it, so he cannot send the twenty-first by accident. It still sends. */
+  if (leadsSentToday() >= LEAD_DAY_CAP){
+    return box +
+      '<div class="ld-wa off" style="background:rgba(224,112,95,.14);border:1px solid rgba(224,112,95,.55);color:#ffd9d3">' +
+        '٢٠ النهاردة — كمل بكره عشان الرقم ما يتقفلش</div>' +
+      '<button data-waforce="' + esc(l.id) + '" data-href="' + esc(href) + '" style="display:block;width:100%;background:transparent;border:1px solid rgba(224,112,95,.55);color:#ffd9d3;border-radius:10px;padding:9px;font-size:13px;margin:6px 0;cursor:pointer">ابعت برضه</button>';
+  }
   return box +
     '<a class="ld-wa" href="' + esc(href) + '" target="_blank" rel="noopener" data-wa="' + esc(l.id) + '">' +
     'ابعت على واتساب</a>';
@@ -10939,7 +10959,7 @@ function leadsRender(){
   const rows = leadsFiltered();
   const all = leadsState.rows || [];
   const c = $('#ld-count');
-  if (c) c.textContent = rows.length + ' من ' + all.length;
+  if (c) c.textContent = rows.length + ' من ' + all.length + ' · اتبعت النهاردة ' + leadsSentToday() + ' / ' + LEAD_DAY_CAP;
   const f = $('#ld-filters'); if (f) f.innerHTML = leadsFiltersHTML();
   if (!leadsState.rows) { list.innerHTML = '<div class="empty"><b>بجيب الليدز…</b></div>'; return; }
   if (!all.length) { list.innerHTML = '<div class="empty"><b>مفيش ليدز في الجدول</b>لما يترفعوا هتظهر كروت هنا.</div>'; return; }
@@ -12920,6 +12940,15 @@ $('#leads').addEventListener('click', e => {
      will tap twice. If the write fails the row goes back and the card says so. */
   const wa = e.target.closest('a.ld-wa[data-wa]');
   if (wa){ leadMarkWhatsApp(wa.dataset.wa); return; }
+  /* past the cap: the second button. It opens the same link and records the same way — the only difference is
+     that it took a deliberate tap to get here. */
+  const wf = e.target.closest('[data-waforce]');
+  if (wf){
+    const href = wf.getAttribute('data-href') || '';
+    if (href){ try { window.open(href, '_blank', 'noopener'); } catch(err){ location.href = href; } }
+    leadMarkWhatsApp(wf.getAttribute('data-waforce'));
+    return;
+  }
   const un = e.target.closest('[data-waundo]');
   if (un){ leadMarkWhatsApp(un.dataset.waundo, { undo: true }); return; }
   const ta = e.target.closest('[data-trade-all]');
