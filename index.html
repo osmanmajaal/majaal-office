@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-1400-v6cast79"></script>
-<script src="sync-core.js?v=mj-20261216-1400-v6cast79"></script>
-<script src="v5-core.js?v=mj-20261216-1400-v6cast79"></script>
-<script src="v5-ui.js?v=mj-20261216-1400-v6cast79"></script>
+<script src="supabase.js?v=mj-20261216-1530-v6cast81"></script>
+<script src="sync-core.js?v=mj-20261216-1530-v6cast81"></script>
+<script src="v5-core.js?v=mj-20261216-1530-v6cast81"></script>
+<script src="v5-ui.js?v=mj-20261216-1530-v6cast81"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-1400-v6cast79">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-1530-v6cast81">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1294,10 +1294,37 @@ function fmtDay(iso){ if (!iso) return 'بدون ميعاد'; const d = new Date
   const md = pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1);
   if (dl === 0) return 'النهاردة'; if (dl === 1) return 'بكرة'; if (dl === -1) return 'امبارح';
   if (dl < 0) return 'متأخر ' + Math.abs(dl) + ' يوم'; return md; }
-/* drop the internal post ids that employee messages carry inside parentheses */
+/* NOTHING TECHNICAL IN A SENTENCE WRITTEN FOR HIM. Employee notes and messages are generated upstream and
+   arrive carrying the identifiers of the thing they are about — «majaal-pi-09a2807b-story-1080x1920-094611ea.png»,
+   «(pi-fbf265f1)», a slug, a uuid. None of that is his to read, and all of it is the same fault in a
+   different dress, so it is one cleaner rather than a fix per screen. The stored text is never touched;
+   this runs at render, on the way into innerHTML, and tidies the spacing and punctuation it leaves behind. */
+const FILE_TOKEN = /\S+\.(?:png|jpe?g|webp|gif|svg|pdf|mp4|mov|m4v|zip|txt|docx?|xlsx?|pptx?)\b/gi;
+const PI_TOKEN = /\bpi-[0-9a-f]{4,}\b/gi;
+const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+/* A SLUG IS ONLY A SLUG IF IT LOOKS LIKE ONE. The first version of this matched any run of six or more
+   characters from [0-9a-f], which is most numbers in a marketing office: «125000 مشاهدة», «250000 مقدم»,
+   «447122» — deleted out of sentences he makes decisions on, which is far worse than the file name it
+   was written to remove. A number in Arabic copy has no hyphen and no letter from a to f, so those two
+   facts are now required: the token must contain a hyphen, must contain at least one a-f letter, and
+   must contain a run of six or more hex characters. A real hash has all three; a count, a price, an
+   invoice number and the word «feedback» have none of them. */
+function looksLikeHashSlug(tok){
+  if (!/-/.test(tok)) return false;
+  if (!/[a-f]/i.test(tok)) return false;
+  if (!/[0-9a-f]{6,}/i.test(tok)) return false;
+  return true;
+}
 function stripIds(s){
-  return String(s == null ? '' : s).replace(/\s*\(pi-[0-9a-f]{4,}\)/gi, '').replace(/\s+([.،؛:!؟])/g, '$1')
-    .replace(/\s{2,}/g, ' ').trim();
+  return String(s == null ? '' : s)
+    .replace(/\s*\([^)]*\bpi-[0-9a-f]{4,}\b[^)]*\)/gi, '')
+    .replace(UUID, '').replace(FILE_TOKEN, '').replace(PI_TOKEN, '')
+    .replace(/[A-Za-z0-9_-]+/g, function(tok){ return looksLikeHashSlug(tok) ? '' : tok; })
+    .replace(/\s+([.،؛:!؟])/g, '$1')
+    .replace(/([.،؛:!؟])\s*\1+/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\s+\n/g, '\n')
+    .trim();
 }
 function fmtClock(ts){ const d = new Date(ts); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -1628,7 +1655,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1400-v6cast79';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1530-v6cast81';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -5965,9 +5992,9 @@ function menuGo(k){
     return;
   }
   if (it.go === 'office'){
-    const already = !!document.querySelector('#bottomnav .nav.on[data-nav="office"]');
     closeDrawer(); closeSheet(); setNav('office');
-    if (!already){ try { PRESETS.overview(); } catch(e){} }
+    const atOverview = Math.abs(camState.target.x - 3.0) < 1.6 && Math.abs(camState.target.z + 2.0) < 1.6 && camState.radius > 9;
+    if (!atOverview){ try { PRESETS.overview(); } catch(e){} }
     return;
   }
   if (it.go === 'map'){ closeDrawer(); closeSheet(); setNav('map'); try { PRESETS.map(); } catch(e){} return; }
@@ -11393,7 +11420,7 @@ async function shareChatFile(id){
     let h = '<div class="pc-note-row' + (noteIsMine(n) ? ' mine' : '') + '">' +
       '<div class="pc-note-meta">' + (noteIsMine(n) ? '<span class="pc-who-mine">إنت</span>' : '<b>' + E(noteWho(n)) + '</b>') +
       (noteWhen(n) ? ' · ' + E(noteWhen(n)) : '') + '</div>' +
-      '<div class="pc-note-body">' + E(nr.body).replace(/\n/g, '<br>') + '</div>';
+      '<div class="pc-note-body">' + E(stripIds(nr.body)).replace(/\n/g, '<br>') + '</div>';
     if (nr.path){
       const u = refThumbUrl(nr.path);
       h += '<div class="pc-note-ref">' + (u
@@ -11732,12 +11759,17 @@ $$('#bottomnav .nav').forEach(b => {
   b.addEventListener('click', () => {
     const n = b.dataset.nav;
     closeSheet(); closeDrawer();
-    /* ONLY WHEN HE IS ARRIVING. Tapping the tab of the screen he is already on used to re-apply the
-       overview and pull the camera back from wherever he had flown to, every time. */
+    /* «المكتب» MEANS THE ROOM, AND THE RULE IS ABOUT THE CAMERA, NOT THE BUTTON. The first attempt at
+       this read the lit class on the nav button, which is not a reliable statement of where he is: the
+       library path re-marks the office button as active, so after a detour the guard believed he was
+       already home and refused to move a camera that was parked on a person's face. The rule now is the
+       one already used for rotation: if the camera is at the overview there is nothing to do, otherwise
+       go there. Tapping the tab he is on does not move him, arriving from anywhere else brings the room
+       back, and it is the same answer every time regardless of which class is on which button. */
     if (n === 'office'){
-      const already = !!document.querySelector('#bottomnav .nav.on[data-nav="office"]');
       setNav('office');
-      if (!already){ try { PRESETS.overview(); } catch(e){} }
+      const atOverview = Math.abs(camState.target.x - 3.0) < 1.6 && Math.abs(camState.target.z + 2.0) < 1.6 && camState.radius > 9;
+      if (!atOverview){ try { PRESETS.overview(); } catch(e){} }
     }
     if (n === 'map'){ setNav('map'); PRESETS.map(); }
     if (n === 'library'){ setNav('library'); openLibrary('all'); }
@@ -13098,8 +13130,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1400-v6cast79">
-<script src="mh-hire.js?v=mj-20261216-1400-v6cast79"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1530-v6cast81">
+<script src="mh-hire.js?v=mj-20261216-1530-v6cast81"></script>
 
 
 
