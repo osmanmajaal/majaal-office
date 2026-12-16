@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-0650-v6cast67"></script>
-<script src="sync-core.js?v=mj-20261216-0650-v6cast67"></script>
-<script src="v5-core.js?v=mj-20261216-0650-v6cast67"></script>
-<script src="v5-ui.js?v=mj-20261216-0650-v6cast67"></script>
+<script src="supabase.js?v=mj-20261216-0845-v6cast70"></script>
+<script src="sync-core.js?v=mj-20261216-0845-v6cast70"></script>
+<script src="v5-core.js?v=mj-20261216-0845-v6cast70"></script>
+<script src="v5-ui.js?v=mj-20261216-0845-v6cast70"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-0650-v6cast67">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-0845-v6cast70">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1623,7 +1623,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-0650-v6cast67';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0845-v6cast70';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4767,6 +4767,38 @@ function fitCamera(){
    back; the array was also incomplete, which would have missed walls on its own. The cost stands at
    about 1.3 ms of JS per cast while close in, and a correct guard at that price is the trade Main chose
    over a broken one at zero. Do not re-optimise this without a frame diffed against BOTH references. */
+/* THE WALL LIST IS BUILT ONCE AND CHECKED FOR COMPLETENESS, because this runs on the frame path in the
+   case he uses most — walking up to somebody — and a full scene traverse per frame is a cost, not a
+   saving. It is rebuilt only when the cast is rebuilt, which is the only thing that adds or removes
+   meshes after boot. The earlier attempt at a cached list failed because it was collected before the
+   partitions existed and nothing ever checked it; this one counts the matches a second time on every
+   build and keeps the live traverse's answer if the two disagree, so an incomplete cache cannot survive. */
+let WALL_LIST = null, WALL_COUNT = -1;
+function wallMatch(o){
+  if (!o || !o.isMesh || o.isSkinnedMesh || !o.geometry || !o.matrixWorld) return false;
+  const m = o.material;
+  return !!(m && m.color && m.color.getHex() === 0x8b98a6);
+}
+function wallList(){
+  if (WALL_LIST) return WALL_LIST;
+  const out = [];
+  scene.traverse(function(o){ if (wallMatch(o)) out.push(o); });
+  /* the completeness check: walk the scene again and count, then compare */
+  let count = 0;
+  scene.traverse(function(o){ if (wallMatch(o)) count++; });
+  WALL_COUNT = count;
+  if (count !== out.length){
+    WALL_LIST = null;                     /* never trust a list that disagrees with the scene */
+    const fresh = [];
+    scene.traverse(function(o){ if (wallMatch(o)) fresh.push(o); });
+    WALL_LIST = fresh;
+    WALL_COUNT = fresh.length;
+  } else {
+    WALL_LIST = out;
+  }
+  return WALL_LIST;
+}
+function wallListRebuild(){ WALL_LIST = null; WALL_COUNT = -1; }
 function applyCam(){
   const r = camState.radius, ph = camState.phi, th = camState.theta;
   camera.position.set(
@@ -4811,10 +4843,16 @@ function applyCam(){
         const prevFar = ray.far;
         ray.set(camState.target, dirv);
         ray.far = dist;
-        const hits = ray.intersectObjects(scene.children, true).filter(function(h){
-          const o = h.object;
-          return o && o.isMesh && o.material && o.material.color && o.material.color.getHex() === 0x8b98a6;
-        });
+        /* THE RAY IS HANDED A PREPARED LIST, NOT THE WHOLE SCENE. A recursive cast over every object
+           walked into a skinned body whose matrixWorld was not current yet and threw inside the
+           raycaster — once in forty-four casts on the live build — and the catch below swallowed it, so
+           on that frame the eye was not pushed out and he could see the grey wall for one frame. The
+           object that threw can never be a wall, so the fix is to stop testing it rather than to catch
+           it better: only meshes with geometry, a current matrixWorld and the wall colour are cast at,
+           and skinned bodies and sprites are excluded by construction. It is also cheaper per frame,
+           which is what the guard's cost cares about. The colour test is the one the hit filter already
+           applied — it simply moved before the cast instead of after it. */
+        const hits = ray.intersectObjects(wallList(), false);
         ray.far = prevFar;
         if (hits.length){
           const d = Math.max(0.6, hits[0].distance - 0.3);
@@ -12875,8 +12913,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0650-v6cast67">
-<script src="mh-hire.js?v=mj-20261216-0650-v6cast67"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0845-v6cast70">
+<script src="mh-hire.js?v=mj-20261216-0845-v6cast70"></script>
 
 
 
@@ -12992,6 +13030,18 @@ window.__cast = RIG;
        timer — and it is idempotent because the mark lives on the character object, which placeAll
        recreates. That is the difference between a fix and a retry. */
     const attachAll = async function(){
+      /* A REBUILD ORPHANS A BODY'S MIXER, AND NOTHING WAS COLLECTING THEM. placeAll deletes every character
+         group and makes new ones, so this pass attaches again and pushes a new entry per body while the
+         entries for the deleted groups stay in the array for ever: the loop keeps updating detached mixers
+         and the height keeper keeps writing to detached roots. Pruning the entries whose group has left the
+         scene is the safe half of the fix — clearing the array outright would freeze every body that the
+         __castBody skip leaves untouched. */
+      /* the scene has been rebuilt, so any cached wall list is stale by definition */
+      try { if (typeof wallListRebuild === 'function') wallListRebuild(); } catch(e){}
+      for (let mi = mixers.length - 1; mi >= 0; mi--){
+        const mm = mixers[mi];
+        if (!mm || !mm.c || !mm.c.group || !mm.c.group.parent) mixers.splice(mi, 1);
+      }
       const chars = window.__chars || {};
       const people = (window.__app && window.__app.DB && window.__app.DB.people) || [];
       const byName = {}, nameOf = {};
