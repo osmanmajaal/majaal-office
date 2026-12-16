@@ -1696,7 +1696,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1610-v6cast117';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0900-v6cast115';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -10301,14 +10301,31 @@ async function rxToggle(id, k){
 /* THE ONE QUESTION THE SPLIT ASKS, in one place so the two surfaces cannot disagree. */
 function isHumanPerson(p){ try { return String((p && p._kind) || '').trim().toLowerCase() === 'human'; } catch(e){ return false; } }
 function unreadOf(list){ return (list || []).filter(m => m && m.who !== 'me' && !m.readAt && !rxMine(m)).length; }
+/* the last thing actually said in a thread: system notes are not somebody waiting for an answer */
+function lastRealOf(p){
+  const ch = ((p && p.chat) || []).filter(function(m){ return m && m.who !== 'sys'; })
+                                   .sort(function(a, b){ return (Number(a.ts) || 0) - (Number(b.ts) || 0); });
+  return ch.length ? ch[ch.length - 1] : null;
+}
+function lastTsOf(p){ const m = lastRealOf(p); return m ? (Number(m.ts) || Date.parse(m.ts || '') || 0) : 0; }
 function listBodyHTML(){
   const peer = convoPeer();
   const pid = peer ? peer.id : '';
   const personRow = (p) => {
     const n = unreadOf((p.chat || []).filter(m => wsOf(m) === cvWS));
     const on = pid === p.id && !cvProj;
+    /* THE ROW SAYS WHO WROTE, NOT ONLY WHOSE THREAD IT IS. «منة الله حامد · مختبر QA» is the thread's owner,
+       which told a reader nothing about who had just written; a message he sends and a message she sends
+       produced the same row. The last real message decides the second half of the line. */
+    const lm = lastRealOf(p);
+    let sub = (roleOf(p) || {}).label || '';
+    if (lm){
+      if (convoIsMine(lm)) sub += ' · أنت';
+      else if (lm.authorName) sub += ' · من ' + lm.authorName;
+      else if (!isHumanPerson(p)) sub += ' · من ' + (p.name || '');
+    }
     return '<button class="cv-list-r' + (on ? ' on' : '') + '" data-goto-person="' + esc(p.id) + '">' +
-      '<span class="nm"><b>' + esc(p.name) + '</b><i>' + esc((roleOf(p) || {}).label || '') + '</i></span>' +
+      '<span class="nm"><b>' + esc(p.name) + '</b><i>' + esc(sub) + '</i></span>' +
       (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
   };
   /* THE LIST BEHIND THE THIRD BOX, and it comes before everything else because the box is a door of its
@@ -10383,11 +10400,22 @@ const _mePid = (function(){
     } catch(e){ return ''; }
   })();
   const _allPpl = (DB.people || []);
-  const _ppl = _mePid ? _allPpl.filter(function(p){ return !(p && p.id === _mePid); }) : _allPpl.slice();
+  /* HIMSELF IS NEVER A CONVERSATION. This filtered on PROFILES.personId alone, so a session whose profile
+     row had no personId got no filter at all and «محمد عثمان · مفيش رسائل» sat in his own list — which is
+     what his screenshot shows. The id stays the first test; his own name is the second, because a row that
+     says his name back to him is the same mistake whichever field went missing. */
+  const _meName = (function(){ try { const c = ME(); return (c && c.name) ? String(c.name).trim() : ''; } catch(e){ return ''; } })();
+  const _ppl = _allPpl.filter(function(p){
+    if (!p) return false;
+    if (_mePid && p.id === _mePid) return false;
+    if (_meName && String(p.name || '').trim() === _meName) return false;
+    return true;
+  });
   /* ---------- الجديد فوق، وكل حاجة تانية تحت ----------
-     His rule in his words: «الرسائل الجديده ... تظهر فوق في مكان الرسائل لوحدها ولما ارد عليها تنزل تحت ...
-     اول لما افتحها واقراها حتى لو ما ردتش تنزل تحت». So the top section means «لسه ما شفتهوش» and NOT «ما
-     ردتش عليه»: reading is enough, and a conversation he answered stays up until he opens it.
+     THE TOP SECTION IS «مستني ردك» NOW, AND IT IS NOT THE UNREAD SECTION ANY MORE. It began as «لسه ما شفتهوش»
+     and that rule failed him three times in one day, because opening a thread marks it read on the server and
+     the conversation fell to the bottom while it was still unanswered. The first section is therefore decided
+     by the last real message in the thread — his own or not — and the unread section sits under it.
      SEEN IS A SERVER FACT, NOT A SCREEN ONE. It is messages.read_at, written by markRead() when a conversation
      is OPENED (convoRender), and this function only reads it. That is the whole reason the section survives a
      reload and the reason opening the app does not empty it: a list that marked things read as it drew itself
@@ -10410,14 +10438,25 @@ const _mePid = (function(){
     });
     return t;
   };
-  const _new = _ppl.filter(function(p){ return unseenOf(p) > 0; })
+  /* NO ANSWER FROM HIM SITS AT THE TOP, ALWAYS, BOTH KINDS. Unread was the wrong test: he opens a thread,
+     the message is marked read on the server, and the conversation drops out of the top while it is still
+     unanswered — which is why he has asked for this three times. The test is the last real message in the
+     thread: if it is not his, the thread is waiting for him. No workspace filter either, because a message
+     in another project is still a message he has not answered. */
+  const _needs = _ppl.filter(function(p){ const m = lastRealOf(p); return !!(m && !convoIsMine(m)); })
+                    .sort(function(a, b){ return lastTsOf(b) - lastTsOf(a); });
+  const _new = _ppl.filter(function(p){ return _needs.indexOf(p) < 0 && unseenOf(p) > 0; })
                    .sort(function(a, b){ return newestUnread(b) - newestUnread(a); });
 
-  const _rest = _ppl.filter(function(p){ return unseenOf(p) === 0; });
+  const _rest = _ppl.filter(function(p){ return _needs.indexOf(p) < 0 && unseenOf(p) === 0; });
   const _humans = _rest.filter(isHumanPerson);
   const _bots = _rest.filter(function(p){ return !isHumanPerson(p); });
   if (!_ppl.length) h += '<div class="cv-list-e">' + (_allPpl.length ? 'مفيش حد غيرك هنا لسه' : 'مفيش فريق لسه') + '</div>';
   else {
+    if (_needs.length){
+      h += '<div class="cv-list-g" style="padding-top:2px">مستني ردك · ' + _needs.length + '</div>';
+      _needs.forEach(function(p){ h += personRow(p); });
+    }
     if (_new.length){
       h += '<div class="cv-list-g" style="padding-top:2px">جديد · ' + _new.length + '</div>';
       _new.forEach(function(p){ h += personRow(p); });
@@ -11480,7 +11519,13 @@ async function insertMessage(p, opts){
   const uid = await myUid();
   const row = {
     id: uid_(), person_id: p.id, who: opts.who || 'me', ts: new Date().toISOString(),
-    body: opts.text || '', task_id: opts.taskId || null, title: null, data: opts.data || {},
+    body: opts.text || '', task_id: opts.taskId || null, title: null,
+    /* WHO WROTE IT TRAVELS WITH THE ROW. sender_id alone says «some auth user» and nothing on the other
+       side could turn that into a name, so a message he wrote arrived in منة الله's thread under her own
+       name and the list row said nothing at all. author/authorName are additive in the data jsonb and
+       convoIsMine() already prefers `author` over `who`, so the same row reads «mine» on his phone and
+       «from محمد عثمان» on hers with no new column. */
+    data: Object.assign({}, opts.data || {}, (function(){ const u = ME() || {}; return { author: u.username || '', authorName: u.name || '' }; })()),
     sender_id: uid || null
   };
   /* a caller may name the row's status; nobody else's rows change, because the column keeps its own
