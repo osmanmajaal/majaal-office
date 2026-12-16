@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-2320-v6cast94"></script>
-<script src="sync-core.js?v=mj-20261216-2320-v6cast94"></script>
-<script src="v5-core.js?v=mj-20261216-2320-v6cast94"></script>
-<script src="v5-ui.js?v=mj-20261216-2320-v6cast94"></script>
+<script src="supabase.js?v=mj-20261216-2340-v6cast95"></script>
+<script src="sync-core.js?v=mj-20261216-2340-v6cast95"></script>
+<script src="v5-core.js?v=mj-20261216-2340-v6cast95"></script>
+<script src="v5-ui.js?v=mj-20261216-2340-v6cast95"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-2320-v6cast94">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-2340-v6cast95">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1662,7 +1662,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-2320-v6cast94';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-2340-v6cast95';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -13355,8 +13355,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2320-v6cast94">
-<script src="mh-hire.js?v=mj-20261216-2320-v6cast94"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2340-v6cast95">
+<script src="mh-hire.js?v=mj-20261216-2340-v6cast95"></script>
 
 
 
@@ -13437,9 +13437,29 @@ const castLoad = (function(){
      fetching the moment the page loads — hiding the line until the lock closes was the second reason it
      was never seen. One small line above the login card is honest: the office is being prepared while he
      types. Nothing is blocked; the element takes no taps. */
+  /* THE TEXT IS READ FROM THE CAST'S OWN STATE, NOT PUSHED AT IT.
+     It used to be a string written once at start and once per body, and any later pass reset it to the
+     first sentence and then removed the line on its own schedule: on a live load it cleared at 35 s with
+     the cast only ready at 43, leaving eight seconds of empty chairs with nothing saying why. Both
+     numbers are now computed here, on every tick, from RIG itself. The line ends when the cast has
+     actually placed somebody — not when a pass happens to finish — and the count is the cast's own
+     tally, so it cannot be stale or missing. */
   const paint = function(){ try { if (done) return; mount(); if (!el) return;
-      el.textContent = msg; el.style.display = 'block'; } catch(e){} };
-  const set = function(t){ msg = t; paint(); if (!done && !timer){ timer = setInterval(paint, 400); } };
+      const R = (typeof window.__cast === 'object' && window.__cast) ? window.__cast : null;
+      const placed = R ? (R.placed ? R.placed.length : 0) : 0;
+      const want = (typeof CAST === 'object' && CAST && CAST.length) ? CAST.length : 0;
+      if (R && R.ready && placed > 0){ end(); return; }
+      /* on the login screen there is no count to give: nothing can be placed until the app has built its
+         people, which happens after sign-in. A «0 من 19» sitting on the login card would read as stuck. */
+      const lk2 = document.getElementById('lock');
+      const onLock = !!(lk2 && lk2.classList.contains('open'));
+      el.textContent = (msg === 'fail')
+        ? 'مش قادر أجهّز الناس دلوقتي — المكتب شغال من غيرهم.'
+        : (msg === 'slow')
+          ? 'بنجهّز المكتب… لسه بيحمّل، النت بطيء شوية.'
+          : (onLock ? 'بنجهّز المكتب…' : ('بنجهّز المكتب… ' + placed + ' من ' + want));
+      el.style.display = 'block'; } catch(e){} };
+  const set = function(t){ if (t === 'slow' || t === 'fail') msg = t; paint(); if (!done && !timer){ timer = setInterval(paint, 400); } };
   const end = function(){ try { done = true; if (timer){ clearInterval(timer); timer = null; }
       if (el && el.parentNode) el.parentNode.removeChild(el); } catch(e){} };
   /* RE-ARMED BY EVERY REAL ATTACH. The cast finishes its first pass while the login screen is still up,
@@ -13447,12 +13467,12 @@ const castLoad = (function(){
      ready and, in build 91, removed the line for good. The attach that actually puts bodies on people
      happens later, when the app calls back after login — and that call had no line at all. So the line
      is armed at the start of a pass that has characters to work with, not at the start of the page. */
-  const rearm = function(){ done = false; msg = 'بنجهّز المكتب…'; if (!timer){ timer = setInterval(paint, 400); } paint(); };
+  const rearm = function(){ if (done) return; if (!timer){ timer = setInterval(paint, 400); } paint(); };
   return { set: set, end: end, rearm: rearm, isDone: function(){ return done; } };
 })();
 window.__castLoad = castLoad;
 castLoad.set('بنجهّز المكتب…');
-setTimeout(function(){ castLoad.set('بنجهّز المكتب… لسه بيحمّل، النت بطيء شوية.'); }, 30000);
+setTimeout(function(){ castLoad.set('slow'); }, 30000);
 (async function(){
   try {
     const shim = await import('three');
@@ -13669,13 +13689,11 @@ setTimeout(function(){ castLoad.set('بنجهّز المكتب… لسه بيح�
       /* the label the room shows is the table's name, never this table's shorthand */
       const label = nameOf[id] || String(name).trim();
       RIG.placed.push(label + ':' + id + ' via ' + (viaId || 'name'));
-      castLoad.set('بنجهّز المكتب… ' + mixers.length + ' من ' + CAST.length);
+      castLoad.set('');
       if (!RIG.mats) RIG.mats = [];
       obj.traverse(mm => { if (mm.isMesh) RIG.mats.push(((mm.material && mm.material.name) || '?') + (mm.material && mm.material.map ? '+' : '-')); });
       }
     }
-      /* the pass is over: nothing is left to wait for, so the line goes */
-      castLoad.end();
     };
     await attachAll();
     RIG.loadMs = Math.round(performance.now() - t0);
@@ -13711,7 +13729,7 @@ setTimeout(function(){ castLoad.set('بنجهّز المكتب… لسه بيح�
     window.__castNotice = syncNotice;
     syncNotice();
     RIG.ready = true;
-    castLoad.end();
+    /* the line clears itself once ready and somebody is placed — see paint() */
     RIG.diag = mixers.slice(0,3).map(m => ({ n:m.name, st:(m.c&&m.c.state)||'?', sit:!!m.aS,
       wS: m.aS? m.aS.getEffectiveWeight() : -1, wW: m.aW? m.aW.getEffectiveWeight() : -1,
       tracks: m.aS? m.aS.getClip().tracks.length : 0, dur: m.aS? m.aS.getClip().duration : -1 }));
@@ -13912,7 +13930,7 @@ setTimeout(function(){ castLoad.set('بنجهّز المكتب… لسه بيح�
     RIG.errors.push(String(e && e.message || e));
     try { console.error('cast failed', e); } catch(x){}
     /* a failed cast must not leave the line up for ever saying it is still working */
-    try { castLoad.set('مش قادر أجهّز الناس دلوقتي — المكتب شغال من غيرهم.'); } catch(x2){}
+    try { castLoad.set('fail'); } catch(x2){}
     setTimeout(function(){ try { castLoad.end(); } catch(x3){} }, 8000);
   }
 })();
