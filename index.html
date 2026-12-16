@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-0200-v6cast100"></script>
-<script src="sync-core.js?v=mj-20261216-0200-v6cast100"></script>
-<script src="v5-core.js?v=mj-20261216-0200-v6cast100"></script>
-<script src="v5-ui.js?v=mj-20261216-0200-v6cast100"></script>
+<script src="supabase.js?v=mj-20261216-0225-v6cast101"></script>
+<script src="sync-core.js?v=mj-20261216-0225-v6cast101"></script>
+<script src="v5-core.js?v=mj-20261216-0225-v6cast101"></script>
+<script src="v5-ui.js?v=mj-20261216-0225-v6cast101"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-0200-v6cast100">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-0225-v6cast101">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1662,7 +1662,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-0200-v6cast100';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0225-v6cast101';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1897,9 +1897,20 @@ async function loadAll(){
    the local model and letting the diff carry it out. */
 async function deleteRow(table, id){
   if (!CURRENT || !table || !id) return false;
-  const { error } = await SB.from(table).delete().eq('id', id);
-  if (error){ toast('مش قادر أمسح — ' + (error.message || '')); return false; }
-  try { if (SNAP && SNAP[table]) SNAP[table] = SNAP[table].filter(function(r){ return r.id !== id; }); } catch(e){}
+  /* ASK FOR THE DELETED ROWS BACK AND CHECK THAT SOMETHING CAME BACK.
+     With no delete policy PostgREST answers 204 and removes nothing, which looks exactly like success.
+     The row stays in the database, the screen is redrawn without it, and the next load brings it back —
+     that is how a delete silently does nothing. So the call returns the rows it deleted and an empty
+     answer is a refusal, reported as one. Every table that uses this door gets that check for free. */
+  let r;
+  try { r = await SB.from(table).delete().eq('id', id).select('id'); }
+  catch(e){ toast('مش قادر أمسح — ' + ((e && e.message) || 'خطأ')); return false; }
+  if (r && r.error){ toast('مش قادر أمسح — ' + (r.error.message || '')); return false; }
+  if (!(r && r.data && r.data.length)){
+    toast('مش قادر أمسح — الصلاحية مش مفتوحة على السيرفر');
+    return false;
+  }
+  try { if (SNAP && SNAP[table]) SNAP[table] = SNAP[table].filter(function(r2){ return r2.id !== id; }); } catch(e){}
   return true;
 }
 
@@ -10437,15 +10448,14 @@ async function leadDelete(id){
   if (leadsState.busy) return;
   leadsState.busy = true;
   try {
-    const r = await SB.from('leads').delete().eq('id', id).select('id');
-    if (r && r.error){ toast('مش قادر أمسح — ' + (r.error.message || '')); return; }
-    const gone = !!(r && r.data && r.data.length);
-    if (!gone){ toast('مش قادر أمسح — الصلاحية مش مفتوحة على السيرفر'); return; }
+    /* ONE DELETE IN THE APP. deleteRow() is the door the codebase already declared as the only way a row
+       leaves the database, and it now carries the check that a delete actually happened. A second copy
+       here would drift from it, which is how two of today's bugs started. */
+    const gone = await deleteRow('leads', id);
+    if (!gone) return;                       /* deleteRow has already said why, in his language */
     leadsState.rows = (leadsState.rows || []).filter(x => x.id !== id);
     leadsRender();
     toast('اتمسح');
-  } catch(e){
-    toast('مش قادر أمسح — ' + ((e && e.message) || 'خطأ'));
   } finally { leadsState.busy = false; }
 }
 async function leadPatch(id, patch){
@@ -13474,8 +13484,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0200-v6cast100">
-<script src="mh-hire.js?v=mj-20261216-0200-v6cast100"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0225-v6cast101">
+<script src="mh-hire.js?v=mj-20261216-0225-v6cast101"></script>
 
 
 

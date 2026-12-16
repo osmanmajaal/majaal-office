@@ -322,8 +322,30 @@
        IF NO ROW SAYS HUMAN the split is not drawn and the single list stays: a broken kind column must
        not be able to put his whole team under «موظفين المكتب». */
     const _rows = ch.rows || [];
-    const _humans = _rows.filter(r => r.kind === 'human');
-    const _bots = _rows.filter(r => r.kind !== 'human');
+    /* THREE-WAY, AND THE FALLBACK IS CHOSEN RATHER THAN LEFT TO CHANCE.
+       'human' is a real person and 'virtual' is an AI employee. A row with no kind at all is decided by
+       whether that person has a body in the cast table — every virtual employee does and no real hire
+       does — and only when that list is actually a non-empty array. If __castIds is missing, empty or not
+       an array, it decides nothing and the row defaults to a human: a global that may not have loaded
+       must never be the thing that files one of his own people among the robots. That is the same class
+       of bug as the stale __app.DB, and it is not happening twice in one day.
+       Filing a real person as a robot is visible and reads as the app not knowing who works there;
+       the opposite mistake is invisible. So the default goes to the humans. */
+    const _cast = (typeof window.__castIds !== 'undefined' && Array.isArray(window.__castIds) && window.__castIds.length) ? window.__castIds : null;
+    const kindOf = (r) => {
+      const k = String((r && r.kind) || '').trim().toLowerCase();
+      if (k === 'human') return 'human';
+      if (k === 'virtual') return 'bot';
+      if (_cast && _cast.indexOf(r.personId) >= 0) return 'bot';
+      return 'human';
+    };
+    const _humans = _rows.filter(r => kindOf(r) === 'human');
+    const _bots = _rows.filter(r => kindOf(r) === 'bot');
+    /* AND THE SPLIT IS ONLY DRAWN IF THE KIND COLUMN ACTUALLY ARRIVED. If not one row carries a kind, the
+       three-way rule would default every person to a human and draw an empty «موظفين المكتب» under a full
+       «الفريق الحقيقي» — a wrong answer that looks authoritative. With no kind anywhere, the honest thing
+       is the single list he had before, and the guard below already knows how to draw it. */
+    const _anyKind = _rows.some(r => { const k = String((r && r.kind) || '').trim().toLowerCase(); return k === 'human' || k === 'virtual'; });
     const rowHTML = (r) => {
       /* every row carries a role, not only the rows whose record happens to hold an Arabic one */
       let role = r.roleAr || '';
@@ -346,7 +368,7 @@
         '<span class="go" aria-hidden="true"></span>';
       return seatHTML(r.personId, inner);
     };
-    if (!_humans.length){
+    if (!_humans.length || !_anyKind){
       out += '<div class="v5-sec">كل المحادثات<span class="ln"></span><span class="n">' + ch.total + '</span></div>';
       out += '<div class="v5-rows">' + _rows.map(rowHTML).join('') + '</div>';
     } else {
