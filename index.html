@@ -1696,7 +1696,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1855-v6cast122c';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1945-v6cast124';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1764,7 +1764,7 @@ function paintPortraits(root){
 }
 const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who:r.who || 'me', ts:r.ts ? new Date(r.ts).getTime() : Date.now(),
   text:r.body || '', taskId:r.task_id || undefined, title:r.title || undefined,
-  senderId:r.sender_id || '', readAt:r.read_at || null,
+  senderId:r.sender_id || '', senderPersonId:r.sender_person_id || '', readAt:r.read_at || null,
   filePath:r.attachment_path || '', fileName:r.attachment_name || '',
   fileMime:r.attachment_mime || '', fileSize:Number(r.attachment_size) || 0,
   threadId:r.thread_id || '', createdAt:r.created_at || '' });
@@ -9410,6 +9410,10 @@ function opsManager(){
 }
 function convoMsgList(p){ return (p && Array.isArray(p.chat)) ? p.chat : []; }
 function convoIsMine(m){
+  /* THE REAL SENDER WINS. messages.sender_person_id holds a person id, so «is this mine» is a comparison and
+     not a guess: the stored `who` column was written from the owner's side and inverted on every staff account. */
+  const sp = String((m && m.senderPersonId) || '').trim();
+  if (sp){ try { const me = myPersonId(); if (me) return sp === String(me); } catch(e){} }
   const u = ME();
   if (m.author) return !!(u && m.author === u.username);
   return m.who === 'me';
@@ -10585,23 +10589,55 @@ const _mePid = (function(){
      «did I open this conversation» cannot be: a message in another project is still a message he has not read,
      and scoping it meant a thread could sit unopened and never rise. One list, every project. */
   const unseenAny = function(p){ return unreadOf(p.chat || []); };
-  const _unread = _ppl.filter(function(p){ return unseenAny(p) > 0; })
-                     .sort(function(a, b){ return newestUnread(b) - newestUnread(a); });
-  const _wait = _ppl.filter(function(p){ if (unseenAny(p) > 0) return false; const m = lastRealOf(p); return !!(m && !convoIsMine(m)); })
+  /* THE SORT IS UNSCOPED FOR THE SAME REASON THE FILTER IS. newestUnread() only looks at the project he is
+     standing in, so inside a tier that is counted across every project, a thread with a fresh message in
+     another project sorted as if it were old and fell to the bottom of the section. Ordering and membership
+     have to be judged by the same rule or the list contradicts its own heading. */
+  const newestUnreadAny = function(p){
+    let t = 0;
+    (p.chat || []).forEach(function(m){
+      if (!m || convoIsMine(m) || m.readAt || rxMine(m)) return;
+      if (window.__isAckMsg && window.__isAckMsg(m)) return;
+      const at = Number(m.ts) || Date.parse(m.ts || '') || 0;
+      if (at > t) t = at;
+    });
+    return t;
+  };
+  /* ===== WHAT CAN HONESTLY BE ORDERED TONIGHT =====
+     unread state is messages.read_at — ONE timestamp shared by everybody in the thread, so when either person
+     opens a conversation the message is read for both. A thread he has not opened can therefore show as read
+     because the other person opened it, and the «unopened first» ordering cannot be made true on that column;
+     sorting by it is what put unread messages below read ones. Until there is a per-person read table, the only
+     per-person fact in the row is WHO SENT THE LAST MESSAGE, so that is what the top section is built from.
+     The unread count still shows on the row, and it orders the lower sections — but it does not decide the top. */
+  const _wait = _ppl.filter(function(p){ const m = lastRealOf(p); return !!(m && !convoIsMine(m)); })
                     .sort(function(a, b){ return lastTsOf(b) - lastTsOf(a); });
+  const _unread = _ppl.filter(function(p){ return _wait.indexOf(p) < 0 && unseenAny(p) > 0; })
+                     .sort(function(a, b){ return newestUnreadAny(b) - newestUnreadAny(a); });
 
-  const _rest = _ppl.filter(function(p){ return unseenAny(p) === 0 && _wait.indexOf(p) < 0; });
+  const _rest = _ppl.filter(function(p){ return _wait.indexOf(p) < 0 && unseenAny(p) === 0; });
   const _humans = _rest.filter(isHumanPerson);
   const _bots = _rest.filter(function(p){ return !isHumanPerson(p); });
+  /* THE ORDER, AS DATA, IN THE ORDER THE LIST DRAWS IT. The last section is drawn as the real team and then the
+     office employees, so the snapshot follows the same split — a proof that reorders the last section differently
+     from the screen would be a proof of the wrong thing. */
+  try {
+    const mkRow = function(tier){
+      return function(p){ return { tier: tier, title: rowName(p), id: p.id, unread: unseenAny(p),
+                                   last: lastTsOf(p), lastMine: (function(){ const m = lastRealOf(p); return m ? !!convoIsMine(m) : null; })() }; };
+    };
+    const restDrawn = _humans.length ? _humans.concat(_bots) : _rest;
+    window.__convoRows = [].concat(_wait.map(mkRow('مستني ردك')), _unread.map(mkRow('ما اتقرتش')), restDrawn.map(mkRow('الباقي')));
+  } catch(e){}
   if (!_ppl.length) h += '<div class="cv-list-e">' + (_allPpl.length ? 'مفيش حد غيرك هنا لسه' : 'مفيش فريق لسه') + '</div>';
   else {
-    if (_unread.length){
-      h += '<div class="cv-list-g" style="padding-top:2px">ما اتقرتش · ' + _unread.length + '</div>';
-      _unread.forEach(function(p){ h += personRow(p); });
-    }
     if (_wait.length){
       h += '<div class="cv-list-g" style="padding-top:2px">مستني ردك · ' + _wait.length + '</div>';
       _wait.forEach(function(p){ h += personRow(p); });
+    }
+    if (_unread.length){
+      h += '<div class="cv-list-g" style="padding-top:2px">ما اتقرتش · ' + _unread.length + '</div>';
+      _unread.forEach(function(p){ h += personRow(p); });
     }
     if (!_humans.length){
       if (_rest.length){
@@ -10728,6 +10764,33 @@ function projCreate(){
   toast('التاسك اتفتح — وهو على النهاردة كمان');
 }
 
+function senderNameOf(m, p){
+  try {
+    /* sender_person_id is the real thing: a person id on the row itself. Resolve it and stop. If it is null the
+       row's side could not be inferred, and a wrong name is worse than none — so the bubble says unknown rather
+       than falling back to whoever owns the thread. */
+    const sp = String((m && m.senderPersonId) || '').trim();
+    if (sp){
+      const q = (DB.people || []).find(function(x){ return x && String(x.id) === sp; });
+      if (q && q.name) return q.name;
+      return '';
+    }
+    if (m && (m.senderPersonId === '' || m.senderPersonId === null) && m.hasOwnProperty && m.hasOwnProperty('senderPersonId')) return '';
+    const nm = String((m && m.authorName) || '').trim();
+    if (nm) return nm;
+    const sid = String((m && m.senderId) || '');
+    if (sid){
+      const profs = PROFILES || [];
+      const pr = profs.find(function(x){ return x && String(x.id) === sid; });
+      if (pr && pr.personId){
+        const q = (DB.people || []).find(function(x){ return x && String(x.id) === String(pr.personId); });
+        if (q && q.name) return q.name;
+      }
+      if (pr && pr.name) return pr.name;
+    }
+    return (p && p.name) || '';
+  } catch(e){ return (p && p.name) || ''; }
+}
 function convoThreadHTML(p){
   const list = convoList(p);
   if (!list.length) return convoEmptyHTML(p);
@@ -10740,7 +10803,11 @@ function convoThreadHTML(p){
       return;
     }
     const mine = convoIsMine(m);
-    const nm = mine ? (ME() ? ME().name : 'أنا') : (m.authorName || (p ? p.name : ''));
+    /* WHO SENT IT, FROM THE ROW. The stored `who` column was written from the owner's side, so on a staff
+       account the label inverted: وليد's message appeared under the thread owner's name. The sender is read
+       from the message itself — the author it carries, then the sender id resolved through the profiles to a
+       person row — and only then does it fall back to whose thread it is. */
+    const nm = mine ? (ME() ? ME().name : 'أنا') : senderNameOf(m, p);
     /* INTERNAL IDS DO NOT GO IN FRONT OF HIM. Employees write «بوست 2 (pi-9c12d568)» because the id is
        in their data, and an agency owner reading three questions on his phone should see «بوست 2». The
        stored message is untouched; this is the display rule, and it is the same one the list preview
@@ -10781,7 +10848,7 @@ function convoThreadHTML(p){
     const isDeliv = !!dv;
     const work = workHTML(m);
     h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + '" data-msg="' + esc(m.id) + '">' +
-      (mine ? '' : '<span class="who">' + esc(nm || '') + '</span>') +
+      (mine ? '' : '<span class="who">' + esc(nm || 'مرسل غير معروف') + '</span>') +
       (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner + uploadHTML(m) + work +
       rxHTML(m) +
       '<button class="cv-rxb" data-act="rx" data-msg="' + esc(m.id) + '" aria-label="تفاعل">♥</button>' +
