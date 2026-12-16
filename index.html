@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-2100-v6cast87"></script>
-<script src="sync-core.js?v=mj-20261216-2100-v6cast87"></script>
-<script src="v5-core.js?v=mj-20261216-2100-v6cast87"></script>
-<script src="v5-ui.js?v=mj-20261216-2100-v6cast87"></script>
+<script src="supabase.js?v=mj-20261216-2130-v6cast88"></script>
+<script src="sync-core.js?v=mj-20261216-2130-v6cast88"></script>
+<script src="v5-core.js?v=mj-20261216-2130-v6cast88"></script>
+<script src="v5-ui.js?v=mj-20261216-2130-v6cast88"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-2100-v6cast87">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-2130-v6cast88">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1662,7 +1662,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-2100-v6cast87';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-2130-v6cast88';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -13291,8 +13291,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2100-v6cast87">
-<script src="mh-hire.js?v=mj-20261216-2100-v6cast87"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2130-v6cast88">
+<script src="mh-hire.js?v=mj-20261216-2130-v6cast88"></script>
 
 
 
@@ -13317,7 +13317,7 @@ const CAST = [
   ['dsg','m','male-adult-03',1,'مصطفى حسن'],
   ['cnt','f','female-adult-02',1,'دينا رمضان'],
   ['soc','f','female-adult-03',1,'ياسمين فؤاد'],
-  ['med','m','male-adult-13',1,'عمر شريف'],
+  ['med','m','male-adult-11',1,'عمر شريف'],
   ['vid','m','male-adult-05',1,'كريم عبد الله'],
   ['dev','m','male-adult-06',1,'طارق عبد العزيز'],
   ['prog','m','male-adult-07',1,'محمود صابر'],
@@ -13327,10 +13327,14 @@ const CAST = [
   ['sec','m','male-adult-10',1,'زياد منصور'],
   ['sales','f','female-adult-06',1,'هالة سمير'],
   ['sls','f','female-adult-07',1,'سارة منصور'],
-  /* THE TWO COUNTERS. No photograph yet, so they keep the body's own face; the id is what the scene
-     keys them by, and the names are the temporary ones he was given. */
-  ['rcp','f','female-adult-08',0,'نورهان'],
-  ['buf','m','male-adult-12',0,'سيد']
+  /* THE COUNTERS AND THE PARTNER, and every one of these is a label that has to move with its body.
+     استقبال has no face map, so she keeps the body's own scanned head. سيد moves from male-adult-12 to
+     male-adult-14 and carries the syd14 head map that shipped with him. أنس arrives on male-adult-13,
+     which the room used to draw as عمر: his face map is anas_head.webp and his row key must be 'anas'
+     for that map to be found. */
+  ['rec','f','female-adult-08',0,'نورهان'],
+  ['syd14','m','male-adult-14',1,'سيد'],
+  ['anas','m','male-adult-13',1,'أنس']
 ];
 const RIG = { height: 1.75, bodies: {}, ready: false, placed: [], errors: [] };
 window.__cast = RIG;
@@ -13435,6 +13439,17 @@ window.__cast = RIG;
       if (!ids.length){
         ids = (byName[String(name).trim()] || []).slice();
         Object.keys(chars).forEach(cid => { if (nameOf[cid] === String(name).trim() && ids.indexOf(cid) < 0) ids.push(cid); });
+        /* A FIRST NAME IS HOW HE REFERS TO PEOPLE, AND A ROW MAY CARRY THE FULL ONE: «أنس» in the cast
+           table against «أنس دعية» on the row would otherwise leave him without a body and say nothing.
+           Matched on a word boundary in either direction, and only when the exact name found nobody. */
+        if (!ids.length){
+          const nm = String(name).trim();
+          Object.keys(chars).forEach(cid => {
+            const cn = nameOf[cid] || '';
+            if (!cn || ids.indexOf(cid) >= 0) return;
+            if (cn === nm || cn.indexOf(nm + ' ') === 0 || nm.indexOf(cn + ' ') === 0) ids.push(cid);
+          });
+        }
         if (ids.length) RIG.nameFallbacks = (RIG.nameFallbacks || []).concat([name]);
       }
       if (!ids.length){ RIG.errors.push('no character for ' + name + ' (' + key + ')'); continue; }
@@ -13524,6 +13539,12 @@ window.__cast = RIG;
          the same seated clip as a desk, with the same settle. */
       const seated0 = !!aS && (st0 === 'desk' || st0 === 'station' || st0 === 'board' || st0 === '');
       if (seated0) aS.setEffectiveWeight(1); else if (st0 === 'walk') aW.setEffectiveWeight(1); else aI.setEffectiveWeight(1);
+      /* EXACTLY ONE CLIP MUST CARRY THE WEIGHT. Three actions at zero is the bind pose, and the bind pose
+         on this rig is arms out to the sides — the shape that reads as a T-posed woman across the office.
+         The assignment above cannot produce it, but a future branch could, so the invariant is recorded
+         per body rather than trusted, and one bad row cannot take the room down. */
+      const onClips = [aW, aI, aS].filter(a => a && Math.abs(a.getEffectiveWeight() - 1) < 1e-6).length;
+      if (onClips !== 1) RIG.errors.push('clip weights ' + onClips + ' on ' + name + ' (' + key + ')');
       mx.setTime(Math.random() * 2);
       mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, pelBone: pelBone, spineBone: spineBone, neckBone: neckBone, footBones: footBones, primParts: primParts, bb: { minY: bb.min.y, h: h } });
       RIG.placed.push(name + ':' + id);
