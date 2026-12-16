@@ -341,6 +341,9 @@
       const ts = last ? (Number(last.ts) || Date.parse(last.ts) || 0) : 0;
       return {
         personId: p.id, name: p.name, role: p.role || '', roleAr: p.role_ar || (p.data && p.data.role_ar) || '',
+        /* HUMAN OR VIRTUAL, read from the employee row itself. The split must not ask a different array
+           whether somebody is real — that is how it ended up filtering an empty one. */
+        kind: String(p._kind || p.kind || '').trim().toLowerCase(),
         dept: p.department_id || p._dept || '',
         /* THE PREVIEW SAYS WHEN IT IS A PREVIEW. It used to be a bare 80-character slice, so a
            sentence written by an employee arrived in the list cut mid-word with nothing to show it had

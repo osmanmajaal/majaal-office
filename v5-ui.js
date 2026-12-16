@@ -314,8 +314,17 @@
       kpi('في الفريق', ch.total, '') +
       kpi('مستنية ردك', ch.waiting, '') +
       '</div>';
-    out += '<div class="v5-sec">كل المحادثات<span class="ln"></span><span class="n">' + ch.total + '</span></div>';
-    out += '<div class="v5-rows">' + ch.rows.map(r => {
+    /* ---------- TWO SECTIONS, AND THE KIND COMES FROM THE ROW ----------
+       He asked for this twice: the AI employees in one place and the real people in another. The split
+       reads `kind` off each conversation row, which came from that person's employee row, so it never
+       asks a second array whether somebody is real — the first attempt did, and on a live session that
+       array was empty, so it drew one list and looked like it had ignored him.
+       IF NO ROW SAYS HUMAN the split is not drawn and the single list stays: a broken kind column must
+       not be able to put his whole team under «موظفين المكتب». */
+    const _rows = ch.rows || [];
+    const _humans = _rows.filter(r => r.kind === 'human');
+    const _bots = _rows.filter(r => r.kind !== 'human');
+    const rowHTML = (r) => {
       /* every row carries a role, not only the rows whose record happens to hold an Arabic one */
       let role = r.roleAr || '';
       if (!role){
@@ -336,7 +345,19 @@
         '<span class="st">' + (r.waiting ? '<span class="v5-pill warn">مستني ردك</span>' : '<span class="st-when">' + esc(when) + '</span>') + '</span>' +
         '<span class="go" aria-hidden="true"></span>';
       return seatHTML(r.personId, inner);
-    }).join('') + '</div>';
+    };
+    if (!_humans.length){
+      out += '<div class="v5-sec">كل المحادثات<span class="ln"></span><span class="n">' + ch.total + '</span></div>';
+      out += '<div class="v5-rows">' + _rows.map(rowHTML).join('') + '</div>';
+    } else {
+      out += '<div class="v5-sec">الفريق الحقيقي<span class="ln"></span><span class="n">' + _humans.length + '</span></div>';
+      out += '<div class="v5-rows">' + _humans.map(rowHTML).join('') + '</div>';
+      if (_humans.some(r => !r.text && !r.hasFile))
+        out += '<div class="v5-note">حساباتهم بتتعمل — أول ما يدخلوا هتلاقي محادثتهم هنا.</div>';
+      out += '<div class="v5-sec">موظفين المكتب<span class="ln"></span><span class="n">' + _bots.length + '</span></div>';
+      out += _bots.length ? ('<div class="v5-rows">' + _bots.map(rowHTML).join('') + '</div>')
+                          : '<div class="v5-card"><div class="why">مفيش موظفين مكتب لسه.</div></div>';
+    }
     if (!ch.total) out += '<div class="v5-card"><div class="why">مفيش حد في الفريق لسه.</div></div>';
     out += '<div class="v5-note">دي نفس المحادثة اللي بتفتح من القسم ومن الكارت — مفيش محادثة تانية.</div>';
     return out;
