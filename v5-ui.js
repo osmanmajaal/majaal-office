@@ -336,7 +336,11 @@
        of bug as the stale __app.DB, and it is not happening twice in one day.
        Filing a real person as a robot is visible and reads as the app not knowing who works there;
        the opposite mistake is invisible. So the default goes to the humans. */
-    const _cast = (typeof window.__castIds !== 'undefined' && Array.isArray(window.__castIds) && window.__castIds.length) ? window.__castIds : null;
+    /* __aiIds first: __castIds now means everybody who has a body, which since the six real people got
+       bodies is all twenty-five, and that list can no longer tell a robot from a colleague. */
+    const _list = (Array.isArray(window.__aiIds) && window.__aiIds.length) ? window.__aiIds
+                : ((typeof window.__castIds !== 'undefined' && Array.isArray(window.__castIds) && window.__castIds.length) ? window.__castIds : null);
+    const _cast = _list;
     const kindOf = (r) => {
       const k = String((r && r.kind) || '').trim().toLowerCase();
       if (k === 'human') return 'human';

@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-0330-v6cast104"></script>
-<script src="sync-core.js?v=mj-20261216-0330-v6cast104"></script>
-<script src="v5-core.js?v=mj-20261216-0330-v6cast104"></script>
-<script src="v5-ui.js?v=mj-20261216-0330-v6cast104"></script>
+<script src="supabase.js?v=mj-20261216-0500-v6cast106"></script>
+<script src="sync-core.js?v=mj-20261216-0500-v6cast106"></script>
+<script src="v5-core.js?v=mj-20261216-0500-v6cast106"></script>
+<script src="v5-ui.js?v=mj-20261216-0500-v6cast106"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-0330-v6cast104">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-0500-v6cast106">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1429,7 +1429,13 @@ const EXTRA_SEATS = [
   { id:'x-cnt',   x: -8.8, z:  2.3, rot:Math.PI, room:'studio', role:'content'   },   /* plan  7.2, 8.7 */
   { id:'x-vid',   x:-12.7, z: -8.5, rot:Math.PI, room:'photo',  role:'video'     },   /* plan  3.3,19.5 */
   { id:'x-prog',  x: 12.0, z:  2.7, rot:Math.PI, room:'lab',    role:'developer' },   /* plan 28.0, 8.3 */
-  { id:'x-qa',    x: 10.0, z: -1.9, rot:Math.PI, room:'lab',    role:'qa'        }    /* plan 26.0,12.9 */
+  { id:'x-qa',    x: 10.0, z: -1.9, rot:Math.PI, room:'lab',    role:'qa'        },   /* plan 26.0,12.9 */
+  /* TWO MORE, so that twenty-five rows get twenty-five places. These are the two slots the lab's own
+     grid leaves empty: x=10 already carries a desk at z=-1.9, and the same column has room at -0.1 and
+     2.7 exactly as x=8 and x=12 do. No furniture moves and no wall is touched, which is the only kind
+     of seat to add to a room somebody has already approved. */
+  { id:'x-own',   x: 10.0, z: -0.1, rot:0,            room:'lab',    role:'manager'  },
+  { id:'x-wld',   x: 10.0, z:  2.7, rot:Math.PI,      room:'lab',    role:'manager'  }
 ];
 EXTRA_SEATS.forEach(d => DESKS.push(d));
 /* ---------- the two counters that must never be empty ----------
@@ -1662,7 +1668,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-0330-v6cast104';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0500-v6cast106';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -3873,16 +3879,24 @@ function makeLabel(name, roleLabel){
   const tex2 = textTexture([
     { text: name, size: 64, color: '#ffffff', weight: 800, y: 80, stroke: 'rgba(6,16,30,.92)', strokeW: 11 }
   ], { w: 512, h: 156, bg: 'rgba(9,22,40,0.86)', border: 'rgba(230,182,76,0.8)', lw: 5, r: 28 });
-  const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex2, transparent: true, depthWrite: false, depthTest: true }));
-  sp2.scale.set(2.5, 0.76, 1); sp2.renderOrder = 21; sp2.visible = false;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: true }));
-  sp.scale.set(1.5, 0.46, 1); sp.renderOrder = 20;
+  /* NO DEPTH TEST ON A NAME. A tag centred at head height was being cut by the head it belongs to and
+     by every glass partition between the person and the camera, which is why the office rendered with
+     twenty-five labels all flagged visible and not one readable name on screen. A name is a label on
+     the room, not a thing in it: it draws over the geometry, in the order set below. */
+  const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex2, transparent: true, depthWrite: false, depthTest: false }));
+  sp2.scale.set(2.5, 0.76, 1); sp2.renderOrder = 41; sp2.visible = false;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
+  sp.scale.set(1.5, 0.46, 1); sp.renderOrder = 40;
   return { main: sp, name: sp2 };
 }
 /* ---------- when a name tag is allowed ----------
-   LABEL_NEAR is the one number to change. Further out than this the floor is named by room plates and nobody
-   carries a name tag; closer in, a tag appears on a person he can actually see. Metres from the camera target. */
-const LABEL_NEAR = 10.5;
+   ALWAYS. It used to be inside ten and a half metres, on the reasoning that far out the room plates name
+   the floor and nobody needs a name tag. On the opening camera, which sits further out than that, the
+   result was that not one person in the office carried a name: he asked for a character with his name on
+   it and the answer was a room full of unnamed figures. A name is not decoration, it is how he finds
+   himself in the room, so the gate is gone and the anti-overlap pass below decides what fits on the
+   screen instead. Kept as a constant because the tag size still reads better with it than without. */
+const LABEL_NEAR = 999;
 /* ---------- ONE TAG SIZE FOR EVERY PERSON IN THE OFFICE ----------
    Not derived from the body, the head, the seat or the state: one constant, 26 px tall, the same for all
    eighteen and in every camera, divided only by the distance to the camera. It used to be three numbers -
@@ -3892,6 +3906,16 @@ const TAG_PX = 26;
 /* ---------- room plates ----------
    One label per room, and it only exists from the overview. A sprite is a fixed size in the world, so at that
    distance the room names read and eleven name tags no longer paint over the walls and over each other. */
+/* ---------- a plate never becomes a wall ----------
+   A room plate is a sprite of a fixed size in the world, so the closer the camera gets the bigger it
+   paints: at the studio door «الاستوديو» filled a third of a phone screen, ran off the left edge and sat
+   over the room like a panel instead of a sign on a wall. Two rules, and they apply to every plate:
+     PLATE_MAX_PX     a plate stops growing once its box is this wide on screen, and shrinks back as the
+                      camera keeps closing, so it can never cover the room it names;
+     PLATE_FADE_NEAR  inside this distance it fades out, because at that range the room is the subject and
+                      the sign is in the way. */
+const PLATE_MAX_PX = 132;
+const PLATE_FADE_NEAR = 6.0;
 const PLATES = (function(){
   const out = [];
   ROOMS.forEach(r => {
@@ -4426,7 +4450,9 @@ function buildCharacter(person, desk){
      read correctly on the sixteen and buried the two counter people in their own hair: measured on
      نورهان, the tag sat at world y 1.392 with her head bone at 1.369, two centimetres apart. A person
      on their feet needs it above a standing crown, so a station gets 1.85 m. */
-  const tagY = 1.45;      /* a seated head; nothing in this rig stands */
+  /* A SEATED HEAD IS 1.45, A STANDING ONE IS HIGHER. The flat 1.45 was right for sixteen desks and put
+     the tag inside the hair of anyone on their feet, which is the two counters. The seat knows. */
+  const tagY = (desk && desk.station) ? 1.85 : 1.45;
   const label = lb.main; label.position.set(0, tagY / CHAR_K, 0); label.scale.multiplyScalar(0.86 / CHAR_K); g.add(label);
   const label2 = lb.name; label2.position.set(0, tagY / CHAR_K, 0); label2.scale.multiplyScalar(0.86 / CHAR_K); label2.visible = false; g.add(label2);
 
@@ -12629,14 +12655,28 @@ function tick(){
   const __order = PLATES.map((pl, i) => i).sort((a, b) => (PLATES[a].userData.pri || 50) - (PLATES[b].userData.pri || 50));
   for (let oi = 0; oi < __order.length; oi++){
     const pl = PLATES[__order[oi]];
-    if (tagMode){ pl.visible = false; continue; }
+    /* the room keeps its own name even though the people now carry theirs: hiding the plates was the
+       other half of the old trade, and both can be on at once because a tag that would land on a plate
+       is dropped below rather than painted over it. */
     const pr = pl.position.clone().project(camera);
-    if (!(pr.z < 1 && pr.x > -0.86 && pr.x < 0.86 && pr.y > -0.90 && pr.y < 0.90)){ pl.visible = false; continue; }
-    const A = new THREE.Vector3(pl.position.x - 1.05, pl.position.y + 0.30, pl.position.z).project(camera);
-    const B = new THREE.Vector3(pl.position.x + 1.05, pl.position.y - 0.30, pl.position.z).project(camera);
+    if (!(pr.z < 1 && pr.x > -0.95 && pr.x < 0.95 && pr.y > -0.98 && pr.y < 0.98)){ pl.visible = false; continue; }
+    /* the size cap and the fade, both from the distance to THIS plate */
+    const pd = camera.position.distanceTo(pl.position);
+    const fpx = (window.innerHeight / 2) / Math.tan(camera.fov * Math.PI / 360);
+    const pxW = (2.0 * fpx) / Math.max(0.5, pd);
+    const pk = Math.min(1, PLATE_MAX_PX / Math.max(1, pxW));
+    pl.scale.set(2.0 * pk, 0.58 * pk, 1);
+    const pop = Math.max(0, Math.min(1, (pd - PLATE_FADE_NEAR) / 4));
+    try { pl.material.transparent = true; pl.material.opacity = pop; } catch(e){}
+    if (pop < 0.08){ pl.visible = false; continue; }
+    const hw = 1.05 * pk, hh = 0.30 * pk;
+    const A = new THREE.Vector3(pl.position.x - hw, pl.position.y + hh, pl.position.z).project(camera);
+    const B = new THREE.Vector3(pl.position.x + hw, pl.position.y - hh, pl.position.z).project(camera);
     const W2 = window.innerWidth, H2 = window.innerHeight;
     const box = { x0: Math.min(A.x, B.x) * W2 / 2 + W2 / 2, x1: Math.max(A.x, B.x) * W2 / 2 + W2 / 2,
                   y0: H2 / 2 - Math.max(A.y, B.y) * H2 / 2, y1: H2 / 2 - Math.min(A.y, B.y) * H2 / 2 };
+    /* a sign cut by the edge of the phone is not drawn at all: half a room name is noise */
+    if (box.x0 < 4 || box.x1 > W2 - 4 || box.y0 < 4 || box.y1 > H2 - 4){ pl.visible = false; continue; }
     let clash = false;
     for (let k = 0; k < __kept.length; k++){
       const q = __kept[k];
@@ -12673,12 +12713,26 @@ function tick(){
   }
   if (cand.length){
     const f = (window.innerHeight / 2) / Math.tan(camera.fov * Math.PI / 360);
-    const kept = [];
+    /* a name may not land on a room plate: the plates are the floor's own names and they were placed
+       first this frame, so their boxes are the floor the tags have to work around */
+    /* THE PLATE BOXES ARE OBJECTS, THE TAG BOXES ARE ARRAYS. Seeding this list with the plate objects
+       made every comparison read k[0..3] off an object, which is undefined, so every test came out
+       overlapping and every single name in the office was dropped as a clash. Mapped to the same shape
+       the rest of the pass uses, which is the one line that turned twenty-five names back on. */
+    const kept = __kept.map(b => [b.x0, b.y0, b.x1, b.y1]);
     cand.sort((a, b) => a.d - b.d);
+    let __nearestDone = false;
     cand.forEach(o => {
       if (o.z > 1) return;
       const px = f / Math.max(0.6, o.d);
       const hw = (o.w * px) / 2 + 4, hh = (o.h * px) / 2 + 3;
+      /* THE PERSON HE IS CLOSEST TO IS ALWAYS NAMED. cand is sorted nearest first, so the first candidate
+         to survive the edge test is the nearest person on the phone; it is kept even when its box touches
+         a room plate. A sign is a nice-to-have, the person in front of the camera is not. */
+      if (!__nearestDone && !(o.x - hw < 6 || o.x + hw > window.innerWidth - 6 || o.y - hh < 6 || o.y + hh > window.innerHeight - 6)){
+        __nearestDone = true;
+        kept.push([o.x - hw, o.y - hh, o.x + hw, o.y + hh]); o.lbl.visible = true; return;
+      }
       /* a tag cut by the edge of the phone is not drawn at all: half a name is noise */
       if (o.x - hw < 6 || o.x + hw > window.innerWidth - 6 || o.y - hh < 6 || o.y + hh > window.innerHeight - 6) return;
       const r = [o.x - hw, o.y - hh, o.x + hw, o.y + hh];
@@ -13645,8 +13699,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0330-v6cast104">
-<script src="mh-hire.js?v=mj-20261216-0330-v6cast104"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0500-v6cast106">
+<script src="mh-hire.js?v=mj-20261216-0500-v6cast106"></script>
 
 
 
@@ -13676,7 +13730,11 @@ const CAST = [
   ['mgr','m','male-adult-08',1,'أحمد فتحي','p-mj-mgr'],
   ['hr','f','female-adult-01',1,'منى عبد الرحمن','p-mj-hr'],
   ['acc','m','male-adult-20',1,'نادر لطفي','p-mj-acc'],
-  ['dsg','m','male-adult-03',1,'مصطفى حسن','p-mj-dsg'],
+  /* مصطفى wears male-adult-03's own scanned face, not his bake. dsg_head.webp came out as a flat orange
+     oval (sampled at RGB 129,78,56 against 88-108 for five others), and a failed bake we recolour is a
+     wrong face we have hidden. The flag is the switch the pipeline already has: 0 means no baked face,
+     so the body keeps its own. Flip it back to 1 the day a good bake replaces that file. */
+  ['dsg','m','male-adult-03',0,'مصطفى حسن','p-mj-dsg'],
   ['cnt','f','female-adult-02',1,'دينا رمضان','p-mj-cnt'],
   ['soc','f','female-adult-03',1,'ياسمين فؤاد','p-mj-soc'],
   ['med','m','male-adult-11',1,'عمر شريف','p-mj-med'],
@@ -13691,13 +13749,34 @@ const CAST = [
   ['sls','f','female-adult-07',1,'سارة منصور','p-mj-sls'],
   ['rcp','f','female-adult-08',1,'نورهان','p-mj-rcp'],
   ['buf','m','male-adult-14',1,'سيد','p-mj-buf'],
-  ['anas','m','male-adult-13',1,'أنس دعية','p-mj-anas']
+  ['anas','m','male-adult-13',1,'أنس دعية','p-mj-anas','human'],
+  /* THE PEOPLE THE ROOM WAS MISSING. The table above is the eighteen AI employees plus أنس; these six
+     are his own staff and himself, and until now they were drawn as the app's untextured stand-ins: a
+     plain body with no face and no clothes, standing next to eighteen people who look real. That reads
+     as the room saying the robots are the staff and the humans are the dummies, which is the inverse of
+     what he is building.
+     The fourth field is the face: 0 means there is no photograph yet, so the body keeps its own head.
+     The day a photo arrives it goes in as assets/faces/<key>_head.webp and that 0 becomes 1, which is
+     the same slot the other nineteen faces already use. No new mechanism.
+     The last field says these are real people, so the conversations split keeps treating them as the
+     team and not as office staff (window.__aiIds below). */
+  ['owner','m','male-adult-12',0,'محمد عثمان','p-mj-owner','human'],
+  ['wld',  'm','male-adult-10',0,'وليد الغرباوي','p-mj-wld','human'],
+  ['mena', 'f','female-adult-07',0,'منة الله','','human'],
+  ['sys',  'm','male-adult-09',0,'محمد سيستم','','human'],
+  ['esl',  'm','male-adult-11',0,'اسلام','','human'],
+  ['krm',  'm','male-adult-06',0,'كريم','','human']
 ];
 /* WHO HAS A BODY, PUBLISHED. The room gives a seat, and therefore a character, to whoever is on the
    list until the seats run out — so with more employees than seats the person who loses their place is
    decided by roster order, and on 91 that was أنس, the partner. The app cannot see this table (it is a
    separate module), so the nineteen ids are published and the seat handout gives them the first call. */
-try { window.__castIds = CAST.map(function(r){ return r[5]; }); } catch(e){}
+try { window.__castIds = CAST.map(function(r){ return r[5] || ('p-mj-' + r[0]); }); } catch(e){}
+/* WHO IS AN AI EMPLOYEE, AS OPPOSED TO WHO HAS A BODY. These were the same list until the six real
+   people were given bodies, and then the list stopped being able to answer the question the
+   conversations split asks it: a real person whose kind column is blank would have been filed among the
+   robots. Published separately, with the same key the app already reads, so nothing else changes. */
+try { window.__aiIds = CAST.filter(function(r){ return r[6] !== 'human'; }).map(function(r){ return r[5] || ('p-mj-' + r[0]); }); } catch(e){}
 const RIG = { height: 1.75, bodies: {}, ready: false, placed: [], errors: [] };
 window.__cast = RIG;
 /* THE WAIT IS SHOWN, NOT HIDDEN. The room comes up furnished in about a second and the real bodies
