@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-0110-v6cast98"></script>
-<script src="sync-core.js?v=mj-20261216-0110-v6cast98"></script>
-<script src="v5-core.js?v=mj-20261216-0110-v6cast98"></script>
-<script src="v5-ui.js?v=mj-20261216-0110-v6cast98"></script>
+<script src="supabase.js?v=mj-20261216-0135-v6cast99"></script>
+<script src="sync-core.js?v=mj-20261216-0135-v6cast99"></script>
+<script src="v5-core.js?v=mj-20261216-0135-v6cast99"></script>
+<script src="v5-ui.js?v=mj-20261216-0135-v6cast99"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-0110-v6cast98">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-0135-v6cast99">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1662,7 +1662,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-0110-v6cast98';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0135-v6cast99';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1686,6 +1686,10 @@ const mapEmployee = r => {
   /* the department is read but kept off the object, for the same reason the delivery file
      columns are: the sync writer turns unknown keys into data jsonb */
   try { Object.defineProperty(o, '_dept', { enumerable:false, configurable:true, value: r.department_id || '' }); } catch(e){}
+  /* WHO IS A REAL PERSON. employees.kind is 'human' for him, his partner and the staff he added, and
+     'virtual' for the AI employees. Kept off the object for the same reason as _dept: the sync writer
+     turns unknown enumerable keys into data jsonb, and this must never be written back. */
+  try { Object.defineProperty(o, '_kind', { enumerable:false, configurable:true, value: String(r.kind || '') }); } catch(e){}
   return o;
 };
 const mapClient = r => ({ ...(r.data || {}), id:r.id, name:r.name, platforms:r.platforms || [], status:r.status,
@@ -6815,7 +6819,15 @@ function viewTeam(){
     h += '<div class="empty"><b>مفيش موظفين لسه</b>لما الفريق يتسجل، كل واحد بيظهر هنا بمكتبه وقسمه.</div>';
     return h;
   }
-  people.forEach(p => {
+  /* SAME SPLIT AS المحادثات, and for the same reason: he asked for it on both surfaces. Same guard too —
+     with nobody marked human, one list is drawn rather than an empty section that looks like lost staff. */
+  const _humans2 = people.filter(isHumanPerson);
+  if (_humans2.length){
+    h += '<div class="sec"><b>الفريق الحقيقي · ' + _humans2.length + '</b><span>حساباتهم على المكتب</span></div>';
+    if (_humans2.some(p => !(p.chat || []).length))
+      h += '<div class="empty" style="padding:12px"><b>الحسابات بتتعمل</b>دول الناس بتوعك — أول ما حساب كل واحد يشتغل هتلاقي محادثته هنا.</div>';
+  }
+  const _renderPerson = (p) => {
     const r = roleOf(p);
     const op = openTasks(p.id).length, lt = personTasks(p.id).filter(isLate).length;
     const dept = deptName(p._dept);
@@ -6829,7 +6841,15 @@ function viewTeam(){
       '<div class="av" data-pid="' + esc(p.id) + '" style="width:32px;height:32px;border-radius:50%;font-size:13px;background:linear-gradient(150deg,' + hexCss(r.color) + ',' + hexCss(r.color) + '99)">' + esc(String(p.name || '').charAt(0)) + '</div>' +
       '<b>' + esc(p.name) + '</b><i>' + esc(personRoleLabel(p)) + '</i></div>' +
       '<p>' + (where ? esc(where) + ' · ' : '') + op + ' مفتوح' + (lt ? ' · <span style="color:#ff9b91">' + lt + ' متأخر</span>' : '') + ' · ' + (p.chat.length ? 'فيه محادثة' : 'مفيش محادثة') + '</p></div>';
-  });
+  };
+  if (_humans2.length){
+    _humans2.forEach(_renderPerson);
+    const _bots2 = people.filter(p => !isHumanPerson(p));
+    h += '<div class="sec"><b>موظفين المكتب · ' + _bots2.length + '</b><span>شغل بيتم لوحده</span></div>';
+    _bots2.forEach(_renderPerson);
+  } else {
+    people.forEach(_renderPerson);
+  }
   /* desks nobody sits at: these are genuinely free, and naming one is the right action there */
   /* A SLOT IS A ROLE, NOT A DESK ID. Matching on desk_id listed eight of his own people as
      «مكتب من غير حد» — مصطفى, دينا, ياسمين, عمر, كريم, زياد, هالة, سارة — and invited him to hire
@@ -9923,6 +9943,8 @@ async function rxToggle(id, k){
 /* ===== the side panel: projects and chats, one tap each =====
    It slides OVER the chat and does not re-render it, so opening it never moves the conversation he was
    reading. The current row is marked, and a row with something new carries a count. */
+/* THE ONE QUESTION THE SPLIT ASKS, in one place so the two surfaces cannot disagree. */
+function isHumanPerson(p){ try { return String((p && p._kind) || '').trim().toLowerCase() === 'human'; } catch(e){ return false; } }
 function unreadOf(list){ return (list || []).filter(m => m && m.who !== 'me' && !m.readAt && !rxMine(m)).length; }
 function listBodyHTML(){
   const peer = convoPeer();
@@ -9946,15 +9968,36 @@ function listBodyHTML(){
   /* LEVEL TWO: inside one workspace — the people, and the work items he calls تاسك */
   let h = '<button class="cv-list-r back" data-goto-ws="">‹ المشاريع</button>';
   h += '<div class="cv-list-g">' + esc(wsName(cvWS)) + '</div>';
-  h += '<div class="cv-list-g" style="padding-top:2px">المحادثات</div>';
-  if (!(DB.people || []).length) h += '<div class="cv-list-e">مفيش فريق لسه</div>';
-  (DB.people || []).forEach(p => {
+  /* ---------- المحادثات، مقسومة: الناس الحقيقية في ناحية وموظفين المكتب في ناحية ----------
+     He asked for this twice, in his own words. The distinction already exists as employees.kind, so
+     nothing is invented here. The rows themselves are drawn by the same function in both groups, so the
+     two halves cannot drift apart in behaviour — only the heading and the order differ.
+     IF NOBODY IS MARKED HUMAN the split is not drawn at all: a broken kind column would otherwise put the
+     whole team under «موظفين المكتب» and show an empty human section, which reads as the app having lost
+     his staff. The old single list is the safe degradation. */
+  const _ppl = (DB.people || []);
+  const personRow = (p) => {
     const n = unreadOf((p.chat || []).filter(m => wsOf(m) === cvWS));
     const on = pid === p.id && !cvProj;
-    h += '<button class="cv-list-r' + (on ? ' on' : '') + '" data-goto-person="' + esc(p.id) + '">' +
+    return '<button class="cv-list-r' + (on ? ' on' : '') + '" data-goto-person="' + esc(p.id) + '">' +
       '<span class="nm"><b>' + esc(p.name) + '</b><i>' + esc((roleOf(p) || {}).label || '') + '</i></span>' +
       (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
-  });
+  };
+  const _humans = _ppl.filter(isHumanPerson);
+  const _bots = _ppl.filter(p => !isHumanPerson(p));
+  if (!_ppl.length) h += '<div class="cv-list-e">مفيش فريق لسه</div>';
+  else if (!_humans.length){
+    h += '<div class="cv-list-g" style="padding-top:2px">المحادثات</div>';
+    _ppl.forEach(p => { h += personRow(p); });
+  } else {
+    h += '<div class="cv-list-g" style="padding-top:2px">الفريق الحقيقي · ' + _humans.length + '</div>';
+    _humans.forEach(p => { h += personRow(p); });
+    if (_humans.some(p => !(p.chat || []).length))
+      h += '<div class="cv-list-e">حساباتهم بتتعمل — أول ما يدخلوا هتلاقيهم هنا</div>';
+    h += '<div class="cv-list-g">موظفين المكتب · ' + _bots.length + '</div>';
+    if (!_bots.length) h += '<div class="cv-list-e">مفيش موظفين مكتب لسه</div>';
+    _bots.forEach(p => { h += personRow(p); });
+  }
   h += '<div class="cv-list-g">التاسكات</div>';
   const ts = (DB.tasks || []).filter(t => t && t.account === cvWS);
   if (!ts.length) h += '<div class="cv-list-e">مفيش تاسكات في المشروع ده</div>';
@@ -10319,7 +10362,11 @@ function leadCardHTML(l){
       /* A LEAD HE DOES NOT WANT HAS TO BE REMOVABLE. There is no delete anywhere in the app, so a test
          row and a wrong import both sit in his list for ever. Only the two roles that can change the
          roster see it, and the server decides in the end: the policy is what actually allows this. */
-      (((ME() || {}).role === 'super' || (ME() || {}).role === 'manager')
+      /* HIDE IT ONLY FROM A PLAIN STAFF ACCOUNT. Naming the two roles that may see it means a role string
+         nobody expected — his own included — hides the button from the one person it is for. 'staff' is
+         the only non-admin value this app knows, so everything that is not 'staff' sees it, and the
+         server policy is what actually decides. */
+      ((String((ME() || {}).role || '') !== 'staff')
         ? '<button data-ldel="' + esc(l.id) + '" style="color:#ff9b91">امسح</button>' : '') +
     '</div></div>';
 }
@@ -13422,8 +13469,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0110-v6cast98">
-<script src="mh-hire.js?v=mj-20261216-0110-v6cast98"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-0135-v6cast99">
+<script src="mh-hire.js?v=mj-20261216-0135-v6cast99"></script>
 
 
 
