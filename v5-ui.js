@@ -349,8 +349,11 @@
           '<div class="v5-note">مفيش تقرير متعرّف لقسم ' + esc(d.name) + ' لحد دلوقتي.</div>';
         return;
       }
+      /* the counter says what it counts: a bare «3/5» at the far edge of a header is three fifths of
+         nothing to the person reading it */
+      const readyN = reps.filter(r => r.state === 'ready').length;
       out += '<div class="v5-sec">' + esc(d.name) + '<span class="ln"></span><span class="n">' +
-        reps.filter(r => r.state === 'ready').length + '/' + reps.length + '</span></div>';
+        readyN + ' من ' + reps.length + ' جاهز</span></div>';
       out += '<div class="v5-rows">' + reps.map(r =>
         '<button class="v5-row" data-go="report:' + esc(r.id) + '"><span class="main">' +
         '<span class="t">' + esc(r.name) + '</span><span class="s">' + esc(r.sub) + '</span>' +

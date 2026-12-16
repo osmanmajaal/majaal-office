@@ -615,7 +615,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .cv-chip{flex:none;display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:7px 12px;
   font:inherit;font-size:11.5px;font-weight:700;color:#cfdcec;background:rgba(255,255,255,.05);
   border:1px solid rgba(255,255,255,.12);white-space:nowrap;max-width:190px}
-.cv-chip span.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px}
+.cv-chip span.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0}
 .cv-chip b{font-size:10px;font-weight:800;color:#8ea4bb;background:rgba(0,0,0,.28);border-radius:999px;padding:1px 6px}
 .cv-chip.on{background:linear-gradient(160deg,rgba(230,182,76,.92),rgba(201,151,42,.92));color:#20160a;border-color:rgba(230,182,76,.9)}
 .cv-chip.on b{color:#20160a;background:rgba(0,0,0,.14)}
@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-1030-v6cast74"></script>
-<script src="sync-core.js?v=mj-20261216-1030-v6cast74"></script>
-<script src="v5-core.js?v=mj-20261216-1030-v6cast74"></script>
-<script src="v5-ui.js?v=mj-20261216-1030-v6cast74"></script>
+<script src="supabase.js?v=mj-20261216-1100-v6cast75"></script>
+<script src="sync-core.js?v=mj-20261216-1100-v6cast75"></script>
+<script src="v5-core.js?v=mj-20261216-1100-v6cast75"></script>
+<script src="v5-ui.js?v=mj-20261216-1100-v6cast75"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-1030-v6cast74">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-1100-v6cast75">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1623,7 +1623,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1030-v6cast74';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1100-v6cast75';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -4875,6 +4875,43 @@ function applyCam(){
       }
     }
   } catch(e){}
+  /* ...and it is done ONCE MORE after the wall guard below, because the guard can undo it. The push
+     moves the eye off a body, then the guard pulls the eye back toward the target and can land it inside
+     somebody's head — a manager's face filling the lower third of the phone. Same 1.2 m sphere, same
+     frame-only rule, and afterwards the eye is clamped back inside the walls so the second push can never
+     put it out through a partition. */
+  const pushOffPeople = function(){
+    try {
+      /* A SPHERE ROUND THE HIPS IS THE WRONG SHAPE. The clearance used to be a 1.2 m sphere centred on
+         each body at y=0.95, so an eye at 1.59 m could sit 1.36 m away — outside the sphere, clearance
+         satisfied — with that person's HEAD 1.2 m in front of the lens at the same height, filling the
+         lower third of a phone screen. A person is a vertical cylinder, not a ball: this pushes the eye
+         out horizontally to CLEAR_R from the body's axis whenever the lens is between the floor and
+         head height, and it is called again after the wall guard, because the guard can pull the eye
+         back in toward a body it had just been pushed away from. */
+      const CLEAR_R = 1.9, HEAD_Y = 2.15, RISE_Y = 2.35;
+      for (const id in charObjects){
+        const c = charObjects[id]; if (!c || !c.group.visible) continue;
+        const g = c.group.position;
+        const dx = camera.position.x - g.x, dz = camera.position.z - g.z;
+        const hd = Math.hypot(dx, dz);
+        if (camera.position.y > HEAD_Y || hd > CLEAR_R || hd < 0.0001) continue;
+        const k = CLEAR_R / hd;
+        let nx = g.x + dx * k, nz = g.z + dz * k;
+        /* A CAMERA IN A CORNER CANNOT BACK OFF, SO IT RISES. If backing away from the person would
+           put the lens outside the room — he is standing between the eye and the wall — the horizontal
+           push is capped at the wall and the lens goes up over his head instead, which is the only
+           direction left that clears a person without going through a partition. */
+        if (Math.abs(nx) > 15.9 || Math.abs(nz) > 10.9){
+          nx = Math.max(-15.9, Math.min(15.9, nx));
+          nz = Math.max(-10.9, Math.min(10.9, nz));
+          camera.position.y = Math.max(camera.position.y, RISE_Y);
+        }
+        camera.position.x = nx;
+        camera.position.z = nz;
+      }
+    } catch(e){}
+  };
   /* and it never leaves the room: no wall, no floor slab, no logo panel filling the screen.
      Clamping the lens to the building's box is enough to guarantee something is always in view. */
   /* Two separate faults were here.
@@ -4917,6 +4954,18 @@ function applyCam(){
         }
       }
     } catch(e){}
+  }
+  if (camState.radius < 9){
+    /* the clamp only guards the push: a lens that was legitimately outside the room — the north view
+       through the open doorway — is left exactly where the guard put it */
+    const wasInside = Math.abs(camera.position.x) <= 15.9 && Math.abs(camera.position.z) <= 10.9;
+    pushOffPeople();
+    if (wasInside){
+      if (camera.position.x > 15.9) camera.position.x = 15.9;
+      if (camera.position.x < -15.9) camera.position.x = -15.9;
+      if (camera.position.z > 10.9) camera.position.z = 10.9;
+      if (camera.position.z < -10.9) camera.position.z = -10.9;
+    }
   }
   if (camera.position.y < 0.45) camera.position.y = 0.45;
   camera.lookAt(camState.target);
@@ -12970,8 +13019,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1030-v6cast74">
-<script src="mh-hire.js?v=mj-20261216-1030-v6cast74"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1100-v6cast75">
+<script src="mh-hire.js?v=mj-20261216-1100-v6cast75"></script>
 
 
 
