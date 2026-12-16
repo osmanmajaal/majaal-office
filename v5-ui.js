@@ -315,8 +315,12 @@
        not existing. It shows zero when nothing is unread, and it counts conversations, not messages.
        «مستنية ردك» answers a different question — who spoke last — so the two are not the same number and
        both belong here. */
+    /* «25 في الفريق» reads as a headcount and he will read it as one, so the box now says what the number is
+       made of instead of leaving him to guess why it is bigger than the real staff list under it. */
+    const humansN = ch.rows.filter(r => String(r.kind || '') === 'human').length;
+    const officeN = ch.total - humansN;
     let out = '<div class="v5-kpis">' +
-      kpi('في الفريق', ch.total, '') +
+      kpi('في الفريق', ch.total, humansN + ' حقيقي · ' + officeN + ' مكتب') +
       kpi('مستنية ردك', ch.waiting, '') +
       kpi('ما اتقرتش', ch.unread || 0, '').replace('class="v5-kpi"', 'class="v5-kpi" data-unread="1" role="button" tabindex="0" style="cursor:pointer" onclick="window.__openUnread&&window.__openUnread()"') +
       '</div>';

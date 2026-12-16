@@ -1696,7 +1696,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1945-v6cast124';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-2015-v6cast126';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1853,6 +1853,9 @@ async function v5Boot(){
   try {
     window.__V5 = V5UI.mount({
       DB: () => DB, cards: () => V5_CARDS, me: () => ME(), isMine: convoIsMine, agency: DB.agency,
+      /* read is per person now (message_reads), so the screens ask the same function the office does */
+      isRead: function(m){ return isReadByMe(m); },
+      unreadTotal: function(){ try { return visiblePeople().reduce(function(n,p){ return n + unreadOf(p.chat || []); }, 0); } catch(e){ return 0; } },
       route: 'scene',
       /* the card cannot reach these as globals: this script keeps them in its own scope */
       pathOf: delivPathOf,
@@ -1942,6 +1945,7 @@ async function loadAll(){
   const [pe, cl, ta, de, ms, of] = res.map(r => r.data);
   DB = assemble(pe, cl, ta, de, ms, of);
   try { await loadReads(); } catch(e){}   /* per-person read state, before anything draws a count */
+  try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
   if (typeof v5Boot === 'function') v5Boot();
   if (typeof paintBrand === 'function') paintBrand();
   if (typeof rosterMark === 'function') rosterMark();
@@ -8913,30 +8917,58 @@ async function checkBuild(){
     try { done = sessionStorage.getItem('zz-build-reload') || ''; at = Number(sessionStorage.getItem('zz-build-at') || 0) || 0; } catch(e){}
     const retry = (done !== srv) || (Date.now() - at > 45000);
     try { sessionStorage.setItem('zz-build-reload', srv); sessionStorage.setItem('zz-build-at', String(Date.now())); } catch(e){}
-    if (!retry){ showBuildChip(srv); return; }
     try { const reg = await navigator.serviceWorker.getRegistration(); if (reg && reg.update) reg.update(); } catch(e){}
-    const u = location.pathname + '?v=' + encodeURIComponent(srv) + (location.hash || '');
-    location.replace(u);
+    /* NOT WHILE HE IS WRITING. If a field on screen has text, the move waits — and the next cold open, or the
+       moment that field empties, carries it out. The old path fell back to a button here; there is no button. */
+    if (tryReload(srv)) return;
+    RELOAD_PENDING = srv;
   } catch(e){}
 }
-/* If the page has tried to move to the new build and is still on the old one, it says so with a
-   button instead of staying quietly stale. This chip is the WHOLE recovery: no site-data clearing,
-   no uninstall, no second hard reload from him. */
-function showBuildChip(srv){
+/* ===== THE APP UPDATES ITSELF. THERE IS NO UPDATE BUTTON. =====
+   He said it plainly: no update button at all, every build should reach every account on its own. The pill was
+   there because nothing else ever asked the server for a new build while the app was open — so this does.
+   The pieces, and why each one is needed:
+   - the service worker already calls skipWaiting() on install and clients.claim() on activate, and it serves
+     index.html, the scripts and version.json NETWORK FIRST (the cache answers only a failed request), so a new
+     build is never hidden behind a cache. That is the half that used to be the whole bug.
+   - what was missing is the page noticing. It asks version.json on load, when it comes back to the foreground,
+     every five minutes while visible, and when a new worker takes control.
+   - and it will NOT reload on top of him: if the composer has text, or any field on screen has text, the reload
+     waits until that is empty, and if it never empties the next cold open picks the new build up instead. */
+let RELOAD_PENDING = '';
+function fieldBusy(){
   try {
-    if (document.getElementById('build-chip')) return;
-    const b = document.createElement('button');
-    b.id = 'build-chip'; b.type = 'button'; b.textContent = 'تحديث';
-    b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 96px);z-index:99;font:inherit;font-size:13.5px;font-weight:800;color:#0b1622;background:#e6b64c;border:0;border-radius:999px;padding:11px 18px;box-shadow:0 10px 24px rgba(0,0,0,.45)';
-    b.addEventListener('click', async () => {
-      try { const reg = await navigator.serviceWorker.getRegistration(); if (reg && reg.update) reg.update(); } catch(e){}
-      try { sessionStorage.removeItem('zz-build-reload'); sessionStorage.removeItem('zz-build-at'); } catch(e){}
-      /* a URL that has never been requested cannot come out of a cache */
-      location.replace(location.pathname + '?v=' + encodeURIComponent(srv) + '&r=' + Date.now());
-    });
-    document.body.appendChild(b);
+    const inp = document.getElementById('cv-in');
+    if (inp && String(inp.value || '').trim()) return true;
+    const sels = document.querySelectorAll('.layer.open input, .layer.open textarea, .modal.open input, .modal.open textarea');
+    for (let i = 0; i < sels.length; i++){
+      const el = sels[i];
+      if (el && String(el.value || '').trim() && el.type !== 'range' && el.type !== 'checkbox') return true;
+    }
   } catch(e){}
+  return false;
 }
+function doReload(srv){
+  try { sessionStorage.removeItem('zz-build-reload'); sessionStorage.removeItem('zz-build-at'); } catch(x){}
+  location.replace(location.pathname + '?v=' + encodeURIComponent(srv || '1') + '&r=' + Date.now());
+}
+function tryReload(srv){
+  if (fieldBusy()){ RELOAD_PENDING = srv || '1'; return false; }
+  doReload(srv); return true;
+}
+try {
+  document.addEventListener('input', function(){
+    if (RELOAD_PENDING && !fieldBusy()) doReload(RELOAD_PENDING);
+  }, true);
+} catch(e){}
+try {
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) { try { checkBuild(); } catch(e){} } });
+  setInterval(function(){ if (!document.hidden) { try { checkBuild(); } catch(e){} } }, 5 * 60 * 1000);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('controllerchange', function(){
+    /* a new worker took control: its build is the server's build, so come forward to it unless he is typing */
+    try { checkBuild(); } catch(e){}
+  });
+} catch(e){}
 setTimeout(checkBuild, 1200);
 setTimeout(() => { try { checkBuild(); } catch(e){} }, 12000);
 
@@ -10740,6 +10772,7 @@ async function markRead(list){
   try {
     const r = await SB.from('message_reads').upsert(rows, { onConflict: 'message_id,person_id', ignoreDuplicates: true });
     if (r && r.error) throw new Error(r.error.message || '');
+    try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
   } catch(e){
     ids.forEach(function(id){ delete READS[String(id)]; });
   }
@@ -11544,6 +11577,8 @@ function convoRender(){
   const kr = $('#cv-kind');
   if (kr){ const kh = kindHTML(p); kr.innerHTML = kh; kr.classList.toggle('hide', !kh); }
   try { filingLine(p); } catch(e){}
+  /* the bell is repainted with the list it is supposed to agree with, not on a timer of its own */
+  try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
   const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = false;
 }
 function openConvo(personId){
@@ -12182,7 +12217,8 @@ async function shareChatFile(id){
 
   /* ---------- the list ---------- */
   function add(kind, personId, title, sub, ref, refKind){
-    const n = { id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ts: Date.now(), kind: kind, who: personId || '', title: title, sub: sub || '', ref: ref || '', refKind: refKind || (kind === 'alert' ? 'alert' : (kind === 'delivery' ? 'delivery' : 'task')), read: false };
+    const n = { id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ts: Date.now(), kind: kind, who: personId || '',
+                acct: String((function(){ try { return (ME() || {}).id || ''; } catch(e){ return ''; } })()), title: title, sub: sub || '', ref: ref || '', refKind: refKind || (kind === 'alert' ? 'alert' : (kind === 'delivery' ? 'delivery' : 'task')), read: false };
     list.unshift(n); list = list.slice(0, 60); save(); badge();
     const played = (kind === 'ack') ? false : tone(kind, personId);   /* an ack does not ring: nothing happened yet */
     banner(n, played);
@@ -12195,7 +12231,17 @@ async function shareChatFile(id){
     return n;
   }
   function badge(){
-    const n = unread(), b = $('#bell-n'); if (!b) return;
+    /* THE BELL AGREES WITH THE LIST. It counted stored notifications on the DEVICE, so every account signing in on
+       that phone inherited the same number — a badge reading 3 while «ما اتقرتش» read 0 is worse than no badge.
+       It now counts unread MESSAGES per person (message_reads, the same source the rows use) plus notifications
+       that are not about a message and were created by this account. */
+    let n = 0;
+    try { n = visiblePeople().reduce(function(k, p){ return k + unreadOf(p.chat || []); }, 0); } catch(e){ n = 0; }
+    try {
+      const me = ME() || {};
+      n += list.filter(function(x){ return x && !x.read && x.kind !== 'ack' && x.kind !== 'message' && String(x.acct || '') === String(me.id || ''); }).length;
+    } catch(e){}
+    const b = $('#bell-n'); if (!b) return;
     b.textContent = n > 99 ? '99+' : String(n); b.style.display = n ? 'grid' : 'none';
     try { if (navigator.setAppBadge){ n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch(e){}
   }
@@ -12564,7 +12610,8 @@ async function shareChatFile(id){
   const ntFast = /[?&]__ntfast=1/.test(location.search);
   const startW = setInterval(() => { if (mjCurrent()){ clearInterval(startW); setTimeout(watch, ntFast ? 1500 : 4000); setInterval(watch, ntFast ? 8000 : 30 * 60 * 1000); } }, 500);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) watch(); });
-  window.__nt = function(){ return { count: list.length, unread: unread(), muted: muted(), push: pushState().k, first: list[0] || null, sounds: window.__ntSoundLog || [] }; };
+  window.__nt = function(){ return { count: list.length, unread: unread(), badge: (function(){ try { return ($('#bell-n') || {}).textContent || ''; } catch(e){ return ''; } })(), muted: muted(), push: pushState().k, first: list[0] || null, sounds: window.__ntSoundLog || [] }; };
+  window.__ntBadge = badge;
 
   function init(){
     const bell = $('#btn-bell'); if (bell) bell.addEventListener('click', openList);

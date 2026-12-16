@@ -358,7 +358,9 @@
         /* WHAT HE HAS NOT READ. Same predicate the badges use in the office: inbound, and no read_at on
            the row. read_at is written when a conversation is OPENED, so this falls the moment he reads,
            and it is per conversation, both kinds, no separation. */
-        unread: list.filter(m => m && m.who !== 'me' && !m.readAt && !c.isMine(m)).length
+        /* UNREAD IS PER PERSON. messages.read_at is one shared timestamp, so it said «read» for a message the
+           viewer had never opened. The app hands in isRead(), which asks message_reads for this person. */
+        unread: list.filter(m => m && !c.isMine(m) && !(c.isRead ? c.isRead(m) : m.readAt)).length
       };
     });
     /* THE ORDER HE ASKED FOR, in his words: the ones waiting on him at the top with a mark, the newest of
@@ -366,7 +368,15 @@
        below the waiting block immediately. People he has never written to come last, because there is
        nothing to order them by. */
     const ageOf = r => (r.minutes == null ? 1e9 : r.minutes);   /* not `mins`: that name is the module's own helper */
+    /* HIS ORDER, AND IT IS FINALLY SUPPORTED BY THE DATA: unread first (newest unread on top), then the ones
+       waiting on an answer, then everything else. A thread leaves the top when he OPENS it — that is a row in
+       message_reads — and comes back the moment a new message arrives in it. */
+    const newestUnread = r => r.unread > 0 ? ageOf(r) : 1e9;
     rows.sort((a, b) => {
+      const ua = a.unread > 0 ? 1 : 0, ub = b.unread > 0 ? 1 : 0;
+      if (ua !== ub) return ub - ua;
+      if (ua && ub && a.unread !== b.unread) return 0;
+      if (ua && ub) return newestUnread(a) - newestUnread(b);
       if (a.waiting !== b.waiting) return a.waiting ? -1 : 1;
       if ((a.count > 0) !== (b.count > 0)) return a.count > 0 ? -1 : 1;
       return a.waiting ? (ageOf(a) - ageOf(b)) : (ageOf(b) - ageOf(a));
