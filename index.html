@@ -1696,7 +1696,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-0900-v6cast115';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1635-v6cast118a';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -8851,6 +8851,25 @@ async function boot(){
   } catch (e) {}
 }
 try { var __b = document.getElementById('lk-build'); if (__b) __b.textContent = BUILD; } catch(e){}
+/* THE FOOTER LABEL IS READ, NOT REMEMBERED. It was a hand-bumped constant, so 118 shipped with 115 written
+   on its own lock screen and the one line either of us uses to tell builds apart was lying. version.json is
+   the deployed truth: this reads it at load and prints what the server is actually serving. When the page's
+   own id and the server's disagree the label says both, because that is the case worth seeing — a phone
+   holding an old copy while the server has moved on. */
+async function paintBuildLabel(){
+  let served = '';
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (r.ok){ const j = await r.json(); served = String((j && j.build) || ''); }
+  } catch(e){}
+  try {
+    const b = document.getElementById('lk-build'); if (!b) return;
+    b.textContent = !served ? BUILD : (served === BUILD ? served : served + ' · الصفحة ' + BUILD);
+    b.setAttribute('data-served', served || '');
+    b.setAttribute('data-page', BUILD);
+  } catch(e){}
+}
+try { paintBuildLabel(); } catch(e){}
 
 /* a deploy has to reach him without him knowing what a hard reload is.
    Ask the server for its build id; if it is not this page's, reload once with a
