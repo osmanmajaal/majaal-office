@@ -1696,7 +1696,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1745-v6cast121a';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1855-v6cast122c';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1886,14 +1886,38 @@ async function v5Boot(){
    messages were never fetched at all, and his own words were simply not in the app. Read them ordered,
    a page at a time, until the table is exhausted. */
 const MSG_PAGE = 500;
+/* ===== A PHONE DOWNLOADS ONLY THE CONVERSATIONS ITS ACCOUNT IS IN =====
+   This read used to be `select('*')` with no filter, so every phone that signed in received the whole message
+   table — every staff conversation, including ones the account had no business reading. Drawing fewer rows
+   afterwards was never the boundary: anything with a console could read what had already arrived.
+   The rule here matches the one the UI applies, so the two cannot disagree: a message is mine if the thread is
+   about me (person_id) or if I wrote it (sender_id). The owner and the managers keep the whole office, because
+   running the place means seeing it. This is not a substitute for the rule on the table — it is the app asking
+   for less, so that a direct API call is the only way left to try, and the table's rule is what answers it. */
+function msgScope(){
+  try {
+    const me = ME(); if (!me) return null;
+    if (isOwnerAccount()) return null;                           /* the owner's view: everything */
+    const uid = String(me.id || '');
+    const pid = String(myPersonId() || '');
+    const parts = [];
+    if (pid) parts.push('person_id.eq.' + pid);
+    if (uid) parts.push('sender_id.eq.' + uid);
+    parts.push('person_id.is.null');                              /* a row with no thread behind it belongs to nobody's privacy */
+    return parts.join(',');
+  } catch(e){ return null; }
+}
 async function loadMessages(){
   const out = [];
+  const scope = msgScope();
+  try { window.__msgScope = scope || 'all'; } catch(e){}
   for (let from = 0; from < 200000; from += MSG_PAGE){
     let r = null;
     for (let attempt = 0; attempt < 2; attempt++){
-      r = await SB.from('messages').select('*')
-        .order('ts', { ascending: true }).order('id', { ascending: true })
-        .range(from, from + MSG_PAGE - 1);
+      let q = SB.from('messages').select('*')
+        .order('ts', { ascending: true }).order('id', { ascending: true });
+      if (scope) q = q.or(scope);
+      r = await q.range(from, from + MSG_PAGE - 1);
       if (r && !r.error) break;
       await new Promise(res => setTimeout(res, 400));
     }
@@ -10112,8 +10136,11 @@ function wsName(id){
 function wsOf(m){ return (m && m.workspace) || homeWS() || ''; }
 function wsTasks(){ return (DB.tasks || []).filter(t => t && t.account === cvWS); }
 function wsUnread(id){
+  /* a count is a disclosure too: «4» on a project tells an account there are four things it cannot read.
+     And «mine» is per viewer here as well — the stored `who` column was written from the owner's side, so on a
+     manager's account his messages read as «me» and the count came out as zero for a thread he had not read. */
   let n = 0;
-  (DB.people || []).forEach(p => (p.chat || []).forEach(m => { if (wsOf(m) === id && m.who !== 'me' && !m.readAt) n++; }));
+  visiblePeople().forEach(p => (p.chat || []).forEach(m => { if (wsOf(m) === id && !convoIsMine(m) && !m.readAt) n++; }));
   return n;
 }
 
@@ -10319,6 +10346,48 @@ async function rxToggle(id, k){
    reading. The current row is marked, and a row with something new carries a count. */
 /* THE ONE QUESTION THE SPLIT ASKS, in one place so the two surfaces cannot disagree. */
 function isHumanPerson(p){ try { return String((p && p._kind) || '').trim().toLowerCase() === 'human'; } catch(e){ return false; } }
+/* ===== WHOSE THREAD IS THIS, AND MAY I SEE IT =====
+   His rule: «الشات يبقى على الاكونت مش على المتجر كله» — a conversation between him and one member of staff
+   belongs to those two, not to everyone who can sign in. This is the UI being honest about what it is allowed
+   to see, and it is deliberately NOT the privacy boundary: the rule itself lives on the table, so a direct API
+   call from an account that is not in a thread must come back empty. Here we only stop drawing rows the account
+   has no business reading.
+   MEMBERSHIP IS COMPUTABLE FROM COLUMNS THAT ALREADY EXIST: a thread row hangs off a person, and every message
+   in it carries sender_id, the auth user who wrote it. So I am in a thread if it is about me, or if I wrote
+   anything in it. The owner and the managers keep the whole office, because running the place means seeing it. */
+/* WHO SEES EVERY CONVERSATION. The owner, and nobody else. Hosting read the database and found that
+   sees_all() hands every manager every message, and all six staff accounts are managers — so «managers keep
+   the whole office» was the wrong line for chats: his conversation with منة would still be readable by وليد.
+   Managers keep the WORK data, because they run the office; conversations are not work data.
+   The owner is the person row whose role is 'owner'. There is deliberately no role fallback: an account that
+   is not that person sees its own threads, and the owner still sees every thread he has written in, because
+   his own messages carry his sender id. */
+function isOwnerAccount(){
+  try {
+    const me = ME(); if (!me) return false;
+    const pid = String(myPersonId() || '');
+    if (pid){
+      const p = (DB.people || []).find(function(x){ return x && String(x.id) === pid; });
+      if (p) return String(p.role || '').toLowerCase() === 'owner';
+    }
+    return false;
+  } catch(e){ return false; }
+}
+function threadVisibleToMe(p){
+  try {
+    if (!p) return false;
+    const me = ME(); if (!me) return false;
+    if (isOwnerAccount()) return true;
+    const myPid = myPersonId();
+    if (myPid && String(p.id) === String(myPid)) return true;
+    const uid = String(me.id || '');
+    if (!uid) return false;
+    return (p.chat || []).some(function(m){ return m && String(m.senderId || '') === uid; });
+  } catch(e){ return false; }
+}
+function visiblePeople(){
+  return (DB.people || []).filter(function(p){ return p && threadVisibleToMe(p); });
+}
 function unreadOf(list){
   /* an acknowledgement is not an unread message: it says his own message arrived, and counting it would put a
      thread at the top of «ما اتقرتش» for something that needs no answer. */
@@ -10326,7 +10395,10 @@ function unreadOf(list){
     try { if (window.__isAckMsg) return !!window.__isAckMsg(m); } catch(e){}
     return /^(وصلتن[يى]|رسالتك وصلت|وصلت رسالتك|تم الاستلام)/.test(String((m && m.text) || '').trim());
   };
-  return (list || []).filter(m => m && m.who !== 'me' && !m.readAt && !rxMine(m) && !ack(m)).length;
+  /* MINE IS A PER-VIEWER QUESTION. The stored `who` column was written from the owner's side, so on a staff
+     account his messages read as «me» and theirs as «them» — the count would be exactly inverted. convoIsMine()
+     already resolves this from the row's author, and it is the same test the bubbles use. */
+  return (list || []).filter(m => m && !convoIsMine(m) && !m.readAt && !rxMine(m) && !ack(m)).length;
 }
 /* the last thing actually said in a thread: system notes are not somebody waiting for an answer */
 function lastRealOf(p){
@@ -10352,7 +10424,7 @@ function listBodyHTML(){
       else if (!isHumanPerson(p)) sub += ' · من ' + (p.name || '');
     }
     return '<button class="cv-list-r' + (on ? ' on' : '') + '" data-goto-person="' + esc(p.id) + '">' +
-      '<span class="nm"><b>' + esc(p.name) + '</b><i>' + esc(sub) + '</i></span>' +
+      '<span class="nm"><b>' + esc(rowName(p)) + '</b><i>' + esc(sub) + '</i></span>' +
       (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
   };
   /* THE LIST BEHIND THE THIRD BOX, and it comes before everything else because the box is a door of its
@@ -10362,7 +10434,7 @@ function listBodyHTML(){
      Nothing is marked read by drawing this: read_at is written when a conversation is OPENED. */
   if (cvUnreadOnly){
     const uscope = cvWS || homeWS() || '';
-    const unreadRows = (DB.people || []).filter(function(p){
+    const unreadRows = visiblePeople().filter(function(p){
       if (!p) return false;
       if (_mePidOf() && p.id === _mePidOf()) return false;
       return (p.chat || []).some(function(m){
@@ -10426,7 +10498,39 @@ const _mePid = (function(){
       return row ? String(row.personId || '') : '';
     } catch(e){ return ''; }
   })();
-  const _allPpl = (DB.people || []);
+  const _allPpl = visiblePeople();
+  /* WHOSE NAME IS ON THE ROW. A thread row hangs off the person it is about, which is the owner's way of
+     naming «my conversation with X». On X's own account that row is X, so dropping it as «himself» deleted the
+     only place his conversation with the boss could live, and naming it X would tell him he is talking to
+     himself. For a staff account the row is therefore kept and labelled with the person on the other side. */
+  const _mePidNow = (function(){ try { return myPersonId(); } catch(e){ return ''; } })();
+  /* the same owner test the read uses: a manager is not the owner, so his own row is his conversation */
+  const _boss = isOwnerAccount();
+  const otherPartyOf = function(p){
+    try {
+      const me = ME() || {}; const uid = String(me.id || '');
+      const profs = PROFILES || [];
+      const rows = (p.chat || []);
+      for (let i = 0; i < rows.length; i++){
+        const sid = String((rows[i] && rows[i].senderId) || '');
+        if (!sid || sid === uid) continue;
+        const pr = profs.find(function(x){ return x && String(x.id) === sid; });
+        if (pr && pr.personId){
+          const q = (DB.people || []).find(function(x){ return x && String(x.id) === String(pr.personId); });
+          if (q && q.name) return q.name;
+        }
+      }
+      return '';
+    } catch(e){ return ''; }
+  };
+  const rowName = function(p){
+    if (_mePidNow && String(p.id) === String(_mePidNow)){
+      const other = otherPartyOf(p);
+      if (other) return other;
+      return 'الإدارة';
+    }
+    return p.name;
+  };
   /* HIMSELF IS NEVER A CONVERSATION. This filtered on PROFILES.personId alone, so a session whose profile
      row had no personId got no filter at all and «محمد عثمان · مفيش رسائل» sat in his own list — which is
      what his screenshot shows. The id stays the first test; his own name is the second, because a row that
@@ -10434,6 +10538,8 @@ const _mePid = (function(){
   const _meName = (function(){ try { const c = ME(); return (c && c.name) ? String(c.name).trim() : ''; } catch(e){ return ''; } })();
   const _ppl = _allPpl.filter(function(p){
     if (!p) return false;
+    /* the boss is not a conversation of his own; a staff member's own row IS his conversation, kept above */
+    if (!_boss) return true;
     if (_mePid && p.id === _mePid) return false;
     if (_meName && String(p.name || '').trim() === _meName) return false;
     return true;
