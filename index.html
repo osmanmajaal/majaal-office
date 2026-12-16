@@ -931,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-2359-v6cast93"></script>
-<script src="sync-core.js?v=mj-20261216-2359-v6cast93"></script>
-<script src="v5-core.js?v=mj-20261216-2359-v6cast93"></script>
-<script src="v5-ui.js?v=mj-20261216-2359-v6cast93"></script>
+<script src="supabase.js?v=mj-20261216-2320-v6cast94"></script>
+<script src="sync-core.js?v=mj-20261216-2320-v6cast94"></script>
+<script src="v5-core.js?v=mj-20261216-2320-v6cast94"></script>
+<script src="v5-ui.js?v=mj-20261216-2320-v6cast94"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1037,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-2359-v6cast93">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-2320-v6cast94">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1662,7 +1662,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-2359-v6cast93';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-2320-v6cast94';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3764,7 +3764,7 @@ function placeAll(){
     const o = deskObjects[d.id];
     if (o.empty){ o.empty.label.visible = false; o.empty.plus.visible = false; }
     const p = slotPerson(d.id);
-    if (p) buildCharacter(p, d);
+    if (p){ buildCharacter(p, d); hidePrimParts(charObjects[p.id]); }
     else if (o.empty){ o.empty.label.visible = true; o.empty.plus.visible = true; }
   });
   /* ---------- everyone the app loads is in the office ----------
@@ -3830,6 +3830,7 @@ function placeAll(){
     if (o && o.empty){ o.empty.label.visible = false; o.empty.plus.visible = false; }
     buildCharacter(p, seat);
     const c = charObjects[p.id];
+    hidePrimParts(c);
     if (c && seat.station){ c.sit.visible = true; c.stand.visible = false; c.station = true; c.state = 'station'; c.working = true; }
   });
   /* a rebuild replaces every character group, so the cast is told to put its bodies on the new ones */
@@ -4101,6 +4102,18 @@ function pmBone(a, b, r1, r2){
   return { geo: geo, m: m };
 }
 
+/* THE PRIMITIVE IS HIDDEN THE MOMENT IT IS BUILT. The cast reveals a real body later; nothing reveals the
+   primitive. Doing it here as well as in the cast's tick is deliberate: the tick only exists once the cast
+   module has loaded, and if that ever fails the room would go back to being full of dummies. Two places,
+   one rule, and the rule is that a figure is drawn only when there is a real body on it. */
+function hidePrimParts(c){
+  try {
+    if (!c) return c;
+    ['core','sit','stand','walkA','walkB','armL','armR','torso','head'].forEach(k => { try { const part = c[k]; if (part) part.visible = false; } catch(e){} });
+    if (c.group) c.group.traverse(o => { if (o && o.isMesh) o.visible = false; });
+  } catch(e){}
+  return c;
+}
 function buildCharacter(person, desk){
   const L = deriveLook(person);
   const fem = L.gender === 'f';
@@ -13342,8 +13355,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2359-v6cast93">
-<script src="mh-hire.js?v=mj-20261216-2359-v6cast93"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2320-v6cast94">
+<script src="mh-hire.js?v=mj-20261216-2320-v6cast94"></script>
 
 
 
@@ -13813,6 +13826,32 @@ setTimeout(function(){ castLoad.set('بنجهّز المكتب… لسه بيح�
       const mixDt = Math.min(0.05, Math.max(0.001, (now - lastMixT) / 1000));
       lastMixT = now;
       if (now - lastRepairT > 1000){ lastRepairT = now; repairMixers(now); }
+      /* A PERSON WITH NO BODY IS NOT DRAWN.
+         The app builds every character out of its own primitive parts — a torso, a head, pose sets — and
+         until this existed the cast hid those parts only for the people it managed to give a body to. So
+         anyone the cast could not attach stayed on screen as a faceless grey figure: on 16 Dec four of
+         the five new real staff were standing in the room like that, at benches, with no face and no
+         clothes, and the office looked broken rather than busy.
+         The rule is now the other way round: the primitive is hidden unless a real body is attached to
+         that character. An empty chair where somebody has not arrived is honest; a dummy is a fault.
+         This runs over every character, not over a list of exceptions, so a row added tomorrow cannot
+         bring the dummy back. Twice a second is enough — the app only re-shows these when it switches a
+         pose set, which is not a per-frame event — and the nineteen with bodies are skipped by the
+         __castBody mark, so nothing about them changes. */
+      if (now - (window.__noBodyT || 0) > 500){
+        window.__noBodyT = now;
+        try {
+          const ALL = window.__chars || {};
+          for (const cid in ALL){
+            const c = ALL[cid];
+            if (!c || c.__castBody || !c.group) continue;
+            ['core','sit','stand','walkA','walkB','armL','armR','torso','head'].forEach(k => {
+              try { const part = c[k]; if (part && part.visible) part.visible = false; } catch(e){}
+            });
+            c.group.traverse(o => { if (o && o.isMesh && o.visible) o.visible = false; });
+          }
+        } catch(e){}
+      }
       for (const m of mixers){
         /* three states, not two: walking gets the walk clip, sitting gets the seated clip, and
            everything else gets the standing idle. Feeding a still figure the walk clip leaves it in
