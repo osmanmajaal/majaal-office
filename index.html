@@ -1696,7 +1696,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1645-v6cast119';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1700-v6cast120';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -14204,6 +14204,110 @@ function paintBrand(){
 
 /* the third box on the conversations screen calls this; the v5 bundle cannot reach this script's scope */
 window.__openUnread = function(){ try { openUnreadList(); } catch(e){ try { console.warn('[unread]', e); } catch(x){} } };
+
+/* ===== PRESENCE: A BODY IS IN THE ROOM BECAUSE SOMEBODY IS THERE =====
+   His rule, in his words: «اي حد يبقى اون لاين ده معناه ان هو موجود يبقى موجود على طول في المكتب». The app
+   never had a notion of «online» at all — the only thing that ever removed a body was the car errand, which
+   is a different question wearing the same clothes. The table is `presence`, and its columns are what the
+   database actually has, not what anyone guessed: `user_id` (the auth user), `at` (timestamptz, the beat),
+   `device` (text). Confirmed against the live REST schema on 16 Dec.
+   THE TWO-MISS RULE. A heartbeat is written every 45 s while the tab is open. A body is removed only when the
+   last beat is older than 100 s, which is two missed beats plus a grace second — a phone in a pocket is not a
+   person leaving, and a body that blinks is the complaint he already made about the cars. A failed read never
+   removes anybody: we only act on a read that actually came back. */
+const PRESENCE_BEAT_MS = 45000;
+const PRESENCE_STALE_MS = 100000;
+let __presenceRows = {};        /* user_id -> ISO of the last beat */
+let __presenceReadAt = 0;       /* when a read last succeeded; 0 means we have never seen the table */
+let __presenceBeatAt = 0;
+
+async function presenceBeat(){
+  try {
+    if (!CURRENT) return false;
+    const uid = await myUid();
+    if (!uid) return false;
+    const at = new Date().toISOString();
+    /* update first: one row per user is the shape, so an update that matches is the whole write. */
+    let up = null;
+    try { up = await SB.from('presence').update({ at: at }).eq('user_id', uid).select('user_id'); } catch(e){}
+    if (!up || up.error || !(up.data && up.data.length)){
+      const ins = await SB.from('presence').insert({ user_id: uid, at: at, device: (navigator.userAgent || '').slice(0, 60) });
+      if (ins && ins.error){
+        /* a unique row already existed but the update could not see it (a policy, not a shape): try once more */
+        try { await SB.from('presence').update({ at: at }).eq('user_id', uid); } catch(e){}
+      }
+    }
+    __presenceRows[uid] = at; __presenceBeatAt = Date.now();
+    return true;
+  } catch(e){ return false; }
+}
+
+async function presencePull(){
+  try {
+    const r = await SB.from('presence').select('user_id,at');
+    if (!r || r.error) return false;
+    const next = {};
+    (r.data || []).forEach(function(row){ if (row && row.user_id) next[String(row.user_id)] = row.at; });
+    __presenceRows = next; __presenceReadAt = Date.now();
+    return true;
+  } catch(e){ return false; }
+}
+
+/* who a person id belongs to on the auth side: PROFILES carries both halves, and it is the same list the
+   rest of the app already trusts for a person's name and role. */
+function presenceUidOf(personId){
+  if (!personId) return '';
+  const rows = PROFILES || [];
+  for (let i = 0; i < rows.length; i++){
+    const r = rows[i];
+    if (r && String(r.personId || '') === String(personId)) return String(r.id || '');
+  }
+  return '';
+}
+
+/* true = in the room, false = not, null = cannot judge (so nobody is hidden on a guess) */
+function presenceOfPerson(p){
+  if (!p) return null;
+  if (!isHumanPerson(p)) return true;                 /* an AI employee is always there, it has no phone */
+  if (!__presenceReadAt) return null;                 /* never read the table yet: draw everyone */
+  const uid = presenceUidOf(p.id);
+  if (!uid) return null;                              /* no auth row for this person: not ours to judge */
+  const at = __presenceRows[uid];
+  if (!at) return false;                              /* they have never beaten: not in the room */
+  const t = Date.parse(at) || 0;
+  if (!t) return null;
+  return (Date.now() - t) <= PRESENCE_STALE_MS;
+}
+
+function applyPresence(){
+  try {
+    Object.keys(charObjects).forEach(function(id){
+      const c = charObjects[id]; if (!c || !c.group) return;
+      const p = (DB.people || []).find(function(x){ return x && x.id === id; });
+      const here = presenceOfPerson(p);
+      if (here === null) return;                      /* unknown never changes what is on screen */
+      if (here && !c.group.visible) c.group.visible = true;
+      else if (!here && c.group.visible) c.group.visible = false;
+    });
+  } catch(e){}
+}
+
+let __presenceTimers = 0;
+function presenceStart(){
+  if (__presenceTimers) return;
+  __presenceTimers = 1;
+  const loop = function(){
+    if (!CURRENT) return;
+    presenceBeat();
+  };
+  setTimeout(loop, 1500);
+  setInterval(loop, PRESENCE_BEAT_MS);
+  setInterval(function(){ if (CURRENT) presencePull(); }, 30000);
+  setInterval(applyPresence, 5000);
+  try { document.addEventListener('visibilitychange', function(){ if (!document.hidden) { presenceBeat(); presencePull(); } }); } catch(e){}
+}
+try { presenceStart(); } catch(e){}
+
 window.__app = {
   deleteRow, zones: deptZones,
   ROLES, ROLE_KEYS, DEPT_AR,
@@ -14221,6 +14325,7 @@ window.__app = {
   perm: PERM, loadPerms, sheetPerms, viewPerms, PERM_KEYS, ACTION_PERM, PERM_DOMAINS,
   mergeDB, normalize, openIntake, genContentPlan, planSection, buildPdfDoc, arMonth, monthKeyNow,
   selectPerson, closeSheet, flyToRoom, PRESETS, camState, charObjects, placeAll, seed, jump,
+  get presence(){ return { beat: presenceBeat, pull: presencePull, apply: applyPresence, rows: function(){ return __presenceRows; }, readAt: function(){ return __presenceReadAt; }, of: presenceOfPerson, staleMs: PRESENCE_STALE_MS, beatMs: PRESENCE_BEAT_MS }; },
   get selectedId(){ return selectedId; }, setTab(t){ shTab = t; const p = P(selectedId); if (p) renderSheet(p); }
 };
 })();
