@@ -801,7 +801,14 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 #cv-attach{width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid var(--line);color:var(--gold);font-size:19px;font-weight:800;line-height:1}
 .cv-msg .att{margin-top:6px;padding:7px 8px;border-radius:9px;background:rgba(0,0,0,.22);border:1px solid var(--line)}
 .cv-msg .att b{display:block;font-size:11px;margin-bottom:4px;word-break:break-all}
-.cv-msg .att .row{display:flex;gap:6px}
+.cv-msg .att .row{display:flex;gap:6px;flex-wrap:wrap}
+.cv-msg .att .row>*{flex:1 1 44%}
+.cv-msg .att .att-msg{display:block;margin-top:6px;font-size:10.5px;line-height:1.65;color:#e0a75e;font-style:normal}
+.cv-msg .att .att-a{display:block;margin-top:6px;font-size:11px;color:var(--gold);text-align:center;text-decoration:underline}
+.ftxt-card{max-height:82vh;display:flex;flex-direction:column}
+.ftxt-pre{margin:8px 0;padding:10px;border-radius:10px;background:#0b1626;border:1px solid var(--line);color:#cfe0f4;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;overflow:auto;direction:ltr;text-align:left;flex:1 1 auto;min-height:120px}
+.ftxt-row{display:flex;gap:6px}
+.ftxt-row>*{flex:1}
 .cv-msg .att button{flex:1;padding:6px 0;border-radius:8px;border:1px solid rgba(230,182,76,.35);background:rgba(230,182,76,.12);color:var(--gold);font-size:11px;font-weight:700}
 .cv-msg{max-width:82%;padding:8px 10px;border-radius:12px;font-size:13px;line-height:1.65;word-break:break-word;white-space:pre-wrap}
 .cv-msg.me{align-self:flex-start;background:linear-gradient(155deg,#13355f,#0d2347);border:1px solid rgba(230,182,76,.40);box-shadow:0 3px 12px rgba(0,0,0,.28)}
@@ -924,10 +931,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-1750-v6cast82"></script>
-<script src="sync-core.js?v=mj-20261216-1750-v6cast82"></script>
-<script src="v5-core.js?v=mj-20261216-1750-v6cast82"></script>
-<script src="v5-ui.js?v=mj-20261216-1750-v6cast82"></script>
+<script src="supabase.js?v=mj-20261216-2030-v6cast86"></script>
+<script src="sync-core.js?v=mj-20261216-2030-v6cast86"></script>
+<script src="v5-core.js?v=mj-20261216-2030-v6cast86"></script>
+<script src="v5-ui.js?v=mj-20261216-2030-v6cast86"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1037,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-1750-v6cast82">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-2030-v6cast86">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1655,7 +1662,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1750-v6cast82';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-2030-v6cast86';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -5558,12 +5565,16 @@ function sheetFile(p){
   h += '<div class="field"><label>السن</label><input id="pf-age" type="number" inputmode="numeric" value="' + esc(p.age || '') + '" placeholder="0" dir="ltr" style="text-align:left"></div>';
   h += '<div class="field"><label>نبذة عنه</label><textarea id="pf-bio" rows="2" placeholder="سطر واحد: بيعمل إيه في المكتب">' + esc(p.bio || '') + '</textarea></div>';
   h += '<button class="btn ghost" data-act="saveprofile">حفظ التعديلات</button></div>';
-  h += '<button class="btn red" data-act="delperson" style="margin-top:4px">شيل الموظف من المكتب</button>';
+  if (isSuper()) h += '<button class="btn red" data-act="delperson" style="margin-top:4px">شيل الموظف من المكتب</button>';
   return h;
 }
 
 /* ---------- add person to a slot ---------- */
 function openSlot(deskId){
+  /* ADDING AN EMPLOYEE IS HIS, BY HIS OWN WORDS: «يقدر ان هو يدخل موظف جديد … ده كل دي صلاحياتي انا».
+     The guard is here, at the one door, not at the two callers, so a third caller cannot forget it.
+     The desk tap in the room and the drawer button both arrive through this function. */
+  if (!isSuper()){ toast('إضافة موظف من صلاحيات صاحب المكتب'); return; }
   const slot = ORG.find(o => o.desk === deskId); if (!slot) return;
   closeSheet();
   const old = $('#addp'); if (old) old.remove();
@@ -5707,6 +5718,7 @@ $('#sh-body').addEventListener('click', e => {
     toast('الملف اتحدث');
   }
   if (act === 'delperson'){
+    if (!isSuper()){ toast('شيل الموظف من صلاحيات صاحب المكتب'); return; }
     if (!confirm('تشيل ' + p.name + ' من المكتب؟')) return;
     DB.people = DB.people.filter(x => x.id !== p.id);
     deleteRow('employees', p.id);
@@ -8373,6 +8385,26 @@ async function refreshProfiles(){
 
 const ROLE_LBL = { super:'سوبر أدمن', manager:'مدير', staff:'موظف' };
 function myPersonId(){ const u = ME(); return u ? (u.personId || '') : ''; }
+/* ---------- a person's name comes from the row, never from the page ----------
+   Two strings used to carry «محمد» hardcoded: the voice preview greeted whoever tapped it by the owner's
+   name, and the approval line told an employee they were waiting on «محمد». Both now read the row.
+   The first name only, because that is how the app speaks everywhere else. */
+function firstNameOf(n){ const s = String(n || '').trim(); return s ? s.split(/\s+/)[0] : ''; }
+function myFirstName(){ const u = ME(); return firstNameOf(u && u.name); }
+function ownerFirstName(){
+  /* owner first, then super, and only then the signed-in account — never the order rows happen to be in.
+     Today his row is `super`, so it falls through to super; the day the paste or a later change makes
+     anything `owner`, that wins outright and this line needs no edit. */
+  const list = PROFILES || [];
+  const pick = function(role){
+    return list.find(function(x){ return x && x.active !== false && x.role === role; });
+  };
+  const u = pick('owner') || pick('super');
+  if (u && u.name) return firstNameOf(u.name);
+  const me = ME();
+  if (me && (me.role === 'owner' || me.role === 'super') && me.name) return firstNameOf(me.name);
+  return 'المدير';
+}
 function scopedPeople(){ return isSuper() ? DB.people : DB.people.filter(p => p.id === myPersonId()); }
 function scopedTasks(){ return isSuper() ? DB.tasks : DB.tasks.filter(t => t.person === myPersonId()); }
 function scopedDeliv(){ if (isSuper()) return delivList(); const me = myPersonId(); return delivList().filter(d => d.personId === me); }
@@ -9302,6 +9334,18 @@ async function hydrateChat(){
     img.src = url;
     el.appendChild(img);
   });
+  /* a file card mints its link at paint, so the tap opens it with the gesture intact, and it grows a plain
+     anchor as the fallback for the day a browser refuses the tab */
+  th.querySelectorAll('[data-file-path]:not([data-fdone])').forEach(async el => {
+    el.setAttribute('data-fdone', '1');
+    const path = el.getAttribute('data-file-path') || '';
+    const note = el.querySelector('.att-msg');
+    if (!path){ if (note){ note.hidden = false; note.textContent = 'الملف مالوش مسار محفوظ — مش هينفع يتفتح'; } return; }
+    let u = '';
+    try { u = await chatMediaUrl(path); }
+    catch(e){ if (note){ note.hidden = false; note.textContent = 'الملف متسجل بس اللينك ماتعملش — جرّب شير أو استنى لحظة'; } return; }
+    setFileUrl(el, u);
+  });
   /* a delivery card carries a decision that lives on the delivery row, not on the message */
   const want = [];
   th.querySelectorAll('.cv-deliv[data-msg]').forEach(el => {
@@ -9960,10 +10004,21 @@ function convoThreadHTML(p){
       /* a design shows as the design and a reel as a reel: the deliverable is the thing itself, in the message */
       inner = inner + mediaHTML(m, mpath, mkind);
     } else if (m.filePath){
-      inner = '<div class="att"><b>' + esc(m.fileName || 'ملف') + ' · ' + fileSizeLabel(m.fileSize) + '</b>' +
+      /* THE CARD MUST NEVER BE A DEAD TAP.
+         The signed link is minted when the thread paints (hydrateChat), not when he taps, so «افتح» opens
+         from a cache with the tap's gesture still intact: window.open after an await is what Android
+         swallows without a word. Anything that reads as text gets «اقرأه هنا», which shows the file inside
+         the app, because a .sql must not send him to a Downloads folder he will never go looking in. And
+         when there is no path, or the link cannot be minted, the card says which of the two it is instead
+         of returning silently. */
+      const tf = isTextFile(m.fileName, m.fileMime);
+      inner = '<div class="att" data-file-path="' + esc(m.filePath) + '">' +
+        '<b>' + esc(m.fileName || 'ملف') + ' · ' + fileSizeLabel(m.fileSize) + '</b>' +
         '<div class="row"><button data-act="fopen" data-msg="' + m.id + '">افتح</button>' +
+        (tf ? '<button data-act="fread" data-msg="' + m.id + '">اقرأه هنا</button>' : '') +
         '<button data-act="fdown" data-msg="' + m.id + '">تنزيل</button>' +
-        '<button data-act="fshare" data-msg="' + m.id + '">شير</button></div></div>';
+        '<button data-act="fshare" data-msg="' + m.id + '">شير</button></div>' +
+        '<i class="att-msg" hidden></i></div>';
     }
     /* A delivery is resolved from the rows that exist, not from a column nobody writes: the message's
        attachment_path is matched against deliveries.file_path, then its attachment_name against
@@ -10351,6 +10406,15 @@ function fileSizeLabel(n){
   if (n < 1024 * 1024) return Math.round(n / 1024) + ' ك.ب';
   return (Math.round(n / 1024 / 1024 * 10) / 10) + ' م.ب';
 }
+/* what counts as text: the extension first, the mime second. A .sql is text even when the browser
+   hands it over as application/octet-stream, which is exactly the file that started this. */
+const TEXT_EXT = /\.(sql|txt|csv|tsv|json|md|markdown|log|js|mjs|cjs|css|html?|xml|ya?ml|ini|conf|env|sh|bash|py|ts|tsx|jsx|php|rb|java|kt|swift|dart|toml|lock)$/i;
+function isTextFile(name, mime){
+  const mm = String(mime || '').toLowerCase();
+  if (mm.indexOf('text/') === 0) return true;
+  if (/^application\/(json|sql|x-sql|xml|x-yaml|yaml|javascript|typescript|x-sh)$/.test(mm)) return true;
+  return TEXT_EXT.test(String(name || ''));
+}
 function msgById(id){
   let found = null;
   DB.people.forEach(p => { (p.chat || []).forEach(m => { if (m.id === id) found = { p: p, m: m }; }); });
@@ -10542,16 +10606,83 @@ async function insertMessage(p, opts){
   return local;
 }
 function uid_(){ return 'm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7); }
-async function openChatFile(id, download){
+/* put the minted link on the card itself, so the plain anchor is always there to fall back to */
+function setFileUrl(el, url){
+  if (!el || !url) return;
+  el.setAttribute('data-file-url', url);
+  let a = el.querySelector('.att-a');
+  if (!a){
+    a = document.createElement('a');
+    a.className = 'att-a'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'افتح في تاب';
+    el.appendChild(a);
+  }
+  a.href = url;
+}
+async function openChatFile(id, download, cardEl){
   const hit = msgById(id);
-  if (!hit || !hit.m.filePath) return;
+  if (!hit || !hit.m.filePath){ toast('الملف مالوش مسار محفوظ — مش هينفع يتفتح'); return; }
+  /* the cached link first: no await, so the tap's gesture is still alive when the tab is asked for */
+  const c = MEDIA_CACHE[hit.m.filePath];
+  if (!download && c && (Date.now() - c.at) < 480000){
+    if (!window.open(c.url, '_blank', 'noopener')) toast('المتصفح منع التاب — استخدم «افتح في تاب» تحت الملف');
+    return;
+  }
+  /* a stale entry: mint again now, put the fresh link on the card, and if the browser will not give us a
+     tab, the card carries a link he can tap — a gesture we cannot lose is a gesture he supplies himself */
+  if (!download) toast('بجهز الملف…');
   try {
     const r = await SB.storage.from(CHAT_BUCKET).createSignedUrl(hit.m.filePath, 3600, download ? { download: hit.m.fileName || true } : undefined);
     const url = r && r.data && r.data.signedUrl;
     if (!url){ toast('مش قادر أفتح الملف'); return; }
+    /* the link we just minted is the one the next tap uses, so a stale card is stale exactly once */
+    try { MEDIA_CACHE[hit.m.filePath] = { url: url, at: Date.now() }; } catch(e){}
     if (download){ const a = document.createElement('a'); a.href = url; a.download = hit.m.fileName || ''; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove(); }
-    else window.open(url, '_blank', 'noopener');
+    else {
+      setFileUrl(cardEl, url);
+      if (!window.open(url, '_blank', 'noopener')) toast(cardEl ? 'الملف جاهز — اضغط «افتح في تاب» تحت الملف' : 'المتصفح منع التاب');
+    }
   } catch(e){ toast('مش قادر أفتح الملف'); }
+}
+/* ---------- read a text file inside the app ----------
+   A .sql, a .txt, a .json: none of them should cost him a trip to the phone's Downloads folder. The
+   content is fetched from the same signed link the card already holds and shown in a monospace sheet
+   with copy, share and download beside it. */
+async function readChatFile(id){
+  const hit = msgById(id);
+  if (!hit || !hit.m.filePath){ toast('الملف مالوش مسار محفوظ'); return; }
+  const name = hit.m.fileName || 'ملف';
+  let text = '';
+  try {
+    let url = '';
+    const c = MEDIA_CACHE[hit.m.filePath];
+    if (c && (Date.now() - c.at) < 480000) url = c.url; else url = await chatMediaUrl(hit.m.filePath);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    text = await res.text();
+  } catch(e){ toast('مش قادر أقرا الملف — جرّب تنزيل'); return; }
+  const CAP = 200000, cut = text.length > CAP, body = cut ? text.slice(0, CAP) : text;
+  const old = document.getElementById('ftxt'); if (old) old.remove();
+  const m = document.createElement('div');
+  m.className = 'modal open'; m.id = 'ftxt';
+  m.innerHTML = '<div class="mcard ftxt-card">' +
+    '<div class="mhead"><b>' + esc(name) + '</b><button class="ibtn sm" data-x="1">✕</button></div>' +
+    '<p class="mhint">' + (cut ? ('أول ' + Math.round(CAP / 1024) + ' ك.ب — الباقي في التنزيل') : ('الملف كامل · ' + text.length + ' حرف')) + '</p>' +
+    '<pre class="ftxt-pre"></pre>' +
+    '<div class="row ftxt-row"><button class="btn ghost" id="ftxt-copy">انسخ الكل</button>' +
+    '<button class="btn ghost" id="ftxt-share">شير</button>' +
+    '<button class="btn ghost" id="ftxt-down">تنزيل</button></div></div>';
+  document.body.appendChild(m);
+  m.querySelector('.ftxt-pre').textContent = body;
+  m.addEventListener('click', e => { if (e.target === m || e.target.getAttribute('data-x')) m.remove(); });
+  m.querySelector('#ftxt-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(body); toast('اتنسخ'); return; } catch(e){}
+    const ta = document.createElement('textarea'); ta.value = body; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('اتنسخ'); } catch(e2){ toast('مش قادر أنسخ'); }
+    ta.remove();
+  });
+  m.querySelector('#ftxt-share').addEventListener('click', () => shareChatFile(id));
+  m.querySelector('#ftxt-down').addEventListener('click', () => openChatFile(id, true));
 }
 async function shareChatFile(id){
   const hit = msgById(id);
@@ -10708,7 +10839,7 @@ async function shareChatFile(id){
     const el = e.target.closest('[data-vp]'); if (!el) return;
     const p = curPerson(); if (!p) return; const a = el.getAttribute('data-vp');
     if (a === 'close'){ $('#cv-voice').className = ''; clearInterval(vpPoll); return; }
-    if (a === 'test'){ speak(p, 'أهلاً يا محمد، أنا ' + p.name + '. ده صوتي.'); return; }
+    if (a === 'test'){ const who = myFirstName(); speak(p, (who ? ('أهلاً يا ' + who + '، ') : 'أهلاً، ') + 'أنا ' + p.name + '. ده صوتي.'); return; }
     if (e.type === 'change' && a === 'read'){ store(p, { read: el.checked }); if (el.checked) speak(p, 'تمام، هقرا ردودي بصوت عالي.'); return; }
     if (e.type === 'change' && a === 'voice'){ store(p, { voice: el.value }); return; }
     if ((e.type === 'input' || e.type === 'change') && (a === 'rate' || a === 'pitch')){
@@ -11938,7 +12069,8 @@ $('#cv-thread').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.msg;
   if (b.dataset.act === 'rx'){ const r0 = b.getBoundingClientRect(); rxMenuOpen(b, id, r0.left + r0.width / 2, r0.top); return; }
-  if (b.dataset.act === 'fopen') openChatFile(id, false);
+  if (b.dataset.act === 'fopen') openChatFile(id, false, b.closest('[data-file-path]'));
+  if (b.dataset.act === 'fread') readChatFile(id);
   if (b.dataset.act === 'fdown') openChatFile(id, true);
   if (b.dataset.act === 'fshare') shareChatFile(id);
   if (b.dataset.act === 'dact') delivAction(id, b.dataset.do);
@@ -12703,7 +12835,7 @@ const PERM = {
     const ap = PERM.approvedOnce(empId, key, ctx);
     if (ap){ out.ok = true; out.decision = 'allowed_once'; out.approvalId = ap.id; PERM.logIt(empId, action, key, 'allowed_once', ctx); return out; }
     out.decision = 'queued_for_approval';
-    out.reason = 'مستني موافقة محمد';
+    out.reason = 'مستني موافقة ' + ownerFirstName();
     out.approvalId = PERM.ask(empId, action, key, ctx);
     return out;
   },
@@ -13144,8 +13276,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1750-v6cast82">
-<script src="mh-hire.js?v=mj-20261216-1750-v6cast82"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-2030-v6cast86">
+<script src="mh-hire.js?v=mj-20261216-2030-v6cast86"></script>
 
 
 
