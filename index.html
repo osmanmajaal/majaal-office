@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-1530-v6cast81"></script>
-<script src="sync-core.js?v=mj-20261216-1530-v6cast81"></script>
-<script src="v5-core.js?v=mj-20261216-1530-v6cast81"></script>
-<script src="v5-ui.js?v=mj-20261216-1530-v6cast81"></script>
+<script src="supabase.js?v=mj-20261216-1750-v6cast82"></script>
+<script src="sync-core.js?v=mj-20261216-1750-v6cast82"></script>
+<script src="v5-core.js?v=mj-20261216-1750-v6cast82"></script>
+<script src="v5-ui.js?v=mj-20261216-1750-v6cast82"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-1530-v6cast81">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-1750-v6cast82">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1655,7 +1655,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1530-v6cast81';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1750-v6cast82';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -1873,6 +1873,19 @@ async function loadAll(){
   return true;
 }
 
+/* ---------- THE ONLY WAY A ROW IS EVER DELETED ----------
+   One row, named by table and id, from a place where a person pressed a button that says so.
+   It removes the row from the snapshot as well, so the next save does not try to write it back.
+   If a future screen needs to delete something, it calls this; it cannot get a delete by editing
+   the local model and letting the diff carry it out. */
+async function deleteRow(table, id){
+  if (!CURRENT || !table || !id) return false;
+  const { error } = await SB.from(table).delete().eq('id', id);
+  if (error){ toast('مش قادر أمسح — ' + (error.message || '')); return false; }
+  try { if (SNAP && SNAP[table]) SNAP[table] = SNAP[table].filter(function(r){ return r.id !== id; }); } catch(e){}
+  return true;
+}
+
 function save(){
   if (!CURRENT) return;                 // never write before a login
   DIRTY = true;
@@ -1893,9 +1906,8 @@ async function flush(){
     for (const t of TABLES) for (const row of (ops.update[t] || [])){
       const { error } = await SB.from(t).update(row).eq('id', row.id); if (error) throw error;
     }
-    for (const t of TABLES) if (ops.remove[t] && ops.remove[t].length){
-      const { error } = await SB.from(t).delete().in('id', ops.remove[t]); if (error) throw error;
-    }
+    /* nothing here deletes. MajaalSync.diff emits no removes at all now, so a row cannot leave the
+       database because it was missing from memory. See deleteRow() below for the one door. */
     const off = (now.office || [])[0];
     if (off && JSON.stringify((SNAP || {}).office) !== JSON.stringify(now.office)){
       const { error } = await SB.from('office').update(off).eq('id', 1); if (error) throw error;
@@ -2234,7 +2246,7 @@ function retirePlanTasks(a){
     if (!t){ return; }
     const started = t.status && t.status !== 'new';
     const hasDeliv = (DB.deliveries || []).some(d => d.taskId === id);
-    if (!started && !hasDeliv){ DB.tasks = DB.tasks.filter(x => x.id !== id); removed++; }
+    if (!started && !hasDeliv){ DB.tasks = DB.tasks.filter(x => x.id !== id); deleteRow('tasks', id); removed++; }
     else kept++;
   });
   return { removed: removed, kept: kept, total: ids.length };
@@ -5697,6 +5709,7 @@ $('#sh-body').addEventListener('click', e => {
   if (act === 'delperson'){
     if (!confirm('تشيل ' + p.name + ' من المكتب؟')) return;
     DB.people = DB.people.filter(x => x.id !== p.id);
+    deleteRow('employees', p.id);
     save(); closeSheet(); placeAll();
     toast('اتشال من المكتب');
   }
@@ -8595,6 +8608,7 @@ $('#dr-body').addEventListener('click', e => {
     const a = intakeDraft; if (!a) return;
     if (!confirm('تمسح ' + (a.name || 'العميل') + ' وكل حاجة متسجلة عليه؟')) return;
     DB.accounts = DB.accounts.filter(x => x.id !== a.id);
+    deleteRow('clients', a.id);
     save(); intakeDraft = null; drTab = 'clients'; openDrawer('clients'); refreshDeliveryRoom();
     toast('العميل اتمسح'); return;
   }
@@ -12987,7 +13001,7 @@ function paintBrand(){
 }
 
 window.__app = {
-  zones: deptZones,
+  deleteRow, zones: deptZones,
   ROLES, ROLE_KEYS, DEPT_AR,
   DB, save, P, A, T, loadAll, flush, pull, SB, emailFor, MajaalSync,
   planOf, planLogOf, planSet, planLogAdd, cpLogAdd, canEditPlan, applyPlanEdit, liveApply, liveRender, liveStart, liveStop,
@@ -13130,8 +13144,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1530-v6cast81">
-<script src="mh-hire.js?v=mj-20261216-1530-v6cast81"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1750-v6cast82">
+<script src="mh-hire.js?v=mj-20261216-1750-v6cast82"></script>
 
 
 

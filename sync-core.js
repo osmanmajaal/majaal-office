@@ -85,7 +85,14 @@
         });
         if (dirty) { patch.id = row.id; out.update[t].push(patch); }
       });
-      before.forEach((row, id) => { if (!seen.has(id)) out.remove[t].push(id); });
+      /* NO DELETES COME OUT OF HERE, EVER.
+         This used to push every id that was in the snapshot but missing from memory, and flush()
+         ran those as deletes. That made save() a delete channel for any caller: the moment a
+         filter hides rows from the local model, or a load returns fewer rows than the snapshot,
+         the next save wipes the difference on the server for everyone. A row may only go when a
+         person pressed a button that names it, which is deleteRow() in index.html.
+         The `remove` key stays so callers and isEmpty() keep their shape. */
+      void before; void seen;
     });
     return out;
   }
