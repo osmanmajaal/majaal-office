@@ -1696,7 +1696,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1605-v6cast116';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1610-v6cast117';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -4744,6 +4744,14 @@ const MOTION = {
         const step = 2.3 * dt;
         if (Math.abs(dz) <= step){ b.grp.position.z = tz; b.dir = 0; }
         else b.grp.position.z += (dz > 0 ? step : -step);
+        /* THE RIDER GOES WITH THE CAR. The car is what leaves the frame, not the person's body: while
+           somebody is aboard their figure follows the bay, so the trip reads as a car pulling out with
+           them in it and coming back with them, and nothing in the office ever blinks. */
+        if (b.rider && charObjects[b.rider] && charObjects[b.rider].group){
+          const rc = charObjects[b.rider];
+          rc.group.position.x = b.grp.position.x;
+          rc.group.position.z = b.grp.position.z;
+        }
       }
     }
     /* --- per character --- */
@@ -4816,7 +4824,10 @@ const MOTION = {
           c.timer -= dt;
           if (c.timer <= 0){
             if (homeNow){
-              c.group.visible = false; c.state = 'away';
+              /* NEVER INVISIBLE. This one line is the flicker he has reported twice: the body vanished for
+                 18 to 44 seconds and came back. The car still drives out and the person still goes with it,
+                 which means they leave the frame because the car does, not because they were switched off. */
+              c.state = 'away';
               b.dir = 1; this.away++;
               c.timer = 18 + Math.random() * 26;
             } else if (!b.dir){
