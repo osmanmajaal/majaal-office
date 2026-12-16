@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-1100-v6cast75"></script>
-<script src="sync-core.js?v=mj-20261216-1100-v6cast75"></script>
-<script src="v5-core.js?v=mj-20261216-1100-v6cast75"></script>
-<script src="v5-ui.js?v=mj-20261216-1100-v6cast75"></script>
+<script src="supabase.js?v=mj-20261216-1140-v6cast76"></script>
+<script src="sync-core.js?v=mj-20261216-1140-v6cast76"></script>
+<script src="v5-core.js?v=mj-20261216-1140-v6cast76"></script>
+<script src="v5-ui.js?v=mj-20261216-1140-v6cast76"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-1100-v6cast75">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-1140-v6cast76">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1294,6 +1294,11 @@ function fmtDay(iso){ if (!iso) return 'بدون ميعاد'; const d = new Date
   const md = pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1);
   if (dl === 0) return 'النهاردة'; if (dl === 1) return 'بكرة'; if (dl === -1) return 'امبارح';
   if (dl < 0) return 'متأخر ' + Math.abs(dl) + ' يوم'; return md; }
+/* drop the internal post ids that employee messages carry inside parentheses */
+function stripIds(s){
+  return String(s == null ? '' : s).replace(/\s*\(pi-[0-9a-f]{4,}\)/gi, '').replace(/\s+([.،؛:!؟])/g, '$1')
+    .replace(/\s{2,}/g, ' ').trim();
+}
 function fmtClock(ts){ const d = new Date(ts); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2000); }
@@ -1623,7 +1628,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1100-v6cast75';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1140-v6cast76';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -3012,7 +3017,13 @@ function glassRun(x1, z1, x2, z2, opt){
        filler above the opening. The partition already has a vocabulary — a solid dado band at
        DADO_COL and a metal frame at METAL — so the filler takes the dado's colour where there is a
        dado and the frame's colour where the run is all glass. */
-    const headCol = dado ? DADO_COL : METAL;
+    /* EVERY DOOR HEADER IS THE PARTITION'S METAL, DADO OR NOT. It used to take the dado colour on runs
+       that have one, which made those headers #6D7B89 — dimmer than the wall grey but still the
+       brightest flat surface in the room, and still reading as a blank board hanging over a doorway. A
+       dado is a kick plate at the foot of a partition; it is no reason for the panel above the door to be
+       lighter than the frame around it. Three grey panels on walls have been fixed one at a time tonight
+       and this closes the class rather than the third instance of it. */
+    const headCol = METAL;
     if (horiz) wallRegister(box(L, V6.H - top, WT, headCol, wx(c), (V6.H + top) / 2, wz(z1)));
     else wallRegister(box(WT, V6.H - top, L, headCol, wx(x1), (V6.H + top) / 2, wz(c)));
   });
@@ -5051,7 +5062,13 @@ const PRESETS = {
        the lens at 4.1 m looking down 13°, which brings the void to about a third of the frame and keeps
        the four back plates readable. Landscape is untouched — those numbers are measured and approved.
        The whole-plan view is still one tap away in map(); this preset is the room, not the plan. */
-    if (isPortrait()) flyTo(new THREE.Vector3(3.0, 1.0, -2.0), 12.4, 1.1006, 1.32);
+    /* THE BAND OF EMPTY BACKGROUND ABOVE THE ROOM IS 22% OF HIS SCREEN AT PHI 1.32, AND ONE NUMBER
+       FIXES MOST OF IT. Measured by walking the frame row by row from the top of the canvas: geometry
+       starts at y=289 at phi 1.32 and at y=232 at phi 1.21, so six degrees of pitch buys 57 px, or
+       seven points of the canvas. Radius and aim height were measured too and buy 13 and 15 px, which
+       is not worth a build slot. Past about phi 1.05 the desks start to read as a plan rather than a
+       room — that part is judgement, not measurement, and it is why the change stops at 1.21. */
+    if (isPortrait()) flyTo(new THREE.Vector3(3.0, 1.0, -2.0), 12.4, 1.1006, 1.21);
     else flyTo(new THREE.Vector3(3.0, 1.0, -2.0), 13.7, 1.1006, 1.5255);
   },
   map(){ flyTo(new THREE.Vector3(0, 0.1, 0), fitRadius(isPortrait() ? 13.5 : 15.5), isPortrait() ? Math.PI / 2 : 0, 0.1); }
@@ -9860,7 +9877,11 @@ function convoThreadHTML(p){
     }
     const mine = convoIsMine(m);
     const nm = mine ? (ME() ? ME().name : 'أنا') : (m.authorName || (p ? p.name : ''));
-    let inner = esc(m.text || '');
+    /* INTERNAL IDS DO NOT GO IN FRONT OF HIM. Employees write «بوست 2 (pi-9c12d568)» because the id is
+       in their data, and an agency owner reading three questions on his phone should see «بوست 2». The
+       stored message is untouched; this is the display rule, and it is the same one the list preview
+       uses, so a sentence reads the same in the row and in the thread. */
+    let inner = esc(stripIds(m.text || ''));
     const mpath = chatMediaPath(m, dvFor(m));
     const mkind = chatMediaKind(m, dvFor(m));
     if (m.filePath && /^audio\//i.test(m.fileMime || '')){
@@ -13019,8 +13040,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1100-v6cast75">
-<script src="mh-hire.js?v=mj-20261216-1100-v6cast75"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1140-v6cast76">
+<script src="mh-hire.js?v=mj-20261216-1140-v6cast76"></script>
 
 
 

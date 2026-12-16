@@ -209,6 +209,15 @@
   }
 
   /* ---------------- ladder ---------------- */
+  /* the preview of a message: no internal ids, no cut mid-word, and an ellipsis when it is cut */
+  function previewText(t){
+    const s = String(t || '').replace(/\s*\(pi-[0-9a-f]{4,}\)/gi, '').replace(/\s+([.،؛:!؟])/g, '$1')
+      .replace(/\s{2,}/g, ' ').trim();
+    if (s.length <= 80) return s;
+    const cut = s.slice(0, 80), sp = cut.lastIndexOf(' ');
+    return (sp > 40 ? cut.slice(0, sp) : cut) + '…';
+  }
+
   function ladder(card, deliv) {
     let step = -1;
     if (cardStarted(card)) step = 0;
@@ -333,7 +342,13 @@
       return {
         personId: p.id, name: p.name, role: p.role || '', roleAr: p.role_ar || (p.data && p.data.role_ar) || '',
         dept: p.department_id || p._dept || '',
-        text: last ? String(last.text || '').slice(0, 80) : '',
+        /* THE PREVIEW SAYS WHEN IT IS A PREVIEW. It used to be a bare 80-character slice, so a
+           sentence written by an employee arrived in the list cut mid-word with nothing to show it had
+           been cut — «أداة ت» was the visible symptom, and the parent chain proved there was no CSS
+           clipper anywhere: the cut happens here, when the row is built. It now stops on a word
+           boundary and ends with an ellipsis. Internal post ids are dropped on the way, because
+           «(pi-9c12d568)» in a sentence to the boss reads as a debug screen. */
+        text: last ? previewText(last.text) : '',
         hasFile: !!(last && last.filePath), minutes: ts ? mins(ts, c.now) : null,
         mine: last ? !!c.isMine(last) : null, waiting: last ? !c.isMine(last) : false,
         count: list.length
@@ -484,7 +499,7 @@
   }
 
   root.V5 = {
-    ctx, posts, ladder, deliveries, dayItems, delivFor, late, waiting, money, chats,
+    ctx, posts, ladder, deliveries, previewText, dayItems, delivFor, late, waiting, money, chats,
     departments, reportsOf, home, lateFigure, approvalLate, cairoWallMs, spanAr,
     STEPS, NODATA_FROM, DEPT_REPORTS, REPORT_STATE, POST_TYPES, TASK_ST, DELIV_ST, dayInCairo,
     PLATFORMS, PLATFORM, countFor, captionsOf, hasImage,

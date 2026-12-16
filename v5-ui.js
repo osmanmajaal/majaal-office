@@ -73,9 +73,13 @@
     if (!w.count) {
       out += '<div class="v5-card"><h3>مفيش حد مستني</h3><div class="why">آخر رسالة في كل محادثة منك، يعني مفيش سؤال واقف عليك.</div></div>';
     } else {
+      /* ONE SENTENCE, NOT THREE FRAGMENTS. It used to read «أقدم واحد طارق، مستني من 18 ساعات. أسئلة
+         التطبيق بس: واتساب مش داخل في الرقم ده لسه.» — a colon welded onto a scope label, which reads
+         like an internal note rather than something written for him. The scope is now a clause and the
+         limitation is its own sentence, in the same voice as the rest of the card. */
       out += '<div class="v5-card gold"><h3>' + w.count + ' ' + (w.count === 1 ? 'سؤال' : 'أسئلة') + ' مستنياك</h3>' +
         '<div class="why">أقدم واحد ' + esc(w.oldest.name) + '، مستني من ' + esc(U.ago(w.oldest.minutes)) + '. ' +
-        '<b>' + esc(w.scope) + '</b>: واتساب مش داخل في الرقم ده لسه.</div>' +
+        'الرقم ده بيحسب ' + esc(w.scope) + ' — واتساب لسه مش داخل فيه.</div>' +
         '<div class="v5-seats" style="margin-top:10px">' + w.list.slice(0, 3).map(x =>
           seatHTML(x.personId, avatarHTML({ id: x.personId, name: x.name }) +
           '<span class="nm"><b>' + esc(x.name) + '</b><span>' + esc(x.text) + '</span></span>' +
