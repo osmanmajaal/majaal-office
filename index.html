@@ -102,10 +102,15 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 body.v5-panel #cast-load{display:none !important}
 
 /* ---------- toast ---------- */
-#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);transform:translate(-50%,12px);
-  background:rgba(11,28,50,.97);border:1px solid rgba(230,182,76,.42);color:#fff;padding:9px 15px;border-radius:999px;
-  font-size:12px;z-index:70;opacity:0;transition:.22s;pointer-events:none;max-width:88vw;text-align:center;
-  box-shadow:0 8px 24px rgba(0,0,0,.4)}
+/* A CONFIRMATION IS NOT A BUTTON. It was a gold pill the same size and colour as the action buttons and it
+   sat over a card, so a still frame — and a thumb — read it as one. No gold, no pill radius, a hairline edge
+   and a dimmer face make it read as a status line; the tick in the message says what it is.
+   THE BOTTOM EDGE IS THE NAV. #bottomnav is fixed at y 784..835 on the office screen, so the toast sits just
+   above it (bottom edge 780) instead of on top of it; the composer and the camera pad are measured too. */
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);transform:translate(-50%,10px);
+  background:rgba(9,20,34,.92);border:1px solid rgba(255,255,255,.18);color:#dce8f5;padding:7px 13px;border-radius:10px;
+  font-size:12px;font-weight:500;z-index:70;opacity:0;transition:.22s;pointer-events:none;max-width:88vw;text-align:center;
+  box-shadow:0 4px 14px rgba(0,0,0,.45)}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
 /* ---------- loading ---------- */
@@ -1359,7 +1364,16 @@ function stripIds(s){
 }
 function fmtClock(ts){ const d = new Date(ts); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
-function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2000); }
+/* ONE FIXED HEIGHT, NOT A MEASURED ONE. I tried deciding the bottom offset by probing what sits at the
+   bottom of the screen, so a full-screen layer could let the toast drop to the edge. It put the toast ON TOP
+   OF #bottomnav in a state where the probe missed the nav (measured: toast 799..840, nav top 784), so the
+   measurement is not worth the risk it was meant to remove. 76px is the one offset that clears the nav in
+   every state, and the shape — no gold, no pill, a status line — is what stops it reading as a button. */
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2000);
+}
 function hexCss(n){ return '#' + ('000000' + n.toString(16)).slice(-6); }
 
 /* ---------- roles ---------- */
@@ -1701,7 +1715,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-2050-v6cast128';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-0715-v6cast142';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1737,7 +1751,8 @@ const mapTask = r => ({ ...(r.data || {}), id:r.id, title:r.title, brief:r.brief
   type:r.type, prio:Number(r.prio) || 2, due:r.due || '', status:r.status, notes:r.notes || [], history:r.history || [], fromChat:!!r.from_chat });
 const mapDeliv = r => {
   const o = { ...(r.data || {}), id:r.id, taskId:r.task_id, title:r.title || '', accountId:r.client_id, personId:r.person_id,
-    type:r.type, date:r.date || '', note:r.note || '', link:r.link || '', status:r.status, history:r.history || [] };
+    type:r.type, date:r.date || '', note:r.note || '', link:r.link || '', status:r.status, history:r.history || [],
+    itemId: r.item_id || '' };
   /* the file columns are read but kept OFF the object on purpose: the sync writer puts every
      unknown key into the row's `data` jsonb, and a non-enumerable property is invisible to it
      and to the diff, so nothing gets rewritten because of a read. */
@@ -9599,7 +9614,7 @@ function apprHTML(m, dv){
   if (st.decision === 'approved'){
     return '<div class="cv-state"><span class="pill ok">✓ معتمد</span>' +
       '<button class="lnk" data-act="dact" data-msg="' + esc(m.id) + '" data-do="reset">تغيير القرار</button></div>' +
-      '<button class="cv-send-client" data-act="dsend" data-msg="' + esc(m.id) + '">ابعت للعميل</button>';
+      (dv && dv.itemId ? '<button class="cv-send-client" data-act="dsend" data-msg="' + esc(m.id) + '">ابعت للعميل</button>' : '');
   }
   if (st.decision === 'rejected'){
     return '<div class="cv-state"><span class="pill no">مرفوض</span>' +
@@ -9647,6 +9662,56 @@ async function chatReview(deliveryId, decision, note, target){
 function focusReason(id){
   try { const t = $('#cv-thread').querySelector('[data-reason="' + id + '"]'); if (t) t.focus(); } catch(e){}
 }
+/* ===== AN APPROVAL IN A THREAD BECOMES A DELIVERY =====
+   His words: «انا وافقت على الديزاين اللي موجود ده يروح في التسليمات بتاعه العميل بتاريخه بوقته». Until now a
+   piece approved in chat only wrote a decision on the message row, so nothing ever reached the client's
+   deliveries. The server function is what creates the row and stamps its date, reviewer and publish time.
+   THE CLIENT IS NOT RESOLVED HERE: p_client_id is null and the function walks message → task → tasks.client_id
+   itself, raising client_unknown rather than filing under the wrong customer. Pass it explicitly only when a
+   screen actually knows which client it is showing.
+   THE FILE IS THE PATH, NOT A URL: the existing rows keep the storage path in file_path with the name and mime
+   beside it, and link is empty on every one of them. A signed URL is made when displaying, never stored.
+   type is one of content / design / plan — a reel mp4 is stored as design, so there is no fourth value. */
+/* A MESSAGE THAT NAMES ITS PLAN ITEM KNOWS IT. Employees write «(pi-9c12d568)» in the text or in the file
+   name, and that id is stripped from what he reads — but it is exactly what delivery_mark_sent needs. When no
+   id is there, null goes up and the row is created with no item_id, which is the signal to hide the send tap
+   rather than offer one that would raise. */
+function planItemOf(m){
+  if (!m) return null;
+  const hay = [m.text, m.title, m.fileName, m.note].filter(Boolean).join(' ');
+  const hit = String(hay).match(PI_TOKEN);
+  return hit && hit.length ? String(hit[0]).toLowerCase() : null;
+}
+function deliveryTypeOf(m){
+  const mime = String((m && m.fileMime) || '');
+  const name = String((m && (m.fileName || m.title)) || '');
+  if (/^image\//i.test(mime) || /^video\//i.test(mime)) return 'design';
+  if (/plan|بلان|خطة/i.test(name)) return 'plan';
+  return 'content';
+}
+async function deliveryFromMessage(m){
+  if (!m || !m.id) return false;
+  /* the caption first, the file name only when there are no words: «1.png» identifies nothing */
+  const title = String(m.title || m.text || m.fileName || 'تسليم').trim().slice(0, 140);
+  let r = null;
+  try {
+    r = await SB.rpc('delivery_from_message', {
+      p_message_id: m.id, p_title: title, p_client_id: null,
+      p_type: deliveryTypeOf(m), p_link: null, p_note: null, p_item_id: planItemOf(m),
+      p_file_path: m.filePath || null, p_file_name: m.fileName || null, p_file_mime: m.fileMime || null
+    });
+  } catch(e){ return false; }
+  if (!r || r.error) return false;
+  /* the deliveries list reads DB.deliveries, so it is re-read once — a full read of twenty rows, not a guess
+     at the new row's shape */
+  try {
+    const list = await SB.from('deliveries').select('*');
+    if (list && !list.error && Array.isArray(list.data) && typeof mapDeliv === 'function'){
+      DB.deliveries = list.data.map(mapDeliv);
+    }
+  } catch(e){}
+  return true;
+}
 async function delivAction(id, what){
   const hit = msgById(id); if (!hit) return;
   const m = hit.m, dv = dvFor(m), inp = $('#cv-in');
@@ -9672,11 +9737,18 @@ async function delivAction(id, what){
     APPR[m.id] = { decision: '', busy: true };
     convoRender();
     try {
+      /* A MESSAGE WITH NO DELIVERY ROW IS THE GAP THIS CLOSES. If the server refuses, the old write still
+         happens so an approval is never lost — the piece stays marked on the message and the next attempt
+         can create the delivery. */
+      let made = false;
       if (dv) await chatReview(dv.id, 'approved', '', 'design');
-      else await messageReview(m.id, 'approved', '');
+      else {
+        made = await deliveryFromMessage(m);
+        if (!made) await messageReview(m.id, 'approved', '');
+      }
       APPR[m.id] = { decision: 'approved', note: '', at: new Date().toISOString() };
       convoRender();
-      toast('معتمد — دلوقتي تقدر تبعته للعميل');
+      toast(made ? 'معتمد واتسجل في تسليمات العميل ✓' : 'معتمد — دلوقتي تقدر تبعته للعميل');
     } catch(e){
       delete APPR[m.id]; convoRender();
       toast('الاعتماد ماتسجلش — ' + ((e && e.message) || 'جرّب تاني'));
@@ -9747,7 +9819,24 @@ async function delivSendClient(id){
   const hit = msgById(id); if (!hit) return;
   const m = hit.m, dv = dvFor(m);
   if (apprOf(m, dv).decision !== 'approved'){ toast('مش هيتبعت قبل ما توافق عليه'); return; }
-  if (dv){ await dvShare(dv.id); return; }
+  /* THE TAP THAT MEANS «THE CLIENT HAS IT». The server function moves this item's design and content rows to
+     sent (never rejected or superseded, and it refuses before approval), which is what the office strip reads —
+     so the strip clears by itself. Nothing is written from here. A row with no plan item gets no tap at all:
+     the button is not drawn, rather than drawn and raising. */
+  if (dv){
+    if (!dv.itemId){ toast('التسليم ده مش مربوط ببند في البلان — مفيش إرسال من هنا'); return; }
+    let r = null;
+    try { r = await SB.rpc('delivery_mark_sent', { p_item_id: dv.itemId, p_note: null }); }
+    catch(e){ r = { error: e }; }
+    if (!r || r.error){ toast('مش قادر أسجل الإرسال — ' + ((r && r.error && (r.error.message || r.error.code)) || 'مفيش اتصال')); return; }
+    try {
+      const list = await SB.from('deliveries').select('*');
+      if (list && !list.error && Array.isArray(list.data) && typeof mapDeliv === 'function') DB.deliveries = list.data.map(mapDeliv);
+    } catch(e){}
+    const n = (typeof r.data === 'number') ? r.data : null;
+    toast(n === 0 ? 'التسليم كان متسجل قبل كده' : 'التسليم اتسجل إنه راح للعميل ✓');
+    return;
+  }
   /* no delivery row: this is a share of the file from the chat, and it says so rather than pretending a
      delivery was recorded */
   const path = chatMediaPath(m, null);
@@ -11003,7 +11092,53 @@ function leadTradeLabel(l){
 function leadsUnmapped(){
   return (leadsState.rows || []).filter(function(l){ return l && !leadTradeKey(l); }).length;
 }
-let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeAll: false, q: '', busy: false };
+/* ===== THIRTY AT A TIME =====
+   Measured on the real shape of the table: 687 cards built in one innerHTML is 17,037 DOM nodes (24.8 per
+   card) and zero images — the cost is the nodes, not media. On his phone that is the first thing he will feel,
+   so the list draws thirty and offers the next thirty. The count above still reports every matching lead, so
+   nothing about the numbers changes; only how much of the list is built. */
+const LEAD_PAGE = 30;
+/* ===== THE FOLLOW-UP REMINDERS THE SERVER MADE =====
+   public.lead_notifications is written by the server's own five-minute job, one row per due lead for the
+   person who holds it. This side reads them and shows them — it never creates one, and it never writes
+   seen_at, because a mark that failed on a policy would look like a lost reminder. Tapping hides the bar for
+   this session only. */
+let LEAD_NOTIFS = [];
+let LEAD_NOTIFS_HIDDEN = {};
+async function loadLeadNotifs(){
+  LEAD_NOTIFS = [];
+  const me = myAssignKey();
+  if (!me) return;
+  try {
+    const r = await SB.from('lead_notifications')
+      .select('id,lead_id,title,body,due_at,seen_at')
+      .eq('person_id', me).is('seen_at', null);
+    if (r && !r.error && Array.isArray(r.data)){
+      const now = Date.now();
+      LEAD_NOTIFS = r.data.filter(function(n){
+        if (!n || LEAD_NOTIFS_HIDDEN[n.id]) return false;
+        const t = Date.parse(String(n.due_at || ''));
+        return !isNaN(t) && t <= now;
+      }).sort(function(a, b){ return Date.parse(a.due_at) - Date.parse(b.due_at); });
+    }
+  } catch(e){ LEAD_NOTIFS = []; }
+}
+function leadNotifBarHTML(){
+  const list = LEAD_NOTIFS || [];
+  if (!list.length) return '';
+  const shown = list.slice(0, 3);
+  return '<div class="ld-nb" data-nb="1">' +
+    '<div class="ld-nb-h"><b>' + (list.length === 1 ? 'متابعة مستحقة' : list.length + ' متابعات مستحقة') + '</b>' +
+    '<button data-nbx="1" aria-label="إخفاء">✕</button></div>' +
+    shown.map(function(n){
+      /* the body already names the lead and says what is due; the server's title is the same words as the
+         bar's own heading, so it is used only when there is no body */
+      return '<div class="ld-nb-r">' + esc(n.body || n.title || 'متابعة') + '</div>';
+    }).join('') +
+    (list.length > shown.length ? '<div class="ld-nb-r" style="opacity:.7">و' + (list.length - shown.length) + ' كمان</div>' : '') +
+    '</div>';
+}
+let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeAll: false, q: '', scope: '', shown: LEAD_PAGE, busy: false };
 async function loadLeads(){
   try {
     const r = await SB.from('leads').select('*');
@@ -11012,7 +11147,355 @@ async function loadLeads(){
     return true;
   } catch(e){ leadsState.rows = []; return false; }
 }
-function leadContacted(l){ return !!(l && (l.contacted_at || l.contact_outcome)); }
+/* A LEAD WITH A STATUS HAS BEEN WORKED. The server stamps contacted_at only on the move to «اتبعتله», so a
+   lead moved straight to «رد» or «اتاخد عليه أكشن» would carry a status chip and still say «لسه متصلناش»
+   underneath it. The status itself is the evidence. */
+function leadContacted(l){ return !!(l && (l.contacted_at || l.contact_outcome || leadStateOf(l) !== 'fresh')); }
+/* ===== WHAT HAPPENED TO THIS LEAD, IN ONE WORD =====
+   His ask: every row carries its state in plain Arabic so he can see at a glance which numbers are untouched
+   and which have been worked. The state is DERIVED, never stored twice: the columns that exist today are
+   contact_outcome (free text, and the app writes «اتبعت على واتساب» on a tap), contacted_at, wa_state,
+   assigned_to and next_follow_up. When hosting lands a real stage column it wins, and the derivation below
+   stays as the fallback so an old row can never show blank.
+   THE ORDER OF THE TESTS IS THE MEANING: a rejection outranks a reply, a reply outranks «sent», and «sent»
+   outranks «touched». Anything with no signal at all is new. */
+const LEAD_STATES = {
+  fresh:    { label: 'جديد',            cls: 'fresh' },
+  sent:     { label: 'اتبعتله',          cls: 'sent' },
+  replied:  { label: 'رد',              cls: 'replied' },
+  rejected: { label: 'مرفوض',           cls: 'rejected' },
+  acted:    { label: 'اتاخد عليه أكشن', cls: 'acted' }
+};
+/* «مش مهتم» contains «مهتم», so the refusals are tested before the interest words, or a lead who said no
+   would be shown as a lead who replied. */
+const LEAD_NO = /مش\s*مهتم|مش\s*عا[يى]ز|مش\s*مناسب|مرفوض|رفض|بلوك|مقفول/;
+const LEAD_YES = /رد|بيسأل|مهتم|هفكر|كلمني|عايز|عاوز/;
+const LEAD_DONE = /اكشن|أكشن|اتفق|اتعاقد|تم التعاقد|اتحول|عمل معانا/;
+function leadStateOf(l){
+  if (!l) return 'fresh';
+  /* THE SERVER'S STATUS WINS. leads.lead_status exists now, defaults to «جديد» on every row, and a generated
+     `stage` mirrors it. Read it by its own label first — a default «جديد» must not be re-read as free text,
+     and the old derivation stays only for rows whose status is empty. */
+  const ls = String(l.lead_status || l.stage || '').trim();
+  if (ls){
+    for (const k in LEAD_STATES){ if (LEAD_STATES[k].label === ls) return k; }
+    const low = ls.toLowerCase();
+    if (/reject|مرفوض|رفض/.test(low)) return 'rejected';
+    if (/action|converted|closed|اكشن|أكشن/.test(low)) return 'acted';
+    if (/repl|رد/.test(low)) return 'replied';
+    if (/sent|اتبعت/.test(low)) return 'sent';
+    if (/new|جديد/.test(low)) return 'fresh';
+  }
+  const stage = String(l.outcome || '').trim().toLowerCase();
+  if (stage){
+    if (/reject|مرفوض|رفض/.test(stage)) return 'rejected';
+    if (/action|converted|closed|اكشن|أكشن/.test(stage)) return 'acted';
+    if (/repl|رد/.test(stage)) return 'replied';
+    if (/sent|اتبعت/.test(stage)) return 'sent';
+    if (/new|جديد/.test(stage)) return 'fresh';
+  }
+  const oc = String(l.contact_outcome || '').trim();
+  if (oc){
+    if (LEAD_NO.test(oc)) return 'rejected';
+    if (LEAD_DONE.test(oc)) return 'acted';
+    if (LEAD_YES.test(oc)) return 'replied';
+    if (oc === WA_OUTCOME || /اتبعت/.test(oc)) return 'sent';
+  }
+  if (String(l.wa_state || '').trim().toLowerCase() === 'sent') return 'sent';
+  /* touched but nothing recorded: he was reached out to, which is «اتبعتله», not the furthest state */
+  if (l.contacted_at) return 'sent';
+  return 'fresh';
+}
+function leadStateChip(l){
+  const k = leadStateOf(l), st = LEAD_STATES[k] || LEAD_STATES.fresh;
+  return '<span class="ld-st ' + st.cls + '">' + esc(st.label) + '</span>';
+}
+/* ===== WHO HOLDS A LEAD, AND WHO MAY SEE THE WHOLE TABLE =====
+   He and أنس see every lead; everyone else sees only their own numbers, and the server is what enforces
+   that. These screens must never contradict it, which is why a plain staff account has no «الكل» tab and
+   no «N من M» count: a total it cannot see is a number it made up.
+   THE KEY IS ONE FUNCTION. The policy compares leads.assigned_to against one identity column and hosting
+   has not named it yet, so ASSIGN_KEY picks which half of the profile row is written — profiles.employee_id
+   (a person id like p-mj-…) or profiles.id (the auth uuid). Flip this one word when they answer; nothing
+   else in this build reads the column directly. */
+const ASSIGN_KEY = 'person';   /* 'person' = profiles.employee_id · 'profile' = profiles.id */
+function assignKeyOf(p){
+  if (!p) return '';
+  return String((ASSIGN_KEY === 'profile' ? p.id : p.personId) || '');
+}
+function myAssignKey(){ return assignKeyOf(ME()); }
+function leadsSeeAll(){
+  const r = String((ME() || {}).role || '');
+  return r === 'super' || r === 'manager';
+}
+/* ===== THE FEEDBACK ON A LEAD =====
+   His rule: a lead cannot be closed without feedback on it. The words live in contact_outcome — the column
+   that exists and is empty — composed as «<الحالة> · <اللي قاله>», with the WhatsApp marker kept in front
+   when a message really went out, so the daily count and the send button still read the same field.
+   THE NOTE IS REQUIRED FOR رد / مرفوض / اتاخد عليه أكشن — the same three the database trigger refuses without
+   one — so the sheet blocks before the row does. Only «اتبعتله» can be saved with no words. */
+const LEAD_FB_KEYS = ['replied','rejected','acted','sent'];
+const LEAD_FB_NEED_NOTE = function(k){ return k === 'replied' || k === 'rejected' || k === 'acted'; };
+function leadOutcomeText(l){
+  /* the note has its own column now; contact_outcome keeps only the whatsapp marker */
+  const note = String((l && l.contact_note) || '').trim();
+  if (note) return note;
+  let t = String((l && l.contact_outcome) || '').trim();
+  if (t.indexOf(WA_OUTCOME) === 0) t = t.slice(WA_OUTCOME.length).replace(/^\s*·\s*/,'').trim();
+  const labs = LEAD_FB_KEYS.concat(['fresh']).map(function(k){ return LEAD_STATES[k].label; });
+  for (let i = 0; i < labs.length; i++){
+    const lab = labs[i];
+    if (t.indexOf(lab + ' · ') === 0){ t = t.slice((lab + ' · ').length).trim(); break; }
+    if (t === lab){ t = ''; break; }
+  }
+  return t;
+}
+function leadFeedbackSheet(leadId){
+  const l = (leadsState.rows || []).find(function(x){ return x && x.id === leadId; });
+  if (!l) return;
+  const old = $('#fbf'); if (old) old.remove();
+  const m = document.createElement('div'); m.className = 'modal open'; m.id = 'fbf';
+  let pick = leadStateOf(l); if (pick === 'fresh') pick = '';
+  let txt = leadOutcomeText(l);
+  const blockedNow = function(){ return LEAD_FB_NEED_NOTE(pick) && !String(txt).trim(); };
+  const draw = function(){
+    m.innerHTML = '<div class="mcard">' +
+      '<div class="mhead"><b>إيه اللي حصل في الليد ده؟</b><button class="ibtn sm" data-x="1">✕</button></div>' +
+      '<p class="mhint">' + esc(l.name || '') + (l.phone ? ' · ' + esc(phoneLtr(l.phone)) : '') + '</p>' +
+      '<div class="fb-chips">' + LEAD_FB_KEYS.map(function(k){
+        return '<button class="fb-chip' + (pick === k ? ' on' : '') + '" data-pick="' + k + '">' + esc(LEAD_STATES[k].label) + '</button>';
+      }).join('') + '</div>' +
+      '<textarea id="fb-txt" rows="3" placeholder="اكتب اللي قاله بالظبط">' + esc(txt) + '</textarea>' +
+      (blockedNow() ? '<div class="fb-hint">لازم تحط عليها فيدباك قبل ما تتقفل</div>' : '') +
+      '<button class="fb-save"' + (blockedNow() || !pick ? ' disabled' : '') + '>احفظ</button>' +
+      '</div>';
+  };
+  draw();
+  document.body.appendChild(m);
+  m.addEventListener('click', function(e){
+    if (e.target.closest('[data-x]')){ m.remove(); return; }
+    const p = e.target.closest('[data-pick]');
+    if (p){ pick = p.dataset.pick; draw(); const ta = m.querySelector('#fb-txt'); if (ta) ta.focus(); return; }
+    if (e.target.closest('.fb-save')){ leadSaveFeedback(leadId, pick, txt, m); return; }
+  });
+  m.addEventListener('input', function(e){
+    if (!e.target || e.target.id !== 'fb-txt') return;
+    txt = e.target.value;
+    const need = blockedNow(), btn = m.querySelector('.fb-save'), hint = m.querySelector('.fb-hint');
+    if (btn) btn.disabled = need || !pick;
+    if (need && !hint){
+      const d = document.createElement('div'); d.className = 'fb-hint'; d.textContent = 'لازم تحط عليها فيدباك قبل ما تتقفل';
+      if (btn) btn.before(d); else m.querySelector('.mcard').appendChild(d);
+    }
+    if (!need && hint) hint.remove();
+  });
+}
+async function leadSaveFeedback(id, key, text, modal){
+  const l = (leadsState.rows || []).find(function(x){ return x && x.id === id; });
+  if (!l) return;
+  if (!key){ toast('اختار إيه اللي حصل'); return; }
+  const t = String(text || '').trim();
+  if (LEAD_FB_NEED_NOTE(key) && !t){ toast('لازم تحط عليها فيدباك'); return; }
+  /* TWO FIELDS, BECAUSE THE ROW HAS TWO. The status goes to lead_status and the words to contact_note; the
+     database refuses a move to رد / مرفوض / اتاخد عليه أكشن without the note, which is the same rule this
+     sheet enforces. contact_outcome is left alone so the «اتبعت على واتساب» marker and its daily count
+     survive, and contacted_at is stamped by the server on the first move to «اتبعتله». */
+  const patch = { lead_status: LEAD_STATES[key].label, contact_note: t || null };
+  if (modal) modal.remove();
+  await leadPatch(id, patch);
+}
+/* +2010… , NOT 2010…+ . A phone number is an LTR run inside an RTL paragraph, so the leading + is reordered
+   to the end of the run and every number in the app reads as broken. An LTR isolate (U+2066 … U+2069) pins
+   the run's direction wherever it is printed. DISPLAY ONLY: the tel: link, the copied string and the stored
+   value stay the plain number, so a copy still pastes what a phone can dial. */
+const PH_LRI = '\u2066', PH_PDI = '\u2069';
+function phoneLtr(v){
+  const s = String(v == null ? '' : v).trim();
+  return s ? PH_LRI + s + PH_PDI : '';
+}
+/* ===== THE FOLLOW-UP DATE =====
+   next_follow_up is the column; the server's own job turns a due date into a notification for the holder, so
+   this side writes the date and SHOWS what the server created. It never invents a reminder. */
+function leadFuTs(l){
+  const raw = l && l.next_follow_up;
+  if (!raw) return null;
+  const s = String(raw).trim(); if (!s) return null;
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (d) return new Date(+d[1], +d[2] - 1, +d[3], 0, 0, 0).getTime();
+  const t = Date.parse(s);
+  return isNaN(t) ? null : t;
+}
+function leadFuState(l){
+  const ts = leadFuTs(l);
+  if (!ts) return { k: 'none', ts: 0 };
+  if (ts <= Date.now()) return { k: 'due', ts: ts };
+  if (waqCairoDay(ts) === waqCairoDay(Date.now())) return { k: 'today', ts: ts };
+  return { k: 'later', ts: ts };
+}
+function leadFuWhen(ts, withTime){
+  try {
+    const d = new Date(ts);
+    const day = d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', timeZone: 'Africa/Cairo' });
+    if (!withTime) return day;
+    const tm = d.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Africa/Cairo' });
+    return day + ' · ' + tm;
+  } catch(e){ return ''; }
+}
+function leadFuLine(l){
+  const f = leadFuState(l);
+  const withTime = !/^\d{4}-\d{2}-\d{2}$/.test(String(l.next_follow_up || '').trim());
+  if (f.k === 'none') return { cls: 'none', text: 'متابعة: مفيش — اضغط تحدد' };
+  if (f.k === 'due') return { cls: 'due', text: 'متابعة فات معادها · ' + leadFuWhen(f.ts, withTime) };
+  if (f.k === 'today') return { cls: 'today', text: 'متابعة النهاردة · ' + leadFuWhen(f.ts, true) };
+  return { cls: 'later', text: 'متابعة · ' + leadFuWhen(f.ts, withTime) };
+}
+function leadFollowSheet(leadId){
+  const l = (leadsState.rows || []).find(function(x){ return x && x.id === leadId; });
+  if (!l) return;
+  const old = $('#fuf'); if (old) old.remove();
+  const cur = leadFuTs(l);
+  const d = cur ? new Date(cur) : null;
+  const pad = function(n){ return (n < 10 ? '0' : '') + n; };
+  const local = d ? (d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes())) : '';
+  const m = document.createElement('div'); m.className = 'modal open'; m.id = 'fuf';
+  m.innerHTML = '<div class="mcard">' +
+    '<div class="mhead"><b>متابعة الليد ده إمتى؟</b><button class="ibtn sm" data-x="1">✕</button></div>' +
+    '<p class="mhint">' + esc(l.name || '') + (l.phone ? ' · ' + esc(phoneLtr(l.phone)) : '') + '</p>' +
+    '<div class="fb-chips">' +
+      '<button class="fb-chip" data-fu="1">بكرة</button>' +
+      '<button class="fb-chip" data-fu="3">بعد ٣ أيام</button>' +
+      '<button class="fb-chip" data-fu="7">الأسبوع الجاي</button>' +
+      '<button class="fb-chip" data-fu="0">مسح</button>' +
+    '</div>' +
+    '<input id="fu-when" type="datetime-local" value="' + esc(local) + '" style="width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;color:var(--tx);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;padding:10px;margin:6px 0 8px">' +
+    '<button class="fb-save" id="fu-save">احفظ</button>' +
+    '</div>';
+  document.body.appendChild(m);
+  const inp = m.querySelector('#fu-when');
+  m.addEventListener('click', function(e){
+    if (e.target.closest('[data-x]')){ m.remove(); return; }
+    const q = e.target.closest('[data-fu]');
+    if (q && inp){
+      const days = +q.dataset.fu;
+      if (!days){ inp.value = ''; return; }
+      const t = new Date(); t.setDate(t.getDate() + days); t.setHours(9, 0, 0, 0);
+      inp.value = t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate()) + 'T' + pad(t.getHours()) + ':' + pad(t.getMinutes());
+      return;
+    }
+    if (e.target.closest('#fu-save')){
+      const v = inp ? String(inp.value || '').trim() : '';
+      m.remove();
+      leadPatch(leadId, { next_follow_up: v ? new Date(v).toISOString() : null });
+    }
+  });
+}
+/* ===== WHAT HAPPENED TO THIS LEAD, AND WHO DID IT =====
+   public.lead_history records every assign, status change and feedback with the actor. It is read only when
+   the trail is opened — one query per lead the person actually asks about, never one per row on a table that
+   is now six hundred rows long. */
+function personNameOf(k){
+  const key = String(k || ''); if (!key) return '';
+  const p = (PROFILES || []).find(function(x){ return assignKeyOf(x) === key; });
+  if (p) return firstNameOf(p.name) || p.name;
+  const d = (DB.people || []).find(function(x){ return String(x.id) === key; });
+  return d ? (firstNameOf(d.name) || d.name) : key;
+}
+function leadHistoryLine(h){
+  const at = h && h.at ? leadFuWhen(Date.parse(h.at), true) : '';
+  let txt = '';
+  if (!h) return '';
+  if (h.kind === 'assign') txt = 'من ' + (personNameOf(h.from_person) || '—') + ' إلى ' + (personNameOf(h.to_person) || '—');
+  else if (h.kind === 'status') txt = 'الحالة: ' + String(h.status || '');
+  else if (h.kind === 'feedback') txt = String(h.outcome || 'فيدباك') + (h.note ? ' — ' + h.note : '');
+  else txt = String(h.kind || '');
+  return '<div class="lh-r"><b>' + esc(txt) + '</b><i>' + esc(at) + (h.actor ? ' · ' + esc(personNameOf(h.actor)) : '') + '</i></div>';
+}
+async function leadHistoryOpen(id, box){
+  if (!box) return;
+  const body = box.querySelector('.lh-body');
+  if (box.dataset.done === '1') return;
+  box.dataset.done = '1';
+  if (body) body.textContent = 'بجيب المسار…';
+  try {
+    const r = await SB.from('lead_history').select('*').eq('lead_id', String(id)).order('at', { ascending: false }).limit(20);
+    if (r && r.error) throw r.error;
+    const rows = (r && r.data) || [];
+    if (body) body.innerHTML = rows.length ? rows.map(leadHistoryLine).join('') : '<i>مفيش حركة متسجلة على الليد ده</i>';
+  } catch(e){
+    if (body) body.textContent = 'مش قادر أجيب المسار — ' + ((e && e.message) || 'مفيش اتصال');
+    box.dataset.done = '';
+  }
+}
+function leadHolderKey(l){ return l ? String(l.assigned_to || '') : ''; }
+function leadIsMine(l){
+  const k = myAssignKey();
+  return !!(k && leadHolderKey(l) === k);
+}
+function leadHolderName(l){
+  const k = leadHolderKey(l); if (!k) return '';
+  const p = (PROFILES || []).find(function(x){ return assignKeyOf(x) === k; });
+  if (p) return firstNameOf(p.name) || p.name;
+  const d = (DB.people || []).find(function(x){ return String(x.id) === k; });
+  return d ? (firstNameOf(d.name) || d.name) : '';
+}
+function assignablePeople(){
+  return (PROFILES || []).filter(function(p){ return p && p.active !== false && assignKeyOf(p); });
+}
+/* TWO TAPS FROM THE ROW: the button on the card opens this, the name closes it. */
+function openAssignSheet(leadId){
+  const l = (leadsState.rows || []).find(function(x){ return x && x.id === leadId; });
+  if (!l) return;
+  const old = $('#asgf'); if (old) old.remove();
+  const cur = leadHolderKey(l);
+  const m = document.createElement('div');
+  m.className = 'modal open'; m.id = 'asgf';
+  const rows = assignablePeople().map(function(p){
+    const k = assignKeyOf(p), on = (k === cur);
+    return '<button class="asg-row' + (on ? ' on' : '') + '" data-asg="' + esc(leadId) + '" data-k="' + esc(k) + '">' +
+      '<b>' + esc(p.name || p.username || '') + '</b>' +
+      '<i>' + esc(ROLE_LBL[p.role] || '') + '</i>' +
+      (on ? '<span class="asg-on">مسؤول دلوقتي</span>' : '') + '</button>';
+  }).join('');
+  m.innerHTML = '<div class="mcard">' +
+    '<div class="mhead"><b>الليد ده لمين؟</b><button class="ibtn sm" data-x="1">✕</button></div>' +
+    '<p class="mhint">' + esc(l.name || '') + (l.phone ? ' · ' + esc(phoneLtr(l.phone)) : '') + '</p>' +
+    (rows || '<div class="empty"><b>مفيش حسابات مربوطة بموظفين</b>الحساب لازم يكون ليه موظف مربوط قبل ما ينفع ناسندله ليد.</div>') +
+    '</div>';
+  document.body.appendChild(m);
+  m.addEventListener('click', function(e){
+    if (e.target.closest('[data-x]')){ m.remove(); return; }
+    const b = e.target.closest('[data-asg]');
+    if (!b) return;
+    const id = b.dataset.asg, k = b.dataset.k;
+    m.remove();
+    assignLead(id, k);
+  });
+}
+/* THE ROW MOVES THROUGH THE DATABASE FUNCTION, NOT THROUGH AN UPDATE. A direct write to assigned_to is
+   refused by the server now, and the function is what checks that the caller may move this lead at all.
+   Its three refusals are shown in his words, not as a raw policy message. */
+function leadRpcError(err){
+  const m = String((err && (err.message || err.details || err.hint)) || '');
+  if (/not_signed_in/.test(m)) return 'مش مسجل دخول — سجّل وارجع';
+  if (/unknown_assignee/.test(m)) return 'الموظف ده مش مربوط بحساب';
+  if (/not_your_lead/.test(m)) return 'الليد ده مش بتاعك — مينفعش تحوّله';
+  return 'مش قادر أحوّل — ' + (m || 'مفيش اتصال');
+}
+async function assignLead(id, key){
+  const l = (leadsState.rows || []).find(function(x){ return x && x.id === id; });
+  if (!l || !key) return;
+  const p = (PROFILES || []).find(function(x){ return assignKeyOf(x) === key; });
+  const nm = p ? (firstNameOf(p.name) || p.name) : 'حد تاني';
+  const wasMine = leadIsMine(l);
+  let r = null;
+  try { r = await SB.rpc('lead_transfer', { p_lead_ids: [String(id)], p_to: key }); }
+  catch(e){ r = { error: e }; }
+  if (r && r.error){ toast(leadRpcError(r.error)); return; }
+  l.assigned_to = key;
+  leadsRender();
+  if (!leadsSeeAll() && wasMine && !leadIsMine(l)) toast('اتحول لـ ' + nm + ' — خرج من قايمتك');
+  else if (!leadsCardOk(id, 'بقى على ' + nm + ' ✓')) toast('بقى على ' + nm);
+}
 /* the one string this app writes when a WhatsApp message was sent, named once so the card, the queue and
    the tap handler cannot drift apart */
 const WA_OUTCOME = 'اتبعت على واتساب';
@@ -11022,10 +11505,16 @@ const WA_OUTCOME = 'اتبعت على واتساب';
    number. This is a SOFT guard: past the cap the button says so and needs a second tap, and it never refuses.
    A hard stop on a day he genuinely wants to push would read as the office telling him no. */
 const LEAD_DAY_CAP = 20;
+/* THE MARK IS A PREFIX NOW. Feedback is written into the same column, so «اتبعت على واتساب · رد · قال هفكر»
+   is a row that was messaged AND answered; an exact match would stop counting it and the ٢٠ guard would let
+   a twenty-first message through. */
+function leadWasSentWA(l){
+  return !!l && String(l.contact_outcome || '').indexOf(WA_OUTCOME) === 0;
+}
 function leadsSentToday(){
   const t = waqCairoDay(Date.now());
   return (leadsState.rows || []).filter(function(l){
-    return l && l.contacted_at && String(l.contact_outcome || '') === WA_OUTCOME && waqCairoDay(l.contacted_at) === t;
+    return l && l.contacted_at && leadWasSentWA(l) && waqCairoDay(l.contacted_at) === t;
   }).length;
 }
 function leadConf(l){
@@ -11043,7 +11532,14 @@ function leadHay(l){
 }
 function leadsFiltered(){
   const q = String(leadsState.q || '').trim().toLowerCase();
-  return (leadsState.rows || []).filter(l => {
+  /* the server already narrows a plain staff account to its own rows; this repeats the same rule on the
+     client so the two can never disagree, and it is skipped when the account is not linked to a person —
+     filtering on an empty key would empty the screen and look like the leads were lost */
+  const seeAll = leadsSeeAll(), myKey = myAssignKey();
+  const narrow = !seeAll && !!myKey;
+  const out = (leadsState.rows || []).filter(l => {
+    if (narrow && String(l.assigned_to || '') !== myKey) return false;
+    if (leadsState.scope === 'mine' && !leadIsMine(l)) return false;
     if (q && leadHay(l).indexOf(q) < 0) return false;
     if (leadsState.pri && String(l.priority || '').toUpperCase() !== leadsState.pri) return false;
     if (leadsState.city && (l.city || '').trim() !== leadsState.city) return false;
@@ -11055,6 +11551,12 @@ function leadsFiltered(){
     else if (leadsState.trade && leadTradeKey(l) !== leadsState.trade) return false;
     return true;
   });
+  /* THE ONE THAT IS DUE COMES FIRST. A follow-up that has passed is the only row that cannot wait, so it is
+     lifted above the rest and the rest keep the order they came in. */
+  const due = out.filter(function(l){ return leadFuState(l).k === 'due'; })
+                 .sort(function(a, b){ return leadFuTs(a) - leadFuTs(b); });
+  if (!due.length) return out;
+  return due.concat(out.filter(function(l){ return leadFuState(l).k !== 'due'; }));
 }
 /* the page link, shown as itself so he can read it and not only tap a platform name */
 function leadPageURL(l){
@@ -11068,6 +11570,8 @@ function leadsFiltersHTML(){
   const chip = (k, v, label) => '<button class="lf' + (leadsState[k] === v ? ' on' : '') + '" data-lf="' + k + '" data-v="' + esc(v) + '">' + esc(label) + '</button>';
   const row = (label, inner) => '<div class="lf-row"><span class="lf-lab">' + label + '</span>' + inner + '</div>';
   let h = '';
+  /* only the two roles that can see the whole table get a tab that says so */
+  if (leadsSeeAll()) h += row('القائمة', chip('scope', '', 'الكل') + chip('scope', 'mine', 'أرقامي'));
   h += row('الأولوية', chip('pri', '', 'الكل') + ['A','B','C'].map(p => chip('pri', p, p)).join(''));
   h += row('المنطقة', chip('city', '', 'كل المناطق') + leadsCities().map(c => chip('city', c, c)).join(''));
   h += row('التواصل', chip('contact', '', 'الكل') + chip('contact', 'no', 'لسه متصلناش') + chip('contact', 'yes', 'اتصلنا'));
@@ -11148,7 +11652,7 @@ function leadWhatsAppHTML(l){
   /* SENT IS A STATE, NOT A MEMORY. Once the tap has been recorded the green button stops being a send
      button, because a second message to the same stranger is the exact thing he asked to stop. The way
      back is «ترجيع» on this same card, which clears the two fields and brings this link back. */
-  if (String((l && l.contact_outcome) || '') === WA_OUTCOME){
+  if (leadWasSentWA(l)){
     return box + '<div class="ld-wa off">اتبعت له على واتساب · لو ده غلط اضغط «ترجيع»</div>';
   }
   const href = 'https://wa.me/' + num.intl + '?text=' + encodeURIComponent(text);
@@ -11169,8 +11673,10 @@ function leadCardHTML(l){
   const pri = String(l.priority || '').toUpperCase();
   const tel = String(l.phone || '').replace(/[^0-9+]/g, '');
   const pg = leadPageURL(l);
+  const fbTxt = leadOutcomeText(l);
+  const fuLine = leadFuLine(l);
   const st = leadContacted(l)
-    ? '<span class="st">اتصلنا' + (l.contact_outcome ? ' · ' + esc(l.contact_outcome) : '') + '</span>'
+    ? '<span class="st">اتصلنا' + (fbTxt ? ' · ' + esc(fbTxt) : '') + '</span>'
     : '<span class="st">لسه متصلناش</span>';
   /* A WRONG MARK IS ONE TAP TO REVERSE, and the button sits on the chip it reverses so the thing he is
      looking at is the thing he can take back. It covers both marks — the WhatsApp tap and «كلّمت العميل»
@@ -11179,9 +11685,10 @@ function leadCardHTML(l){
     ? '<button data-waundo="' + esc(l.id) + '" style="background:transparent;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:3px 9px;font-size:11.5px;margin-inline-start:6px;cursor:pointer">ترجيع</button>'
     : '';
   return '<div class="ld-card" data-lead="' + esc(l.id) + '">' +
-    '<div class="ld-h"><div class="nm"><b>' + esc(l.name || '') + '</b><i>' + esc([leadTradeKey(l) ? l.business_type : (String(l.business_type || '').trim() ? 'غير مصنّف · ' + l.business_type : ''), l.city].filter(Boolean).join(' · ')) + '</i></div>' +
+    '<div class="ld-h">' + leadStateChip(l) + '<div class="nm"><b>' + esc(l.name || '') + '</b><i>' + esc([leadTradeKey(l) ? l.business_type : (String(l.business_type || '').trim() ? 'غير مصنّف · ' + l.business_type : ''), l.city].filter(Boolean).join(' · ')) + '</i></div>' +
     (pri ? '<span class="ld-pri ' + esc(pri) + '">' + esc(pri) + '</span>' : '') + '</div>' +
-    (tel ? '<a class="ld-call" href="tel:' + esc(tel) + '">اتصل · ' + esc(l.phone || '') + '</a>' : '<div class="ld-call" style="background:transparent;border:1px solid var(--line);color:var(--tx)">مفيش رقم</div>') +
+    '<div class="ld-fu ' + esc(fuLine.cls) + '" data-lfu="' + esc(l.id) + '">' + esc(fuLine.text) + '</div>' +
+    (tel ? '<a class="ld-call" href="tel:' + esc(tel) + '">اتصل · ' + esc(phoneLtr(l.phone)) + '</a>' : '<div class="ld-call" style="background:transparent;border:1px solid var(--line);color:var(--tx)">مفيش رقم</div>') +
     '<div class="ld-acts">' +
       (tel ? '<button class="cp" data-cp="' + esc(l.id) + '">انسخ الرقم</button>' : '') +
       (pg ? '<a class="ld-page" href="' + esc(pg) + '" target="_blank" rel="noopener">' + esc(leadPageLabel(pg)) + '</a>'
@@ -11201,8 +11708,11 @@ function leadCardHTML(l){
         (l.page_strength ? '<div style="font-size:13px;line-height:1.6;opacity:.9;margin:4px 0">' + esc(l.page_strength) + '</div>' : '') +
         (l.opportunity_note ? '<p class="ld-note" style="font-size:13px;line-height:1.6;opacity:.9">' + esc(l.opportunity_note) + '</p>' : '') +
       '</details>' : '') +
+    '<details class="ld-lh" data-lh="' + esc(l.id) + '"><summary style="cursor:pointer;font-size:12px;opacity:.75;margin:4px 0">مسار الليد</summary><div class="lh-body" style="font-size:12px;line-height:1.75;opacity:.9"></div></details>' +
     '<div class="ld-state">' + st + undo +
-      '<button data-lm="mine" data-id="' + esc(l.id) + '">خده ليّا</button>' +
+      '<button class="ld-fb" data-lfb="' + esc(l.id) + '">' + (fbTxt ? 'عدّل الفيدباك' : 'فيدباك') + '</button>' +
+      '<button class="ld-asg" data-lasg="' + esc(l.id) + '">' +
+        (leadHolderName(l) ? 'مسؤول: ' + esc(leadHolderName(l)) : 'اسنده لحد') + '</button>' +
       '<button data-lm="called" data-id="' + esc(l.id) + '">كلّمت العميل</button>' +
       /* A LEAD HE DOES NOT WANT HAS TO BE REMOVABLE. There is no delete anywhere in the app, so a test
          row and a wrong import both sit in his list for ever. Only the two roles that can change the
@@ -11215,17 +11725,43 @@ function leadCardHTML(l){
         ? '<button data-ldel="' + esc(l.id) + '" style="color:#ff9b91">امسح</button>' : '') +
     '</div></div>';
 }
+/* a staff account never reads a total it cannot see, and both renderers read this one line so a repaint
+   cannot put «N من M» back on a screen that must not show it */
+function leadsCountText(n){
+  const all = (leadsState.rows || []).length;
+  return (leadsSeeAll() ? n + ' من ' + all : n + ' رقم ليك') +
+    ' · اتبعت النهاردة ' + leadsSentToday() + ' / ' + LEAD_DAY_CAP;
+}
 function leadsRender(){
   const list = $('#ld-list'); if (!list) return;
   const rows = leadsFiltered();
   const all = leadsState.rows || [];
   const c = $('#ld-count');
-  if (c) c.textContent = rows.length + ' من ' + all.length + ' · اتبعت النهاردة ' + leadsSentToday() + ' / ' + LEAD_DAY_CAP;
+  if (c) c.textContent = leadsCountText(rows.length);
   const f = $('#ld-filters'); if (f) f.innerHTML = leadsFiltersHTML();
   if (!leadsState.rows) { list.innerHTML = '<div class="empty"><b>بجيب الليدز…</b></div>'; return; }
-  if (!all.length) { list.innerHTML = '<div class="empty"><b>مفيش ليدز في الجدول</b>لما يترفعوا هتظهر كروت هنا.</div>'; return; }
-  if (!rows.length) { list.innerHTML = '<div class="empty"><b>مفيش حد بالبحث أو الفلاتر دي</b>جرّب كلمة تانية، أو شيل فلتر.</div>'; return; }
-  list.innerHTML = rows.map(leadCardHTML).join('');
+  /* AN EMPTY SCREEN HAS TO SAY WHY IT IS EMPTY. An unassigned lead is invisible to everyone but him and أنس,
+     so a staff account with nothing handed to it yet is the normal state of a fresh account, not a fault —
+     and «مفيش ليدز في الجدول» would have told him his table was empty when it is full. The staff message
+     comes first because it is true whether the server sent nothing or sent rows the client then narrowed. */
+  if (!rows.length) {
+    const anyFilter = !!(String(leadsState.q || '').trim() || leadsState.pri || leadsState.city ||
+      leadsState.contact || leadsState.trade || leadsState.scope);
+    /* AN EMPTY SCREEN MUST NOT SAY THE DATA IS GONE. A manager who is not محمد or أنس gets zero rows from
+       the server while the table holds hundreds, so «مفيش ليدز في الجدول» was a lie told to a manager. The
+       client cannot know the table's size, so it never claims it: the only true sentence is that nothing is
+       assigned to this person yet. */
+    if (!anyFilter){
+      list.innerHTML = '<div class="empty"><b>مفيش أرقام مسندة ليك</b>الليدز اللي مش متسندة لحد بتظهر لمحمد وأنس بس. أول ما رقم يتسندلك هتلاقيه هنا.</div>';
+    } else {
+      list.innerHTML = '<div class="empty"><b>مفيش حد بالبحث أو الفلاتر دي</b>جرّب كلمة تانية، أو شيل فلتر.</div>';
+    }
+    return;
+  }
+  const page = rows.slice(0, leadsState.shown || LEAD_PAGE);
+  const left = rows.length - page.length;
+  list.innerHTML = leadNotifBarHTML() + page.map(leadCardHTML).join('') +
+    (left > 0 ? '<button class="ld-more" data-lmore="1">وريهم ' + Math.min(left, LEAD_PAGE) + ' كمان · فاضل ' + left + '</button>' : '');
 }
 /* THE TRAINING LIBRARY. It used to be a section of the department board, drawn inline from training_items and
    training_assignments. The board is gone, so it gets a door of its own and the same two lists, same wording,
@@ -11272,7 +11808,8 @@ async function openLeads(){
     const cl = document.getElementById('ld-close');
     if (cl) top.insertBefore(b, cl); else top.appendChild(b);
   }
-  if (!leadsState.rows){ await loadLeads(); leadsRender(); }
+  if (!leadsState.rows){ await loadLeads(); await loadLeadNotifs(); leadsRender(); }
+  else if (!LEAD_NOTIFS.length) { await loadLeadNotifs(); leadsRender(); }
 }
 function closeLeads(){
   layerClose($('#leads'), 'leads');
@@ -11453,6 +11990,24 @@ async function leadDelete(id){
     toast('اتمسح');
   } finally { leadsState.busy = false; }
 }
+/* THE CONFIRMATION LIVES ON THE CARD, NOT OVER THE LIST. A pill floating over the next card reads as a
+   control; a line inside the card that was just changed reads as its state. Errors keep the toast, because
+   they have to be loud. */
+function leadsCardOk(id, msg){
+  const list = $('#ld-list'); if (!list) return false;
+  const card = list.querySelector('.ld-card[data-lead="' + String(id).replace(/"/g, '') + '"]');
+  if (!card) return false;
+  let n = card.querySelector('.ld-ok-note');
+  if (!n){
+    n = document.createElement('div'); n.className = 'ld-ok-note';
+    n.style.cssText = 'font-size:11.5px;color:#7ee2a8;line-height:1.55;margin:5px 0 0;transition:opacity .35s';
+    card.appendChild(n);
+  }
+  n.textContent = msg; n.style.opacity = '1';
+  clearTimeout(n._h);
+  n._h = setTimeout(function(){ n.style.opacity = '0'; }, 1600);
+  return true;
+}
 async function leadPatch(id, patch){
   if (leadsState.busy) return;
   leadsState.busy = true;
@@ -11462,7 +12017,7 @@ async function leadPatch(id, patch){
     const l = (leadsState.rows || []).find(x => x.id === id);
     if (l) Object.assign(l, patch);
     leadsRender();
-    toast('اتحفظ');
+    if (!leadsCardOk(id, 'اتحفظ ✓')) toast('اتحفظ ✓');
   } finally { leadsState.busy = false; }
 }
 /* ===== WHAT A WHATSAPP TAP MEANS, IN ONE PLACE =====
@@ -11481,9 +12036,16 @@ async function leadMarkWhatsApp(id, opts){
   const l = (leadsState.rows || []).find(function(x){ return x && x.id === id; });
   if (!l || LEAD_WA_BUSY[id]) return false;
   const before = { contacted_at: l.contacted_at || null, contact_outcome: l.contact_outcome || null };
-  const patch = undo
-    ? { contacted_at: null, contact_outcome: null }
-    : { contacted_at: new Date().toISOString(), contact_outcome: WA_OUTCOME };
+  /* undo takes back the whatsapp mark and nothing else: feedback written after the send stays on the row,
+     and a row whose only content was the mark still ends up empty, exactly as before */
+  let patch;
+  if (undo){
+    const oc = String(l.contact_outcome || '');
+    const keep = oc.indexOf(WA_OUTCOME) === 0 ? oc.slice(WA_OUTCOME.length).replace(/^\s*·\s*/, '').trim() : oc.trim();
+    patch = { contacted_at: keep ? (l.contacted_at || null) : null, contact_outcome: keep || null };
+  } else {
+    patch = { contacted_at: new Date().toISOString(), contact_outcome: WA_OUTCOME };
+  }
   LEAD_WA_BUSY[id] = true;
   Object.assign(l, patch);
   leadsRepaintCard(l);
@@ -11506,7 +12068,7 @@ async function leadMarkWhatsApp(id, opts){
    excludes the row, or the card is not on screen, the list is drawn again so the count tells the truth. */
 function leadsRepaintCard(l){
   const list = $('#ld-list'); if (!list || !l) return;
-  const c = $('#ld-count'); if (c) c.textContent = leadsFiltered().length + ' من ' + (leadsState.rows || []).length;
+  const c = $('#ld-count'); if (c) c.textContent = leadsCountText(leadsFiltered().length);
   const still = leadsFiltered().some(function(x){ return x && x.id === l.id; });
   const card = list.querySelector('.ld-card[data-lead="' + String(l.id).replace(/"/g, '') + '"]');
   if (!still || !card){ leadsRender(); return; }
@@ -11530,6 +12092,9 @@ function leadsCardNote(id, msg){
 function meEmployeeId(){
   const u = ME();
   if (!u) return null;
+  /* the session row calls it personId; the old employeeId spelling was never on it, so every call fell
+     through to a name match and an account whose name is not in the office roster got null */
+  if (u.personId) return u.personId;
   if (u.employeeId) return u.employeeId;
   const p = (DB.people || []).find(x => x.name && u.name && x.name === u.name);
   return p ? p.id : null;
@@ -12172,6 +12737,17 @@ async function shareChatFile(id){
      not raise the bell, or the badge counts acknowledgements as unanswered work — which is how it reached 60. */
   const unread = () => list.filter(n => !n.read && n.kind !== 'ack').length;
   const muted = () => { try { return localStorage.getItem(MUTE) === '1'; } catch(e){ return false; } };
+  /* «النوتيفيكيشن الرسائل تظهر في الاول»: a message waiting for him outranks a finished task or a delivery,
+     because a person is waiting on the other end. The order inside each group stays newest first, and the
+     sort is stable, so nothing else about the list moves. */
+  function notifSort(rows){
+    const rank = function(n){ return (n && n.kind === 'message') ? 0 : 1; };
+    return (rows || []).slice().sort(function(a, b){
+      const d = rank(a) - rank(b);
+      if (d) return d;
+      return (Number(b && b.ts) || 0) - (Number(a && a.ts) || 0);
+    });
+  }
   const KIND = { finished: { icon: '✔', tag: 'خلّص' }, delivery: { icon: '▣', tag: 'تسليم' },
                  alert: { icon: '⚠', tag: 'تنبيه' }, message: { icon: '💬', tag: 'رسالة' },
                  ack: { icon: '✓', tag: 'وصلت' } };
@@ -12485,7 +13061,8 @@ async function shareChatFile(id){
     h += '<div class="nt-tools"><button class="nt-chip" data-ntact="trypush">جرّب الإشعار</button><button class="nt-chip" data-ntact="try" data-k="finished">جرّب صوت «خلّص»</button><button class="nt-chip" data-ntact="try" data-k="delivery">جرّب صوت «تسليم»</button>' +
          '<button class="nt-chip' + (muted() ? ' on' : '') + '" data-ntact="mute">' + (muted() ? 'الصوت مقفول' : 'الصوت شغّال') + '</button>' +
          '<button class="nt-chip" data-ntact="readall">علّم الكل مقروء</button></div>';
-    h += list.length ? list.map(n => '<div class="nt-row' + (n.read ? '' : ' unread') + '" data-ntid="' + E(n.id) + '"><div class="nt-ic ' + n.kind + '">' + (KIND[n.kind] || KIND.finished).icon + '</div>' +
+    const ordered = notifSort(list);
+    h += ordered.length ? ordered.map(n => '<div class="nt-row' + (n.read ? '' : ' unread') + '" data-ntid="' + E(n.id) + '"><div class="nt-ic ' + n.kind + '">' + (KIND[n.kind] || KIND.finished).icon + '</div>' +
       '<div class="nt-tx"><b>' + E(n.title) + '</b><span>' + E(n.sub) + '</span><small>' + E(whenLabel(n.ts)) + '</small></div></div>').join('')
       : '<div class="nt-empty">مفيش تنبيهات لسه. هيظهر هنا لما موظف يخلّص شغل أو يوصل تسليم جديد وانت فاتح التطبيق. التنبيهات اللي فاتت وانت مقفل التطبيق مش بتظهر هنا لسه.</div>';
     $('#nt-body').innerHTML = h;
@@ -13250,12 +13827,12 @@ $('#leads').addEventListener('click', e => {
     if (!num){ toast('مفيش رقم على الليد ده'); return; }
     try {
       if (navigator.clipboard && navigator.clipboard.writeText){
-        navigator.clipboard.writeText(num).then(function(){ toast('الرقم اتنسخ: ' + num); },
-          function(){ toast('مش قادر أنسخ — الرقم ' + num); });
+        navigator.clipboard.writeText(num).then(function(){ toast('الرقم اتنسخ: ' + phoneLtr(num)); },
+          function(){ toast('مش قادر أنسخ — الرقم ' + phoneLtr(num)); });
         return;
       }
     } catch(err){}
-    toast('الرقم: ' + num);
+    toast('الرقم: ' + phoneLtr(num));
     return;
   }
   /* THE TAP ON «ابعت على واتساب» IS THE RECORD. The link opens WhatsApp by itself; this only starts the
@@ -13278,6 +13855,38 @@ $('#leads').addEventListener('click', e => {
   if (ta){ leadsState.tradeAll = !leadsState.tradeAll; leadsRender(); return; }
   const f = e.target.closest('[data-lf]');
   if (f){ leadsState[f.dataset.lf] = f.dataset.v || ''; leadsRender(); return; }
+  if (e.target.closest('[data-nbx]')){
+    /* THE DISMISS IS THE READ. seen_at is stamped on the tap, not on render, so a notification he never
+       looked at is still waiting for him next time. The write is fired and not awaited: hiding the bar must
+       not wait on the network, and a refused write only means it comes back. */
+    const gone = (LEAD_NOTIFS || []).slice();
+    gone.forEach(function(n){
+      LEAD_NOTIFS_HIDDEN[n.id] = 1;
+      try {
+        const pr = SB.from('lead_notifications').update({ seen_at: new Date().toISOString() }).eq('id', n.id);
+        if (pr && pr.then) pr.then(function(){}, function(){});
+      } catch(err){}
+    });
+    LEAD_NOTIFS = []; leadsRender(); return;
+  }
+  if (e.target.closest('[data-lmore]')){
+    /* THE TAP HAPPENS AT THE BOTTOM OF THE LIST, SO THE LIST MUST STAY THERE. The page is rebuilt, which puts
+       the scroll back at the top, so the scrollable ancestor's offset is taken before and put back after. */
+    const sc = (function(el){ while (el && el !== document.body){ if (el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el; el = el.parentElement; } return null; })(e.target.closest('[data-lmore]'));
+    const keep = sc ? sc.scrollTop : 0;
+    leadsState.shown = (leadsState.shown || LEAD_PAGE) + LEAD_PAGE;
+    leadsRender();
+    if (sc && keep) sc.scrollTop = keep;
+    return;
+  }
+  const lhb = e.target.closest('[data-lh]');
+  if (lhb && e.target.tagName === 'SUMMARY'){ setTimeout(function(){ leadHistoryOpen(lhb.dataset.lh, lhb); }, 0); return; }
+  const fub = e.target.closest('[data-lfu]');
+  if (fub){ leadFollowSheet(fub.dataset.lfu); return; }
+  const fbb = e.target.closest('[data-lfb]');
+  if (fbb){ leadFeedbackSheet(fbb.dataset.lfb); return; }
+  const asg = e.target.closest('[data-lasg]');
+  if (asg){ openAssignSheet(asg.dataset.lasg); return; }
   const m = e.target.closest('[data-lm]');
   if (m){
     const id = m.dataset.id;
@@ -14737,6 +15346,40 @@ window.__app = {
 <style>
 #btn-bell{position:relative}
 #bell-n{position:absolute;top:-4px;inset-inline-end:-4px;min-width:18px;height:18px;border-radius:9px;padding:0 4px;background:#e2564a;color:#fff;font-size:10.5px;font-weight:800;display:none;place-items:center}
+.ld-more{display:block;width:100%;font:inherit;font-size:13px;font-weight:700;color:#e6b64c;background:rgba(230,182,76,.1);border:1px solid rgba(230,182,76,.45);border-radius:12px;padding:13px;margin:6px 0 14px;cursor:pointer}
+.lh-r{display:flex;flex-direction:column;border-inline-start:2px solid rgba(255,255,255,.12);padding-inline-start:8px;margin:0 0 6px}
+.lh-r b{font-weight:600;font-size:12px}
+.lh-r i{font-style:normal;font-size:10.5px;opacity:.6}
+.ld-nb{background:rgba(224,112,95,.1);border:1px solid rgba(224,112,95,.45);border-radius:12px;padding:9px 11px;margin:0 0 10px}
+.ld-nb-h{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.ld-nb-h b{flex:1;font-size:12.5px;color:#ffb3a8}
+.ld-nb-h button{background:transparent;border:0;color:#ffb3a8;font-size:14px;padding:0 2px;cursor:pointer}
+.ld-nb-r{font-size:12px;color:#e6d2cf;line-height:1.6}
+.ld-fu{font-size:11.5px;margin:6px 0 2px;padding:5px 9px;border-radius:9px;border:1px dashed rgba(255,255,255,.16);color:#9fb3c9;cursor:pointer}
+.ld-fu.due{border-style:solid;border-color:rgba(224,112,95,.55);background:rgba(224,112,95,.12);color:#ffb3a8;font-weight:700}
+.ld-fu.today{border-style:solid;border-color:rgba(230,182,76,.5);background:rgba(230,182,76,.1);color:#e6b64c;font-weight:700}
+.ld-fu.later{color:#c9d6e6}
+.ld-fb{font:inherit;font-size:12px;border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:9px;padding:6px 10px;cursor:pointer}
+.fb-chips{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 4px}
+.fb-chip{font:inherit;font-size:12.5px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--tx);border-radius:999px;padding:7px 13px;cursor:pointer}
+.fb-chip.on{border-color:rgba(230,182,76,.6);background:rgba(230,182,76,.15);color:#e6b64c;font-weight:700}
+#fbf textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;color:var(--tx);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;padding:10px;margin:6px 0 8px;resize:vertical}
+.fb-hint{font-size:11.5px;color:#ffb3a8;margin:0 0 8px}
+.fb-save{width:100%;font:inherit;font-size:14px;font-weight:700;border:0;border-radius:12px;padding:12px;background:#e6b64c;color:#10233d;cursor:pointer}
+.fb-save[disabled]{opacity:.45}
+.ld-asg{font:inherit;font-size:12px;border:1px solid rgba(230,182,76,.45);background:rgba(230,182,76,.12);color:#e6b64c;border-radius:9px;padding:6px 10px;cursor:pointer}
+#asgf .mcard{max-height:80vh;overflow:auto}
+.asg-row{display:flex;align-items:center;gap:8px;width:100%;text-align:start;font:inherit;color:var(--tx);background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin:0 0 8px;cursor:pointer}
+.asg-row b{font-size:14px;font-weight:700}
+.asg-row i{font-style:normal;font-size:11px;opacity:.65}
+.asg-row.on{border-color:rgba(230,182,76,.55);background:rgba(230,182,76,.1)}
+.asg-on{margin-inline-start:auto;font-size:10.5px;color:#e6b64c;font-weight:700}
+.ld-st{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:3px 9px;margin-inline-end:6px;vertical-align:middle;white-space:nowrap}
+.ld-st.fresh{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#c9d6e6}
+.ld-st.sent{background:rgba(230,182,76,.14);border:1px solid rgba(230,182,76,.45);color:#e6b64c}
+.ld-st.replied{background:rgba(47,191,113,.14);border:1px solid rgba(47,191,113,.45);color:#7ee2a8}
+.ld-st.rejected{background:rgba(224,112,95,.14);border:1px solid rgba(224,112,95,.45);color:#ffb3a8}
+.ld-st.acted{background:rgba(79,141,240,.14);border:1px solid rgba(79,141,240,.45);color:#a8c6ff}
 #nt-banner{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 58px);z-index:45;display:flex;gap:10px;align-items:center;padding:11px 12px;border-radius:16px;
   background:rgba(11,28,50,.97);border:1px solid rgba(230,182,76,.5);box-shadow:0 12px 30px rgba(0,0,0,.5);transform:translateY(-140%);opacity:0;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .28s;pointer-events:none}
 #nt-banner.show{transform:none;opacity:1;pointer-events:auto}
