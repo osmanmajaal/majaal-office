@@ -924,10 +924,10 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script src="supabase.js?v=mj-20261216-1300-v6cast78"></script>
-<script src="sync-core.js?v=mj-20261216-1300-v6cast78"></script>
-<script src="v5-core.js?v=mj-20261216-1300-v6cast78"></script>
-<script src="v5-ui.js?v=mj-20261216-1300-v6cast78"></script>
+<script src="supabase.js?v=mj-20261216-1400-v6cast79"></script>
+<script src="sync-core.js?v=mj-20261216-1400-v6cast79"></script>
+<script src="v5-core.js?v=mj-20261216-1400-v6cast79"></script>
+<script src="v5-ui.js?v=mj-20261216-1400-v6cast79"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -1030,7 +1030,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261216-1300-v6cast78">
+<link rel="stylesheet" href="v5.css?v=mj-20261216-1400-v6cast79">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1628,7 +1628,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-1300-v6cast78';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-1400-v6cast79';   /* the id this page carries; version.json must match it */
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
@@ -5055,6 +5055,23 @@ const PRESETS = {
      desks. It is off to the east on purpose: the reception desk and its sign hood sit dead centre on the
      south side, and a lens behind them sees the back of the hood instead of the room.
      Same numbers in portrait and landscape: the view is the room's, not the screen's. */
+  /* ONE SOURCE OF TRUTH FOR THE OVERVIEW NUMBERS. The first frame of the app has to be exactly the
+     frame the «المكتب» tab and «رجّع الكاميرا» produce, so both read the same function. It exists
+     because init used to set its own aerial fit — 7.0 half-width at portrait aspect is 25.87 m, which
+     reads as a plan of the room rather than a room — while the preset's own comment said the first
+     frame should be a person who has just walked in. Init now uses these numbers too. */
+  overviewParams(){
+    return isPortrait()
+      ? { t: new THREE.Vector3(3.0, 1.0, -2.0), r: 12.4, th: 1.1006, ph: 1.21 }
+      : { t: new THREE.Vector3(3.0, 1.0, -2.0), r: 13.7, th: 1.1006, ph: 1.5255 };
+  },
+  /* the same frame with no fly-in, for the first paint: nothing should be seen settling on load */
+  jumpOverview(){
+    const q = PRESETS.overviewParams();
+    camAnim = null; camVel.th = 0; camVel.ph = 0;
+    camState.target.copy(q.t); camState.radius = q.r; camState.theta = q.th; camState.phi = q.ph;
+    applyCam();
+  },
   overview(){
     /* A TALL FRAME AND A WIDE ONE ARE NOT THE SAME PICTURE. At 390x844 the fov (62 vertical, 50 landscape)
        is only about 31° across, so the standing lens at radius 13.7 puts a third of the phone screen into
@@ -5068,8 +5085,8 @@ const PRESETS = {
        seven points of the canvas. Radius and aim height were measured too and buy 13 and 15 px, which
        is not worth a build slot. Past about phi 1.05 the desks start to read as a plan rather than a
        room — that part is judgement, not measurement, and it is why the change stops at 1.21. */
-    if (isPortrait()) flyTo(new THREE.Vector3(3.0, 1.0, -2.0), 12.4, 1.1006, 1.21);
-    else flyTo(new THREE.Vector3(3.0, 1.0, -2.0), 13.7, 1.1006, 1.5255);
+    const q = PRESETS.overviewParams();
+    flyTo(q.t, q.r, q.th, q.ph);
   },
   map(){ flyTo(new THREE.Vector3(0, 0.1, 0), fitRadius(isPortrait() ? 13.5 : 15.5), isPortrait() ? Math.PI / 2 : 0, 0.1); }
 };
@@ -5947,7 +5964,12 @@ function menuGo(k){
     else if (k === 'training') openTraining();
     return;
   }
-  if (it.go === 'office'){ closeDrawer(); closeSheet(); setNav('office'); try { PRESETS.overview(); } catch(e){} return; }
+  if (it.go === 'office'){
+    const already = !!document.querySelector('#bottomnav .nav.on[data-nav="office"]');
+    closeDrawer(); closeSheet(); setNav('office');
+    if (!already){ try { PRESETS.overview(); } catch(e){} }
+    return;
+  }
   if (it.go === 'map'){ closeDrawer(); closeSheet(); setNav('map'); try { PRESETS.map(); } catch(e){} return; }
 }
 
@@ -11710,7 +11732,13 @@ $$('#bottomnav .nav').forEach(b => {
   b.addEventListener('click', () => {
     const n = b.dataset.nav;
     closeSheet(); closeDrawer();
-    if (n === 'office'){ setNav('office'); PRESETS.overview(); }
+    /* ONLY WHEN HE IS ARRIVING. Tapping the tab of the screen he is already on used to re-apply the
+       overview and pull the camera back from wherever he had flown to, every time. */
+    if (n === 'office'){
+      const already = !!document.querySelector('#bottomnav .nav.on[data-nav="office"]');
+      setNav('office');
+      if (!already){ try { PRESETS.overview(); } catch(e){} }
+    }
     if (n === 'map'){ setNav('map'); PRESETS.map(); }
     if (n === 'library'){ setNav('library'); openLibrary('all'); }
     if (n === 'client'){ setNav(null); closeSheet(); openIntake(null); }
@@ -12015,10 +12043,20 @@ placeAll();
 refreshDeliveryRoom();
 window.delivRefreshUI = () => renderDrawer();
 fitCamera();
-camState.radius = fitRadius(isPortrait() ? 7.0 : 8.8);
-camState.target.set(0.6, 0.35, 0.6);
-camState.theta = 0.40; camState.phi = 0.82;
-applyCam();
+/* THE FIRST FRAME IS THE ROOM, NOT A PLAN OF IT. This used to be an aerial fit of its own — 7.0 units
+   of half-width divided by tan(fov/2) times the portrait aspect, which is 25.87 m at 412×915 — while
+   PRESETS.overview() carried a comment saying the first frame should be a person who has just walked in
+   and not a map from above. The preset was wired to the office tab, the drawer, the reset button and
+   leaveZone, and never to init, so the app opened on the framing that comment was written to replace.
+   The aerial stays as the fallback, because a throw here must not leave the camera at 24 units with no
+   target. */
+try { PRESETS.jumpOverview(); }
+catch(e){
+  camState.radius = fitRadius(isPortrait() ? 7.0 : 8.8);
+  camState.target.set(0.6, 0.35, 0.6);
+  camState.theta = 0.40; camState.phi = 0.82;
+  applyCam();
+}
 /* the first-run wizard is opened from afterAuth(), once the server has answered —
    never on a timer, which used to fire before the client list arrived. */
 
@@ -13060,8 +13098,8 @@ window.__app = {
 .vp-bad{color:#f1b36a;font-size:12.5px;line-height:1.8;margin:6px 0} .vp-note{font-size:11px;color:var(--warn);margin:6px 0 0} .vp-foot{font-size:10.5px;color:var(--mut);line-height:1.8;margin:12px 0 0}
 
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1300-v6cast78">
-<script src="mh-hire.js?v=mj-20261216-1300-v6cast78"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261216-1400-v6cast79">
+<script src="mh-hire.js?v=mj-20261216-1400-v6cast79"></script>
 
 
 
