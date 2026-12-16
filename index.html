@@ -1341,6 +1341,10 @@ function hexCss(n){ return '#' + ('000000' + n.toString(16)).slice(-6); }
 /* ---------- roles ---------- */
 const ROLES = {
   manager:    { label:'مدير الشركة',            short:'مدير الشركة',   color:0x2f6fb8, dept:'الإدارة' },
+  /* HIS OWN NAME FOR THE JOB. He said it at 11:20: «محمد سيستم برده هيطلع بشكله هو أكونت ادمن». The row's
+     role_key is accadmin and the map did not know it, so every surface printed nothing where his job goes.
+     This is his word, not an invented label. */
+  accadmin:   { label:'أكونت أدمن',             short:'أكونت أدمن',    color:0x7f8fa6, dept:'الإدارة' },
   hr:         { label:'HR — موارد بشرية',       short:'HR',            color:0x7b6cf6, dept:'الإدارة' },
   frontend:   { label:'مطور واجهات',            short:'فرونت',         color:0x5b8def, dept:'التطوير' },
   backend:    { label:'مطور باك إند',           short:'باك',           color:0x3f7fd6, dept:'التطوير' },
@@ -1673,7 +1677,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261216-0745-v6cast112';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261216-0815-v6cast113';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6882,6 +6886,11 @@ function viewTeam(){
   }).filter(p => !mine || p.id === mine);
   let h = '';
   h += '<div class="sec"><b>' + people.length + ' موظف</b><span>' + (mine ? 'حسابك' : 'كل الفريق') + '</span></div>';
+  /* HE WILL LOOK FOR «أضيف واحد» HERE, not in الإعدادات ← المستخدمين, which hosting needed minutes to find.
+     It is the SAME door: data-act="adduser" is the branch the drawer already routes to inviteFlow(), so there
+     is one invite flow in the app and not two. Adding a person to the room and giving them an account are
+     still different things; this button only does the account. */
+  h += '<button class="btn ghost" data-act="adduser" style="margin:0 0 10px">＋ ضيف حساب</button>';
   if (!people.length){
     h += '<div class="empty"><b>مفيش موظفين لسه</b>لما الفريق يتسجل، كل واحد بيظهر هنا بمكتبه وقسمه.</div>';
     return h;
@@ -8849,15 +8858,45 @@ async function inviteFlow(){
     row.style.outline = '2px solid #d8b25a';
     wrap.querySelector('#iv-form').style.display = '';
     out.innerHTML = '';
+    /* THE SECOND STEP HAS TO BE VISIBLE, NOT ONLY RENDERED. With five rows the card is already ~660px tall
+       and sits at the bottom of the screen, so the username field landed below the fold on a phone and the tap
+       looked like it did nothing at all. The list collapses to the one name he picked, with «تغيير» beside it,
+       so the form takes the space the list had. */
+    const listEl = wrap.querySelector('#iv-list');
+    if (listEl) listEl.style.display = 'none';
+    let pick = wrap.querySelector('#iv-pick');
+    if (!pick){
+      pick = document.createElement('div');
+      pick.id = 'iv-pick';
+      pick.style.cssText = 'display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;' +
+        'background:#131c29;margin-bottom:10px;font-size:13px;color:#eaf1f9';
+      const formEl = wrap.querySelector('#iv-form');
+      formEl.parentNode.insertBefore(pick, formEl);
+    }
+    pick.innerHTML = '<b style="flex:1">' + esc(chosen.name) + '</b>' +
+      '<button data-iv-change="1" style="background:transparent;border:1px solid rgba(255,255,255,.16);' +
+      'color:#9fb0c6;border-radius:9px;padding:5px 10px;font-size:12px;cursor:pointer">تغيير</button>';
+    pick.querySelector('[data-iv-change]').addEventListener('click', function(){
+      chosen = null;
+      const l2 = wrap.querySelector('#iv-list'); if (l2) l2.style.display = '';
+      const p2 = wrap.querySelector('#iv-pick'); if (p2) p2.remove();
+      wrap.querySelector('#iv-form').style.display = 'none';
+      wrap.querySelectorAll('.iv-row').forEach(function(r){ r.style.outline = ''; });
+      out.innerHTML = '';
+    });
     const u = wrap.querySelector('#iv-user');
     u.focus();
+    try { pick.scrollIntoView({ block: 'nearest' }); } catch(e){}
     u.oninput = () => { wrap.querySelector('#iv-mail').textContent = u.value.trim() ? u.value.trim().toLowerCase() + '@majaal.office' : ''; };
   }));
 
   wrap.querySelector('#iv-go').addEventListener('click', async () => {
     const uname = (wrap.querySelector('#iv-user').value || '').trim().toLowerCase();
     const btn = wrap.querySelector('#iv-go');
-    if (!chosen){ return; }
+    if (!chosen){
+      out.innerHTML = '<div style="color:#e0705f;font-size:12.5px">اختار الشخص الأول من القايمة.</div>';
+      return;
+    }
     if (!/^[a-z0-9._-]{3,32}$/.test(uname)){
       out.innerHTML = '<div style="color:#e0705f;font-size:12.5px">اسم المستخدم بحروف إنجليزي وأرقام، من 3 لـ 32 حرف.</div>';
       return;
@@ -8890,6 +8929,7 @@ async function inviteFlow(){
             'font-size:14.5px;font-weight:800;background:#d8b25a;color:#141a22">انسخ اللينك</button>' +
           '<div id="iv-copied" style="font-size:12px;color:#7fbf8a;min-height:16px;margin-top:6px"></div>' +
         '</div>';
+      try { out.scrollIntoView({ block: 'nearest' }); } catch(e){}
       const ta = out.querySelector('#iv-link');
       out.querySelector('#iv-copy').addEventListener('click', async () => {
         let ok = false;
