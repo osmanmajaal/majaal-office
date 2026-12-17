@@ -358,8 +358,16 @@
       if (_cast && _cast.indexOf(r.personId) >= 0) return 'bot';
       return 'human';
     };
-    const _humans = _rows.filter(r => kindOf(r) === 'human');
-    const _bots = _rows.filter(r => kindOf(r) === 'bot');
+    /* ---------- «وارد جديد»: THE TOP SECTION, AND IT IS THE WHOLE POINT ----------
+       He asked for it in his own words: a thread with a message from somebody else that he has not opened sits
+       alone at the top; the moment he opens it the badge goes and it drops to its own section — «حتى لو ما
+       ردتش». So membership here is unread>0 and nothing else, the read comes from message_reads when the thread
+       is opened, and a row is in exactly one list: this one OR its kind's section, never both.
+       AN EMPTY SECTION IS NOT DRAWN. A heading over nothing reads as a screen that lost his messages. */
+    const _fresh = _rows.filter(r => (r.unread || 0) > 0);
+    const _rest = _rows.filter(r => (r.unread || 0) <= 0);
+    const _humans = _rest.filter(r => kindOf(r) === 'human');
+    const _bots = _rest.filter(r => kindOf(r) === 'bot');
     /* AND THE SPLIT IS ONLY DRAWN IF THE KIND COLUMN ACTUALLY ARRIVED. If not one row carries a kind, the
        three-way rule would default every person to a human and draw an empty «موظفين المكتب» under a full
        «الفريق الحقيقي» — a wrong answer that looks authoritative. With no kind anywhere, the honest thing
@@ -388,9 +396,14 @@
         '<span class="go" aria-hidden="true"></span>';
       return seatHTML(r.personId, inner);
     };
+    if (_fresh.length){
+      out += '<div class="v5-sec fresh">وارد جديد<span class="ln"></span><span class="n">' + _fresh.length + '</span></div>';
+      out += '<div class="v5-rows fresh">' + _fresh.map(rowHTML).join('') + '</div>';
+    }
     if (!_humans.length || !_anyKind){
-      out += '<div class="v5-sec">كل المحادثات<span class="ln"></span><span class="n">' + ch.total + '</span></div>';
-      out += '<div class="v5-rows">' + _rows.map(rowHTML).join('') + '</div>';
+      out += '<div class="v5-sec">كل المحادثات<span class="ln"></span><span class="n">' + _rest.length + '</span></div>';
+      out += _rest.length ? ('<div class="v5-rows">' + _rest.map(rowHTML).join('') + '</div>')
+                          : '<div class="v5-note">مفيش محادثة تانية.</div>';
     } else {
       out += '<div class="v5-sec">الفريق الحقيقي<span class="ln"></span><span class="n">' + _humans.length + '</span></div>';
       out += '<div class="v5-rows">' + _humans.map(rowHTML).join('') + '</div>';

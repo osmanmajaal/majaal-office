@@ -48,6 +48,11 @@ body.v5-on #bottomnav{display:none}
 .v5-sec{font-size:12.5px; color:var(--mut); font-weight:600; margin:18px 2px 9px; display:flex; align-items:center; gap:8px}
 .v5-sec .n{color:var(--dim); font-weight:400}
 .v5-sec .ln{flex:1; height:1px; background:var(--line)}
+/* «وارد جديد» is the one section that is not just a divider: it carries the colour the rest of the app uses
+   for something that arrived and has not been opened. */
+.v5-sec.fresh{color:var(--gold); margin-top:12px}
+.v5-sec.fresh .n{color:var(--gold); opacity:.85}
+.v5-rows.fresh{border-color:rgba(217,174,105,.45)}
 
 /* ---- cards ---- */
 .v5-card{background:var(--navy2); border:1px solid var(--line); border-radius:var(--r); padding:14px}

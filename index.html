@@ -1898,7 +1898,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1330-v6cast153';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1345-v6cast154';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11182,6 +11182,9 @@ async function markRead(list){
     const r = await SB.from('message_reads').upsert(rows, { onConflict: 'message_id,person_id', ignoreDuplicates: true });
     if (r && r.error) throw srvErr(r.error, '');
     try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
+    /* «وارد جديد» is drawn from these rows, so the list has to be rebuilt on the mark itself — not on the next
+       visit to the screen. Opening a thread is the whole trigger he asked for. */
+    try { if (window.__V5) window.__V5.refresh(); } catch(e){}
   } catch(e){
     ids.forEach(function(id){ delete READS[String(id)]; });
   }
@@ -11775,7 +11778,16 @@ function openAssignSheet(leadId, bulkIds){
   const l = (leadsState.rows || []).find(function(x){ return x && x.id === leadId; });
   if (!bulk && !l) return;
   const old = $('#asgf'); if (old) old.remove();
-  const cur = leadHolderKey(l);
+  /* WHOSE LEAD IS IT? For one lead the answer is that lead's owner. For a selection it is only an answer if
+     every ticked lead has the SAME owner: marking «مسؤول دلوقتي» on منة because she holds the first of five
+     would be a wrong fact on four of them. Mixed owners get no mark and a line that says so. */
+  let cur = leadHolderKey(l), mixed = false;
+  if (bulk){
+    const keys = bulk.map(function(id){ const r = (leadsState.rows || []).find(function(x){ return x && String(x.id) === id; }); return leadHolderKey(r); });
+    const uniq = keys.filter(function(v, i, a){ return a.indexOf(v) === i; });
+    mixed = uniq.length > 1;
+    cur = mixed ? '\u0000mixed' : (uniq[0] || '');
+  }
   const m = document.createElement('div');
   m.className = 'modal open'; m.id = 'asgf';
   const rows = assignablePeople().map(function(p){
@@ -11787,7 +11799,7 @@ function openAssignSheet(leadId, bulkIds){
   }).join('');
   m.innerHTML = '<div class="mcard">' +
     '<div class="mhead"><b>' + (bulk ? (bulk.length + ' ليد لمين؟') : 'الليد ده لمين؟') + '</b><button class="ibtn sm" data-x="1">✕</button></div>' +
-    '<p class="mhint">' + (bulk ? (bulk.length === 2 ? 'الاتنين هيتحولوا مرة واحدة' : 'كلهم هيتحولوا مرة واحدة') : (esc(l.name || '') + (l.phone ? ' · ' + esc(phoneLtr(l.phone)) : ''))) + '</p>' +
+    '<p class="mhint">' + (bulk ? (mixed ? 'المتحددين ليهم مسؤولين مختلفين' : (bulk.length === 2 ? 'الاتنين هيتحولوا مرة واحدة' : 'كلهم هيتحولوا مرة واحدة')) : (esc(l.name || '') + (l.phone ? ' · ' + esc(phoneLtr(l.phone)) : ''))) + '</p>' +
     (rows || '<div class="empty"><b>مفيش حسابات مربوطة بموظفين</b>الحساب لازم يكون ليه موظف مربوط قبل ما ينفع ناسندله ليد.</div>') +
     '</div>';
   document.body.appendChild(m);
