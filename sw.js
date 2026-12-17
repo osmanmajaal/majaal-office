@@ -111,8 +111,21 @@ self.addEventListener('fetch', function(e){
   let u; try { u = new URL(req.url); } catch(x){ return; }
   if (u.origin !== self.location.origin) return;
   if (!isCastAsset(u)){
+    /* A NAVIGATION IS NEVER ANSWERED FROM A CACHE. The shell cache kept a copy of index.html and served it
+       whenever one navigation failed on a weak signal — which put a page from an older build on his phone while
+       version.json said the new one. An old page is not a degraded app, it is a wrong app: that is how a build
+       with no import map came back and killed the module. Offline now says it is offline. */
+    if (req.mode === 'navigate'){
+      e.respondWith((async function(){
+        try { return await fetch(req, { cache: 'no-store' }); }
+        catch(x){
+          return new Response('<meta charset="utf-8"><body style="background:#011633;color:#eaf1f9;font:16px system-ui;padding:24px;text-align:center">مفيش نت — افتح لما النت يرجع.</body>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+      })());
+      return;
+    }
     /* the shell: network first, cache only when the network fails */
-    if (req.mode === 'navigate' || SHELL_RE.test(u.pathname)){
+    if (SHELL_RE.test(u.pathname)){
       e.respondWith((async function(){
         try {
           /* NO HTTP CACHE ON THE SHELL. This was `fetch(req)`, which honours the browser's own cache — so a

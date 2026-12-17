@@ -147,12 +147,22 @@ castLoad.set('بنجهّز المكتب…');
 setTimeout(function(){ castLoad.set('slow'); }, 30000);
 (async function(){
   try {
-    const shim = await import('three');
+    /* NO BARE SPECIFIERS. `import('three')` needed an import map, and an import map is a second thing that has to
+       be present and parsed before this module runs — his phone came up with «Failed to resolve module specifier
+       "three"», which is exactly that map missing, and the whole cast went with it. Every path here is a real
+       URL, carrying the same ?v= this module itself was loaded with (read from import.meta.url), so a new build
+       fetches new files without anyone remembering to bump them. */
+    const BV = (function(){ try { return new URL(import.meta.url).search || ''; } catch(e){ return ''; } })();
+    /* THE SHIM IS IMPORTED WITH NO QUERY, AND THAT IS DELIBERATE. The three jsm loaders import it themselves as
+       '../../three-global-shim.js'; a ?v= here would make a SECOND module instance of the same file, the loaders
+       would read the unbound one, and every body would build from undefined classes. One URL, one instance. It
+       is a 4.8KB bridge that does not change between builds, so it does not need a bust. */
+    const shim = await import('./assets/three-global-shim.js');
     if (!shim.__bind()) throw new Error('THREE not available');
     const T = window.THREE;
-    const { GLTFLoader } = await import('./assets/jsm/loaders/GLTFLoader.js');
-    const { MeshoptDecoder } = await import('./assets/jsm/libs/meshopt_decoder.module.js');
-    const { clone: skClone } = await import('./assets/jsm/utils/SkeletonUtils.js');
+    const { GLTFLoader } = await import('./assets/jsm/loaders/GLTFLoader.js' + BV);
+    const { MeshoptDecoder } = await import('./assets/jsm/libs/meshopt_decoder.module.js' + BV);
+    const { clone: skClone } = await import('./assets/jsm/utils/SkeletonUtils.js' + BV);
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
     /* ===== THE MODELS DO NOT CHANGE WITH THE BUILD, SO THEIR URL MUST NOT EITHER =====
