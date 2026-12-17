@@ -466,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0215-v6cast208wa';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0225-v6cast208wa';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12045,6 +12045,7 @@ function leadsCssOnce(){
     '.lf-hint{opacity:.6;font-size:12px;padding:6px 2px}',
     '.ld2-note{display:block;font-size:12px;opacity:.72;margin-top:2px;line-height:1.5}',
     '.ld2-warn{display:inline-block;font-size:11px;margin-top:3px;padding:1px 7px;border-radius:8px;background:#fdecec;color:#a32121}',
+    '.ld2-tag{display:inline-block;font-size:11px;margin-top:3px;padding:1px 7px;border-radius:8px;background:rgba(255,255,255,.10);color:inherit;opacity:.8}',
     '.ls-pages{display:flex;flex-wrap:wrap;gap:8px}',
     '.ls-pg{display:inline-flex;flex-direction:column;gap:1px;padding:9px 12px;border-radius:12px;background:#eef4ff;color:#12386e;text-decoration:none;font-weight:700;font-size:13px;max-width:100%}',
     '.ls-pg i{font-style:normal;font-weight:400;font-size:11px;opacity:.65;direction:ltr;text-align:left;word-break:break-all}',
@@ -12412,6 +12413,21 @@ async function bulkAssign(ids, key){
   if (done >= list.length) toast('اتحول ' + list.length + ' لـ ' + nm);
   else toast('اتحول ' + done + ' من ' + list.length + ' لـ ' + nm + ' — الباقي مش بتاعك أو مش مربوط بحساب');
 }
+/* ===== إيه معنى «مفيش بيانات» =====
+   الليد من غير متابعين ومن غير صفحات ومن غير سطر تحليل: الكارت كان بيبان كامل وهو فاضي تماماً. */
+function leadNoData(l){
+  if (!l) return false;
+  const fol = Number(l.followers);
+  const hasFol = isFinite(fol) && fol > 0;
+  const hasPages = (Array.isArray(l.pages) && l.pages.length > 0) || !!String(l.facebook_url || '').trim() || !!String(l.instagram_url || '').trim();
+  const hasNote = !!String(l.note_short || l.note || '').trim();
+  return !hasFol && !hasPages && !hasNote;
+}
+/* صفحة مش متاحة أو محتاجة تسجيل دخول = مفيش صفحة، مش صفحة غلط */
+function leadPageDead(l){
+  const st = String((l && l.page_status) || '').trim().toLowerCase();
+  return st === 'unavailable' || st === 'login_required';
+}
 function leadCardHTML(l){
   /* THE CARD FROM OUTSIDE IS SIX THINGS. His words: name, number, who holds it, the priority badge, the state,
      and two buttons. Everything else — the analysis, the page links, the copy button, the follow-up line, the
@@ -12438,6 +12454,14 @@ function leadCardHTML(l){
         '<span class="ld2-ph">' + esc(String(l.phone || '').trim() || 'مفيش رقم') + '</span>' +
         (String(l.note_short || l.note || '').trim() ? '<span class="ld2-note">' + esc(String(l.note_short || l.note).trim()) + '</span>' : '') +
         (l.phone_on_page === false ? '<span class="ld2-warn">الرقم مش على صفحته</span>' : '') +
+        /* ===== الكارت لازم يقول الحقيقة قبل ما يتبعت لأى حد =====
+           ⚠ لو `name_match=false`: الصفحة المحفوظة مش صفحة النشاط ده (١٩ ليد دلوقتي) — غلط، مش ناقص.
+           «صفحة من غير بوستات»: عنده صفحة بس مفيش عليها ولا بوست — محمد بيبعت على أساس إن فيه شغل.
+           «مفيش بيانات لسه»: ٨٥٪ من الليدز من غير متابعين ولا صفحات — كارت فاضي كان بيبان كارت كامل.
+           `page_status` = unavailable / login_required مش ⚠: دي «مفيش صفحة»، مش «صفحة غلط». */
+        (l.name_match === false ? '<span class="ld2-warn">⚠ الصفحة مش صفحة النشاط ده</span>' : '') +
+        (l.name_match !== false && l.no_posts === true ? '<span class="ld2-tag">صفحة من غير بوستات</span>' : '') +
+        (leadNoData(l) ? '<span class="ld2-tag">مفيش بيانات لسه</span>' : '') +
         '<i>' + (holder ? 'مخصص لـ: ' + esc(holder) : 'مش مخصص لحد') + '</i></div>' +
       (pri ? '<span class="ld2-prib' + (pri === 'A' ? ' a' : '') + '">' + esc(pri) + '</span>' : '') +
       leadStateChip(l) + '</div>' +
@@ -13248,7 +13272,9 @@ function leadSheetPaint(l, body){
        بيقول «مفيش صفحة» ومش بيعمل حاجة. */
     const nf = function(v){ if (v === null || v === undefined || v === '') return null; const n = Number(v); return isFinite(n) ? n : null; };
     const urls = [];
-    (Array.isArray(l.pages) ? l.pages : []).concat([l.facebook_url, l.instagram_url]).forEach(function(u){
+    /* صفحة مش متاحة / محتاجة دخول مش صفحة: التاب بيعرض حالة «مفيش صفحة محفوظة» بالزرار. */
+    const deadPage = leadPageDead(l);
+    (deadPage ? [] : (Array.isArray(l.pages) ? l.pages : []).concat([l.facebook_url, l.instagram_url])).forEach(function(u){
       const v = String(u == null ? '' : u).trim();
       if (v && urls.indexOf(v) < 0) urls.push(v);
     });
