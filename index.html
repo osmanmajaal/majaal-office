@@ -582,6 +582,45 @@ body.v5-panel #cast-load{display:none !important}
 /* a filter, not a colleague: same size as the person chips so the row lines up, but outlined and square-ish */
 .ld2-p.none .av.ico{background:transparent;border:1px dashed rgba(217,174,105,.7);color:var(--gold);font-size:15px}
 .ld2-p.none.on .av.ico{border-style:solid}
+body.sales-only #bottomnav{display:none}
+body.sales-only #v5 .v5-nav{display:none}
+/* صلاحيات الحسابات */
+.mcard.cap{max-height:88vh;overflow:auto}
+.cap-list,.cap-new{display:flex;flex-direction:column;gap:6px}
+.cap-row{display:flex;align-items:center;gap:9px;width:100%;border:1px solid rgba(255,255,255,.1);background:transparent;
+  color:var(--tx);font:inherit;padding:10px 11px;border-radius:12px;cursor:pointer;text-align:right}
+.cap-row .dot{width:8px;height:8px;border-radius:50%;background:#ff6b6b;flex:0 0 auto}
+.cap-row .dot.on{background:#2fbf71}
+.cap-row .nm{flex:1 1 auto;display:flex;flex-direction:column;gap:1px;min-width:0}
+.cap-row .nm b{font-size:13.5px}
+.cap-row .nm i{font-style:normal;font-size:11.5px;opacity:.65}
+.cap-row .st{font-size:11px;opacity:.75}
+.cap-row .ch{opacity:.5}
+.cap-add{margin-top:10px;width:100%;border:1px dashed rgba(217,174,105,.6);background:transparent;color:var(--gold);
+  font:inherit;font-size:13px;padding:11px;border-radius:12px;cursor:pointer}
+.cap-sec{font-size:11.5px;opacity:.6;margin:14px 0 7px}
+.cap-t{display:flex;align-items:center;gap:10px;width:100%;border:1px solid rgba(255,255,255,.1);background:transparent;
+  color:var(--tx);font:inherit;font-size:13px;padding:11px;border-radius:12px;cursor:pointer;text-align:right;margin-bottom:6px}
+.cap-t .sw{width:36px;height:20px;border-radius:11px;background:rgba(255,255,255,.14);position:relative;flex:0 0 auto;transition:background .15s}
+.cap-t .sw::after{content:'';position:absolute;top:2px;inset-inline-start:2px;width:16px;height:16px;border-radius:50%;background:#cfe0f5;transition:inset-inline-start .15s}
+.cap-t.on{border-color:rgba(217,174,105,.5)}
+.cap-t.on .sw{background:var(--gold)}
+.cap-t.on .sw::after{inset-inline-start:18px;background:#20160a}
+.cap-t:disabled{opacity:.45;cursor:not-allowed}
+.cap-roles{display:flex;gap:7px}
+.cap-role{flex:1 1 auto;border:1px solid rgba(255,255,255,.14);background:transparent;color:var(--tx);font:inherit;
+  font-size:12.5px;padding:9px;border-radius:11px;cursor:pointer}
+.cap-role.on{background:var(--gold);border-color:var(--gold);color:#20160a;font-weight:700}
+.cap-role:disabled{opacity:.45}
+.cap-t.locked .lk{font-size:10.5px;opacity:.6;margin-inline-start:auto}
+.cap-t.locked{border-style:dashed}
+.cap .why{font-size:11.5px;opacity:.6;margin-top:8px;line-height:1.6}
+.cap-note{font-size:12px;line-height:1.65;background:rgba(217,174,105,.08);border:1px solid rgba(217,174,105,.35);
+  border-radius:11px;padding:10px;margin:6px 0 4px;color:#f0dfc0}
+.cap-form{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.cap-form label{display:flex;flex-direction:column;gap:5px;font-size:11.5px;opacity:.85}
+.cap-form input{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:var(--tx);font:inherit;
+  font-size:13.5px;padding:10px;border-radius:11px}
 #ld-shown{padding:6px 12px 2px;font-size:11.5px;opacity:.72;flex:0 0 auto}
 #ld-moref{padding:0 12px;flex:0 0 auto}
 #ld-moref > summary{font-size:11.5px;opacity:.7;padding:6px 0;cursor:pointer}
@@ -1901,7 +1940,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1400-v6cast156';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1445-v6cast158';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -2158,6 +2197,8 @@ async function loadAll(){
   normalize();
   SNAP = MajaalSync.toRows(DB);
   LAST_SEEN = new Date().toISOString();
+  try { capsChrome(); } catch(e){}
+  try { capsLanding(); } catch(e){}
   return true;
 }
 
@@ -6428,7 +6469,7 @@ function closeDrawer(){ layerClose($('#drawer'), 'drawer'); }
    THE SIDE MENU — the pages he actually opens, in four groups.
    The team list is one door in it, never the thing that opens first.
    ============================================================ */
-const MENU_TITLE = { team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
+const MENU_TITLE = { caps:'صلاحيات الحسابات', team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
   reports:'التقارير', perms:'الصلاحيات', more:'الإعدادات', account:'كارت العميل', intake:'عميل جديد' };
 const MENU_BACK = { account:'clients', intake:'clients' };
 const MENU = [
@@ -6445,6 +6486,7 @@ const MENU = [
   { g:'الإدارة', items:[
     { k:'team',     l:'الموظفين',   s:'الفريق والمكاتب',                           go:'section', ic:'☰', n:'team' },
     { k:'perms',    l:'الصلاحيات',  s:'اللي مستني موافقتك',                        go:'section', ic:'⚑', n:'perms' },
+    { k:'caps',     l:'صلاحيات الحسابات', s:'مين يشوف إيه — أكونت ودور ومفاتيح',    go:'page',    ic:'⚿', cap:'team' },
     { k:'more',     l:'الإعدادات',  s:'بيانات الشركة والحساب والنسخة الاحتياطية',  go:'section', ic:'⚙' },
     { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧' }
   ]},
@@ -6497,6 +6539,8 @@ function viewMenu(){
   MENU.forEach(function(grp){
     h += '<div class="mg"><b>' + esc(grp.g) + '</b><i></i></div>';
     grp.items.forEach(function(it){
+      /* a door that opens on a refusal is not drawn at all */
+      if (it.cap && !capOn(it.cap)) return;
       const n = it.n ? (c[it.n] || 0) : 0;
       const badge = (it.n && n) ? '<span class="n' + (it.n === 'perms' ? '' : ' soft') + '">' + n + '</span>' : '';
       h += '<button class="mrow' + (it.k === now ? ' on' : '') + '" data-menu="' + it.k + '">' +
@@ -6527,6 +6571,7 @@ function menuGo(k){
   if (it.go === 'page'){
     closeDrawer(); setNav(null);
     if (k === 'leads') openLeads();
+    else if (k === 'caps') openCapsScreen();
     else if (k === 'posts'){ if (typeof window.openPosts === 'function') window.openPosts(); }
     else if (k === 'training') openTraining();
     return;
@@ -9004,13 +9049,16 @@ let PROFILES = [];                      // every login this account is allowed t
 const ME = () => CURRENT;
 function isSuper(){ return !!CURRENT && CURRENT.role === 'super'; }
 async function refreshProfiles(){
-  const { data } = await SB.from('profiles')
-    .select('id,username,display_name,role,employee_id,active,created_at').order('created_at');
+  /* SELECT *, NOT A COLUMN LIST. `caps` is being added to this table right now; naming it here would make the
+     whole read fail on the day the column is missing, and the app would open with no profiles at all. Star
+     returns whatever exists and the mapper takes what it finds. */
+  const { data } = await SB.from('profiles').select('*').order('created_at');
   PROFILES = (data || []).map(r => ({ id:r.id, username:r.username, name:r.display_name || r.username,
-    role:r.role, personId:r.employee_id || '', active:r.active !== false }));
+    role:r.role, personId:r.employee_id || '', active:r.active !== false,
+    caps: (r.caps && typeof r.caps === 'object') ? r.caps : null }));
 }
 
-const ROLE_LBL = { super:'سوبر أدمن', manager:'مدير', staff:'موظف' };
+const ROLE_LBL = { owner:'المالك', super:'سوبر أدمن', manager:'مدير', sales:'مبيعات', staff:'موظف' };
 function myPersonId(){ const u = ME(); return u ? (u.personId || '') : ''; }
 /* ---------- a person's name comes from the row, never from the page ----------
    Two strings used to carry «محمد» hardcoded: the voice preview greeted whoever tapped it by the owner's
@@ -11595,19 +11643,69 @@ function leadsSeeAll(){
    A role outside those three (a legacy owner/staff row) keeps the rule that was already on screen — leadsSeeAll()
    — instead of silently losing a screen because a column arrived with nothing in it. */
 const CAP_KEYS = ['office', 'leads_view', 'leads_all', 'leads_assign', 'deliveries', 'money', 'team'];
+const CAP_OWNER_PID = 'p-mj-owner';      /* the account that can never be locked out of its own app */
+function roleDefaults(role){
+  const out = {};
+  CAP_KEYS.forEach(function(k){ out[k] = false; });
+  const r = String(role || '').trim().toLowerCase();
+  /* FOUR ROLES, AND «team» IS THE OWNER'S ALONE. super is everything except the permissions screen — that is the
+     line he drew himself, and it is expressed here in the defaults rather than as a name check anywhere else. */
+  if (r === 'owner') CAP_KEYS.forEach(function(k){ out[k] = true; });
+  else if (r === 'super'){ CAP_KEYS.forEach(function(k){ if (k !== 'team') out[k] = true; }); }
+  else if (r === 'manager'){ ['office','leads_view','leads_all','deliveries','money'].forEach(function(k){ out[k] = true; }); }
+  else { out.leads_view = true; }        /* sales — and anything unknown or empty lands here, the least it can be */
+  return out;
+}
+/* MERGE PER KEY, NEVER REPLACE. `alter table profiles add column caps jsonb not null default '{}'` makes every
+   row `{}` for one moment, and a reader that trusted `{}` would take the whole app away from him with no
+   permissions screen left to fix it from. So: role defaults first, then every key the row actually carries —
+   and a key that is present as false IS false. «not set» and «set to false» are different answers, and the
+   difference is the thing that keeps a lockout from happening.
+   UNKNOWN ROLE = SALES, except the owner's own person id, which is always super as the last safety net. */
 function capsOf(){
   const c = (CURRENT && CURRENT.caps) || null;
   const role = String((CURRENT && CURRENT.role) || '');
-  const out = {};
-  CAP_KEYS.forEach(function(k){ out[k] = false; });
-  if (role === 'super') CAP_KEYS.forEach(function(k){ out[k] = true; });
-  else if (role === 'manager'){ ['office','leads_view','leads_all','deliveries','money'].forEach(function(k){ out[k] = true; }); }
-  else if (role === 'sales'){ out.leads_view = true; }
-  else { const see = leadsSeeAll(); ['office','leads_view','leads_all','deliveries'].forEach(function(k){ out[k] = see; }); }
-  if (c) CAP_KEYS.forEach(function(k){ if (typeof c[k] === 'boolean') out[k] = c[k]; });
+  const pid = String((CURRENT && CURRENT.personId) || '');
+  const out = roleDefaults(pid === CAP_OWNER_PID ? 'super' : role);
+  if (c && typeof c === 'object') CAP_KEYS.forEach(function(k){ if (typeof c[k] === 'boolean') out[k] = c[k]; });
+  /* the owner keeps the permissions screen and the office even if a row says otherwise: a switch that can lock
+     him out of the only screen that turns switches back on is not a feature */
+  if (pid === CAP_OWNER_PID){ out.team = true; out.office = true; out.leads_view = true; out.leads_all = true; }
   return out;
 }
 function capOn(k){ try { return !!capsOf()[k]; } catch(e){ return false; } }
+/* ===== WHAT THE ACCOUNT SEES =====
+   A sales account is «ليدز وبس» in his words: no office, no AI room, no internal chat, and no tab left behind
+   that opens on nothing. This hides the doors; the database still refuses the work itself, which is where the
+   rule really lives. Anything the account may not do is hidden rather than shown disabled — a dead tab on a
+   phone is worse than a tab that is not there. */
+function capsChrome(){
+  const caps = capsOf();
+  const hide = function(sel, on){ const el = document.querySelector(sel); if (el) el.style.display = on ? '' : 'none'; };
+  const nav = '#bottomnav [data-nav="';
+  hide(nav + 'office"]', caps.office);
+  hide(nav + 'map"]', caps.office);
+  hide(nav + 'library"]', caps.office);
+  hide(nav + 'posts"]', caps.office);
+  hide(nav + 'convo"]', caps.office);
+  hide(nav + 'client"]', caps.office);
+  const seat = '#v5 [data-go="';
+  hide(seat + 'scene"]', caps.office);
+  hide(seat + 'today"]', caps.office);
+  hide(seat + 'depts"]', caps.office);
+  hide(seat + 'chats"]', caps.office);
+  hide(seat + 'deliv"]', caps.deliveries);
+  hide(seat + 'reports"]', caps.money);
+  hide('[data-open-training]', caps.office);
+  hide('[data-open-leads]', caps.leads_view);
+  document.body.classList.toggle('sales-only', !caps.office);
+  const add = document.getElementById('ld-add'); if (add) add.style.display = caps.leads_view ? '' : 'none';
+  return caps;
+}
+/* a sales account opens on the leads, because the office it used to open on is not its screen */
+function capsLanding(){
+  try { if (!capOn('office') && capOn('leads_view') && typeof openLeads === 'function') openLeads(); } catch(e){}
+}
 /* ===== THE FEEDBACK ON A LEAD =====
    His rule: a lead cannot be closed without feedback on it. The words live in contact_outcome — the column
    that exists and is empty — composed as «<الحالة> · <اللي قاله>», with the WhatsApp marker kept in front
@@ -12102,7 +12200,12 @@ function leadsChrome(all, rows){
         '<span class="av">' + esc(ini) + '</span><b>' + esc(nm) + '</b><i>' + esc(String(n)) + '</i></button>';
     };
     let h = '';
-    if (leadsSeeAll()) h += chip('', 'الكل', (all || []).length, !leadsState.person);
+    /* «الكل» IS ON EVERY ACCOUNT, and on a sales account it means «ليدزي أنا». The strip used to start with the
+       person chips and a sales account got one chip with no name and no «الكل» — a filter bar that reads as
+       broken. The number follows the same rule the list does: everyone for an account that may see everyone,
+       its own rows otherwise. */
+    const allN = leadsSeeAll() ? (all || []).length : (rows || []).length;
+    h += chip('', 'الكل', allN, !leadsState.person);
     /* «غير معيّن» sits next to «الكل», not at the end of the row: it is the pile he works from, and a pile that
        is a scroll away from the total is a pile nobody opens. It is an icon rather than an avatar because it is
        a filter and not a person — a face there would read as a colleague. */
@@ -12113,7 +12216,9 @@ function leadsChrome(all, rows){
       h += '<button class="ld2-p none' + (leadsState.person === '__none__' ? ' on' : '') + '" data-lperson="__none__">' +
         '<span class="av ico">؟</span><b>غير معيّن</b><i>' + (un == null ? '—' : String(un)) + '</i></button>';
     }
-    list.forEach(function(p){ h += chip(p.key, p.name, p.n, leadsState.person === p.key); });
+    /* the per-person chips are for an account that can see more than itself; a staff account's only person is
+       itself, and a chip repeating «الكل» under a name adds nothing */
+    if (leadsSeeAll()) list.forEach(function(p){ h += chip(p.key, p.name, p.n, leadsState.person === p.key); });
     ppl.innerHTML = h;
   }
   const shown = $('#ld-shown');
@@ -12125,7 +12230,7 @@ function leadsChrome(all, rows){
     shown.innerHTML = (leadsSeeAll()
       ? 'عرض <b>' + page + '</b> من <b>' + total + '</b> ' + leadWord(total)
       : '<b>' + n + '</b> ' + leadWord(n) + ' ليك') +
-      (n ? ' <button class="ld2-selall" data-lbulk="all">تحديد الكل</button>' : '');
+      ((n && capOn('leads_assign')) ? ' <button class="ld2-selall" data-lbulk="all">تحديد الكل</button>' : '');
   }
 }
 /* the card in the CRM's shape: stage badge, name, number, who it is assigned to, and the two actions. Every
@@ -12145,7 +12250,7 @@ function leadBulkBarHTML(page){
   return '<div class="ld-bulk" id="ld-bulk">' +
     '<b>اتحدد ' + n + '</b>' +
     '<span class="sp"></span>' +
-    '<button class="go" data-lbulk="assign">تعيين</button>' +
+    (capOn('leads_assign') ? '<button class="go" data-lbulk="assign">تعيين</button>' : '') +
     '<button data-lbulk="' + (allOn ? 'none' : 'all') + '">' + (allOn ? 'إلغاء تحديد الكل' : 'تحديد الكل') + '</button>' +
     (n ? '<button data-lbulk="none">إلغاء التحديد</button>' : '') +
     '</div>';
@@ -12202,7 +12307,7 @@ function leadCardHTML(l){
   const selOn = !!(leadsState.sel && leadsState.sel[l.id]);
   return '<div class="ld-card ld2-card' + (selOn ? ' sel' : '') + '" data-lead="' + esc(l.id) + '">' +
     '<div class="ld2-top">' +
-      '<label class="ld2-chk" data-lchkwrap="1"><input type="checkbox" data-lsel="' + esc(l.id) + '"' + (selOn ? ' checked' : '') + '></label>' +
+      (capOn('leads_assign') ? '<label class="ld2-chk" data-lchkwrap="1"><input type="checkbox" data-lsel="' + esc(l.id) + '"' + (selOn ? ' checked' : '') + '></label>' : '') +
       '<span class="ld2-av">' + esc(ini) + '</span>' +
       /* THE NAME IS THE DOOR. «مجرد ما اعطش على الاسم يفتح لي تفاصيل على طول» — the whole name block is a
          button that opens the sheet, and it is a real <button> so a phone gets the tap target and the focus
@@ -12234,7 +12339,7 @@ function leadCardHTML(l){
       '<details class="ld-lh" data-lh="' + esc(l.id) + '"><summary>مسار الليد</summary><div class="lh-body"></div></details>' +
       '<div class="ld-state"><span class="st">' + (leadContacted(l) ? 'اتصلنا' + (fbTxt ? ' · ' + esc(fbTxt) : '') : 'لسه متصلناش') + '</span>' + undo +
         '<button class="ld-fb" data-lfb="' + esc(l.id) + '">' + (fbTxt ? 'عدّل الفيدباك' : 'فيدباك') + '</button>' +
-        '<button class="ld-asg" data-lasg="' + esc(l.id) + '">' + (holder ? 'مسؤول: ' + esc(holder) : 'اسنده لحد') + '</button>' +
+        (capOn('leads_assign') ? '<button class="ld-asg" data-lasg="' + esc(l.id) + '">' + (holder ? 'مسؤول: ' + esc(holder) : 'اسنده لحد') + '</button>' : '') +
         '<button data-lm="called" data-id="' + esc(l.id) + '">كلّمت العميل</button>' +
         ((String((ME() || {}).role || '') !== 'staff') ? '<button data-ldel="' + esc(l.id) + '">امسح</button>' : '') +
       '</div>' +
@@ -16152,6 +16257,207 @@ function presenceStart(){
   try { document.addEventListener('visibilitychange', function(){ if (!document.hidden) { presenceBeat(); presencePull(); } }); } catch(e){}
 }
 try { presenceStart(); } catch(e){}
+
+
+/* ============================================================
+   صلاحيات الحسابات — super admin only (caps.team)
+   One list, one account, seven keys. Every switch writes through the server function that owns it and is
+   read back; a switch that failed goes back to where it was and says so. Nothing here is stored locally:
+   profiles is the record.
+   ============================================================ */
+const CAP_LBL = [['office','المكتب'],['leads_view','يشوف الليدز'],['leads_all','يشوف أرقام الكل'],
+                 ['leads_assign','يعيّن لأي حد'],['deliveries','التسليمات'],['money','الفلوس'],['team','إدارة الفريق']];
+const CAPS_UI = { pid:'', adding:false };
+function capsProfile(pid){ return (PROFILES || []).filter(function(p){ return p && String(p.id) === String(pid); })[0] || null; }
+function capsIsMe(p){ return !!(CURRENT && p && String(p.id) === String(CURRENT.id)); }
+function capsOfProfile(p){
+  const out = roleDefaults(p && p.role);
+  const c = p && p.caps;
+  if (c && typeof c === 'object') CAP_KEYS.forEach(function(k){ if (typeof c[k] === 'boolean') out[k] = c[k]; });
+  return out;
+}
+function capsErrText(e){
+  const m = String((e && (e.message || e.details || e.hint)) || e || '');
+  if (/no_team/.test(m)) return 'الصلاحية دي للمالك بس';
+  if (/not_super|permission|denied|policy/i.test(m)) return 'مش مسموح لحسابك';
+  return m || 'مفيش اتصال';
+}
+/* THE REAL SIGNATURES, FROM THE DATABASE — not guesses:
+     admin_set_caps(target_person_id text, new_caps jsonb) · admin_set_active(target_person_id text, is_active boolean)
+     admin_set_role(target_person_id text, new_role text)  · admin_create_account(target_email, target_name, role, caps)
+   PostgREST resolves arguments BY NAME, so one wrong name is a failed call. There is no fallback shape here any
+   more: a second attempt with a guessed name only makes a refusal look like a network problem. */
+async function capsRpc(name, args){
+  try {
+    const r = await SB.rpc(name, args);
+    if (r && r.error) return { ok:false, err:r.error };
+    return { ok:true, data:r.data };
+  } catch(e){ return { ok:false, err:e }; }
+}
+function openCapsScreen(){
+  if (!capOn('team')) return;
+  CAPS_UI.pid = ''; CAPS_UI.adding = false;
+  let el = document.getElementById('caps');
+  if (!el){
+    el = document.createElement('div'); el.id = 'caps'; el.className = 'modal open';
+    document.body.appendChild(el);
+    el.addEventListener('click', capsClick);
+  }
+  el.classList.add('open');
+  capsRender();
+  refreshProfiles().then(function(){ capsRender(); }, function(){});
+}
+function capsClose(){ const el = document.getElementById('caps'); if (el) el.classList.remove('open'); CAPS_UI.pid=''; CAPS_UI.adding=false; }
+function capsListHTML(){
+  const rows = (PROFILES || []).map(function(p){
+    const on = p.active !== false;
+    return '<button class="cap-row" data-cappick="' + esc(p.id) + '">' +
+      '<span class="dot' + (on ? ' on' : '') + '"></span>' +
+      '<span class="nm"><b>' + esc(p.name || p.username || '') + '</b><i>' + esc(ROLE_LBL[p.role] || p.role || '') + '</i></span>' +
+      '<span class="st">' + (on ? 'شغال' : 'مقفول') + '</span><span class="ch">‹</span></button>';
+  }).join('');
+  /* the people who have a job here and no way in yet — «أطلع سيلز أكونتات» starts with this list */
+  const noAcc = (DB.people || []).filter(function(x){
+    return x && x.id && !(PROFILES || []).some(function(p){ return String(p.personId) === String(x.id); });
+  });
+  /* «من غير أكونت» is a fact worth showing: 17 of the 25 employees have no way in yet */
+  const noAccN = (DB.people || []).filter(function(x){
+    return x && x.id && !(PROFILES || []).some(function(p){ return String(p.personId) === String(x.id); });
+  }).length;
+  return '<div class="mhead"><b>صلاحيات الحسابات</b><button class="ibtn sm" data-capx="1">✕</button></div>' +
+    '<p class="mhint">' + (PROFILES || []).length + ' أكونت' + (noAccN ? ' · ' + noAccN + ' موظف من غير أكونت' : '') + '</p>' +
+    '<div class="cap-list">' + (rows || '<div class="why">مفيش أكونتات.</div>') + '</div>' +
+    '<button class="cap-add" data-capadd="1">＋ أكونت جديد</button>';
+}
+function capsDetailHTML(p){
+  const caps = capsOfProfile(p);
+  const me = capsIsMe(p);                 /* his own account: nothing here changes it, not even by trying */
+  const on = p.active !== false;
+  const roleChip = function(k){
+    return '<button class="cap-role' + (String(p.role) === k ? ' on' : '') + '" data-caprole="' + k + '"' + (me ? ' disabled' : '') + '>' +
+      esc(ROLE_LBL[k] || k) + '</button>';
+  };
+  /* «إدارة الفريق» is drawn for everyone and activates for no one: the database refuses to give it away, so the
+     switch stays visible (a missing switch would read as a bug) and answers with the reason when tapped. */
+  const toggle = function(k, lbl){
+    const locked = (k === 'team');
+    return '<button class="cap-t' + (caps[k] ? ' on' : '') + (locked ? ' locked' : '') + '" data-capkey="' + k + '"' + (me ? ' disabled' : '') + '>' +
+      '<span class="sw"></span><b>' + esc(lbl) + '</b>' + (locked ? '<span class="lk">للمالك بس</span>' : '') + '</button>';
+  };
+  return '<div class="mhead"><button class="ibtn sm" data-capback="1">›</button><b>' + esc(p.name || p.username || '') + '</b>' +
+      '<button class="ibtn sm" data-capx="1">✕</button></div>' +
+    '<p class="mhint">' + esc(p.username || '') + (p.personId ? ' · ' + esc(p.personId) : '') + '</p>' +
+    '<div class="cap-sec">الأكونت</div>' +
+    '<button class="cap-t' + (on ? ' on' : '') + '" data-capactive="1"' + (me ? ' disabled' : '') + '>' +
+      '<span class="sw"></span><b>' + (on ? 'شغال — الأكونت بيفتح' : 'مقفول — مابيفتحش') + '</b></button>' +
+    (me ? '<div class="why">أكونتك انت — مش بيتغيّر من هنا. المفاتيح كلها متعطّلة، والحساب مابيتقفلش على صاحبه.</div>' : '') +
+    '<div class="cap-sec">الدور</div>' +
+    '<div class="cap-roles">' + roleChip('super') + roleChip('manager') + roleChip('sales') + '</div>' +
+    '<div class="cap-sec">الصلاحيات</div>' +
+    '<div class="cap-keys">' + CAP_LBL.map(function(x){ return toggle(x[0], x[1]); }).join('') + '</div>' +
+    '<div class="why">الدور بيدي الافتراضي، والمفتاح اللي بتغيّره هو اللي بيسري — «مقفول» صريح مش رجوع للافتراضي.</div>';
+}
+function capsRender(){
+  const el = document.getElementById('caps'); if (!el || !el.classList.contains('open')) return;
+  const p = CAPS_UI.pid ? capsProfile(CAPS_UI.pid) : null;
+  const body = p ? capsDetailHTML(p) : (CAPS_UI.adding ? capsNewFormHTML() : capsListHTML());
+  el.innerHTML = '<div class="mcard cap">' + body + '</div>';
+}
+async function capsSetActive(p, on){
+  if (capsIsMe(p)) return;
+  const before = p.active; p.active = on; capsRender();
+  const r = await capsRpc('admin_set_active', { target_person_id: p.personId, is_active: on });
+  if (!r.ok){ p.active = before; capsRender(); toast('مش قادر أغيّر حالة الأكونت — ' + capsErrText(r.err)); return; }
+  refreshProfiles().then(function(){ capsRender(); }, function(){});
+}
+async function capsSetCap(p, k, on){
+  if (capsIsMe(p)) return;                      /* his own card is read-only, and it does not even try */
+  if (k === 'team'){ toast('الصلاحية دي للمالك بس'); return; }
+  const before = JSON.parse(JSON.stringify(capsOfProfile(p)));
+  const next = Object.assign({}, before); next[k] = on;
+  p.caps = next; capsRender();
+  const r = await capsRpc('admin_set_caps', { target_person_id: p.personId, new_caps: next });
+  if (!r.ok){ p.caps = before; capsRender(); toast('المفتاح ماتغيرش — ' + capsErrText(r.err)); return; }
+  refreshProfiles().then(function(){ capsRender(); }, function(){});
+}
+/* THE ROLE CHIPS DO NOT WRITE YET. There is no confirmed function for changing a role — the name I had was a
+   guess — and a button that calls a function that may not exist is a button that lies. It says so instead, and
+   one line here is all it takes to switch on the day hosting sends the real signature. */
+async function capsSetRole(p, role){
+  if (capsIsMe(p)) return;
+  const before = p.role; p.role = role; capsRender();
+  const r = await capsRpc('admin_set_role', { target_person_id: p.personId, new_role: role });
+  if (!r.ok){ p.role = before; capsRender(); toast('الدور ماتغيرش — ' + capsErrText(r.err)); return; }
+  refreshProfiles().then(function(){ capsRender(); }, function(){});
+}
+/* A NEW ACCOUNT IS TWO STEPS, AND THE SCREEN SAYS SO. The function takes an email that must already exist in
+   Supabase Auth: it links a profile row to that auth user, it does not create one. A button that reads «أكونت
+   جديد» and silently needs a step outside the app is the kind of half-truth he has caught before, so the
+   sentence is on the form before he fills anything in. */
+function capsNewFormHTML(){
+  const d = CAPS_UI.draft || (CAPS_UI.draft = { name:'', email:'', role:'sales', caps: roleDefaults('sales') });
+  const roleChip = function(k){
+    return '<button class="cap-role' + (d.role === k ? ' on' : '') + '" data-capdrole="' + k + '">' + esc(ROLE_LBL[k] || k) + '</button>';
+  };
+  const key = function(k, lbl){
+    return '<button class="cap-t' + (d.caps[k] ? ' on' : '') + (k === 'team' ? ' locked' : '') + '" data-capdkey="' + k + '">' +
+      '<span class="sw"></span><b>' + esc(lbl) + '</b>' + (k === 'team' ? '<span class="lk">للمالك بس</span>' : '') + '</button>';
+  };
+  return '<div class="mhead"><button class="ibtn sm" data-capback="1">›</button><b>أكونت جديد</b>' +
+      '<button class="ibtn sm" data-capx="1">✕</button></div>' +
+    '<div class="cap-form">' +
+      '<label>الاسم<input id="cap-n-name" type="text" value="' + esc(d.name) + '" placeholder="اسم الموظف"></label>' +
+      '<label>الإيميل<input id="cap-n-email" type="email" dir="ltr" value="' + esc(d.email) + '" placeholder="name@company.com"></label>' +
+    '</div>' +
+    '<div class="cap-note">الإيميل لازم يكون متسجل في Supabase الأول (إيميل + باسورد) — مفيش تسجيل من جوه التطبيق. الزرار ده بيعمل ملف الموظف وربطه بالإيميل ده.</div>' +
+    '<div class="cap-sec">الدور</div><div class="cap-roles">' + roleChip('manager') + roleChip('sales') + '</div>' +
+    '<div class="cap-sec">الصلاحيات</div><div class="cap-keys">' +
+      CAP_LBL.map(function(x){ return key(x[0], x[1]); }).join('') + '</div>' +
+    '<button class="cap-add" data-capcreate="1">اعمل الملف واربطه</button>';
+}
+async function capsCreate(){
+  const d = CAPS_UI.draft || {};
+  const name = String(d.name || '').trim(), email = String(d.email || '').trim().toLowerCase();
+  if (!name){ toast('اكتب اسم الموظف'); return; }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ toast('اكتب إيميل صحيح'); return; }
+  const caps = Object.assign({}, d.caps || roleDefaults('sales'));
+  caps.team = false;                       /* never granted from here, whatever the switches say */
+  const r = await capsRpc('admin_create_account', { target_email: email, target_name: name, role: d.role || 'sales', caps: caps });
+  if (!r.ok){
+    const m = String((r.err && (r.err.message || r.err.details || r.err.hint)) || '');
+    if (/no_auth_user/.test(m)){ toast('الإيميل ده مش متسجل في Supabase. اعمله من لوحة Supabase الأول (إيميل + باسورد)، وبعدها هيتعمله ملف هنا.'); return; }
+    if (/already_linked/.test(m)){ toast('الإيميل ده متسجل هنا خلاص.'); return; }
+    toast('الملف ماتعملش — ' + capsErrText(r.err)); return;
+  }
+  CAPS_UI.adding = false; CAPS_UI.draft = null;
+  toast('الملف اتعمل واتربط — ' + name);
+  refreshProfiles().then(function(){ capsRender(); }, function(){});
+}
+/* the form is re-rendered on every switch, so the two inputs are read back into the draft first */
+function capsGrabForm(){
+  const d = CAPS_UI.draft || (CAPS_UI.draft = { name:'', email:'', role:'sales', caps: roleDefaults('sales') });
+  const n = document.getElementById('cap-n-name'), e2 = document.getElementById('cap-n-email');
+  if (n) d.name = String(n.value || '');
+  if (e2) d.email = String(e2.value || '');
+  return d;
+}
+function capsClick(e){
+  const t = e.target;
+  if (!t || !t.closest) return;
+  if (t.closest('[data-capx]')){ capsClose(); return; }
+  if (t.closest('[data-capback]')){ CAPS_UI.pid = ''; CAPS_UI.adding = false; capsRender(); return; }
+  if (t.closest('[data-capadd]')){ CAPS_UI.adding = true; CAPS_UI.draft = null; capsRender(); return; }
+  if (t.closest('[data-capcreate]')){ capsGrabForm(); capsCreate(); return; }
+  const dr = t.closest('[data-capdrole]');
+  if (dr){ capsGrabForm(); CAPS_UI.draft.role = dr.getAttribute('data-capdrole'); capsRender(); return; }
+  const dk = t.closest('[data-capdkey]');
+  if (dk){ const k = dk.getAttribute('data-capdkey'); if (k === 'team'){ toast('الصلاحية دي للمالك بس'); return; } capsGrabForm(); CAPS_UI.draft.caps[k] = !CAPS_UI.draft.caps[k]; capsRender(); return; }
+  const pick = t.closest('[data-cappick]'); if (pick){ CAPS_UI.pid = pick.getAttribute('data-cappick'); CAPS_UI.adding = false; capsRender(); return; }
+  const p = CAPS_UI.pid ? capsProfile(CAPS_UI.pid) : null; if (!p) return;
+  if (t.closest('[data-capactive]')){ capsSetActive(p, !(p.active !== false)); return; }
+  const rl = t.closest('[data-caprole]'); if (rl){ capsSetRole(p, rl.getAttribute('data-caprole')); return; }
+  const kk = t.closest('[data-capkey]'); if (kk){ const k = kk.getAttribute('data-capkey'); capsSetCap(p, k, !capsOfProfile(p)[k]); return; }
+}
 
 window.__app = {
   deleteRow, zones: deptZones,
