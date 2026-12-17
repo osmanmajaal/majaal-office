@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-2100-v6cast198';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-2130-v6cast199';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -671,7 +671,7 @@ async function v5Boot(){
           return { ok: true, rows: (r && r.data) || [] };
         } catch(e){ return { ok: false, msg: (e && e.message) || '' }; }
       },
-      onRoute: function(r){ V5_ROUTE = String(r || 'scene'); document.body.classList.toggle('v5-panel', r !== 'scene'); }
+      onRoute: function(r){ V5_ROUTE = String(r || 'scene'); document.body.classList.toggle('v5-panel', r !== 'scene'); try { saveScreenState(); } catch(e){} }
     });
   } catch(e){ console.warn('[v5] mount', e); }
 }
@@ -4570,10 +4570,12 @@ function selectPerson(id, fly){
   renderSheet(p);
   layerOpen($('#sheet'), 'sheet');
   document.body.classList.add('sheet-open');
+  saveScreenState();
   if (fly) flyToPerson(p);
 }
 function closeSheet(){
   layerClose($('#sheet'), 'sheet');
+  saveScreenState();
   document.body.classList.remove('sheet-open');
   if (selectedId && charObjects[selectedId]) charObjects[selectedId].ring.visible = false;
   selectedId = null; faceCamId = null; sheetNewTask = false;
@@ -5095,6 +5097,7 @@ function openDrawer(t){
   if (t != null) drTab = t;
   layerOpen($('#drawer'), 'drawer');
   renderDrawer(); paintPortraits();
+  saveScreenState();
   const db = $('#dr-body'); if (db) db.scrollTop = 0;
   if (!menuLeadsOnce && drTab === 'menu'){
     menuLeadsOnce = true;
@@ -5104,7 +5107,7 @@ function openDrawer(t){
   }
 }
 let menuLeadsOnce = false;
-function closeDrawer(){ layerClose($('#drawer'), 'drawer'); }
+function closeDrawer(){ layerClose($('#drawer'), 'drawer'); saveScreenState(); }
 
 /* ============================================================
    THE SIDE MENU — the pages he actually opens, in four groups.
@@ -8009,7 +8012,7 @@ function saveScreenState(){
     if (/[?&]v6=1/.test(location.search)) return;                 /* a screenshot fixture owns its own screen */
     const st = { v: 1, t: Date.now(), scroll: {} };
     const cv = $('#convo');
-    if (cv && cv.classList.contains('open')) st.convo = { person: String(cvPerson || ''), ws: String(cvWS || ''), proj: String(cvProj || '') };
+    if (cv && cv.classList.contains('open')) st.convo = { person: String(cvPerson || cv.getAttribute('data-pid') || ''), ws: String(cvWS || ''), proj: String(cvProj || '') };
     const sh = $('#sheet');
     if (sh && sh.classList.contains('open')) st.sheet = { id: String(selectedId || ''), tab: String(shTab || 'tasks') };
     const dr = $('#drawer');
@@ -8039,7 +8042,10 @@ function restoreScreenState(){
        restored chat behind it would be invisible. What he left on is what he comes back to. */
     else if (st.convo || st.v5){ try { const ld = $('#leads'); if (ld && ld.classList.contains('open')) closeLeads(); } catch(e){} }
     if (st.drawer){ try { openDrawer(st.drawer.tab); } catch(e){} }
-    if (st.convo && st.convo.person){ try { if (st.convo.ws) cvWS = st.convo.ws; openConvo(st.convo.person); } catch(e){} }
+    /* AN EMPTY person IS STILL AN OPEN CHAT: it is the ops manager's thread (convoPeer() falls back to him), and
+       hosting's live test came back with exactly that record - {person:'', ws:'a-majaal'} - which the old guard
+       read as "nothing was open" and dropped him on the office floor. */
+    if (st.convo){ try { if (st.convo.ws) cvWS = st.convo.ws; cvProj = String(st.convo.proj || ''); openConvo(st.convo.person || ''); } catch(e){} }
     if (st.sheet && st.sheet.id && P(st.sheet.id)){ try { selectPerson(st.sheet.id, false); shTab = st.sheet.tab || 'tasks'; renderSheet(P(st.sheet.id)); } catch(e){} }
     /* the scroll goes back after the layer has drawn, and again after late images have grown */
     const put = function(){
@@ -8060,6 +8066,16 @@ try {
   document.addEventListener('visibilitychange', function(){ if (document.hidden) saveScreenState(); });
   window.addEventListener('pagehide', saveScreenState);
   setInterval(function(){ if (!document.hidden && CURRENT) saveScreenState(); }, 5000);
+  /* THE SCROLL IS SAVED WHILE IT MOVES. pagehide is not guaranteed on a phone - a backgrounded page can be killed
+     with no further event - so a position recorded only at the end is a position that never arrives. Throttled to
+     one write every 200ms, which is one small JSON per gesture, not one per frame. */
+  let stT = 0;
+  const stBeat = function(){ const t = Date.now(); if (t - stT < 200) return; stT = t; saveScreenState(); };
+  ['cv-thread', 'ld-list', 'dr-body'].forEach(function(id){ const e = document.getElementById(id); if (e) e.addEventListener('scroll', stBeat, { passive: true }); });
+  document.addEventListener('scroll', function(ev){
+    const t = ev.target;
+    if (t && t.classList && t.classList.contains('v5-scr')) stBeat();
+  }, { passive: true, capture: true });
 } catch(e){}
 
 function afterLogin(){
@@ -13083,10 +13099,11 @@ function openConvo(personId){
   if (!cvWS) cvWS = homeWS();   /* '' when the office workspace is not set: the screen says so */
   layerOpen($('#convo'), 'convo');
   convoRender();
+  saveScreenState();
   if (!DB.depts || !DB.depts.length) loadShell().then(() => convoRender());
   paintPortraits();
 }
-function closeConvo(){ cvPerson = null; layerClose($('#convo'), 'convo'); setNav('office'); }
+function closeConvo(){ cvPerson = null; layerClose($('#convo'), 'convo'); setNav('office'); saveScreenState(); }
 /* the single source of truth for whether someone is working: DB.tasks and nothing else */
 function workState(id){
   const t = (DB.tasks || []).filter(x => x.person === id);
