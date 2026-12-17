@@ -466,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0055-v6cast204wa';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0145-v6cast204wa';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -8398,29 +8398,48 @@ function updHide(){
 }
 /* THE ONLY UPDATE NAVIGATION IN THE APP, and it runs from his tap. A changed query is a different URL, so the
    browser cannot answer it from the entry for the old page. */
-function updGo(srv){
-  /* A WAITING WORKER TAKES OVER ON THIS TAP, AND ONLY ON THIS TAP. The new worker installs and then waits; the
-     page asks it to skip waiting and reloads once when it takes control. If there is no waiting worker (the new
-     build is a plain file change, or the worker has not been fetched yet) the old route still works: a changed
-     query, which the browser cannot answer from the entry for this page. */
+async function updGo(srv){
+  /* ===== التحديث: مرة واحدة، وبعنوان جديد =====
+     السبب الحقيقي للوب: الزرار كان بيعمل `location.reload()` على نفس العنوان بعد ما يبلّغ الـworker بـ
+     skipWaiting. الـreload على نفس العنوان ممكن يترد من كاش المتصفح بـindex.html القديم (GitHub Pages
+     بيدي HTML عمر ١٠ دقايق)، فالبيلد القديم يشتغل تاني، يقارن نفسه بـversion.json الجديد، والشريط يرجع.
+     الإصلاح: علّم البيلد ده «اتداس» الأول (فالشريط مش هيرجع له)، بلّغ الـworker الجديد يستلم، امسح الكاش
+     واشيل الـworker، وبعدين روح لعنوان فيه query جديد — عنوان مالوش entry قديم في الكاش. */
+  try { updRemember(srv); } catch(e){}
+  let done = false;
+  const go = function(){
+    if (done) return; done = true;
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set('b', String(Date.now()));
+      location.replace(u.toString());
+    } catch(e){ try { location.reload(); } catch(e2){} }
+  };
   try {
-    const reg = (typeof swReg !== 'undefined' && swReg) ? swReg : null;
-    if (reg && reg.waiting && reg.waiting.postMessage){
-      let done = false;
-      const once = function(){ if (done) return; done = true; try { location.reload(); } catch(e){} };
-      try { navigator.serviceWorker.addEventListener('controllerchange', once); } catch(e){}
-      try { reg.waiting.postMessage({ type: 'mj-skip-waiting' }); } catch(e){}
-      setTimeout(once, 1500);   /* a worker that never takes control must not leave him on a dead button */
-      return;
+    const reg = (typeof swReg !== 'undefined' && swReg) ? swReg
+      : (navigator.serviceWorker && navigator.serviceWorker.getRegistration ? await navigator.serviceWorker.getRegistration() : null);
+    if (reg){
+      try { await reg.update(); } catch(e){}
+      if (reg.waiting && reg.waiting.postMessage){
+        try { navigator.serviceWorker.addEventListener('controllerchange', go); } catch(e){}
+        try { reg.waiting.postMessage({ type: 'mj-skip-waiting' }); } catch(e){}
+        setTimeout(go, 1500);
+        return;
+      }
     }
   } catch(e){}
-  try {
-    const u = new URL(location.href);
-    u.searchParams.set('b', String(srv || Date.now()));
-    location.replace(u.toString());
-  } catch(e){ try { location.reload(); } catch(e2){} }
+  /* مفيش worker مستني: امسح الأرض (كاش + تسجيل) وبعدين روح */
+  try { const ks = await caches.keys(); await Promise.all(ks.map(function(k){ return caches.delete(k); })); } catch(e){}
+  try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(function(r){ return r.unregister(); })); } catch(e){}
+  go();
 }
+
 function updBar(srv){
+  /* ===== الشريط مش بيرجع لنفس البيلد =====
+     كان بيترسم كل مرة `checkBuild` يلاقي اختلاف، حتى لو هو نفسه داس «تحديث» قبل كده — فلو الصفحة القديمة
+     رجعت من كاش المتصفح، الشريط كان يرجع تاني وده اللوب اللي محمد وقع فيه. دلوقتي البيلد اللي اتداس له
+     «تحديث» (أو اتقفل) بيتسجل في localStorage، والشريط مبيترسمش تاني لنفس البيلد على الجهاز ده. */
+  try { if (updSeen(srv)) { updHide(); return; } } catch(e){}
   try {
     let el = document.getElementById('upd-bar');
     if (!el){

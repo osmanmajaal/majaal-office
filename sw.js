@@ -10,7 +10,7 @@
    from another origin (Supabase, the auth endpoints), and anything under /auth/ or /rest/. A cached token or a
    cached POST answer would break signing in, which is worse than being offline.
    ============================================================ */
-self.SW_VERSION = 'mj-20261218-0135-v6cast204wa';   /* informational: the real key is the ?v= the page registers with */
+self.SW_VERSION = 'mj-20261218-0145-v6cast204wa';   /* informational: the real key is the ?v= the page registers with */
 const SW_BUILD = (function(){
   try { return new URL(self.location.href).searchParams.get('v') || ''; } catch(e){ return ''; }
 })();
@@ -142,7 +142,7 @@ const OFFLINE_HTML = '<meta charset="utf-8"><meta name="viewport" content="width
   '<body style="margin:0;background:#011633;color:#eaf1f9;font:16px system-ui;padding:40px 24px;text-align:center;direction:rtl">' +
   '<div style="font-size:20px;font-weight:700;margin-bottom:10px">مفيش نت ومفيش نسخة محفوظة</div>' +
   '<div style="color:#93a8c2;line-height:1.6">افتح التطبيق لما النت يرجع.</div></body>';
-const NEVER = /\/(version\.json|auth\/|rest\/|realtime\/|storage\/v1\/)/;
+const NEVER = /\/(version\.json|auth\/|rest\/|realtime\/|storage\/v1\/|index\.html$|sw\.js$)/;
 function isImmutable(u){ return !!u.searchParams.get('v') || /\/assets\//.test(u.pathname); }
 self.addEventListener('fetch', function(e){
   const req = e.request;
@@ -156,7 +156,9 @@ self.addEventListener('fetch', function(e){
       catch(x){
         try {
           const c = await caches.open(SHELL_CACHE);
-          const hit = await c.match(new URL('index.html', self.registration.scope).href) || await c.match(req, { ignoreSearch: true });
+          /* الـHTML عمره ما يترد من كاش بـignoreSearch: عنوان مختلف ≠ صفحة مختلفة عند الكاش، وده اللي كان
+             بيرجّع index.html قديم بعد التحديث. المطابقة على العنوان بالظبط بس (النسخة الأوفلاين). */
+          const hit = await c.match(new URL('index.html', self.registration.scope).href);
           if (hit) return hit;
         } catch(y){}
         return new Response(OFFLINE_HTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
@@ -175,7 +177,12 @@ self.addEventListener('fetch', function(e){
     })());
     return;
   }
-  if (/\.(js|css|html)$/i.test(u.pathname)){
+  /* الـHTML مش بيتحفظ في الكاش هنا خالص: هو اللي بيقول أي بايندل يتحمّل، فنسخة قديمة منه = بيلد قديم للأبد. */
+  if (/\.html?$/i.test(u.pathname)){
+    e.respondWith(fetch(req, { cache: 'no-store' }).catch(function(){ return new Response('', { status: 504 }); }));
+    return;
+  }
+  if (/\.(js|css)$/i.test(u.pathname)){
     e.respondWith((async function(){
       try {
         const res = await fetch(req, { cache: 'no-store' });
