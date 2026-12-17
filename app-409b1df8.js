@@ -466,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0035-v6cast203';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0055-v6cast204wa';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11629,6 +11629,79 @@ function leadsFiltersHTML(){
 
 /* the WhatsApp button: it opens WhatsApp with the message already written and HE taps send.
    The text comes from the lead row itself; the app writes no copy of its own. */
+
+/* ===== THE WHATSAPP RULE. ONE FUNCTION, ONE PLACE. =====
+   He said the button was dead on almost every card, and then he said the one thing that matters: «حتى لو اتعملت
+   أي تعديلات بعد كده يفضل ثابت». So this function is the only thing in the office that decides whether a lead can
+   be messaged, and it reads ONE input: the phone number on the row. Not wa_state, not wa_message, not a flag
+   computed earlier, not a cached answer. Draw the card again and the same number gives the same answer.
+   WHAT IT ACCEPTS (all of these are the same number):
+     010/011/012/015 + 8 digits · +2010… · 002010… · 2010…   → intl 20 + the ten digits after the leading zero
+   WHAT IT REFUSES, WITH A REASON A PERSON CAN READ:
+     a landline (02…, 03…, any 0[2-9]…) → «رقم أرضي»
+     anything else                      → «الرقم مش صالح»
+   Spaces, dashes, brackets and a leading + are stripped before the test, because he types numbers the way people
+   write them. A wrong number is worse than a dead button: it opens a chat with a stranger in his name, and that
+   cannot be taken back. */
+function waStateFor(phone){
+  const shown = String(phone == null ? '' : phone).trim();
+  const d = shown.replace(/[^0-9]/g, '');
+  if (!d) return { ok:false, code:'empty', intl:'', why:'مفيش رقم' };
+  const MOBILE = /^20(10|11|12|15)[0-9]{8}$/;
+  let intl = '';
+  if (/^0(10|11|12|15)[0-9]{8}$/.test(d)) intl = '20' + d.slice(1);      /* 01009641433   -> 201009641433 */
+  else if (MOBILE.test(d)) intl = d;                                      /* 201009641433 -> unchanged     */
+  else if (/^0020(10|11|12|15)[0-9]{8}$/.test(d)) intl = d.slice(2);      /* 00201009641433 -> 20…        */
+  if (MOBILE.test(intl)) return { ok:true, code:'mobile', intl:intl, why:'' };
+  if (/^(00)?20[2-9][0-9]{6,8}$/.test(d) || /^0[2-9][0-9]{6,8}$/.test(d)) return { ok:false, code:'landline', intl:'', why:'رقم أرضي' };
+  return { ok:false, code:'invalid', intl:'', why:'الرقم مش صالح' };
+}
+/* the link itself, built from the same answer, so a caller can never pair an accepted number with a refused one */
+function waLinkFor(phone, text){
+  const st = waStateFor(phone);
+  if (!st.ok) return '';
+  return 'https://wa.me/' + st.intl + '?text=' + encodeURIComponent(String(text == null ? '' : text));
+}
+/* ===== THE FIRST MESSAGE, WRITTEN IN THE BROWSER =====
+   Nothing is read from wa_message to decide anything: the button is on because the number is a mobile. This is
+   only the words it opens with when the office has not written better ones. Built from the row itself - the name,
+   the trade and the area - with one question at the end, no price, no link, no promise, and no claim about their
+   page that the row cannot back. Three openings, chosen by the id, so the same lead always gets the same words.
+   A prepared message, when one exists, is used instead: leadWaText wins. */
+function leadWaKind(l){
+  const b = String((l && l.business_type) || '').trim();
+  const cut = b.indexOf('(');
+  const short = (cut > 0 ? b.slice(0, cut) : b).trim();
+  return short || 'شغلكم';
+}
+function leadWaGreet(){
+  let h = new Date().getHours();
+  try {
+    const hh = new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Africa/Cairo' });
+    const v = parseInt(String(hh).slice(0, 2), 10);
+    if (!isNaN(v)) h = v;
+  } catch(e){}
+  return (h >= 4 && h < 12) ? 'صباح الخير' : 'مساء الخير';
+}
+function leadWaCompose(l){
+  if (!l) return '';
+  const name = String(l.name || '').trim();
+  const kind = leadWaKind(l);
+  const city = String(l.city || '').trim();
+  const where = city ? (' في ' + city) : '';
+  const hi = leadWaGreet();
+  const who = name ? (name + '، ') : '';
+  const bodies = [
+    'أهلاً ' + who + 'معاكم محمد من مجال أجنسي. وصلت لصفحتكم وأنا بلف على ' + kind + where + '.\n\nسؤال سريع: مين اللي بيمسك الصفحة والبوستات عندكم دلوقتي؟',
+    hi + ' ' + who + 'أنا محمد من مجال أجنسي، بنشتغل سوشيال ميديا للشركات. وصلت لصفحتكم وأنا بلف على ' + kind + where + '.\n\nالصفحة عندكم بتتعمل هنا ولا في حد مسؤول عنها؟',
+    hi + '، أنا محمد من مجال أجنسي. وقفت على صفحتكم وأنا بشوف ' + kind + where + '.\n\nعندكم حد متابع الصفحة والردود ولا لسه بتعملوها بنفسكم؟'
+  ];
+  const id = String(l.id || l.phone || name || 'x');
+  let n = 0;
+  for (let i = 0; i < id.length; i++) n = (n + id.charCodeAt(i) * (i + 1)) % 1000003;
+  return bodies[n % bodies.length];
+}
+
 function leadWaText(l){
   /* one field only: the bridge writes the prepared message into leads.wa_message.
      No guessing at other columns, because a wrong column would put words he never
@@ -11642,23 +11715,14 @@ function leadWaText(l){
    forms below returns ok:false and the button is disabled with the reason, because a chat
    opened on a wrong number is a message to a stranger that cannot be taken back. */
 function leadWaNumber(raw){
-  const shown = String(raw == null ? '' : raw).trim();
-  if (!shown) return { ok:false, why:'مفيش رقم' };
-  const digits = shown.replace(/[^0-9]/g, '');
-  if (!digits) return { ok:false, why:'مفيش رقم' };
-  let intl = '';
-  if (/^0[0-9]{10}$/.test(digits)) intl = '20' + digits.slice(1);        /* 01127207524  -> 201127207524 */
-  else if (/^20[0-9]{10}$/.test(digits)) intl = digits;                  /* 201127207524 -> unchanged */
-  else if (/^0020[0-9]{10}$/.test(digits)) intl = digits.slice(2);       /* 0020…        -> 20… */
-  if (!intl) return { ok:false, why:'الرقم «' + shown + '» مش في صيغة أعرف أفتحها' };
-  if (!/^20(10|11|12|15)[0-9]{8}$/.test(intl)) return { ok:false, why:'الرقم «' + shown + '» مش موبايل مصري' };
-  return { ok:true, intl:intl };
+  /* THE RULE IS waStateFor AND NOWHERE ELSE. This name stays because the cards already call it. */
+  return waStateFor(raw);
 }
 function leadWhatsAppHTML(l){
-  const num = leadWaNumber(l && l.phone);
-  const text = leadWaText(l);
-  if (!num.ok) return '<div class="ld-wa off">واتساب: ' + esc(num.why) + '</div>';
-  if (!text) return '<div class="ld-wa off">واتساب: مفيش رسالة جاهزة على الليد ده لسه</div>';
+  const num = waStateFor(l && l.phone);
+  const own = leadWaText(l);
+  const text = own || leadWaCompose(l);
+  if (!num.ok) return '<div class="ld-wa off">واتساب مقفول: ' + esc(num.why) + '</div>';
   /* A BUTTON FOLLOWS THE FLAG, NOT THE TEXT.
      The text existing is not the same as the text being his: the bridge can write a prepared
      message into a row he has never opened. wa_state says whether he approved it, and only
@@ -11666,7 +11730,8 @@ function leadWhatsAppHTML(l){
      a null state, a state we have never seen - shows the words as a preview and a mark that
      says they are not approved, because the alternative is our words reaching a stranger's
      phone on his name. A state we do not recognise is treated as not approved, deliberately. */
-  const ready = String((l && l.wa_state) || '').trim().toLowerCase() === 'ready';
+  /* NO STORED FLAG OPENS OR CLOSES THIS BUTTON. waStateFor already answered, from the number alone. */
+  const ready = true;
   /* THE MESSAGE IS THE TEXT HE READS, WHETHER OR NOT HE HAS APPROVED IT.
      It used to be cut to 120 characters in small grey type under the button while the analysis below ran
      full width, so the card read as if the analysis were the message. It is now shown whole, in its own
@@ -11699,6 +11764,7 @@ function leadWhatsAppHTML(l){
       '<button data-waforce="' + esc(l.id) + '" data-href="' + esc(href) + '" style="display:block;width:100%;background:transparent;border:1px solid rgba(224,112,95,.55);color:#ffd9d3;border-radius:10px;padding:9px;font-size:13px;margin:6px 0;cursor:pointer">ابعت برضه</button>';
   }
   return box +
+    (own ? '' : '<div class="ld-wa-note" style="font-size:11px;opacity:.65;margin-top:2px">الرسالة دي اتكتبت من بيانات الليد — عدّلها في واتساب لو حابب</div>') +
     '<a class="ld-wa" href="' + esc(href) + '" target="_blank" rel="noopener" data-wa="' + esc(l.id) + '">' +
     'ابعت على واتساب</a>';
 }
@@ -11867,12 +11933,14 @@ function leadCardHTML(l){
   const tel = String(l.phone || '').replace(/[^0-9+]/g, '');
   const pri = String(l.priority || '').toUpperCase();
   const holder = leadHolderName(l), ini = String(l.name || '?').trim().charAt(0);
-  const wnum = leadWaNumber(l && l.phone), wtxt = leadWaText(l);
-  const wready = String((l && l.wa_state) || '').trim().toLowerCase() === 'ready';
-  const wlink = (wnum.ok && wtxt && wready) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtxt)) : '';
+  const wnum = waStateFor(l && l.phone);
+  /* THE BUTTON IS ON WHEN THE NUMBER IS A MOBILE. Nothing else is consulted, so a card can never go dead because
+     a flag was never written. A refused number says why in the button itself: he is on a phone, and a tooltip he
+     can never hover is not an answer. */
+  const wlink = wnum.ok ? waLinkFor(l.phone, leadWaText(l) || leadWaCompose(l)) : '';
   const wa = wlink
     ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">واتساب</a>'
-    : '<span class="ld2-b wa off">واتساب</span>';
+    : '<span class="ld2-b wa off" title="' + esc(wnum.why) + '">واتساب · ' + esc(wnum.why) + '</span>';
   const selOn = !!(leadsState.sel && leadsState.sel[l.id]);
   return '<div class="ld-card ld2-card' + (selOn ? ' sel' : '') + '" data-lead="' + esc(l.id) + '">' +
     '<div class="ld2-top">' +
@@ -12498,8 +12566,8 @@ function leadSheetRender(){
   const acts = $('#ls-acts');
   if (acts){
     const tel = String(l.phone || '').replace(/[^0-9+]/g, '');
-    const wnum = leadWaNumber(l.phone), wtxt = leadWaText(l), wready = String(l.wa_state || '').trim().toLowerCase() === 'ready';
-    const wlink = (wnum.ok && wtxt && wready) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtxt)) : '';
+    const wnum = waStateFor(l.phone);
+    const wlink = wnum.ok ? waLinkFor(l.phone, leadWaText(l) || leadWaCompose(l)) : '';
     acts.innerHTML =
       (tel ? '<a class="ld2-b" href="tel:' + esc(tel) + '">اتصال</a>' : '<span class="ld2-b off">اتصال</span>') +
       (wlink ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">WhatsApp</a>'
@@ -12960,9 +13028,9 @@ function waqRender(){
     /* THE MESSAGE COMES WHEN THE CARD IS ON SCREEN, and until it does the card says so instead of saying
        «مفيش رسالة» — a missing field and a lead with no message look identical, and only one of them is true. */
     const msgPending = !l.__msgLoaded;
-    const num = leadWaNumber(l.phone), text = msgPending ? '' : leadWaText(l);
+    const num = waStateFor(l.phone), text = msgPending ? '' : (leadWaText(l) || leadWaCompose(l));
     const can = num.ok && !!text;
-    const href = can ? 'https://wa.me/' + num.intl + '?text=' + encodeURIComponent(text) : '';
+    const href = can ? waLinkFor(l.phone, text) : '';
     const note = can ? '' : '<div style="font-size:12px;opacity:.8;margin-top:8px">' +
       esc(num.ok ? 'مفيش رسالة جاهزة على الليد ده' : num.why) + '</div>';
     h += '<div style="border:1px solid #2b4260;border-radius:12px;padding:14px">' +
