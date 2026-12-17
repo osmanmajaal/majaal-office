@@ -1898,7 +1898,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1345-v6cast154';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1400-v6cast155';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11178,15 +11178,30 @@ async function markRead(list){
   __markBusy = true;
   const rows = ids.map(function(id){ return { message_id: id, person_id: pid, read_at: new Date().toISOString() }; });
   ids.forEach(function(id){ READS[String(id)] = 1; });
-  try {
-    const r = await SB.from('message_reads').upsert(rows, { onConflict: 'message_id,person_id', ignoreDuplicates: true });
-    if (r && r.error) throw srvErr(r.error, '');
+  /* A THREAD DOES NOT DROP ON A WRITE THAT NEVER LANDED. One retry, then the mark is taken back and the thread
+     stays in «وارد جديد»: a screen that lowers the count and raises it again after a reload has lied twice, and
+     the second lie is the one he would notice. Nothing is shown to him either — he does not need to know the
+     database refused, he needs the list to be true. The failure goes to the console for us. */
+  let ok = false, lastErr = null;
+  for (let attempt = 0; attempt < 2 && !ok; attempt++){
+    try {
+      const r = await SB.from('message_reads').upsert(rows, { onConflict: 'message_id,person_id', ignoreDuplicates: true });
+      if (r && r.error) throw srvErr(r.error, '');
+      ok = true;
+    } catch(e){
+      lastErr = e;
+      if (!attempt) await new Promise(function(res){ setTimeout(res, 400); });
+    }
+  }
+  if (ok){
     try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
     /* «وارد جديد» is drawn from these rows, so the list has to be rebuilt on the mark itself — not on the next
        visit to the screen. Opening a thread is the whole trigger he asked for. */
     try { if (window.__V5) window.__V5.refresh(); } catch(e){}
-  } catch(e){
+  } else {
     ids.forEach(function(id){ delete READS[String(id)]; });
+    try { console.warn('[read] مش متسجلة — الثريد فضل في وارد جديد:', (lastErr && (lastErr.message || lastErr)) || ''); } catch(e){}
+    try { if (window.__V5) window.__V5.refresh(); } catch(e){}
   }
   __markBusy = false;
 }
