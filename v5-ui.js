@@ -614,7 +614,7 @@
   /* The app's own storage helpers live in a closure inside index.html, so nothing here may
      reach for them as globals: they are handed in at mount. A missing hook is a loud, named
      failure, not a silent one. */
-  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, roleOf: null, profiles: null };
+  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, roleOf: null, profiles: null, saveMedia: null };
   function safeDB() { try { if (EXT.db) return EXT.db(); return DB; } catch (e) { return null; } }
   function safeSB() { try { return SB; } catch (e) { return null; } }
 
@@ -934,8 +934,14 @@
 
     /* the image first: nothing is delivered without one, so nothing else can look ready */
     if (img) {
-      out += '<div class="v5-shot" data-shot="' + esc(card.item_id) + '" style="aspect-ratio:' + shotRatio(card) + '">' +
-        '<span class="v5-shot-msg">بيحمّل التصميم…</span></div>';
+      /* THE DOWNLOAD SITS BESIDE THE DESIGN, NOT ON IT. This screen is where he opens a client's post and sends
+         the file on, and it was the one place the button never reached: it drew its own shot instead of the
+         office's card, so the button the chat and the delivery cards got in ١٩٥ was missing here entirely. */
+      out += '<div class="v5-shot-wrap">' +
+        '<div class="v5-shot" data-shot="' + esc(card.item_id) + '" style="aspect-ratio:' + shotRatio(card) + '">' +
+        '<span class="v5-shot-msg">بيحمّل التصميم…</span></div>' +
+        '<button class="v5-dl" data-v5dl="' + esc(card.item_id) + '" data-lbl="تحميل" ' +
+        'aria-label="نزّل الملف على الموبايل">⤓ تحميل</button></div>';
     } else {
       out += '<div class="v5-blocker"><div class="hd">مفيش صورة — العنصر مش هينشر</div>' +
         '<div class="tx">مفيش تصميم على العنصر ده. مهما كان الكابشن مكتوب، مفيش حاجة بتتسلم من غير صورة، ' +
@@ -1045,6 +1051,7 @@
     EXT.openPerson = typeof o.openPerson === 'function' ? o.openPerson : null;
     EXT.roleOf = typeof o.roleOf === 'function' ? o.roleOf : null;
     EXT.profiles = typeof o.profiles === 'function' ? o.profiles : null;
+    EXT.saveMedia = typeof o.saveMedia === 'function' ? o.saveMedia : null;
     EXT.render = null;
     /* the app replaces its DB object on every load, so the data comes through getters */
     const getDB = typeof o.DB === 'function' ? o.DB : function () { return o.DB; };
@@ -1114,6 +1121,10 @@
         try {
           const v = await cardVisual(card);
           kind = v.kind;
+          /* SAY WHAT IT IS, ON THE ELEMENT. The chat, the drawer and the library all carry data-media-kind; this
+             screen did not, which is why a portrait reel could still be cut off here by a rule that only knows
+             about pictures. */
+          try { box.setAttribute('data-media-kind', kind); } catch(e){}
           if (!v.path && !(v.paths && v.paths.length)) { say('مفيش ملف تصميم على العنصر'); return; }
           /* mint and load every path we have before giving up: a stale delivery row used to be enough
              to make a design that exists look broken */
@@ -1266,6 +1277,8 @@
       if (seg) { capPick = seg.getAttribute('data-cap'); capTouched = true; render(); return; }
       const ps = ev.target.closest('[data-person]');
       if (ps) { openPerson(ps.getAttribute('data-person')); return; }
+      const dl = ev.target.closest('[data-v5dl]');
+      if (dl) { v5Download(dl.getAttribute('data-v5dl'), dl); return; }
       const sd = ev.target.closest('[data-send]');
       if (sd && !sd.disabled) { doSend(sd.getAttribute('data-send')); return; }
       const cp = ev.target.closest('[data-copy]');
@@ -1276,6 +1289,25 @@
       if (!b) return;
       go(b.getAttribute('data-go'));
     });
+
+    /* the bytes go through the office's own save (EXT.saveMedia, handed in at mount): one implementation of
+       «fetch → blob → objectURL → a[download]» in the whole app, so Android behaves the same everywhere */
+    async function v5Download(itemId, btn) {
+      const card = c.cards.find(x => x.item_id === itemId);
+      if (!card) return;
+      const idle = (btn && (btn.getAttribute('data-lbl') || btn.textContent)) || 'تحميل';
+      const say = function (txt, busy) {
+        if (!btn) return;
+        try { btn.textContent = txt; btn.disabled = !!busy; btn.classList.toggle('busy', !!busy); } catch (e) {}
+      };
+      if (!EXT.saveMedia) { say(idle, false); return; }
+      try {
+        const v = await cardVisual(card);
+        const path = v.path || (v.paths && v.paths[0]) || '';
+        if (!path) { say(idle, false); return; }
+        await EXT.saveMedia(path, v.name, v.mime, btn);
+      } catch (e) { say(idle, false); }
+    }
 
     function go(r) {
       route = r || 'scene';

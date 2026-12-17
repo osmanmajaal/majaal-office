@@ -1037,3 +1037,17 @@ body.v5-panel #cast-load{display:none !important}
 .cv-media[data-media-kind="video"]{height:220px;min-height:220px}
 .cv-media[data-media-kind="video"] video{width:100%;height:100%;object-fit:contain;background:#000}
 .cv-media[data-media-kind="image"]{min-height:150px}
+
+/* the download beside a client's design on the post screen — same look as the chat and the delivery cards */
+.v5-shot-wrap{position:relative}
+.v5-dl{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:8px 12px;min-height:36px;
+  border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);
+  color:#dbe6f3;font-size:12px;font-weight:600;line-height:1}
+.v5-dl:active{background:rgba(255,255,255,.12)}
+.v5-dl.busy,.v5-dl[disabled]{opacity:.75}
+/* a reel is letterboxed inside its own ratio box, never cropped */
+.v5-shot[data-media-kind="video"] video,.v5-shot-vid{width:100%;height:100%;object-fit:contain;background:#000}
+
+.cv-dl small{opacity:.6;font-size:10px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-dl.sm{padding:7px 10px;min-height:32px}
+.cv-dl-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}

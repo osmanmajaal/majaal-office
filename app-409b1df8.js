@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-2230-v6cast195';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-2320-v6cast196';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -656,6 +656,9 @@ async function v5Boot(){
       roleOf: roleOf,
       /* the note rows name a profile id or an employee id, and both resolve through this list */
       profiles: function(){ return PROFILES; },
+      /* the office's own «نزّل على الموبايل»: the v5 post screen draws its own shot, so it needs the same
+         save the chat and the delivery cards use rather than a second implementation of it */
+      saveMedia: saveMediaToPhone,
       notes: async function(card){
         const ids = [card.design_id, card.content_id].filter(Boolean);
         if (!ids.length) return { ok: true, rows: [] };
@@ -9125,18 +9128,28 @@ function chatMediaKind(m, dv){
   if (/\.(mp4|webm|mov|m4v)$/i.test(p)) return 'video';
   return '';
 }
+/* ===== THE DOWNLOAD BUTTON IS PART OF THE MEDIA, NOT A DECORATION THE CALLER ADDS =====
+   It was added one level up, at the one call site I happened to be looking at, which is how a button can exist in
+   a harness and be missing on the phone: any other path that draws media drew none. Now mediaHTML itself returns
+   the card AND the button, beside it — never on top, so a tap on the picture still opens it and a tap on the video
+   still plays it. */
+function mediaDL(m, path){
+  const nm = esc(String((m && m.fileName) || '').replace(/"/g, ''));
+  return '<button class="cv-dl" data-act="fdown" data-msg="' + esc(m.id) + '" data-path="' + esc(path) +
+    '" data-lbl="تحميل" aria-label="نزّل الملف على الموبايل">⤓ تحميل' + (nm ? ' <small>' + nm + '</small>' : '') + '</button>';
+}
 function mediaHTML(m, path, kind){
   const p = esc(path);
   const hit = MEDIA_CACHE[path];
   const fresh = hit && (Date.now() - hit.at) < MEDIA_TTL;
   if (kind === 'video'){
-    return '<div class="cv-media" data-media-kind="video" data-media-path="' + p + '">' +
+    return '<div class="cv-mwrap"><div class="cv-media" data-media-kind="video" data-media-path="' + p + '">' +
       (fresh ? '<video controls playsinline preload="metadata" src="' + esc(hit.url) + '"></video>'
-             : '<span class="ph">الفيديو بيتحمّل…</span>') + '</div>';
+             : '<span class="ph">الفيديو بيتحمّل…</span>') + '</div>' + mediaDL(m, path) + '</div>';
   }
-  return '<div class="cv-media" data-media-kind="image" data-media-path="' + p + '" data-act="media" data-msg="' + esc(m.id) + '">' +
+  return '<div class="cv-mwrap"><div class="cv-media" data-media-kind="image" data-media-path="' + p + '" data-act="media" data-msg="' + esc(m.id) + '">' +
     (fresh ? '<img alt="' + esc(m.fileName || 'التصميم') + '" src="' + esc(hit.url) + '">'
-           : '<span class="ph">بتفتح…</span>') + '</div>';
+           : '<span class="ph">بتفتح…</span>') + '</div>' + mediaDL(m, path) + '</div>';
 }
 function filesStripHTML(m){
   const fs = (m.files || []).filter(f => f && f.path);
@@ -9145,7 +9158,12 @@ function filesStripHTML(m){
   return '<div class="cv-strip-files" data-strip="' + esc(m.id) + '">' +
     fs.map((f, i) => '<div class="cv-slide" data-slide="' + i + '" data-media-path="' + esc(f.path) +
       '" data-media-kind="' + esc(kindOfMime(f.mime, f.name)) + '"><span class="ph">' + (i + 1) + '</span></div>').join('') +
-    '</div><div class="cv-count" data-count-for="' + esc(m.id) + '">1 من ' + fs.length + '</div>';
+    '</div><div class="cv-count" data-count-for="' + esc(m.id) + '">1 من ' + fs.length + '</div>' +
+    /* A BATCH DOWNLOADS ONE FILE AT A TIME, each under its own name: a strip with no button is a pile he cannot
+       get off the phone. */
+    '<div class="cv-dl-row">' + fs.map((f, i) =>
+      '<button class="cv-dl sm" data-act="fdown" data-msg="' + esc(m.id) + '" data-path="' + esc(f.path) +
+      '" data-lbl="تحميل" aria-label="نزّل الملف على الموبايل">⤓ ' + (i + 1) + '</button>').join('') + '</div>';
 }
 /* the batch says how far it has got, in files, and names what failed */
 function uploadHTML(m){
@@ -10391,8 +10409,7 @@ function convoThreadHTML(p){
       /* a design shows as the design and a reel as a reel: the deliverable is the thing itself, in the message.
          THE DOWNLOAD BUTTON SITS BESIDE THE CARD, NOT INSIDE IT: tapping the picture opens it and tapping the
          video plays it, and a button laid over either would be a tap that does the wrong thing. */
-      inner = inner + '<div class="cv-mwrap">' + mediaHTML(m, mpath, mkind) +
-        '<button class="cv-dl" data-act="fdown" data-msg="' + esc(m.id) + '" data-lbl="تحميل" aria-label="نزّل الملف على الموبايل">⤓ تحميل</button></div>';
+      inner = inner + mediaHTML(m, mpath, mkind);
     } else if (m.filePath){
       /* THE CARD MUST NEVER BE A DEAD TAP.
          The signed link is minted when the thread paints (hydrateChat), not when he taps, so «افتح» opens
@@ -15148,7 +15165,14 @@ $('#cv-thread').addEventListener('click', e => {
   if (b.dataset.act === 'rx'){ const r0 = b.getBoundingClientRect(); rxMenuOpen(b, id, r0.left + r0.width / 2, r0.top); return; }
   if (b.dataset.act === 'fopen') openChatFile(id, false, b.closest('[data-file-path]'));
   if (b.dataset.act === 'fread') readChatFile(id);
-  if (b.dataset.act === 'fdown') openChatFile(id, true, b.closest('[data-file-path]'), b);
+  if (b.dataset.act === 'fdown'){
+    const own = b.getAttribute('data-path') || '';
+    if (own){
+      /* a strip slide's button carries its own path; the message's path is the first file and would be wrong */
+      const hit0 = msgById(id);
+      saveMediaToPhone(own, (own.split('/').pop() || ''), (hit0 && hit0.m && hit0.m.fileMime) || '', b);
+    } else openChatFile(id, true, b.closest('[data-file-path]'), b);
+  }
   if (b.dataset.act === 'fshare') shareChatFile(id);
   if (b.dataset.act === 'dact') delivAction(id, b.dataset.do);
   if (b.dataset.act === 'drej') delivReject(id);
