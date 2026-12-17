@@ -466,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0145-v6cast204wa';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0155-v6cast204wa';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11728,6 +11728,27 @@ function leadsFilterTap(kind, v){
   leadsState.shown = LEAD_PAGE;
   leadsReload();
 }
+/* ===== أزرار المكتب مش مكانها فوق الليدز =====
+   «شغّل الشخصيات» و«رجّع الكاميرا» بتوع مشهد المكتب التلاتي، وكانوا عايمين فوق كروت الليدز ومغطّيين نص الكارت.
+   بيتخبوا لما شاشة الليدز تكون مفتوحة، ويرجعوا لما تقفل. */
+function leadsFabsSync(){
+  try {
+    const lv = document.getElementById('leads');
+    const open = !!(lv && lv.classList.contains('open'));
+    const all = document.querySelectorAll('button');
+    for (let i = 0; i < all.length; i++){
+      const x = all[i];
+      const t = String(x.innerText || '').trim();
+      if (t !== 'شغّل الشخصيات' && t !== 'رجّع الكاميرا') continue;
+      if (open){ if (x.style.display !== 'none'){ x.setAttribute('data-lf-hid', '1'); x.style.display = 'none'; } }
+      else if (x.getAttribute('data-lf-hid')){ x.removeAttribute('data-lf-hid'); x.style.display = ''; }
+    }
+  } catch(e){}
+}
+try {
+  const lv0 = document.getElementById('leads');
+  if (lv0 && window.MutationObserver) new MutationObserver(function(){ leadsFabsSync(); }).observe(lv0, { attributes: true, attributeFilter: ['class'] });
+} catch(e){}
 function leadsCssOnce(){
   if (document.getElementById('lf-css')) return;
   const st = document.createElement('style');
@@ -11853,20 +11874,22 @@ function leadWaGreet(){
   return (h >= 4 && h < 12) ? 'صباح الخير' : 'مساء الخير';
 }
 function leadWaCompose(l){
+  /* ===== رسالة واحدة قصيرة، من غير أى حاجة من البحث =====
+     كان بيدخل `note` جوه الرسالة، و`note` عند محمد بحث كامل: عنوان، لينك دليل، لينك Google Maps، تحليل،
+     وكلمة `verified`. لو داس «انسخ» كان هيبعت البحث لعميل. الرسالة دلوقتي من تلات حاجات بس — الاسم،
+     النشاط (`category_main`)، والمنطقة (`area_main`) — وسؤال واحد. مفيش لينكات، مفيش عناوين، مفيش تحليل،
+     ومفيش `note` خالص. نفس الليد بياخد نفس الكلام كل مرة (الاختيار بالـid). */
   if (!l) return '';
   const name = String(l.name || '').trim();
   const kind = leadWaKind(l);
   const city = String(l.area_main || l.city || '').trim();
-  const note = String(l.note || '').trim();
-  const where = city ? (' في ' + city) : '';
   const hi = leadWaGreet();
   const who = name ? (name + '، ') : '';
-  /* سطر واحد من الداتا: `note` لو موجود، وإلا النوع والمنطقة */
-  const line = note ? ('وقفت على ' + note + '.') : ('وصلت لصفحتكم وأنا بلف على ' + kind + where + '.');
+  const what = kind + (city ? (' في ' + city) : '');
   const bodies = [
-    'أهلاً ' + who + 'معاكم محمد من مجال أجنسي. ' + line + '\n\nسؤال سريع: مين اللي بيمسك الصفحة والبوستات عندكم دلوقتي؟',
-    hi + ' ' + who + 'أنا محمد من مجال أجنسي، بنشتغل سوشيال ميديا للشركات. ' + line + '\n\nالصفحة عندكم بتتعمل هنا ولا في حد مسؤول عنها؟',
-    hi + '، أنا محمد من مجال أجنسي. ' + line + '\n\nعندكم حد متابع الصفحة والردود ولا لسه بتعملوها بنفسكم؟'
+    'أهلاً ' + who + 'معاكم محمد من مجال أجنسي، بنشتغل سوشيال ميديا لـ' + what + '.\n\nسؤال سريع: مين اللي بيمسك الصفحة والبوستات عندكم دلوقتي؟',
+    hi + ' ' + who + 'أنا محمد من مجال أجنسي، بنشتغل سوشيال ميديا لـ' + what + '.\n\nعندكم حد متابع الصفحة والردود ولا لسه بتعملوها بنفسكم؟',
+    hi + '، أنا محمد من مجال أجنسي. بشتغل مع ' + what + ' في السوشيال ميديا.\n\nتحب أبعتلك فكرة سريعة عن اللي ينفع يتعمل عندكم؟'
   ];
   const id = String(l.id || l.phone || name || 'x');
   let n = 0;
@@ -12002,7 +12025,10 @@ function leadsChrome(all, rows){
        person chips and a sales account got one chip with no name and no «الكل» — a filter bar that reads as
        broken. The number follows the same rule the list does: everyone for an account that may see everyone,
        its own rows otherwise. */
-    const tot = facetsTotal();
+    /* ===== رقم واحد على الشاشة =====
+       «الكل» كان بياخد عدده من `leads_facets` القديمة (٣٨٠٩) والسطر فوق من `leads_page_g` (٣٧٧٦)، فالرقمين
+       على نفس الشاشة بيختلفوا. المصدر بقى واحد: نفس الليستة اللي فوق. */
+    const tot = (LEAD_FACETS_NEW && leadsFacetNum(LEAD_FACETS_NEW.total) != null) ? leadsFacetNum(LEAD_FACETS_NEW.total) : facetsTotal();
     /* the server's total when it answered, whatever the local flag says: a manager with an odd caps row was
        reading «الكل» as the number of rows that happened to be loaded */
     const allN = tot != null ? tot : (leadsSeeAll() ? leadsTotalText() : (rows || []).length);
@@ -12297,6 +12323,7 @@ function leadsRender(){
   leadsFiltersBadge();
   leadsFacetsEnsure();
   leadsCssOnce();
+  leadsFabsSync();
   leadsChrome(all, rows);
   if (!leadsState.rows) { list.innerHTML = '<div class="empty"><b>بجيب الليدز…</b></div>'; return; }
   /* AN EMPTY SCREEN HAS TO SAY WHY IT IS EMPTY. An unassigned lead is invisible to everyone but him and أنس,
@@ -12970,6 +12997,23 @@ function leadSheetPaint(l, body){
       h += '<div class="ls-sec"><label>الرقم</label><div class="ls-rows"><div class="ls-row"><span class="v ltr">' + esc(phoneLtr(ph)) + '</span></div></div>' +
         '<button class="btn ghost" data-lcopy="' + esc(ph.replace(/[^0-9+]/g, '')) + '" style="margin-top:8px">انسخ الرقم</button></div>';
     }
+    /* ===== الرقم اللي على صفحته غير اللي في الجدول =====
+       `phone_on_page = false` معناها إن الرقم مش على صفحته، و`phone_on_page_value` هي الرقم اللي لقوه عليها.
+       الرقمين بيتعرضوا جنب بعض عشان محمد يقرر — التطبيق مش بيغيّر رقم لوحده. العمود مش في رد الليستة،
+       فبيتقرا لليد الواحد لما التاب يفتح. */
+    if (l.phone_on_page === false){
+      const pv = String(l.phone_on_page_value || '').trim();
+      h += '<div class="ls-sec"><label>الرقم على الصفحة</label>';
+      if (pv){
+        h += '<div class="ls-rows"><div class="ls-row"><span class="k">على الصفحة</span><span class="v ltr">' + esc(phoneLtr(pv)) + '</span></div>' +
+             '<div class="ls-row"><span class="k">في الجدول</span><span class="v ltr">' + esc(phoneLtr(ph)) + '</span></div></div>' +
+             '<button class="btn ghost" data-lcopy="' + esc(pv.replace(/[^0-9+]/g, '')) + '" style="margin-top:8px">انسخ رقم الصفحة</button>';
+      } else {
+        h += '<div class="ls-hint">' + (LS.ppBusy ? 'بجيب رقم الصفحة…' : 'الرقم مش على صفحته') + '</div>';
+      }
+      h += '</div>';
+      if (!pv && !LS.ppBusy){ try { leadPhoneOnPageLoad(LS.id); } catch(e){} }
+    }
     if (ana) h += '<div class="ls-sec"><label>تحليل البراند</label><div class="ls-rows"><div class="ls-row"><span class="v" style="font-weight:400;line-height:1.75">' + esc(ana) + '</span></div></div></div>';
     if (first) h += '<div class="ls-sec"><label>الرسالة الأولى</label><div class="ls-msg">' + esc(first) + '</div></div>';
     body.innerHTML = h;
@@ -13091,6 +13135,23 @@ async function leadSavePage(id){
     leadSheetRender();
     toast('اتحفظ الرابط ✓');
   }
+}
+async function leadPhoneOnPageLoad(id){
+  if (LS.ppBusy || LS.ppDone) return false;
+  LS.ppBusy = true;
+  try {
+    const r = await SB.from('leads').select('id,phone_on_page,phone_on_page_value').eq('id', String(id)).limit(1);
+    if (r && r.error) return false;
+    const row = (r && r.data && r.data[0]) || null;
+    if (!row) return false;
+    LS.ppDone = true;
+    LS.row = Object.assign({}, LS.row || {}, { phone_on_page: row.phone_on_page, phone_on_page_value: row.phone_on_page_value });
+    const rows = leadsState.rows || [];
+    const i = rows.findIndex(function(x){ return x && String(x.id) === String(id); });
+    if (i >= 0) rows[i] = Object.assign({}, rows[i], { phone_on_page: row.phone_on_page, phone_on_page_value: row.phone_on_page_value });
+    if (String(LS.id) === String(id) && LS.tab === 'links') leadSheetRender();
+    return true;
+  } catch(e){ return false; } finally { LS.ppBusy = false; }
 }
 async function leadMsgsLoad(){
   const l = LS.row || leadById(LS.id); if (!l) return;
