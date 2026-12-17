@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1600-v6cast167';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1600-v6cast168';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -729,6 +729,9 @@ async function loadAll(){
   normalize();
   SNAP = MajaalSync.toRows(DB);
   LAST_SEEN = new Date().toISOString();
+  /* the counters are a server number, fetched without rows; the menu repaints when they land so a list that
+     was showing «—» fills in instead of showing a wrong total */
+  try { loadServerCounts().then(function(){ try { leadsRender(); } catch(e){} }); } catch(e){}
   try { capsChrome(); } catch(e){}
   try { capsLanding(); } catch(e){}
   try { setTimeout(function(){ openLeadFromUrl(); }, 250); } catch(e){}
@@ -5053,18 +5056,32 @@ function menuNow(){
   }
   return k || menuLast || '';
 }
+/* ===== A COUNT IS A NUMBER THE SERVER KNOWS, NOT THE LENGTH OF THE PAGE IT SENT =====
+   PostgREST stops a select at 1000 rows, so `rows.length` said 1000 over a table of 2269 — the counter was
+   describing the download, not the office. `head: true` returns the count and ZERO rows: nothing to cap,
+   nothing to wait for, so the number is right and it arrives immediately. */
+const SERVER_COUNTS = {};
+async function loadServerCounts(){
+  const jobs = [['leads','leads'], ['clients','clients'], ['tasks','tasks'], ['team','employees'], ['posts','v_post_cards']];
+  await Promise.all(jobs.map(async function(j){
+    try {
+      const r = await SB.from(j[1]).select('id', { count: 'exact', head: true });
+      if (r && !r.error && typeof r.count === 'number') SERVER_COUNTS[j[0]] = r.count;
+    } catch(e){ /* a table this account cannot read simply keeps the local number */ }
+  }));
+}
 function menuCounts(){
   const c = {};
-  try { c.tasks = scopedTasks().filter(isOpen).length; } catch(e){ c.tasks = 0; }
+  try { c.tasks = (typeof SERVER_COUNTS.tasks === 'number') ? SERVER_COUNTS.tasks : scopedTasks().filter(isOpen).length; } catch(e){ c.tasks = 0; }
   try { c.deliv = (DB.deliveries || []).length; } catch(e){ c.deliv = 0; }
   try { c.library = lbAll().total; } catch(e){ c.library = 0; }
-  try { c.clients = scopedAccounts().length; } catch(e){ c.clients = 0; }
-  try { c.team = (DB.people || []).length; } catch(e){ c.team = 0; }
+  try { c.clients = (typeof SERVER_COUNTS.clients === 'number') ? SERVER_COUNTS.clients : scopedAccounts().length; } catch(e){ c.clients = 0; }
+  try { c.team = (typeof SERVER_COUNTS.team === 'number') ? SERVER_COUNTS.team : (DB.people || []).length; } catch(e){ c.team = 0; }
   try {
     const ap = (DB.perm && DB.perm.approvals) || [];
     c.perms = ap.filter(function(a){ return a && a.status === 'pending'; }).length;
   } catch(e){ c.perms = 0; }
-  try { c.leads = (leadsState.rows || []).length; } catch(e){ c.leads = 0; }
+  try { c.leads = (typeof SERVER_COUNTS.leads === 'number') ? SERVER_COUNTS.leads : (leadsState.rows || []).length; } catch(e){ c.leads = 0; }
   return c;
 }
 function viewMenu(){
@@ -10821,7 +10838,7 @@ function leadsChrome(all, rows){
        person chips and a sales account got one chip with no name and no «الكل» — a filter bar that reads as
        broken. The number follows the same rule the list does: everyone for an account that may see everyone,
        its own rows otherwise. */
-    const allN = leadsSeeAll() ? (all || []).length : (rows || []).length;
+    const allN = leadsSeeAll() ? leadsTotalText() : (rows || []).length;
     h += chip('', 'الكل', allN, !leadsState.person);
     /* «غير معيّن» sits next to «الكل», not at the end of the row: it is the pile he works from, and a pile that
        is a scroll away from the total is a pile nobody opens. It is an icon rather than an avatar because it is
@@ -10840,12 +10857,12 @@ function leadsChrome(all, rows){
   }
   const shown = $('#ld-shown');
   if (shown){
-    const n = (rows || []).length, total = leadsSeeAll() ? (all || []).length : n;
+    const n = (rows || []).length, total = leadsSeeAll() ? leadsTotalText() : n;
     const page = Math.min(n, leadsState.shown || LEAD_PAGE);
     /* «٦ من ٦ عميل» is not Arabic. One is «عميل واحد», two is «عميلين», three to ten take «عملاء», and eleven
        and up go back to «عميل». */
     shown.innerHTML = (leadsSeeAll()
-      ? 'عرض <b>' + page + '</b> من <b>' + total + '</b> ' + leadWord(total)
+      ? 'عرض <b>' + page + '</b> من <b>' + total + '</b> ' + (typeof total === 'number' ? leadWord(total) : '')
       : '<b>' + n + '</b> ' + leadWord(n) + ' ليك') +
       ((n && capOn('leads_assign')) ? ' <button class="ld2-selall" data-lbulk="all">تحديد الكل</button>' : '') +
       ' <button class="ld2-selall" data-lexp="csv">إكسل</button>' +
@@ -10970,8 +10987,10 @@ function leadCardHTML(l){
 
 /* a staff account never reads a total it cannot see, and both renderers read this one line so a repaint
    cannot put «N من M» back on a screen that must not show it */
+function leadsTotalNum(){ return (typeof SERVER_COUNTS.leads === 'number') ? SERVER_COUNTS.leads : null; }
+function leadsTotalText(){ const t = leadsTotalNum(); return (t == null) ? '—' : t; }
 function leadsCountText(n){
-  const all = (leadsState.rows || []).length;
+  const all = leadsTotalText();
   /* «N من M» moved under the people strip, where the CRM puts it; this line keeps only the number that has no
      other home — what was sent today against the cap. A staff account still never reads a total it cannot see. */
   /* «ليك» IS ONLY TRUE WHEN THE LIST IS HIS. An account that sees everything was reading «٠ رقم ليك» over a
