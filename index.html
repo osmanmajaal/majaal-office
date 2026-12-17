@@ -1880,7 +1880,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1330-v6cast152c';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1340-v6cast152d';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -2455,7 +2455,10 @@ async function lightTick(){
   } catch(e){}
   __fpBusy = false;
 }
-setInterval(lightTick, 1000);
+/* TWO SECONDS, NOT ONE. He said «كل ثانية» about the feeling, and one second of polling on a phone on a
+   data plan is a battery and data bill for a difference nobody sees. 2000 is still «اتوماتيك»; if he says it
+   feels slow, this is the one number to change. */
+setInterval(lightTick, 2000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && CURRENT) { pull(); lightTick(); } });
 function normalize(){
   if (!DB.agency) DB.agency = { name:'مجال أجنسي', tagline:'', phone:'' };
