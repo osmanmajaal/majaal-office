@@ -586,6 +586,8 @@ body.v5-panel #cast-load{display:none !important}
 .ld2-top{display:flex;align-items:flex-start;gap:9px}
 .ld2-nm{flex:1 1 auto;min-width:0;text-align:right;display:flex;flex-direction:column;gap:2px}
 .ld2-nm b{font-size:14.5px}
+.ld2-name{all:unset;display:block;cursor:pointer;text-align:right;font:inherit;color:inherit}
+.ld2-name:active{opacity:.75}
 .ld2-nm .ld2-ph{font-size:12.5px;opacity:.85;direction:ltr;text-align:right;unicode-bidi:isolate}
 .ld2-nm i{font-style:normal;font-size:11.5px;opacity:.65}
 .ld-st.raw{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#cfe0f5}
@@ -598,6 +600,22 @@ body.v5-panel #cast-load{display:none !important}
 .ld2-b.off{opacity:.45}
 .ld2-b.wa{color:var(--gold);border-color:rgba(217,174,105,.4)}
 .ld2-why{font-size:11px;opacity:.6;margin-top:6px}
+/* THE CHECKBOX SITS ON THE CARD'S TOP-RIGHT CORNER, where the CRM he sent puts it, and the whole card stays
+   tappable: only the box itself toggles selection, so opening a lead cannot select it by accident. */
+.ld2-chk{flex:0 0 auto;display:grid;place-items:center;width:28px;height:28px;margin-top:2px;cursor:pointer}
+.ld2-chk input{width:19px;height:19px;accent-color:var(--gold);margin:0}
+.ld2-card.sel{border-color:rgba(217,174,105,.55);background:rgba(217,174,105,.06)}
+/* THE BULK BAR. It only exists while something is selected, and it says the number before it offers the verb. */
+.ld-bulk{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;padding:8px 12px;margin:0 0 6px;
+  background:rgba(1,22,51,.97);border:1px solid rgba(217,174,105,.45);border-radius:12px}
+.ld-bulk b{font-size:12.5px;color:var(--gold);flex:0 0 auto}
+.ld-bulk .sp{flex:1 1 auto}
+.ld-bulk button{border:1px solid rgba(255,255,255,.16);background:transparent;color:var(--tx);font:inherit;
+  font-size:12px;padding:7px 10px;border-radius:10px;cursor:pointer}
+.ld-bulk button.go{background:var(--gold);border-color:var(--gold);color:#20160a;font-weight:700}
+.ld-bulk button:disabled{opacity:.5}
+.ld2-selall{border:1px solid rgba(255,255,255,.16);background:transparent;color:var(--tx);font:inherit;
+  font-size:11.5px;padding:5px 9px;border-radius:9px;cursor:pointer;margin-inline-start:8px}
 .ld2-chev{flex:0 0 auto;width:34px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:transparent;
   color:var(--tx);font-size:19px;line-height:1;cursor:pointer}
 .ld2-more{margin-top:9px}
@@ -1880,7 +1898,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1300-v6cast152e';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1330-v6cast153';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11435,7 +11453,10 @@ function leadNotifBarHTML(){
     (list.length > shown.length ? '<div class="ld-nb-r" style="opacity:.7">و' + (list.length - shown.length) + ' كمان</div>' : '') +
     '</div>';
 }
-let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeAll: false, q: '', scope: '', stage: '', person: '', shown: LEAD_PAGE, busy: false };
+let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeAll: false, q: '', scope: '', stage: '', person: '', shown: LEAD_PAGE, busy: false,
+  /* WHICH CARDS ARE TICKED. Ids, not rows: the list is re-read from the server after a transfer, so a row
+     object would be stale the moment it matters. Cleared when the screen closes. */
+  sel: {} };
 async function loadLeads(){
   try {
     const r = await SB.from('leads').select('*');
@@ -11749,9 +11770,10 @@ function assignablePeople(){
   return (PROFILES || []).filter(function(p){ return p && p.active !== false && assignKeyOf(p); });
 }
 /* TWO TAPS FROM THE ROW: the button on the card opens this, the name closes it. */
-function openAssignSheet(leadId){
+function openAssignSheet(leadId, bulkIds){
+  const bulk = Array.isArray(bulkIds) && bulkIds.length ? bulkIds.map(String) : null;
   const l = (leadsState.rows || []).find(function(x){ return x && x.id === leadId; });
-  if (!l) return;
+  if (!bulk && !l) return;
   const old = $('#asgf'); if (old) old.remove();
   const cur = leadHolderKey(l);
   const m = document.createElement('div');
@@ -11764,8 +11786,8 @@ function openAssignSheet(leadId){
       (on ? '<span class="asg-on">مسؤول دلوقتي</span>' : '') + '</button>';
   }).join('');
   m.innerHTML = '<div class="mcard">' +
-    '<div class="mhead"><b>الليد ده لمين؟</b><button class="ibtn sm" data-x="1">✕</button></div>' +
-    '<p class="mhint">' + esc(l.name || '') + (l.phone ? ' · ' + esc(phoneLtr(l.phone)) : '') + '</p>' +
+    '<div class="mhead"><b>' + (bulk ? (bulk.length + ' ليد لمين؟') : 'الليد ده لمين؟') + '</b><button class="ibtn sm" data-x="1">✕</button></div>' +
+    '<p class="mhint">' + (bulk ? (bulk.length === 2 ? 'الاتنين هيتحولوا مرة واحدة' : 'كلهم هيتحولوا مرة واحدة') : (esc(l.name || '') + (l.phone ? ' · ' + esc(phoneLtr(l.phone)) : ''))) + '</p>' +
     (rows || '<div class="empty"><b>مفيش حسابات مربوطة بموظفين</b>الحساب لازم يكون ليه موظف مربوط قبل ما ينفع ناسندله ليد.</div>') +
     '</div>';
   document.body.appendChild(m);
@@ -11775,7 +11797,7 @@ function openAssignSheet(leadId){
     if (!b) return;
     const id = b.dataset.asg, k = b.dataset.k;
     m.remove();
-    assignLead(id, k);
+    if (bulk) bulkAssign(bulk, k); else assignLead(id, k);
   });
 }
 /* THE ROW MOVES THROUGH THE DATABASE FUNCTION, NOT THROUGH AN UPDATE. A direct write to assigned_to is
@@ -11792,7 +11814,7 @@ async function assignLead(id, key){
   const l = (leadsState.rows || []).find(function(x){ return x && x.id === id; });
   if (!l || !key) return;
   const p = (PROFILES || []).find(function(x){ return assignKeyOf(x) === key; });
-  const nm = p ? (firstNameOf(p.name) || p.name) : 'حد تاني';
+  const nm = p ? (firstNameOf(p.name || p.display_name || p.username || '') || p.name || p.display_name || p.username || '') : 'حد تاني';
   const wasMine = leadIsMine(l);
   let r = null;
   try { r = await SB.rpc('lead_transfer', { p_lead_ids: [String(id)], p_to: key }); }
@@ -12028,14 +12050,66 @@ function leadsChrome(all, rows){
     const page = Math.min(n, leadsState.shown || LEAD_PAGE);
     /* «٦ من ٦ عميل» is not Arabic. One is «عميل واحد», two is «عميلين», three to ten take «عملاء», and eleven
        and up go back to «عميل». */
-    shown.innerHTML = leadsSeeAll()
+    shown.innerHTML = (leadsSeeAll()
       ? 'عرض <b>' + page + '</b> من <b>' + total + '</b> ' + leadWord(total)
-      : '<b>' + n + '</b> ' + leadWord(n) + ' ليك';
+      : '<b>' + n + '</b> ' + leadWord(n) + ' ليك') +
+      (n ? ' <button class="ld2-selall" data-lbulk="all">تحديد الكل</button>' : '');
   }
 }
 /* the card in the CRM's shape: stage badge, name, number, who it is assigned to, and the two actions. Every
    control the card used to carry is still there, one tap away under «كل التفاصيل» — nothing was dropped to
    make it look lighter. */
+/* ---------- «اتحدد N» — more than one number at a time ----------
+   His words: «انا مش لازم اعمل تعيين لرقم رقم انا ممكن اعمل سلكت على اكثر من رقم واعمل لهم تعيين مره واحده».
+   The selection lives on the screen; the write is the same server function the single assign uses, which
+   already takes an array of ids. Nothing new is written to the table. */
+function leadSelIds(){ const s = leadsState.sel || {}; return Object.keys(s).filter(function(k){ return s[k]; }); }
+function leadSelCount(){ return leadSelIds().length; }
+function leadBulkBarHTML(page){
+  const n = leadSelCount();
+  if (!n) return '';
+  const shownIds = (page || []).map(function(l){ return l.id; });
+  const allOn = shownIds.length > 0 && shownIds.every(function(id){ return leadsState.sel[id]; });
+  return '<div class="ld-bulk" id="ld-bulk">' +
+    '<b>اتحدد ' + n + '</b>' +
+    '<span class="sp"></span>' +
+    '<button class="go" data-lbulk="assign">تعيين</button>' +
+    '<button data-lbulk="' + (allOn ? 'none' : 'all') + '">' + (allOn ? 'إلغاء تحديد الكل' : 'تحديد الكل') + '</button>' +
+    (n ? '<button data-lbulk="none">إلغاء التحديد</button>' : '') +
+    '</div>';
+}
+/* THE WRITE, AND THE COUNT THAT HAS TO MATCH IT. `lead_transfer` takes `p_lead_ids text[]`, so one call moves
+   the whole selection. Whatever it returns, the rows are re-read afterwards and counted: the screen says how
+   many actually changed, and when that is fewer than the selection it says how many were left, instead of
+   reporting «تم» over a partial move. */
+async function bulkAssign(ids, key){
+  const list = (ids || []).map(String);
+  if (!list.length || !key) return;
+  const p = (PROFILES || []).find(function(x){ return assignKeyOf(x) === key; });
+  /* the profile row carries the name in one of three fields depending on where it was read; a toast that says
+     «اتحول 2 لـ undefined» is worse than no name at all, so the first one that exists wins */
+  const nm = p ? (firstNameOf(p.name || p.display_name || p.username || '') || p.name || p.display_name || p.username || '') : 'حد تاني';
+  let r = null;
+  try { r = await SB.rpc('lead_transfer', { p_lead_ids: list, p_to: key }); }
+  catch(e){ r = { error: e }; }
+  if (r && r.error){ toast(leadRpcError(r.error)); return; }
+  /* the function's own number, when it returns one; it is the only thing that knows what it refused */
+  let moved = null;
+  try {
+    const d = r && r.data;
+    if (typeof d === 'number') moved = d;
+    else if (Array.isArray(d) && typeof d[0] === 'number') moved = d[0];
+    else if (d && typeof d === 'object' && typeof d.moved === 'number') moved = d.moved;
+    else if (Array.isArray(d) && d[0] && typeof d[0].moved === 'number') moved = d[0].moved;
+  } catch(e){}
+  leadsState.sel = {};
+  await loadLeads();
+  const got = (leadsState.rows || []).filter(function(x){ return x && list.indexOf(String(x.id)) >= 0 && String(x.assigned_to || '') === String(key); }).length;
+  leadsRender();
+  const done = (moved == null) ? got : Math.min(moved, got || moved);
+  if (done >= list.length) toast('اتحول ' + list.length + ' لـ ' + nm);
+  else toast('اتحول ' + done + ' من ' + list.length + ' لـ ' + nm + ' — الباقي مش بتاعك أو مش مربوط بحساب');
+}
 function leadCardHTML(l){
   const conf = leadConf(l), tel = String(l.phone || '').replace(/[^0-9+]/g, '');
   const pri = String(l.priority || '').toUpperCase();
@@ -12053,10 +12127,16 @@ function leadCardHTML(l){
     : '<span class="ld2-b wa off">WhatsApp</span>';
   const waWhy = wlink ? '' : (!wnum.ok ? wnum.why : (!wtxt ? 'مفيش رسالة على الليد' : 'الرسالة محتاجة موافقتك'));
   const undo = leadContacted(l) ? '<button data-waundo="' + esc(l.id) + '" class="ld2-mini">ترجيع</button>' : '';
-  return '<div class="ld-card ld2-card" data-lead="' + esc(l.id) + '">' +
+  const selOn = !!(leadsState.sel && leadsState.sel[l.id]);
+  return '<div class="ld-card ld2-card' + (selOn ? ' sel' : '') + '" data-lead="' + esc(l.id) + '">' +
     '<div class="ld2-top">' +
+      '<label class="ld2-chk" data-lchkwrap="1"><input type="checkbox" data-lsel="' + esc(l.id) + '"' + (selOn ? ' checked' : '') + '></label>' +
       '<span class="ld2-av">' + esc(ini) + '</span>' +
-      '<div class="ld2-nm"><b>' + esc(l.name || '') + '</b>' +
+      /* THE NAME IS THE DOOR. «مجرد ما اعطش على الاسم يفتح لي تفاصيل على طول» — the whole name block is a
+         button that opens the sheet, and it is a real <button> so a phone gets the tap target and the focus
+         ring. The phone number stays plain text inside it, and اتصال / واتساب / the tick box sit outside the
+         button and keep their own taps: a name that swallowed the call button would be worse than no door. */
+      '<div class="ld2-nm"><button class="ld2-name" data-ld2x="' + esc(l.id) + '"><b>' + esc(l.name || '') + '</b></button>' +
         '<span class="ld2-ph">' + esc(String(l.phone || '').trim() || 'مفيش رقم') + '</span>' +
         '<i>' + (holder ? 'مخصص لـ: ' + esc(holder) : 'مش مخصص لحد') + '</i></div>' +
       leadStateChip(l) + '</div>' +
@@ -12126,7 +12206,7 @@ function leadsRender(){
   }
   const page = rows.slice(0, leadsState.shown || LEAD_PAGE);
   const left = rows.length - page.length;
-  list.innerHTML = leadNotifBarHTML() + page.map(leadCardHTML).join('') +
+  list.innerHTML = leadBulkBarHTML(page) + leadNotifBarHTML() + page.map(leadCardHTML).join('') +
     (left > 0 ? '<button class="ld-more" data-lmore="1">وريهم ' + Math.min(left, LEAD_PAGE) + ' كمان · فاضل ' + left + '</button>' : '');
 }
 /* THE TRAINING LIBRARY. It used to be a section of the department board, drawn inline from training_items and
@@ -12164,6 +12244,13 @@ function closeTraining(){ layerClose($('#training'), 'training'); }
 /* the two controls the CRM division added. The stage is a plain change event so a native picker does the work
    on a phone; the add button has no create path behind it yet, and it says so instead of pretending. */
 document.addEventListener('change', function(e){
+  const box = e.target && e.target.getAttribute ? e.target.getAttribute('data-lsel') : null;
+  if (box){
+    leadsState.sel = leadsState.sel || {};
+    if (e.target.checked) leadsState.sel[box] = 1; else delete leadsState.sel[box];
+    leadsRender();
+    return;
+  }
   const sel = e.target && e.target.id === 'ld-stage' ? e.target : null;
   if (!sel) return;
   leadsState.stage = sel.value || ''; leadsState.shown = LEAD_PAGE; leadsRender();
@@ -12418,6 +12505,7 @@ async function openLeads(){
   else if (!LEAD_NOTIFS.length) { await loadLeadNotifs(); leadsRender(); }
 }
 function closeLeads(){
+  leadsState.sel = {};            /* a ticked card that survives the screen closing is a trap */
   layerClose($('#leads'), 'leads');
   if (!menuIsOpen('#convo') && !menuIsOpen('#sheet')) setNav('office');
 }
@@ -14620,6 +14708,24 @@ $('#leads').addEventListener('click', e => {
   if (fub){ leadFollowSheet(fub.dataset.lfu); return; }
   const fbb = e.target.closest('[data-lfb]');
   if (fbb){ leadFeedbackSheet(fbb.dataset.lfb); return; }
+  const bulkb = e.target.closest('[data-lbulk]');
+  if (bulkb){
+    const what = bulkb.getAttribute('data-lbulk');
+    if (what === 'none'){ leadsState.sel = {}; leadsRender(); return; }
+    if (what === 'all'){
+      /* THE VISIBLE PAGE ONLY. «تحديد الكل» that quietly reached into ٦٨٧ rows he never saw would move numbers
+         he never looked at; this ticks exactly the cards on the screen. */
+      const page = leadsFiltered().slice(0, leadsState.shown || LEAD_PAGE);
+      leadsState.sel = leadsState.sel || {};
+      page.forEach(function(l){ if (l && l.id) leadsState.sel[l.id] = 1; });
+      leadsRender(); return;
+    }
+    if (what === 'assign'){
+      const ids = leadSelIds();
+      if (!ids.length) return;
+      openAssignSheet(ids[0], ids); return;
+    }
+  }
   const asg = e.target.closest('[data-lasg]');
   if (asg){ openAssignSheet(asg.dataset.lasg); return; }
   const m = e.target.closest('[data-lm]');
