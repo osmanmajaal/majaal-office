@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1600-v6cast174';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1600-v6cast175';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -10921,10 +10921,19 @@ function leadsChrome(all, rows){
   }
   const ppl = $('#ld-people');
   if (ppl){
-    const list = leadsPeopleList(leadsSeeAll() ? all : rows);
+    /* ===== THE CHIPS ARE THE OFFICE'S PEOPLE, NOT THE THIRTY ROWS ON SCREEN =====
+       `leadsPeopleList` counted the owners among the loaded rows, so a manager looking at thirty rows saw a
+       chip for whoever happened to own them — and often none at all. When `leads_facets` answers, its `people`
+       array IS the strip: one chip per person, in its order, with its count. */
+    const fpNow = facetsPeople();
+    const list = (Array.isArray(fpNow) && leadsSeeAll())
+      ? fpNow.filter(function(x){ return x && x.id; }).map(function(x){
+          return { key: String(x.id), name: String(x.short || x.name || ''), n: facetNum(x.count) || 0 };
+        })
+      : leadsPeopleList(leadsSeeAll() ? all : rows);
     /* a chip's number is the server's count for that person when the facets call has answered */
-    const fp = facetsPeople();
-    if (Array.isArray(fp)){
+    const fp = Array.isArray(fpNow) ? null : facetsPeople();
+    if (fp){
       /* one chip per person the server named, in the server's order, with the server's count */
       const byId = {};
       fp.forEach(function(x){ if (x && x.id) byId[String(x.id)] = x; });
@@ -10941,7 +10950,7 @@ function leadsChrome(all, rows){
       });
     }
     const chip = function(k, nm, n, on){
-      const ini = String(nm || '?').trim().charAt(0);
+      const ini = k === '' ? '★' : String(nm || '?').trim().charAt(0);
       return '<button class="ld2-p' + (on ? ' on' : '') + '" data-lperson="' + esc(k) + '">' +
         '<span class="av">' + esc(ini) + '</span><b>' + esc(nm) + '</b><i>' + esc(String(n)) + '</i></button>';
     };
