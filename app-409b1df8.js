@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1820-v6cast186';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1830-v6cast187';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -7995,13 +7995,21 @@ async function healWorkerOnce(srv){
   try {
     if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return false;
     const key = 'zz-heal-' + String(srv || '');
-    let done = '';
-    try { done = localStorage.getItem(key) || ''; } catch(e){}
-    if (done) return false;
-    try { localStorage.setItem(key, String(Date.now())); } catch(e){}
+    /* THE MARK EXPIRES. It used to be permanent, so a heal that landed on a cached page spent itself and the
+       phone stayed old for ever with nothing left to try. Ten minutes, and it may try again. */
+    let at = 0;
+    try { at = Number(localStorage.getItem(key) || 0) || 0; } catch(e){}
+    if (at && (Date.now() - at) < 10 * 60 * 1000) return false;
+    /* IF THE MARK CANNOT BE WRITTEN, DO NOT RELOAD. A heal with no record is a reload every time the build check
+       runs, which is a loop; an old page is the smaller fault. */
+    try { localStorage.setItem(key, String(Date.now())); } catch(e){ return false; }
     try { const ks = await caches.keys(); await Promise.all(ks.map(function(k){ return caches.delete(k); })); } catch(e){}
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(function(r){ return r.unregister(); })); } catch(e){}
-    location.reload();
+    /* NOT location.reload(). index.html is served with max-age=600, so a plain reload can be answered from the
+       browser's own cache — the page comes back old AND the mark is spent. A changed query is a different URL
+       and cannot be answered from the entry for the old one. */
+    try { location.replace(location.pathname + '?b=' + Date.now()); }
+    catch(e){ location.reload(); }
     return true;
   } catch(e){ return false; }
 }
