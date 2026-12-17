@@ -466,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0215-v6cast208wa';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0205-v6cast208wa';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12312,12 +12312,7 @@ function leadsChrome(all, rows){
     /* ===== رقم واحد على الشاشة =====
        «الكل» كان بياخد عدده من `leads_facets` القديمة (٣٨٠٩) والسطر فوق من `leads_page_g` (٣٧٧٦)، فالرقمين
        على نفس الشاشة بيختلفوا. المصدر بقى واحد: نفس الليستة اللي فوق. */
-    /* ===== رقم واحد على الشاشة =====
-       «الكل» كان بياخد ٤١٩٦ من `leads_facets` القديمة (فيها الـ٣٣ المصطنع) والسطر فوق ٤١٦٣ من `leads_page_g`.
-       المصدر بقى `leads_facets_new` (بعد استثناء المصطنع)، ولو لسه ماوصلش وقت الرسم الأول بياخد نفس رقم
-       السطر اللي فوق — بشرط إن مفيش فلتر شغال، عشان «الكل» يفضل يعني الكل. */
-    const tot = (LEAD_FACETS_NEW && leadsFacetNum(LEAD_FACETS_NEW.total) != null) ? leadsFacetNum(LEAD_FACETS_NEW.total)
-      : ((leadsActiveFilterCount() === 0 && leadsTotalNum() != null) ? leadsTotalNum() : facetsTotal());
+    const tot = (LEAD_FACETS_NEW && leadsFacetNum(LEAD_FACETS_NEW.total) != null) ? leadsFacetNum(LEAD_FACETS_NEW.total) : facetsTotal();
     /* the server's total when it answered, whatever the local flag says: a manager with an odd caps row was
        reading «الكل» as the number of rows that happened to be loaded */
     const allN = tot != null ? tot : (leadsSeeAll() ? leadsTotalText() : (rows || []).length);
