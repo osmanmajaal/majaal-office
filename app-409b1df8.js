@@ -5113,7 +5113,7 @@ function closeDrawer(){ layerClose($('#drawer'), 'drawer'); saveScreenState(); }
    THE SIDE MENU — the pages he actually opens, in four groups.
    The team list is one door in it, never the thing that opens first.
    ============================================================ */
-const MENU_TITLE = { caps:'صلاحيات الحسابات', team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
+const MENU_TITLE = { invoices:'الحسابات', caps:'صلاحيات الحسابات', team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
   reports:'التقارير', perms:'الصلاحيات', more:'الإعدادات', account:'كارت العميل', intake:'عميل جديد' };
 const MENU_BACK = { account:'clients', intake:'clients' };
 const MENU = [
@@ -5125,7 +5125,8 @@ const MENU = [
     { k:'posts',    l:'البوستات',  s:'البوستات اللي مستنية قرار',                  go:'page',    ic:'✎' }
   ]},
   { g:'التقارير', items:[
-    { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥' }
+    { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥' },
+    { k:'invoices', l:'الحسابات', s:'الفواتير والمدفوعات', go:'section', ic:'▤', n:'invoices' }
   ]},
   { g:'الإدارة', items:[
     { k:'team',     l:'الموظفين',   s:'الفريق والمكاتب',                           go:'section', ic:'☰', n:'team' },
@@ -5295,6 +5296,7 @@ function renderDrawer(){
     if (LB.tab === 'deliv'){ setTimeout(hydrateDelivMedia, 0); setTimeout(hydrateDelivBundles, 30); } }
   else if (drTab === 'clients') b.innerHTML = viewClients();
   else if (drTab === 'reports') b.innerHTML = viewReports();
+  else if (drTab === 'invoices'){ b.innerHTML = (INV.mode === 'new') ? viewInvoiceNew() : (INV.open ? viewInvoice() : viewInvoices()); if (!INV.open && INV.mode !== 'new' && INV.rows === null) invLoad(); }
   else if (drTab === 'account') b.innerHTML = viewAccount();
   else if (drTab === 'intake') b.innerHTML = viewIntake();
   else if (drTab === 'perms') b.innerHTML = viewPerms();
@@ -5308,6 +5310,236 @@ function dvItemLanded(it){
     return [pick.visual, pick.content].filter(Boolean).some(function(p){ return OK.indexOf(String(p.status)) >= 0; });
   } catch(e){ return false; }
 }
+
+/* ============================================================
+   الحسابات — الفواتير والمدفوعات (main, 21:41)
+   THE MONEY IS NOT COMPUTED HERE. subtotal/tax/total come from the invoice's own rows through the database
+   trigger, and paid_amount/status come from the sum of the payments — `paid` is never written by hand. This screen
+   reads what the database wrote and never adds up a total itself, so the two can never disagree.
+   ============================================================ */
+const INV_ST_AR = { draft:'مسودة', sent:'متبعتة', partial:'مدفوع جزء', paid:'مدفوعة', overdue:'فات ميعادها', void:'ملغية' };
+const INV_ST_COLOR = { draft:'#93a8c2', sent:'#4f8df0', partial:'#e6b64c', paid:'#2fbf71', overdue:'#e2564a', void:'#5f7a94' };
+const INV_METHOD_AR = { cash:'كاش', bank:'تحويل بنكي', instapay:'إنستاباي', cheque:'شيك', card:'كارت', other:'تاني' };
+const INV = { rows:null, loading:false, err:'', open:'', mode:'', items:[], pays:[], msg:'', busy:false, draft:null };
+function invToday(){ const d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth()+1) + '-' + pad2(d.getDate()); }
+function invNum(n){ const v = Number(n || 0); return (isFinite(v) ? v : 0).toLocaleString('en-US', { minimumFractionDigits:0, maximumFractionDigits:2 }); }
+function invEGP(n){ return invNum(n) + ' ج'; }
+function invMethodAr(m){ return INV_METHOD_AR[String(m||'')] || String(m||''); }
+/* overdue is a READING of due_date, not a stored state: nothing in the database moves an invoice to overdue */
+function invState(r){
+  const st = String((r && r.status) || 'draft');
+  if (st !== 'void' && st !== 'paid' && r && r.due_date && String(r.due_date) < invToday()) return 'overdue';
+  return st;
+}
+function invRest(r){ return Math.max(0, Number(r.total||0) - Number(r.paid_amount||0)); }
+function invClientName(id){
+  const a = (DB.accounts || []).find(function(x){ return x.id === id; });
+  return (a && a.name) || String(id || '');
+}
+function invSum(){
+  const rows = INV.rows || [];
+  const open = rows.filter(function(r){ const s = invState(r); return s === 'sent' || s === 'partial' || s === 'overdue'; });
+  const due = open.reduce(function(n,r){ return n + invRest(r); }, 0);
+  const today = open.filter(function(r){ return r.due_date && String(r.due_date) <= invToday(); })
+                   .reduce(function(n,r){ return n + invRest(r); }, 0);
+  const paid = rows.reduce(function(n,r){ return n + Number(r.paid_amount||0); }, 0);
+  return { due:due, today:today, paid:paid, n:rows.length, open:open.length };
+}
+async function invLoad(force){
+  if (INV.loading) return;
+  if (INV.rows && !force) return;
+  INV.loading = true; INV.err = '';
+  try {
+    const r = await SB.from('invoices').select('*').order('issue_date', { ascending:false }).limit(300);
+    if (r && r.error) INV.err = errText(r.error);
+    INV.rows = (r && r.data) || [];
+  } catch(e){ INV.err = (e && e.message) || 'مش قادر أجيب الفواتير'; INV.rows = INV.rows || []; }
+  INV.loading = false;
+  if (drTab === 'invoices') renderDrawer();
+}
+async function invOpen(id){
+  INV.open = id; INV.items = []; INV.pays = []; INV.msg = '';
+  renderDrawer();
+  try {
+    const ri = await SB.from('invoice_items').select('*').eq('invoice_id', id).order('position', { ascending:true });
+    const rp = await SB.from('payments').select('*').eq('invoice_id', id).order('paid_on', { ascending:false });
+    INV.items = (ri && ri.data) || []; INV.pays = (rp && rp.data) || [];
+  } catch(e){ INV.msg = (e && e.message) || ''; }
+  renderDrawer();
+}
+/* a back control is a way out, not an action: one quiet line, not a gold button competing with the page */
+function invBackRow(){
+  return '<button data-act="inv-back" style="display:flex;align-items:center;gap:6px;background:none;border:0;color:#93a8c2;font:inherit;font-size:12.5px;padding:4px 2px 10px;cursor:pointer">‹ كل الفواتير</button>';
+}
+function viewInvoices(){
+  if (!isOwnerAccount()) return '<div class="empty"><b>الحسابات للمالك بس</b>الفواتير والمدفوعات بتتفتح من حساب المالك.</div>';
+  if (INV.rows === null){ invLoad(); return '<div class="empty"><b>بجيب الفواتير…</b>لحظة</div>'; }
+  if (INV.err) return '<div class="empty"><b>مش قادر أجيب الفواتير</b>' + esc(INV.err) + '</div>';
+  const s = invSum();
+  let h = '<div class="card" style="margin:0 0 10px">' +
+    '<div style="font-size:11.5px;color:#93a8c2">مستحق النهاردة</div>' +
+    '<div style="font-size:30px;font-weight:800;line-height:1.2">' + invEGP(s.today) + '</div>' +
+    '<div style="font-size:11px;color:#93a8c2;margin-top:4px">إجمالي مستحق ' + invEGP(s.due) + ' · اتحصّل ' + invEGP(s.paid) + ' · ' + s.n + ' فاتورة (' + s.open + ' مفتوحة)</div>' +
+    '<button class="btn" data-act="inv-new" style="margin-top:10px;width:100%">+ فاتورة جديدة</button></div>';
+  if (!INV.rows.length) return h + '<div class="empty"><b>مفيش فواتير لسه</b>الفاتورة بتتعمل من احتياجات العميل، والسعر من محرك التسعير.</div>';
+  h += '<div class="sec"><b>الفواتير</b><span>' + INV.rows.length + '</span></div>';
+  h += INV.rows.map(function(r){
+    const st = invState(r);
+    return '<div class="card" data-act="inv-open" data-id="' + esc(r.id) + '" style="margin:0 0 8px;cursor:pointer">' +
+      '<div style="display:flex;align-items:center;gap:8px">' +
+      '<div style="flex:1;min-width:0"><b style="font-size:13.5px">' + esc(r.number || '') + '</b>' +
+      '<div style="font-size:11px;color:#93a8c2;margin-top:2px">' + esc(invClientName(r.client_id)) + ' · ' + esc(r.issue_date || '') + '</div></div>' +
+      '<div style="text-align:left"><b style="font-size:13px">' + invEGP(r.total) + '</b>' +
+      '<div style="font-size:10.5px;color:#93a8c2">مدفوع ' + invEGP(r.paid_amount) + '</div></div></div>' +
+      '<div style="margin-top:6px;font-size:11px"><span style="font-weight:700;color:' + (INV_ST_COLOR[st] || '#93a8c2') + '">' + (INV_ST_AR[st] || st) + '</span>' +
+      (invRest(r) > 0 ? '<span style="color:#93a8c2"> · باقي ' + invEGP(invRest(r)) + '</span>' : '') + '</div></div>';
+  }).join('');
+  return h;
+}
+function viewInvoice(){
+  const r = (INV.rows || []).find(function(x){ return x.id === INV.open; });
+  if (!r) return '<div class="empty"><b>الفاتورة مش موجودة</b></div>';
+  const st = invState(r);
+  let h = invBackRow();
+  h += '<div class="card" style="margin:0 0 10px">' +
+    '<div style="display:flex;align-items:center;gap:8px"><div style="flex:1"><b style="font-size:14px">' + esc(r.number || '') + '</b>' +
+    '<div style="font-size:11.5px;color:#93a8c2">' + esc(invClientName(r.client_id)) + '</div></div>' +
+    '<span style="font-size:11.5px;font-weight:700;color:' + (INV_ST_COLOR[st] || '#93a8c2') + '">' + (INV_ST_AR[st] || st) + '</span></div>' +
+    '<div style="display:flex;gap:14px;margin-top:10px">' +
+    '<div><div style="color:#93a8c2;font-size:10px">الإجمالي</div><b style="font-size:13px">' + invEGP(r.total) + '</b></div>' +
+    '<div><div style="color:#93a8c2;font-size:10px">مدفوع</div><b style="font-size:13px">' + invEGP(r.paid_amount) + '</b></div>' +
+    '<div><div style="color:#93a8c2;font-size:10px">باقي</div><b style="font-size:13px">' + invEGP(invRest(r)) + '</b></div></div>' +
+    '<div style="font-size:10.5px;color:#93a8c2;margin-top:8px">إصدار ' + esc(r.issue_date || '') +
+    (r.due_date ? ' · استحقاق ' + esc(r.due_date) : '') + ' · ضريبة ' + invNum(r.tax_rate) + '%</div></div>';
+  h += '<div class="sec"><b>البنود</b><span>' + INV.items.length + '</span></div>';
+  h += INV.items.length ? INV.items.map(function(it){
+    return '<div class="card" style="margin:0 0 6px"><div style="display:flex;gap:8px;align-items:center">' +
+      '<div style="flex:1;min-width:0"><div style="font-size:12.5px">' + esc(it.description || it.service_code || '') + '</div>' +
+      '<div style="font-size:10.5px;color:#93a8c2">' + invNum(it.quantity) + ' × ' + invEGP(it.unit_price) + ' · ' + esc(it.service_code || '') + '</div></div>' +
+      '<b style="font-size:12.5px">' + invEGP(it.line_total) + '</b></div></div>';
+  }).join('') : '<div class="empty" style="padding:8px 2px"><b>مفيش بنود</b></div>';
+  h += '<div class="card" style="margin:8px 0">' +
+    '<div style="display:flex;justify-content:space-between;font-size:12px"><span style="color:#93a8c2">المجموع</span><b>' + invEGP(r.subtotal) + '</b></div>' +
+    '<div style="display:flex;justify-content:space-between;font-size:12px;margin-top:4px"><span style="color:#93a8c2">ضريبة ' + invNum(r.tax_rate) + '%</span><b>' + invEGP(r.tax_amount) + '</b></div>' +
+    '<div style="display:flex;justify-content:space-between;font-size:14px;margin-top:6px;border-top:1px solid rgba(255,255,255,.08);padding-top:6px"><span>الإجمالي</span><b>' + invEGP(r.total) + '</b></div></div>';
+  h += '<div class="sec"><b>المدفوعات</b><span>' + INV.pays.length + '</span></div>';
+  h += INV.pays.length ? INV.pays.map(function(p){
+    return '<div class="card" style="margin:0 0 6px"><div style="font-size:12px">' + invEGP(p.amount) +
+      ' <span style="color:#93a8c2">· ' + esc(p.paid_on || '') + ' · ' + esc(invMethodAr(p.method)) + '</span></div></div>';
+  }).join('') : '<div class="empty" style="padding:8px 2px"><b>مفيش مدفوعات</b></div>';
+  if (st !== 'void'){
+    h += '<div class="card" style="margin:8px 0 0"><div style="font-size:12px;font-weight:700;margin-bottom:6px">تسجيل دفعة</div>' +
+      '<div style="display:flex;gap:6px"><input id="inv-pay-amt" inputmode="decimal" placeholder="المبلغ" style="flex:1;min-width:0;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:9px;color:inherit;font:inherit;direction:ltr">' +
+      '<button class="btn" data-act="inv-pay" data-id="' + esc(r.id) + '">سجّل</button></div>' +
+      (INV.msg ? '<div style="font-size:11px;color:#e2564a;margin-top:6px">' + esc(INV.msg) + '</div>' : '') + '</div>';
+  }
+  return h;
+}
+/* ---------- new invoice: the lines come from the pricing engine, never typed ---------- */
+function invDraft(){ if (!INV.draft) INV.draft = { client:'', usePackage:false, items:{}, tax:14 }; return INV.draft; }
+function invQuote(){
+  const d = invDraft();
+  const codes = Object.keys(d.items).filter(function(k){ return Number(d.items[k]) > 0; });
+  if (!codes.length) return { ok:false, error:'اختار خدمة واحدة على الأقل' };
+  if (!window.MAJAAL_PRICING || !window.MAJAAL_PRICING.priceQuote) return { ok:false, error:'محرك التسعير مش محمّل' };
+  return window.MAJAAL_PRICING.priceQuote({ items: codes.map(function(k){ return { code:k, qty:Number(d.items[k]) }; }), usePackage: !!d.usePackage });
+}
+function viewInvoiceNew(){
+  const d = invDraft();
+  const P = window.MAJAAL_PRICING;
+  if (!P || !P.CATALOG) return '<div class="empty"><b>محرك التسعير مش محمّل</b>pricing-engine.js مش موجود في البيلد.</div>';
+  const q = invQuote();
+  let h = invBackRow();
+  const accs = (DB.accounts || []).filter(function(a){ return a && a.id; });
+  h += '<div class="card" style="margin:0 0 10px"><div style="font-size:12px;font-weight:700;margin-bottom:6px">العميل</div>' +
+    '<select data-act="inv-client" style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;color:inherit;font:inherit">' +
+    '<option value="">— اختار عميل —</option>' +
+    accs.map(function(a){ return '<option value="' + esc(a.id) + '"' + (d.client === a.id ? ' selected' : '') + '>' + esc(a.name || a.id) + '</option>'; }).join('') +
+    '</select></div>';
+  h += '<div class="sec"><b>الخدمات</b><span>من الكتالوج</span></div>';
+  h += P.CATALOG.map(function(c){
+    const qty = Number(d.items[c.code] || 0);
+    return '<div class="card" style="margin:0 0 6px"><div style="display:flex;align-items:center;gap:8px">' +
+      '<div style="flex:1;min-width:0"><div style="font-size:12.5px">' + esc(c.name) + '</div>' +
+      '<div style="font-size:10.5px;color:#93a8c2">' + esc(c.code) + ' · ' + (c.price == null ? 'مش مسعّر' : invEGP(c.price) + ' ' + esc(c.unit || '')) + '</div></div>' +
+      '<div style="display:flex;align-items:center;gap:6px">' +
+      '<button class="btn" data-act="inv-qty" data-code="' + esc(c.code) + '" data-d="-1" style="padding:4px 10px">−</button>' +
+      '<b data-qty-for="' + esc(c.code) + '" style="min-width:18px;text-align:center;font-size:13px">' + qty + '</b>' +
+      '<button class="btn" data-act="inv-qty" data-code="' + esc(c.code) + '" data-d="1" style="padding:4px 10px">+</button>' +
+      '</div></div></div>';
+  }).join('');
+  h += '<div class="card" style="margin:8px 0"><label style="display:flex;align-items:center;gap:8px;font-size:12.5px">' +
+    '<input type="checkbox" data-act="inv-pkg"' + (d.usePackage ? ' checked' : '') + '> استخدم باقة فول سوشيال</label>' +
+    '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px"><span style="color:#93a8c2">الضريبة %</span>' +
+    '<input id="inv-tax" data-act="inv-tax" inputmode="decimal" value="' + invNum(d.tax == null ? 14 : d.tax) + '" style="width:70px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:9px;padding:7px;color:inherit;font:inherit;direction:ltr"></div></div>';
+  h += '<div id="inv-quote-box">' + invQuoteHTML() + '</div>';
+  if (INV.msg) h += '<div class="empty" style="padding:8px 2px"><b>حصل خطأ</b>' + esc(INV.msg) + '</div>';
+  return h;
+}
+function invQuoteHTML(){
+  const d = invDraft();
+  const q = invQuote();
+  let h = '';
+  if (!q.ok){
+    h += '<div class="empty" style="padding:8px 2px"><b>لسه مفيش حساب</b>' + esc(q.error || '') + '</div>';
+    return h;
+  } else {
+    h += '<div class="sec"><b>البنود من محرك التسعير</b><span>' + q.lines.length + '</span></div>';
+    h += q.lines.map(function(l){
+      return '<div class="card" style="margin:0 0 6px"><div style="display:flex;gap:8px"><div style="flex:1;min-width:0">' +
+        '<div style="font-size:12px">' + esc(l.label) + '</div>' +
+        '<div style="font-size:10.5px;color:#93a8c2">' + invNum(l.qty) + ' × ' + invEGP(l.unitPrice) + (l.note ? ' · ' + esc(l.note) : '') + '</div></div>' +
+        '<b style="font-size:12px">' + invEGP(l.amount) + '</b></div></div>';
+    }).join('');
+    if (q.unpriced && q.unpriced.length) h += '<div class="empty" style="padding:8px 2px"><b>' + q.unpriced.length + ' بند غير مسعّر</b>' +
+      q.unpriced.map(function(u){ return esc(u.label || u.code); }).join(' · ') + ' — مش داخل في الإجمالي.</div>';
+    h += '<div class="card" style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:12px"><span style="color:#93a8c2">إجمالي البنود (قبل الضريبة)</span><b>' + invEGP(q.totals.services + (q.totals.extras||0) + (q.totals.shooting||0) + (q.totals.mediaBuying||0)) + '</b></div>' +
+      '<div style="display:flex;justify-content:space-between;font-size:14px;margin-top:6px"><span>إجمالي عرض السعر</span><b>' + invEGP(q.totals.grandTotal) + '</b></div></div>';
+    if (d.client) h += '<button class="btn" data-act="inv-create" style="width:100%">أنشئ الفاتورة</button>';
+    else h += '<div class="empty" style="padding:8px 2px"><b>اختار العميل الأول</b>الفاتورة لازم تبقى على عميل.</div>';
+  }
+  return h;
+}
+async function invPay(id, amt){
+  const v = Number(String(amt || '').replace(/[^\d.]/g, ''));
+  if (!(v > 0)){ INV.msg = 'اكتب مبلغ أكبر من صفر'; renderDrawer(); return; }
+  if (INV.busy) return;
+  INV.busy = true;
+  try {
+    const r = await SB.from('payments').insert({ invoice_id:id, amount:v, method:'cash', paid_on: invToday() });
+    if (r && r.error) INV.msg = errText(r.error);
+    else { INV.msg = ''; toast('اتسجلت دفعة ' + invEGP(v)); await invLoad(true); await invOpen(id); }
+  } catch(e){ INV.msg = (e && e.message) || 'مش قادر أسجل الدفعة'; }
+  INV.busy = false; renderDrawer();
+}
+async function invCreate(){
+  const d = invDraft();
+  const q = invQuote();
+  if (!q.ok){ INV.msg = q.error || ''; renderDrawer(); return; }
+  if (!d.client){ INV.msg = 'اختار العميل'; renderDrawer(); return; }
+  if (!q.lines.length){ INV.msg = 'مفيش بنود مسعّرة'; renderDrawer(); return; }
+  if (INV.busy) return;
+  INV.busy = true; INV.msg = '';
+  try {
+    const ins = await SB.from('invoices').insert({ client_id:d.client, tax_rate:(d.tax == null ? 14 : d.tax), issue_date:invToday() }).select().single();
+    if (ins && ins.error){ INV.msg = errText(ins.error); INV.busy = false; renderDrawer(); return; }
+    /* .single() returns an object, a plain insert returns an array: both are the same row to this code */
+    const row = Array.isArray(ins && ins.data) ? ins.data[0] : ((ins && ins.data) || null);
+    const id = row && row.id;
+    if (!id){ INV.msg = 'الفاتورة اتعملت بس مش راجعة بالـid'; INV.busy = false; renderDrawer(); return; }
+    const items = q.lines.map(function(l, i){
+      return { invoice_id:id, service_code:l.code, description:l.label, quantity:l.qty, unit_price:l.unitPrice, position:i };
+    });
+    const ri = await SB.from('invoice_items').insert(items);
+    if (ri && ri.error){ INV.msg = errText(ri.error); INV.busy = false; renderDrawer(); return; }
+    INV.draft = null; INV.busy = false; INV.mode = '';
+    toast('الفاتورة اتعملت');
+    await invLoad(true);
+    await invOpen(id);
+  } catch(e){ INV.msg = (e && e.message) || ''; INV.busy = false; }
+  renderDrawer();
+}
+
 function viewReports(){
   const accs = scopedAccounts();
   if (!accs.length) return '<div class="empty"><b>مفيش عملاء لسه</b>لما يبقى فيه عميل وبلان محتوى، التقرير بيتبني من شغله.</div>';
@@ -5664,7 +5896,7 @@ function lbTypeKey(e){
   if (e.kind === 'plan') return 'plan';
   if (e.kind === 'chat') return delivFileKind((e.msg && e.msg.filePath) || '') || 'other';
   const k = delivFileKind((e.row && e.row.link) || '') || 'other';
-  return String((e.row && e.row.type) === 'video') ? 'video' : k;
+  return ((e.row && e.row.type) === 'video') ? 'video' : k;
 }
 function lbPersonId(e){
   return String((e.it && e.it.personId) || (e.row && e.row.personId) || (e.msg && e.msg.personId) || '');
@@ -5810,117 +6042,84 @@ function lbCardHTML(e, showBrand){
   h += '</div>';
   return h;
 }
+/* ============================================================
+   المكتبة — one list, one filter, one way in (main's paper, 21:26)
+   The old screen had four chip walls (state, kind, person, month) on top of a search, and every entry drew its
+   parts inline, so the page opened as a wall of detail. This is the chat/leads shape instead: a row per thing,
+   the state in one word at the edge, and the tap opens the thing. Everything the old screen could reach is still
+   reachable - the rows use the same lb-open / lb-openchat actions the old rows used.
+   ============================================================ */
+function lbRowTitle(e){
+  return String(e.label || e.title || (e.it && e.it.title) || (e.row && e.row.title) ||
+    (e.msg && (e.msg.fileName || e.msg.body)) || 'بدون عنوان');
+}
+function lbRowPartId(e){
+  try {
+    if (e.kind === 'chat') return '';
+    const pick = (e.ready && e.ready.pick) || {};
+    if (pick.visual && pick.visual.id) return String(pick.visual.id);
+    if (pick.content && pick.content.id) return String(pick.content.id);
+    if (e.row && e.row.id) return String(e.row.id);
+    if (e.it && e.it.id) return String(e.it.id);
+  } catch(x){}
+  return '';
+}
+function lbRowHTML(e){
+  const st = lbStateMeta(e.state);
+  const kind = LB_KIND_L[lbTypeKey(e)] || '';
+  const who = (e.a && e.a.name) || '';
+  const date = e.date ? String(e.date).split('-').reverse().join('/') : '';
+  const isChat = e.kind === 'chat';
+  const partId = lbRowPartId(e);
+  const msgId = isChat ? String((e.msg && e.msg.id) || '') : '';
+  const canOpen = isChat ? !!msgId : !!partId;
+  const attrs = canOpen
+    ? ' data-act="' + (isChat ? 'lb-openchat' : 'lb-open') + '" ' + (isChat ? 'data-msg="' + esc(msgId) + '"' : 'data-dl="' + esc(partId) + '"')
+    : '';
+  return '<div class="card"' + attrs + ' style="margin:0 0 7px;' + (canOpen ? 'cursor:pointer;' : '') + '">' +
+    '<div style="display:flex;align-items:center;gap:8px">' +
+    '<div style="flex:1;min-width:0">' +
+    '<div style="font-size:12.8px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(lbRowTitle(e)) + '</div>' +
+    '<div style="font-size:10.8px;color:#93a8c2;margin-top:2px">' + esc(who) + (kind ? ' · ' + esc(kind) : '') + (date ? ' · ' + esc(date) : '') + '</div>' +
+    '</div>' +
+    '<span style="font-size:10.8px;font-weight:700;color:' + esc(st.c || '#93a8c2') + ';white-space:nowrap">' + esc(st.l) + '</span>' +
+    '</div></div>';
+}
 function viewLibrary(){
   const all = lbAllCached();
-  /* العدد في الهيدر بيمشي مع التاب */
-  const headN = LB.tab === 'deliv' ? all.deliv : all.total;
-  const headL = LB.tab === 'deliv' ? 'تسليم في المكتبة' : 'حاجة في المكتبة';
-  let h = '<div class="lb-top"><b>' + headN + ' ' + headL + '</b><span>· ' + all.accs.length + ' براند</span></div>';
-  h += '<div class="lb-tabs">' +
-    '<button class="lb-tab' + (LB.tab === 'deliv' ? '' : ' on') + '" data-act="lb-tab" data-id="all">كل الأعمال</button>' +
-    '<button class="lb-tab' + (LB.tab === 'deliv' ? ' on' : '') + '" data-act="lb-tab" data-id="deliv">التسليمات</button>' +
-  '</div>';
-  if (LB.tab === 'deliv') return h + viewDeliv();
-
-  const f = LB.f;
+  if (LB.tab === 'deliv'){
+    const headN = all.deliv;
+    return '<div class="lb-top"><b>' + headN + ' تسليم في المكتبة</b><span>· ' + all.accs.length + ' براند</span></div>' +
+      '<div class="lb-tabs">' +
+      '<button class="lb-tab" data-act="lb-tab" data-id="all">كل الأعمال</button>' +
+      '<button class="lb-tab on" data-act="lb-tab" data-id="deliv">التسليمات</button></div>' + viewDeliv();
+  }
   const q = String(LB.q || '').trim().toLowerCase();
-  const scoped = all.per.filter(function(x){ return !f.acc || x.a.id === f.acc; });
-  const inScope = [];
-  scoped.forEach(function(x){ x.entries.forEach(function(e){ inScope.push(e); }); });
-
-  /* العدادات بتتحسب من نفس الليسته، مرة واحدة، وبعدين الفلترة بتشتغل عليها كلها مع بعض */
-  const cnt = { states:{}, kinds:{}, people:{}, months:{} };
-  inScope.forEach(function(e){
-    cnt.states[e.state] = (cnt.states[e.state] || 0) + 1;
-    const k = lbTypeKey(e); cnt.kinds[k] = (cnt.kinds[k] || 0) + 1;
-    const p = lbPersonId(e); if (p) cnt.people[p] = (cnt.people[p] || 0) + 1;
-    const m = lbMonthOf(e); if (m) cnt.months[m] = (cnt.months[m] || 0) + 1;
-  });
-  const on = function(map, k){ return !!(map && map[k]); };
-  const anyState = Object.keys(f.states).length, anyKind = Object.keys(f.kinds).length,
-        anyPerson = Object.keys(f.people).length, anyMonth = Object.keys(f.months).length;
-  const shown = inScope.filter(function(e){
-    if (f.acc && e.a.id !== f.acc) return false;
-    if (anyState && !on(f.states, e.state)) return false;
-    if (anyKind && !on(f.kinds, lbTypeKey(e))) return false;
-    if (anyPerson && !on(f.people, lbPersonId(e))) return false;
-    if (anyMonth && !on(f.months, lbMonthOf(e))) return false;
+  const stKeys = Object.keys(LB.f.states || {});
+  const one = stKeys.length === 1 ? stKeys[0] : '';
+  const rows = [];
+  all.per.forEach(function(x){ (x.entries || []).forEach(function(e){ rows.push(e); }); });
+  /* newest first: the thing he worked on last is the thing he is looking for */
+  rows.sort(function(a, b){ return String((b && b.date) || '').localeCompare(String((a && a.date) || '')); });
+  const shown = rows.filter(function(e){
+    if (one && String(e.state || '') !== one) return false;
     if (q && !lbHit(lbHay(e), q)) return false;
     return true;
   });
-
-  h += '<div class="lb-search"><input id="lb-q" value="' + esc(LB.q) + '" placeholder="دوّر: براند، موظف، «بوست 3»، اسم ملف، كلمة في البوست…" autocomplete="off"></div>';
-  const chip = function(act, id, label, n, isOn){
-    return '<button class="dv-chip' + (isOn ? ' on' : '') + '" data-act="' + act + '" data-id="' + esc(id) + '">' +
-      esc(label) + (n != null ? '<i>' + n + '</i>' : '') + '</button>';
-  };
-  h += '<div class="dv-chips">' + chip('lb-acc', '', 'كل البراندات', inScope.length, !f.acc) +
-    all.per.map(function(x){ return chip('lb-acc', x.a.id, x.a.name || 'بدون اسم', x.entries.length, f.acc === x.a.id); }).join('') + '</div>';
-  h += '<div class="dv-chips">' +
-    '<button class="dv-chip' + (anyState ? '' : ' on') + '" data-act="lb-clear-state" data-id="">كل الحالات<i>' + inScope.length + '</i></button>' +
-    LB_STATE.map(function(s){ return chip('lb-state', s.k, s.l, cnt.states[s.k] || 0, on(f.states, s.k)); }).join('') + '</div>';
-  const kinds = Object.keys(cnt.kinds).sort(function(a, b){ return (cnt.kinds[b] || 0) - (cnt.kinds[a] || 0); });
-  if (kinds.length > 1){
-    h += '<div class="dv-chips">' +
-      '<button class="dv-chip' + (anyKind ? '' : ' on') + '" data-act="lb-clear-kind" data-id="">كل الأنواع</button>' +
-      kinds.map(function(k){ return chip('lb-kind', k, LB_KIND_L[k] || k, cnt.kinds[k], on(f.kinds, k)); }).join('') + '</div>';
-  }
-  const months = Object.keys(cnt.months).sort().reverse();
-  if (months.length > 1){
-    h += '<div class="dv-chips">' +
-      '<button class="dv-chip' + (anyMonth ? '' : ' on') + '" data-act="lb-clear-month" data-id="">كل الشهور</button>' +
-      months.map(function(m){ return chip('lb-month', m, arMonth(m) + ' ', cnt.months[m], on(f.months, m)); }).join('') + '</div>';
-  }
-  const ppl = Object.keys(cnt.people);
-  if (ppl.length > 1 && ppl.length <= 10){
-    h += '<div class="dv-chips">' +
-      '<button class="dv-chip' + (anyPerson ? '' : ' on') + '" data-act="lb-clear-person" data-id="">كل الفريق</button>' +
-      ppl.map(function(pid){ const nm = (P(pid) || {}).name || pid; return chip('lb-person', pid, nm, cnt.people[pid], on(f.people, pid)); }).join('') + '</div>';
-  }
-  h += '<div class="lb-legend">الحالة جاية من كلامه: اللي قال عليه تمام «اتعتمد»، واللي طلب فيه تعديل «مطلوب تعديل»، واللي قال عليه وحش «مرفوض»، واللي ما قالش عليه حاجة «مستني حكمك» — مفيش اعتماد من غير كلامه. ' +
-    'الفلاتر بتشتغل مع بعض — براند + حالة + نوع + شهر + موظف، وكل واحدة بتضيّق على اللي قبلها.</div>';
-  if (all.def) h += '<div class="lb-defnote">' + all.def + ' حاجة مستنية حكمك — مفيش كلام منه عليها في المحادثة.</div>';
-
-  /* نفس حارس بورد التسليمات: الأعداد على الشاشة لازم تضيف لمجموع العناصر */
-  try {
-    const sum = LB_STATE.reduce(function(n, s){ return n + (cnt.states[s.k] || 0); }, 0);
-    if (sum !== inScope.length){
-      console.error('[lb] count mismatch', sum, inScope.length);
-      h += '<div class="dv-bad">عدّادات مش متطابقة — ' + sum + ' ≠ ' + inScope.length + '</div>';
-    }
-  } catch(e){}
-
-  if (!all.accs.length) return h + '<div class="empty"><b>مفيش براندات لسه</b>لما يبقى فيه عميل، كل اللي اتعمل له بيتجمع هنا — ويفضل موجود حتى لو اترفض.</div>';
-  if (!all.total) return h + '<div class="empty"><b>المكتبة فاضية</b>مفيش حاجة اتعملت لسه. أول تصميم أو كابشن أو بلان بيتسجل هنا أوتوماتيك، وبيان معاه حالته.</div>';
-  if (!shown.length){
-    /* النتيجة الفاضية بتقول هو ضيّق إيه ويسيب له مخرج بكلمة */
-    const bits = [];
-    if (q) bits.push('بحث «' + esc(LB.q) + '»');
-    if (f.acc){ const A2 = all.per.filter(function(x){ return x.a.id === f.acc; })[0]; bits.push('براند ' + esc((A2 && A2.a.name) || '')); }
-    if (anyState) bits.push(Object.keys(f.states).map(function(k){ return lbStateMeta(k).l; }).join(' أو '));
-    if (anyKind) bits.push(Object.keys(f.kinds).map(function(k){ return LB_KIND_L[k] || k; }).join(' أو '));
-    if (anyMonth) bits.push(Object.keys(f.months).map(arMonth).join(' أو '));
-    if (anyPerson) bits.push(Object.keys(f.people).map(function(p){ return (P(p) || {}).name || p; }).join(' أو '));
-    return h + '<div class="empty"><b>مفيش حاجة بالفلتر ده</b>' +
-      (bits.length ? 'ضايق على: ' + bits.join(' · ') + '. شيل واحدة منهم وهتلاقي حاجة.' : 'شيل الفلتر أو جرّب كلمة تانية.') +
-      '<div style="margin-top:10px"><button class="lb-open" data-act="lb-clear-all">شيل كل الفلاتر</button></div></div>';
-  }
-
-  const showBrand = !f.acc;
-  const order = ['changes', 'rejected', 'approved', 'wip'];
-  scoped.forEach(function(x){
-    const list = shown.filter(function(e){ return e.a.id === x.a.id; });
-    if (!list.length) return;
-    list.sort(function(A, B){
-      if (String(B.date) !== String(A.date)) return String(B.date).localeCompare(String(A.date));
-      const ka = order.indexOf(A.state), kb = order.indexOf(B.state);
-      return (ka < 0 ? 9 : ka) - (kb < 0 ? 9 : kb);
-    });
-    h += '<div class="lb-grp"><b>' + esc(x.a.name || 'بدون اسم') + '</b><i></i><span>' + list.length + '</span></div>';
-    list.forEach(function(e){ h += lbCardHTML(e, showBrand); });
-    if (x.notMade && !anyState && !anyKind && !anyMonth && !anyPerson && !q)
-      h += '<div class="lb-note">' + x.notMade + ' بند في بلان الشهر لسه ما اتعملش — مكانهم في التقارير، مش هنا.</div>';
-  });
+  const CAP = 150;
+  let h = '<div class="lb-top"><b>' + shown.length + ' حاجة</b><span>· ' + all.accs.length + ' براند</span></div>';
+  h += '<div class="lb-search"><input id="lb-q" value="' + esc(LB.q) + '" placeholder="دوّر: براند، موظف، اسم ملف، كلمة في البوست…" autocomplete="off"></div>';
+  h += '<div class="lb-tabs" style="display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding-bottom:2px">' +
+    '<button class="lb-tab" style="flex:0 0 auto' + (one ? '' : ';background:#e6b64c;color:#20160a') + '" data-act="lb-state" data-id="">الكل</button>' +
+    LB_STATE.map(function(st){
+      const n = rows.filter(function(e){ return String(e.state || '') === st.k; }).length;
+      return '<button class="lb-tab" style="flex:0 0 auto' + (one === st.k ? ';background:#e6b64c;color:#20160a' : '') + '" data-act="lb-state" data-id="' + esc(st.k) + '">' +
+        esc(st.l) + (n ? ' <i>' + n + '</i>' : '') + '</button>';
+    }).join('') +
+    '<button class="lb-tab" style="flex:0 0 auto" data-act="lb-tab" data-id="deliv">التسليمات</button></div>';
+  if (!shown.length) return h + '<div class="empty"><b>مفيش حاجة بالفلتر ده</b>جرّب كلمة تانية أو «الكل».</div>';
+  h += '<div class="lb-list">' + shown.slice(0, CAP).map(lbRowHTML).join('') + '</div>';
+  if (shown.length > CAP) h += '<div class="lb-note">فيه ' + (shown.length - CAP) + ' كمان — ضيّق البحث أو اختار حالة.</div>';
   return h;
 }
 /* بحث واحد، نفس اللي بورد التسليمات بيستخدمه */
@@ -8514,6 +8713,24 @@ $('#dr-body').addEventListener('click', e => {
   }
   if (act === 'pgrevoke'){ PERM.revokeStanding(b.dataset.id).then(function(ok){ if (ok){ renderDrawer(); toast('الموافقة الدائمة اتلغت'); } }); return; }
   if (act === 'fillslot'){ openSlot(b.dataset.desk); return; }
+  if (act === 'inv-open'){ invOpen(b.dataset.id); return; }
+  if (act === 'inv-back'){ INV.open = ''; INV.mode = ''; INV.msg = ''; renderDrawer(); return; }
+  if (act === 'inv-new'){ INV.open = ''; INV.mode = 'new'; INV.draft = { client:'', usePackage:false, items:{} }; INV.msg = ''; renderDrawer(); return; }
+  if (act === 'inv-qty'){
+    const d = invDraft(); const code = b.dataset.code; const step = Number(b.dataset.d || 1);
+    const next = Math.max(0, Number(d.items[code] || 0) + step);
+    if (next) d.items[code] = next; else delete d.items[code];
+    /* only the counter and the quote change: rebuilding the whole drawer on every tap lost the scroll position
+       and cost a full re-render per tap on a slow phone */
+    const num = document.querySelector('[data-qty-for="' + code + '"]');
+    if (num) num.textContent = String(next);
+    const box = document.getElementById('inv-quote-box');
+    if (box){ try { box.innerHTML = invQuoteHTML(); } catch(e){ renderDrawer(); } }
+    return;
+  }
+  if (act === 'inv-pkg'){ invDraft().usePackage = !!b.checked; renderDrawer(); return; }
+  if (act === 'inv-create'){ invCreate(); return; }
+  if (act === 'inv-pay'){ const inp = $('#inv-pay-amt'); invPay(b.dataset.id, inp ? inp.value : ''); return; }
   if (act === 'person'){ selectPerson(b.dataset.id, true); return; }   /* the drawer stays underneath: back closes the sheet, then the drawer */
   if (act === 'task'){ if (b.dataset.id){ selectPerson(b.dataset.id, true); } return; }
   if (act === 'openacc'){ openIntake(b.dataset.id); return; }
@@ -8567,6 +8784,14 @@ $('#dr-body').addEventListener('click', e => {
   if (act === 'lb-state' || act === 'lb-kind' || act === 'lb-month' || act === 'lb-person'){
     const map = act === 'lb-state' ? LB.f.states : act === 'lb-kind' ? LB.f.kinds : act === 'lb-month' ? LB.f.months : LB.f.people;
     const lk = b.dataset.id || '';
+    /* ONE state at a time, and «الكل» empties it: the new library has a single filter row, so a set that could hold
+       two values at once read as "nothing matches" the moment he tapped الكل after a state. */
+    if (act === 'lb-state'){
+      const was = !!map[lk];
+      LB.f.states = {};
+      if (lk && !was) LB.f.states[lk] = true;
+      renderDrawer(); return;
+    }
     if (lk){ if (map[lk]) delete map[lk]; else map[lk] = true; }
     renderDrawer(); return;
   }
@@ -10746,10 +10971,6 @@ async function refreshLeadsQuiet(){
   let open = false;
   try { const el = document.getElementById('leads'); open = !!(el && el.classList.contains('open')); } catch(e){}
   if (!open) return false;
-  /* NOT OVER A LIST HE HAS SCROLLED INTO. This minute-by-minute refresh re-reads the first page and redraws, so
-     a man two hundred rows down was being pulled back to thirty every minute — the list looked like it stopped.
-     It refreshes when the list is at its first page, and catches up the next time he is there. */
-  if ((leadsState.rows || []).length > LEAD_PAGE) return false;
   const sc = (function(el){ while (el && el !== document.body){ if (el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el; el = el.parentElement; } return null; })(document.getElementById('ld-list'));
   const keep = sc ? sc.scrollTop : 0;
   await loadLeadsFacets();
@@ -10786,12 +11007,6 @@ async function loadLeads(){
     leadsState.rows = rows;
     leadsState.loaded = true;
     leadsState.stale = false;
-    leadsState.moreEnd = false;
-    leadsState.moreFail = false;
-    /* A FRESH READ IS ONE PAGE. The screen is redrawn from the page that just arrived, so a depth carried over
-       from the last list would claim rows that are no longer in memory — the old list looked complete at thirty
-       and the button never came back. */
-    leadsState.shown = LEAD_PAGE;
     if (rows.length) LEADS_PAGE_CACHE = { rows: rows, total: (typeof payload.total_count === 'number' ? payload.total_count : null) };
     /* ZERO ROWS WITH A NON-ZERO TOTAL IS NOT AN EMPTY SCREEN, IT IS A FAULT. Say it out loud, once. */
     try {
@@ -11372,68 +11587,6 @@ function leadsFiltersHTML(){
 
 /* the WhatsApp button: it opens WhatsApp with the message already written and HE taps send.
    The text comes from the lead row itself; the app writes no copy of its own. */
-
-/* ===== A FIRST MESSAGE FOR A LEAD THAT HAS NONE =====
-   He asked for one thing: every lead opens a WhatsApp chat from its own button, one tap. Until now the button
-   only lit up when wa_message was filled AND wa_state was «ready», so 2,118 of 2,293 leads showed a dead grey
-   button and the screen read as broken. The words are still his to change, and he still sends them himself in
-   WhatsApp: nothing leaves the app.
-   THIS IS NOT A GENERATED PITCH. It uses only what the row actually holds - the name, the trade and the area -
-   and it asks one question. No price, no package, no link, no promise, and no claim about their page that the
-   row cannot back. Three openings, picked by the id so the same lead always gets the same words, and the
-   greeting follows Cairo's clock.
-   When the office writes a real prepared message later, wa_message is filled and these are never used again:
-   leadWaText wins every time. */
-function leadWaKind(l){
-  const b = String((l && l.business_type) || '').trim();
-  const cut = b.indexOf('(');
-  const short = (cut > 0 ? b.slice(0, cut) : b).trim();
-  return short || 'شغلكم';
-}
-function leadWaGreet(){
-  let h = new Date().getHours();
-  try {
-    const hh = new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Africa/Cairo' });
-    const v = parseInt(String(hh).slice(0, 2), 10);
-    if (!isNaN(v)) h = v;
-  } catch(e){}
-  return (h >= 4 && h < 12) ? 'صباح الخير' : 'مساء الخير';
-}
-function leadWaCompose(l){
-  if (!l) return '';
-  const name = String(l.name || '').trim();
-  const kind = leadWaKind(l);
-  const city = String(l.city || '').trim();
-  const where = city ? (' في ' + city) : '';
-  const hi = leadWaGreet();
-  const who = name ? (name + '، ') : '';
-  const bodies = [
-    'أهلاً ' + who + 'معاكم محمد من مجال أجنسي. وصلت لصفحتكم وأنا بلف على ' + kind + where + '.\n\nسؤال سريع: مين اللي بيمسك الصفحة والبوستات عندكم دلوقتي؟',
-    hi + ' ' + who + 'أنا محمد من مجال أجنسي، بنشتغل سوشيال ميديا للشركات. وصلت لصفحتكم وأنا بلف على ' + kind + where + '.\n\nالصفحة عندكم بتتعمل هنا ولا في حد مسؤول عنها؟',
-    hi + '، أنا محمد من مجال أجنسي. وقفت على صفحتكم وأنا بشوف ' + kind + where + '.\n\nعندكم حد متابع الصفحة والردود ولا لسه بتعملوها بنفسكم؟'
-  ];
-  const id = String(l.id || l.phone || name || 'x');
-  let n = 0;
-  for (let i = 0; i < id.length; i++) n = (n + id.charCodeAt(i) * (i + 1)) % 1000003;
-  return bodies[n % bodies.length];
-}
-/* THE WORDS STAY ON THE ROW ONCE HE USES THEM, so the lead's record shows what was sent and the next tap
-   opens the same text instead of writing a new one. Fire and forget: he is already in WhatsApp, and a failed
-   write must not stop the chat opening - it says so on the card instead. */
-function saveWaComposed(id){
-  const l = (leadsState.rows || []).find(function(x){ return x && x.id === id; });
-  if (!l || leadWaText(l)) return;
-  const text = leadWaCompose(l);
-  if (!text) return;
-  l.wa_message = text;
-  l.wa_state = 'ready';
-  try {
-    SB.from('leads').update({ wa_message: text, wa_state: 'ready' }).eq('id', id).then(function(r){
-      if (r && r.error) leadsCardNote(id, 'الرسالة اتفتحت بس مش اتحفظت: ' + (errText(r.error) || 'مفيش اتصال'));
-    }, function(){});
-  } catch(e){}
-}
-
 function leadWaText(l){
   /* one field only: the bridge writes the prepared message into leads.wa_message.
      No guessing at other columns, because a wrong column would put words he never
@@ -11461,10 +11614,9 @@ function leadWaNumber(raw){
 }
 function leadWhatsAppHTML(l){
   const num = leadWaNumber(l && l.phone);
-  const own = leadWaText(l);
-  const text = own || leadWaCompose(l);
+  const text = leadWaText(l);
   if (!num.ok) return '<div class="ld-wa off">واتساب: ' + esc(num.why) + '</div>';
-  if (!text) return '<div class="ld-wa off">واتساب: مش قادر أكتب رسالة للليد ده</div>';
+  if (!text) return '<div class="ld-wa off">واتساب: مفيش رسالة جاهزة على الليد ده لسه</div>';
   /* A BUTTON FOLLOWS THE FLAG, NOT THE TEXT.
      The text existing is not the same as the text being his: the bridge can write a prepared
      message into a row he has never opened. wa_state says whether he approved it, and only
@@ -11472,7 +11624,7 @@ function leadWhatsAppHTML(l){
      a null state, a state we have never seen - shows the words as a preview and a mark that
      says they are not approved, because the alternative is our words reaching a stranger's
      phone on his name. A state we do not recognise is treated as not approved, deliberately. */
-  const ready = !own || String((l && l.wa_state) || '').trim().toLowerCase() === 'ready';
+  const ready = String((l && l.wa_state) || '').trim().toLowerCase() === 'ready';
   /* THE MESSAGE IS THE TEXT HE READS, WHETHER OR NOT HE HAS APPROVED IT.
      It used to be cut to 120 characters in small grey type under the button while the analysis below ran
      full width, so the card read as if the analysis were the message. It is now shown whole, in its own
@@ -11505,7 +11657,6 @@ function leadWhatsAppHTML(l){
       '<button data-waforce="' + esc(l.id) + '" data-href="' + esc(href) + '" style="display:block;width:100%;background:transparent;border:1px solid rgba(224,112,95,.55);color:#ffd9d3;border-radius:10px;padding:9px;font-size:13px;margin:6px 0;cursor:pointer">ابعت برضه</button>';
   }
   return box +
-    (own ? '' : '<div class="ld-wa-note" style="font-size:11px;opacity:.65;margin-top:2px">الرسالة دي اتكتبت دلوقتي من بيانات الليد — عدّلها في واتساب لو حابب</div>') +
     '<a class="ld-wa" href="' + esc(href) + '" target="_blank" rel="noopener" data-wa="' + esc(l.id) + '">' +
     'ابعت على واتساب</a>';
 }
@@ -11675,15 +11826,11 @@ function leadCardHTML(l){
   const pri = String(l.priority || '').toUpperCase();
   const holder = leadHolderName(l), ini = String(l.name || '?').trim().charAt(0);
   const wnum = leadWaNumber(l && l.phone), wtxt = leadWaText(l);
-  /* NO MESSAGE IS NO LONGER A DEAD BUTTON. A lead the office has not written for gets words built from its own
-     row, so every card he can call, he can also message. A stored-but-unapproved message keeps its gate. */
-  const wnew = (!wtxt && wnum.ok) ? leadWaCompose(l) : '';
-  const wtext = wtxt || wnew;
   const wready = String((l && l.wa_state) || '').trim().toLowerCase() === 'ready';
-  const wlink = (wnum.ok && wtext && (wready || !wtxt)) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtext)) : '';
+  const wlink = (wnum.ok && wtxt && wready) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtxt)) : '';
   const wa = wlink
-    ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener"' + (wnew ? ' data-wanew="' + esc(l.id) + '"' : '') + '>واتساب</a>'
-    : '<span class="ld2-b wa off"' + (wnum.ok ? '' : ' title="' + esc(wnum.why || '') + '"') + '>واتساب</span>';
+    ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">واتساب</a>'
+    : '<span class="ld2-b wa off">واتساب</span>';
   const selOn = !!(leadsState.sel && leadsState.sel[l.id]);
   return '<div class="ld-card ld2-card' + (selOn ? ' sel' : '') + '" data-lead="' + esc(l.id) + '">' +
     '<div class="ld2-top">' +
@@ -11722,17 +11869,16 @@ async function loadLeadsMore(){
   try {
     const have = (leadsState.rows || []).length;
     const total = leadsTotalNum();
-    if (typeof total === 'number' && have >= total){ leadsState.moreEnd = true; return false; }
+    if (typeof total === 'number' && have >= total) return false;
     const args = leadsPageArgs(have);
     const r = await SB.rpc('leads_page', args);
-    if (r && r.error){ leadsState.moreFail = true; toast('مش قادر أجيب باقي الليدز' + errNote(r.error, 'query')); return false; }
+    if (r && r.error){ toast('مش قادر أجيب باقي الليدز' + errNote(r.error, 'query')); return false; }
     const payload = (r && r.data) || {};
     const rows = Array.isArray(payload) ? payload : (payload.rows || []);
     if (!Array.isArray(payload) && typeof payload.total_count === 'number') SERVER_COUNTS.leads = payload.total_count;
     if (rows.length) leadsState.rows = (leadsState.rows || []).concat(rows);
-    if (!rows.length) leadsState.moreEnd = true;
     return rows.length > 0;
-  } catch(e){ leadsState.moreFail = true; return false; } finally { leadsState.more = false; }
+  } catch(e){ return false; } finally { leadsState.more = false; }
 }
 function leadsTotalNum(){ return (typeof SERVER_COUNTS.leads === 'number') ? SERVER_COUNTS.leads : null; }
 function leadsTotalText(){ const t = leadsTotalNum(); return (t == null) ? '—' : t; }
@@ -11744,117 +11890,6 @@ function leadsCountText(n){
      table of ٧٢٩ rows, which is the number that made him ask what the screen was doing. */
   return (leadsSeeAll() ? (all + ' رقم · ') : (n + ' رقم ليك · ')) + 'اتبعت النهاردة ' + leadsSentToday() + ' من ' + LEAD_DAY_CAP;
 }
-/* ===== THE TAIL OF THE LIST =====
-   One builder for «وريهم كمان», so the button a repaint draws, the button the scroll leaves behind, and the
-   count it prints can never disagree. */
-/* HOW MANY ARE STILL BEHIND THE BUTTON. The rows in memory are one page of thirty now, so «what is left» is
-   the server's total minus what is on screen — counting only the rows that arrived would say «فاضل 0» with
-   two thousand still on the server, which is the same dead end the list had before. */
-function leadsLeft(shownN, rows){
-  if (leadsState.moreEnd) return 0;   /* the server answered with nothing past this point: the button is a lie */
-  const total = leadsTotalNum();
-  if (typeof total === 'number' && total > shownN) return total - shownN;
-  return Math.max(0, (rows || []).length - shownN);
-}
-function leadsTailHTML(left){
-  if (!(left > 0)) return '';
-  return '<button class="ld-more" data-lmore="1">وريهم ' + Math.min(left, LEAD_PAGE) + ' كمان · فاضل ' + left + '</button>';
-}
-/* ===== «وريهم كمان» THAT ACTUALLY SHOWS THEM =====
-   الارقام الباقيه تحت ما بيحملهاش. The button fetched the next page from the server and then drew the same
-   thirty cards, because the slice still stopped at `shown`: the rows arrived and nothing on the screen changed,
-   so every tap looked like a dead button. One step now does both halves — reveal what is already in memory
-   first, and ask the server only when there is nothing left to reveal. */
-async function leadsMoreStep(){
-  if (leadsState.more) return 'busy';
-  const shown = leadsState.shown || LEAD_PAGE;
-  const rows = leadsFiltered();
-  if (shown < rows.length){
-    leadsState.shown = Math.min(rows.length, shown + LEAD_PAGE);
-    return 'grown';
-  }
-  const before = (leadsState.rows || []).length;
-  leadsState.moreFail = false;
-  const got = await loadLeadsMore();
-  const after = (leadsState.rows || []).length;
-  if (after > before){
-    leadsState.shown = Math.min(after, shown + (after - before));
-    return 'grown';
-  }
-  if (leadsState.moreFail) return 'fail';
-  return got ? 'grown' : 'end';
-}
-/* THE NEXT PAGE IS ADDED TO THE LIST, NOT PAINTED OVER IT. A full repaint of a hundred cards costs more than
-   the request did on a slow phone, and it throws the scroll away. The tail button is the marker the new cards
-   go in front of. */
-function leadsAppendMore(){
-  const list = $('#ld-list'); if (!list) return false;
-  const rows = leadsFiltered();
-  const page = rows.slice(0, leadsState.shown || LEAD_PAGE);
-  const drawn = list.querySelectorAll('.ld-card').length;
-  if (drawn > page.length){ leadsRender(); return true; }   /* a filter or a delete changed the shape */
-  if (page.length <= drawn) return false;
-  const tail = list.querySelector('[data-lmore]');
-  const html = page.slice(drawn).map(leadCardHTML).join('');
-  if (tail) tail.insertAdjacentHTML('beforebegin', html);
-  else list.insertAdjacentHTML('beforeend', html);
-  const left = leadsLeft(page.length, rows);
-  if (tail){
-    if (left > 0) tail.textContent = 'وريهم ' + Math.min(left, LEAD_PAGE) + ' كمان · فاضل ' + left;
-    else tail.remove();
-  } else if (left > 0){
-    list.insertAdjacentHTML('beforeend', leadsTailHTML(left));
-  }
-  leadsChrome(leadsState.rows || [], rows);
-  return true;
-}
-/* ===== THE LIST CONTINUES AS HE SCROLLS =====
-   The button stays for a tap he can see, but the scroll is what he actually does. One step at a time, and a
-   step that fails or a list with nothing left stops the scroll from asking again: a dead network must not
-   turn the list into a retry loop on a 28 KB/s line. */
-let LEAD_SCROLL_T = null;
-function leadsScrollKick(){
-  clearTimeout(LEAD_SCROLL_T);
-  LEAD_SCROLL_T = setTimeout(function(){ leadsAutoMore(); }, 140);
-}
-/* WHICH ELEMENT ACTUALLY SCROLLS IS NOT ASSUMED. On one layout #ld-list scrolls itself and on another it is an
-   ancestor that carries the scroll, so the same walk the rest of this screen already does finds it here too. */
-function leadsScroller(){
-  const el = document.getElementById('ld-list');
-  if (!el) return null;
-  if (el.scrollHeight > el.clientHeight + 20) return el;
-  let p = el.parentElement;
-  while (p && p !== document.body){
-    if (p.scrollHeight > p.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
-    p = p.parentElement;
-  }
-  return el;
-}
-function leadsGap(){
-  const el = leadsScroller();
-  if (!el) return 0;
-  return el.scrollHeight - el.scrollTop - el.clientHeight;
-}
-async function leadsAutoMore(){
-  /* ONLY WHILE HE IS LOOKING AT THE LIST. A closed or hidden screen has a zero-height list, and a zero gap on a
-     zero-height list would read as «at the bottom» and pull pages he never asked for. */
-  const scr = document.getElementById('leads');
-  if (!scr || !scr.classList.contains('open')) return;
-  if (!leadsState.rows || !(leadsState.rows || []).length) return;
-  if (leadsState.more || leadsState.moreEnd || leadsState.moreFail) return;
-  if (leadsGap() > 700) return;
-  const step = await leadsMoreStep();
-  if (step !== 'grown') return;
-  leadsAppendMore();
-  if (leadsGap() <= 700) leadsScrollKick();
-}
-/* capture, so the scroll is caught whether it fires on #ld-list or on the ancestor that scrolls it */
-document.addEventListener('scroll', function(e){
-  const t = e.target;
-  const list = document.getElementById('ld-list');
-  if (!t || !list || !t.contains || !t.contains(list)) return;
-  leadsScrollKick();
-}, true);
 function leadsRender(){
   const list = $('#ld-list'); if (!list) return;
   const rows = leadsFiltered();
@@ -11883,8 +11918,9 @@ function leadsRender(){
     return;
   }
   const page = rows.slice(0, leadsState.shown || LEAD_PAGE);
-  const left = leadsLeft(page.length, rows);
-  list.innerHTML = leadBulkBarHTML(page) + leadNotifBarHTML() + page.map(leadCardHTML).join('') + leadsTailHTML(left);
+  const left = rows.length - page.length;
+  list.innerHTML = leadBulkBarHTML(page) + leadNotifBarHTML() + page.map(leadCardHTML).join('') +
+    (left > 0 ? '<button class="ld-more" data-lmore="1">وريهم ' + Math.min(left, LEAD_PAGE) + ' كمان · فاضل ' + left + '</button>' : '');
 }
 /* THE TRAINING LIBRARY. It used to be a section of the department board, drawn inline from training_items and
    training_assignments. The board is gone, so it gets a door of its own and the same two lists, same wording,
@@ -12109,7 +12145,6 @@ function leadSheetOpen(id){
      points at a movement still lands on the timeline because openLeadFromUrl asks for it explicitly. */
   LS.id = String(id); LS.tab = 'info'; LS.row = leadById(id); LS.msgs = null; LS.msgErr = '';
   LS.events = null; LS.evErr = ''; LS.compose = ''; LS.draft = { body:'', due:'' };
-  LS.extraDone = false; LS.extraBusy = false;
   leadPerfReset(id);
   const tOpen = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
   const el = $('#leadsheet'); if (el) el.classList.add('open');
@@ -12422,8 +12457,7 @@ function leadSheetRender(){
   if (acts){
     const tel = String(l.phone || '').replace(/[^0-9+]/g, '');
     const wnum = leadWaNumber(l.phone), wtxt = leadWaText(l), wready = String(l.wa_state || '').trim().toLowerCase() === 'ready';
-    const wtext2 = wtxt || (wnum.ok ? leadWaCompose(l) : '');
-    const wlink = (wnum.ok && wtext2 && (wready || !wtxt)) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtext2)) : '';
+    const wlink = (wnum.ok && wtxt && wready) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtxt)) : '';
     acts.innerHTML =
       (tel ? '<a class="ld2-b" href="tel:' + esc(tel) + '">اتصال</a>' : '<span class="ld2-b off">اتصال</span>') +
       (wlink ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">WhatsApp</a>'
@@ -12455,29 +12489,6 @@ function leadSheetRender(){
       '</div><div class="ls-empty">مش قادر أجيب باقي التفاصيل — اسحب لتحديث</div>';
   }
 }
-/* ===== THE LINKS TAB ASKS FOR ITS OWN FIELDS =====
-   `lead_detail` used to carry the analysis, the page links and the follower counts, and the details tab he
-   actually opens never drew any of them: a third of every open, on a 28 KB/s line, for a tab he had not
-   tapped. They arrive now from `lead_extra` when the links tab is opened, and the tab paints what the list
-   row already has while that call is in the air. */
-async function leadExtraLoad(id){
-  if (LS.extraBusy || LS.extraDone) return false;
-  LS.extraBusy = true;
-  try {
-    const r = await SB.rpc('lead_extra', { p_lead_id: String(id) });
-    if (r && r.error) return false;
-    let d = (r && r.data) || null;
-    if (Array.isArray(d)) d = d[0] || null;
-    if (!d || typeof d !== 'object') return false;
-    LS.extraDone = true;
-    LS.row = Object.assign({}, LS.row || {}, d);
-    const rows = leadsState.rows || [];
-    const i = rows.findIndex(function(x){ return x && String(x.id) === String(id); });
-    if (i >= 0) rows[i] = Object.assign({}, rows[i], d);
-    if (String(LS.id) === String(id) && LS.tab === 'links') leadSheetRender();
-    return true;
-  } catch(e){ return false; } finally { LS.extraBusy = false; }
-}
 function leadSheetPaint(l, body){
   if (LS.tab === 'log'){
     body.innerHTML = leadTimelineHTML(l);
@@ -12491,7 +12502,6 @@ function leadSheetPaint(l, body){
     return;
   }
   if (LS.tab === 'links'){
-    if (!LS.extraDone && !LS.extraBusy){ try { leadExtraLoad(LS.id); } catch(e){} }
     /* «اللينكات والتحليل» — the pages, the number, the brand analysis and the first message, in one place.
        A field with nothing in it is not drawn at all: a dash beside «فيسبوك» reads as a page that failed. */
     const fb = String(l.facebook_url || '').trim(), ig = String(l.instagram_url || '').trim();
@@ -12560,8 +12570,6 @@ function leadSheetPaint(l, body){
       h += '<div class="ls-sec"><label>الرقم</label><div class="ls-rows"><div class="ls-row"><span class="v ltr">' + esc(phoneLtr(ph)) + '</span></div></div>' +
         '<button class="btn ghost" data-lcopy="' + esc(ph.replace(/[^0-9+]/g, '')) + '" style="margin-top:8px">انسخ الرقم</button></div>';
     }
-    /* the analysis is the one field this tab has to wait for; say so instead of looking empty */
-    if (!ana && !LS.extraDone) h += '<div class="ls-empty">بجيب التحليل…</div>';
     if (ana) h += '<div class="ls-sec"><label>تحليل البراند</label><div class="ls-rows"><div class="ls-row"><span class="v" style="font-weight:400;line-height:1.75">' + esc(ana) + '</span></div></div></div>';
     if (first) h += '<div class="ls-sec"><label>الرسالة الأولى</label><div class="ls-msg">' + esc(first) + '</div></div>';
     body.innerHTML = h;
@@ -15290,17 +15298,13 @@ $('#leads').addEventListener('click', e => {
      write, and it is deliberately NOT awaited, because the navigation must not wait on the network or he
      will tap twice. If the write fails the row goes back and the card says so. */
   const wa = e.target.closest('a.ld-wa[data-wa]');
-  if (wa){ saveWaComposed(wa.dataset.wa); leadMarkWhatsApp(wa.dataset.wa); return; }
-  /* the list card's own button: same words, kept on the row when he actually uses them */
-  const wn = e.target.closest('[data-wanew]');
-  if (wn){ saveWaComposed(wn.getAttribute('data-wanew')); return; }
+  if (wa){ leadMarkWhatsApp(wa.dataset.wa); return; }
   /* past the cap: the second button. It opens the same link and records the same way — the only difference is
      that it took a deliberate tap to get here. */
   const wf = e.target.closest('[data-waforce]');
   if (wf){
     const href = wf.getAttribute('data-href') || '';
     if (href){ try { window.open(href, '_blank', 'noopener'); } catch(err){ location.href = href; } }
-    saveWaComposed(wf.getAttribute('data-waforce'));
     leadMarkWhatsApp(wf.getAttribute('data-waforce'));
     return;
   }
@@ -15337,10 +15341,7 @@ $('#leads').addEventListener('click', e => {
     const keep = sc ? sc.scrollTop : 0;
     /* «وريهم كمان» ASKS THE SERVER FOR THE NEXT PAGE. The rows in memory are one page of thirty now, so
        growing a client-side slice would have shown the same thirty again and called it more. */
-    leadsMoreStep().then(function(step){
-      if (step === 'grown') leadsAppendMore(); else leadsRender();
-      if (sc && keep) sc.scrollTop = keep;
-    });
+    loadLeadsMore().then(function(){ leadsRender(); if (sc && keep) sc.scrollTop = keep; });
     return;
   }
   const lhb = e.target.closest('[data-lh]');
@@ -15657,6 +15658,15 @@ $('#cv-in').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shift
 /* Esc closes whatever is on top, the same way the phone's back button does: the sheet, then the
    chat, then the drawer. It used to close only the sheet and the drawer, so a chat panel opened
    from a v5 screen had no key to leave it. */
+/* a select and a checkbox do not fire click: their own event is the only one that carries the new value */
+document.addEventListener('change', function(e){
+  const b = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!b) return;
+  const act = b.getAttribute('data-act');
+  if (act === 'inv-client'){ invDraft().client = String(b.value || ''); renderDrawer(); return; }
+  if (act === 'inv-pkg'){ invDraft().usePackage = !!b.checked; renderDrawer(); return; }
+  if (act === 'inv-tax'){ const v = Number(String(b.value || '').replace(/[^\d.]/g, '')); invDraft().tax = (isFinite(v) && v >= 0 && v <= 100) ? v : 14; const box = document.getElementById('inv-quote-box'); if (box) box.innerHTML = invQuoteHTML(); return; }
+});
 document.addEventListener('keydown', e => { if (e.key === 'Escape'){ if (!closeTopLayer()){ closeSheet(); closeDrawer(); } } });
 /* THE PRESET IS A FRAME FOR A SCREEN, AND THE SCREEN CAN CHANGE UNDER IT. Rotating to landscape
    resized the renderer and switched the fov to 50, but never re-applied the camera, so 915×412 kept

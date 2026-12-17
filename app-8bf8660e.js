@@ -123,12 +123,9 @@ const castLoad = (function(){
          people, which happens after sign-in. A «0 من 19» sitting on the login card would read as stuck. */
       const lk2 = document.getElementById('lock');
       const onLock = !!(lk2 && lk2.classList.contains('open'));
-      const why = (R && R.errors && R.errors.length) ? (' · ' + String(R.errors[0]).slice(0, 70)) : '';
-      el.textContent = (msg === 'fail')
-        ? ('مش قادر أجهّز الناس دلوقتي — المكتب شغال من غيرهم.' + why)
-        : (msg === 'slow')
-          ? 'بنجهّز المكتب… لسه بيحمّل، النت بطيء شوية.'
-          : (onLock ? 'بنجهّز المكتب…' : ('بنجهّز المكتب… ' + step));
+      /* NO «النت بطيء شوية» AND NO «مش قادر أجهّز الناس». He reads both as the app being broken. The line
+         either counts what is arriving or it is not there at all. */
+      el.textContent = (onLock ? 'بنجهّز المكتب…' : ('بنجهّز المكتب… ' + step));
       if (covered()){ el.style.display = 'none'; return; }
       el.style.display = 'block'; } catch(e){} };
   const set = function(t){ if (t === 'slow' || t === 'fail') msg = t; paint(); if (!done && !timer){ timer = setInterval(paint, 400); } };
@@ -143,10 +140,75 @@ const castLoad = (function(){
   return { set: set, end: end, rearm: rearm, isDone: function(){ return done; } };
 })();
 window.__castLoad = castLoad;
-castLoad.set('بنجهّز المكتب…');
-setTimeout(function(){ castLoad.set('slow'); }, 30000);
-(async function(){
+/* ===== THE WAY BACK TO THE REAL PEOPLE =====
+   Shown only in light mode, where nothing is being fetched. It sits above the app's own bottom bar, says
+   exactly what it does, and removes itself the moment it is used. */
+/* takes the pill away the moment a body lands on its own */
+const castHideButton = function(){ try { const b = document.getElementById('cast-light-btn'); if (b) b.remove(); } catch(e){} };
+const castLightButton = function(){
   try {
+    if (document.getElementById('cast-light-btn')) return;
+    const b = document.createElement('button');
+    b.id = 'cast-light-btn'; b.type = 'button'; b.textContent = 'شغّل الشخصيات';
+    b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:78px;z-index:9995;'
+      + 'background:rgba(9,22,40,.94);color:#e8eef7;border:1px solid rgba(230,182,76,.75);'
+      + 'font:700 13px/1.5 system-ui,-apple-system,sans-serif;padding:8px 16px;border-radius:14px;'
+      + 'direction:rtl;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)';
+    b.addEventListener('click', function(){
+      try { b.remove(); } catch(e){}
+      try { bootCast(true); } catch(e){}
+    });
+    document.body.appendChild(b);
+  } catch(e){}
+};
+const bootCast = async function(force){
+  try {
+    /* ===== LIGHT MODE: ON A WEAK LINK, NO 3D MODELS AT ALL ===== */
+    const netInfo = (function(){ try { return navigator.connection || navigator.mozConnection || navigator.webkitConnection || null; } catch(e){ return null; } })();
+    const eType = (netInfo && netInfo.effectiveType) ? String(netInfo.effectiveType) : '';
+    const saveData = !!(netInfo && netInfo.saveData);
+    const bootMs = Math.round(performance.now());
+    const wireKbps = (function(){ try {
+      const res = performance.getEntriesByType('resource'); let bytes = 0, span = 0;
+      for (let i = 0; i < res.length; i++){ bytes += (res[i].transferSize || 0); if (res[i].responseEnd > span) span = res[i].responseEnd; }
+      return span > 0 ? Math.round((bytes / 1024) / (span / 1000)) : 0;
+    } catch(e){ return 0; } })();
+    RIG.net = { effectiveType: eType, saveData: saveData, bootMs: bootMs, kbps: wireKbps };
+    /* THE BOOT TIME IS NOT A NETWORK SIGNAL. It was one, and it was wrong: the app's own start-up (parse,
+       WebGL, the scene) takes seconds even at 2.7 MB/s, so it put a fast link into light mode. It stays in
+       RIG as a diagnostic and decides nothing. What decides: what the browser says about the connection,
+       and then the measured rate of a real model file below. */
+    let slowNet = saveData || /(^|-)2g$/.test(eType) || eType === '3g' || (wireKbps > 0 && wireKbps < 160);
+
+    if (slowNet && !force){
+      RIG.light = true;
+      try { castLoad.end(); } catch(e){}
+      window.__castAttach = async function(){ return; };
+      castLightButton();
+      return;
+    }
+
+    let bodyOk = 0, bodyFail = 0;
+    let stopLoad = false;
+    const tLoad0 = performance.now();
+    const goLight = function(why){
+      try {
+        if (stopLoad || bodyOk > 0) return;
+        stopLoad = true;
+        RIG.light = true;
+        RIG.failFast = why || 'three-seconds';
+        try { castLoad.end(); } catch(e){}
+        castLightButton();
+      } catch(e){}
+    };
+    /* ===== THE FOUR NEAREST BODIES START WITH THE CLIPS, NOT AFTER THEM =====
+       This separates a slow DEVICE from a slow LINK. The clips are small and their parsing is CPU work;
+       waiting for them before asking for a body made a fast link look slow on a slow device. The four body
+       files are requested here, so the only thing the clock measures is whether a body actually arrives. */
+    /* NO CLOCK. The rate of the model bytes that have actually arrived decides: transferSize and
+       responseEnd come from the network layer, so the time the CPU spends parsing a clip cannot make a fast
+       link look slow (which is exactly what a 2.5 s clock did). */
+
     /* NO BARE SPECIFIERS. `import('three')` needed an import map, and an import map is a second thing that has to
        be present and parsed before this module runs — his phone came up with «Failed to resolve module specifier
        "three"», which is exactly that map missing, and the whole cast went with it. Every path here is a real
@@ -183,8 +245,30 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
       res(t);
     }, undefined, rej));
 
+    const fileNames = [];
+    for (const row of CAST) if (row[2] && fileNames.indexOf(row[2]) < 0) fileNames.push(row[2]);
+    const preBody = {};
+    /* THE BYTES ARE THE ANSWER, NOT THE PARSE. loadAsync resolves after the glTF has been parsed, and parsing
+       a skinned body on a slow device takes longer than the download: that is what made a fast link look slow.
+       So the four files are fetched and counted HERE, the moment their bytes are in, and handed to the parser
+       afterwards. bodyOk therefore means «a body arrived», which is the only question the clock asks. */
+    fileNames.slice(0, 4).forEach(function(f){
+      preBody[f] = fetch(AV('./assets/bodies/' + f + '.glb'))
+        .then(function(r){ return r.arrayBuffer(); })
+        .then(function(buf){
+          bodyOk++;
+          return new Promise(function(res, rej){ loader.parse(buf, './assets/bodies/', res, rej); });
+        })
+        .catch(function(){ return null; });
+    });
+    /* THE CLOCK STARTS WHEN THE FOUR BODIES ARE ASKED FOR, not when the module boots: the dynamic imports
+       and the scene setup come first, and timing those would be timing the device again. */
+    const ffTimer = setTimeout(function(){ goLight('three-seconds'); }, 3000);
     RIG.filesTotal = 4 + CAST.length + CAST.filter(c => c[3]).length;   /* clips + bodies + faces */
     RIG.filesDone = 0;
+    /* EVERY COMPLETED MODEL FILE IS A CHANCE TO SEE THE RATE. The gate after the clips only runs once the
+       whole clip phase is over, which on a crawling link can be half a minute: this checks after each file,
+       so a slow link is caught on the first clip instead of the last. */
     const tick1 = (pr) => pr.then(v => { RIG.filesDone++; return v; });
     /* THE CLIPS AND THE FACE MAPS WERE THE ONE PART WITH NO RETRY. Every body file retried three times and was
        allowed to drop out, but these four clips and every face texture sat in a bare Promise.all: one hiccup on
@@ -208,6 +292,7 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
       tick1(clip('sit_m.glb')),
       tick1(clip('sit_f.glb'))
     ]);
+    if (stopLoad) return;
     /* a clip that is still missing after three tries is a real 404, not a hiccup: name it, so the line on the
        screen says which file instead of a sentence nobody can act on */
     const miss = [['walk', walk], ['idle', idle], ['sit_m', sitM], ['sit_f', sitF]].filter(x => !x[1]).map(x => x[0]);
@@ -242,11 +327,13 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
     /* SIX AT A TIME, EACH FILE ON ITS OWN. Twenty-five parallel requests on a weak connection is what turned
        one slow body into «cast failed» for the whole room. A file that fails is retried three times and then
        LEFT OUT — that person keeps the simple figure and the rest of the office is unaffected. */
-    const fileNames = [];
-    for (const row of CAST) if (row[2] && fileNames.indexOf(row[2]) < 0) fileNames.push(row[2]);
     const fileGltf = {};
-    let bodyOk = 0, bodyFail = 0;
     const loadOne = async (file) => {
+      if (preBody[file]){
+        const g0 = await preBody[file];
+        delete preBody[file];
+        if (g0) return g0;
+      }
       for (let attempt = 1; attempt <= 3; attempt++){
         try {
           const g = await loader.loadAsync(AV('./assets/bodies/' + file + '.glb'));
@@ -258,31 +345,100 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
       }
       return null;
     };
+    /* ===== THE PEOPLE HE IS LOOKING AT COME FIRST =====
+       Nineteen bodies is 3.29 MB. On the connection his phone was on (53 KB/s in the screenshot) that is a
+       minute of nothing, and the room stayed on the simple figures until the LAST file landed because the
+       attach pass ran once, after all of them. Two changes: the body nearest the camera and in front of it
+       loads first, and every file attaches its own people the moment it arrives. */
+    const camNow = function(){
+      try { return window.__cam || (window.__app && window.__app.camState && (window.__app.camState.camera || window.__app.camState.cam)) || null; } catch(e){ return null; }
+    };
+    const visScore = function(id){
+      const c = (window.__chars || {})[id];
+      if (!c || !c.group) return 1e9;
+      const cam = camNow();
+      if (!cam || !cam.getWorldPosition) return 0;
+      try {
+        const p = new T.Vector3(); c.group.getWorldPosition(p);
+        const cp = new T.Vector3(); cam.getWorldPosition(cp);
+        const q = new T.Quaternion(); cam.getWorldQuaternion(q);
+        const fwd = new T.Vector3(0, 0, -1).applyQuaternion(q);
+        const dir = p.clone().sub(cp);
+        const behind = dir.dot(fwd) < 0 ? 1000 : 0;      /* behind the camera goes last, not never */
+        return dir.length() + behind;
+      } catch(e){ return 0; }
+    };
+    const scoreOfFile = function(f){
+      let best = 1e9;
+      for (const row of CAST){
+        if (row[2] !== f) continue;
+        const key = row[0], empId = row[5];
+        const id = (empId && (window.__chars || {})[empId]) ? empId : ('p-mj-' + key);
+        const sc = visScore(id);
+        if (sc < best) best = sc;
+      }
+      return best;
+    };
+    try { fileNames.sort(function(a, b){ return scoreOfFile(a) - scoreOfFile(b); }); } catch(e){}
+    try { RIG.castOrder = fileNames.slice(); } catch(e){}
+
+    /* ===== FAIL FAST ON THE REAL DOWNLOAD (Main, 23:20) =====
+       No early probe: the four nearest people start immediately, and if the first body has not landed in
+       2.5 s the rest is stopped, the room keeps its own figures, and the pill appears. The thing being
+       measured is the thing he actually waits for. */
     let cursor = 0;
     const worker = async () => {
-      while (cursor < fileNames.length){
+      while (cursor < fileNames.length && !stopLoad){
         const f = fileNames[cursor++];
-        fileGltf[f] = await tick1(loadOne(f));
+        const g = await tick1(loadOne(f));
+        fileGltf[f] = g;
+        if (g && g.scene){
+          for (const row of CAST) if (row[2] === f) bodies[row[0]] = g;
+          /* A BODY THAT ARRIVES AFTER THE CLOCK WINS. It goes on, the pill goes away, and the rest of the
+             nineteen continue: he should never have to tap for something that already arrived. */
+          if (stopLoad){
+            stopLoad = false; RIG.light = false; RIG.failFast = false;
+            try { castHideButton(); } catch(e){}
+          }
+          try { attachSoon(); } catch(e){}
+        }
+        if (bodyOk === 0 && performance.now() - tLoad0 > 3000) goLight('loop');
       }
     };
-    await Promise.all(Array.from({ length: Math.min(6, fileNames.length) }, worker));
+    /* ===== ONE QUESTION, ASKED ONCE (Main, 23:26) =====
+       Not «how fast is the link», which every signal answers differently: DID A BODY LAND? The four nearest
+       people start, and if none of them is on the scene three seconds later the rest never start, the room
+       keeps its own figures, and the pill appears. If one lands, all nineteen follow. */
+    await Promise.all(Array.from({ length: Math.min(4, fileNames.length) }, worker));
+    /* AT LEAST ONE BODY IS ON, SO NOTHING IS TURNED OFF: the rest keep coming, four at a time. */
+    if (bodyOk > 0 && stopLoad === false){ RIG.failFast = false; }
     try { RIG.bodiesOk = bodyOk; RIG.bodiesFail = bodyFail; } catch(e){}
-    for (const row of CAST){
-      const [key, , bodyFile] = row;
-      bodies[key] = fileGltf[bodyFile];
-    }
     RIG.bodiesMs = Math.round(performance.now() - t0);
 
     const mixers = [];
+    /* assigned below, and used by the loader above it: a body is attached the moment its file lands,
+       which is the whole point - waiting for all nineteen is what kept the room on placeholders for a minute */
+    let attachAll = null;
+    let attachBusy = false, attachAgain = false;
+    const attachSoon = function(){
+      if (!attachAll){ setTimeout(attachSoon, 60); return; }
+      if (attachBusy){ attachAgain = true; return; }
+      attachBusy = true;
+      Promise.resolve().then(function(){ return attachAll && attachAll(); })
+        .catch(function(){})
+        .then(function(){
+          attachBusy = false;
+          if (attachAgain){ attachAgain = false; attachSoon(); }
+        });
+    };
     /* THE BODIES FOLLOW THE GROUPS. placeAll is a rebuild, not a diff: it deletes every character group
        and makes new ones, so a body hung on the old group is orphaned and the person reverts to the
        primitive figure. This pass therefore runs again on demand — after every rebuild, not once on a
        timer — and it is idempotent because the mark lives on the character object, which placeAll
        recreates. That is the difference between a fix and a retry. */
-    const attachAll = async function(){
+    attachAll = async function(){
       /* only a pass that has characters to hang bodies on is a wait the person should see */
       const haveChars = !!(window.__chars && Object.keys(window.__chars).length);
-      if (haveChars) castLoad.rearm();
       /* A REBUILD ORPHANS A BODY'S MIXER, AND NOTHING WAS COLLECTING THEM. placeAll deletes every character
          group and makes new ones, so this pass attaches again and pushes a new entry per body while the
          entries for the deleted groups stay in the array for ever: the loop keeps updating detached mixers
@@ -665,11 +821,12 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
     try { console.error('cast failed', e); } catch(x){}
     /* ONE BROKEN FILE IS NOT A BROKEN OFFICE. The line says how many people are actually standing, and the
        old «fail» is kept only for the case where nothing loaded at all. */
-    try {
-      const ok = Number(RIG.bodiesOk || 0), bad = Number(RIG.bodiesFail || 0);
-      if (ok > 0) castLoad.set(String(ok) + ' من ' + (ok + bad));
-      else castLoad.set('fail');
-    } catch(x2){}
+    /* NOTHING IS SAID WHEN A BODY FAILS. That person keeps the room's own figure, the rest of the office is
+       unaffected, and a sentence about it reads as the app being broken. The pill appears instead: it is the
+       only honest thing on screen when the people are missing, and it is gone the moment they arrive. */
+    try { castLoad.end(); } catch(x2){}
+    try { if (!RIG.placed || !RIG.placed.length) castLightButton(); } catch(x3){}
     setTimeout(function(){ try { castLoad.end(); } catch(x3){} }, 8000);
   }
-})();
+};
+bootCast(false);

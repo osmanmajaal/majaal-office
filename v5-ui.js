@@ -119,41 +119,63 @@
 
   /* ---------- screen: deliveries ---------- */
   function scrDeliv(c, h) {
+    /* ONE NUMBER, TWO SECTIONS (main's paper, 21:26).
+       The old screen put four equal KPIs in a row - three of them the same number counted three ways - then drew
+       every day with a five-step ladder inside every row, so the one thing he opens this screen for (what is
+       missing today) was the hardest thing to find. The question is "what is missing today", and the answer is
+       the first thing on the screen. */
     const d = h.deliveries;
-    let out = '';
-    out += '<div class="v5-kpis">' +
-      kpi('عناصر الأسبوع', d.weekCards, '7 أيام من ' + U.fmtDay(c.today)) +
-      kpi('جاهز', d.weekReady, 'تصميم وكابشن') +
-      kpi('ناقص', d.weekShort, 'محتاج شغل') +
-      kpi('النهاردة', d.todayItems.length, U.dayName(c.today)) +
-      '</div>';
+    const flat = [];
+    d.days.forEach(day => day.items.forEach(x => flat.push({ card: x.card, missing: x.missing, date: day.date, name: day.name })));
+    const today = flat.filter(x => x.date === c.today);
+    const missToday = today.filter(x => (x.missing || []).length);
+    const okToday = today.filter(x => !(x.missing || []).length);
+    const latePast = flat.filter(x => x.date < c.today && (x.missing || []).length);
+    const rest = flat.filter(x => x.date > c.today);
 
-    if (!d.days.length) {
+    const who = card => { try { return acct(c, card.client_id); } catch (e) { return ''; } };
+    const line = x => {
+      const miss = (x.missing || []).length ? 'ناقص: ' + x.missing.join(' و ') : 'جاهز';
+      return row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + miss, 'post:' + x.card.item_id,
+        (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? x.missing.length + ' ناقص' : 'جاهز');
+    };
+    const dayLine = x => row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name, 'post:' + x.card.item_id,
+      (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? 'ناقص' : 'جاهز');
+
+    let out = '';
+    if (!flat.length) {
       out += '<div class="v5-big-empty"><div class="ic">☾</div><div class="t">مفيش تسليمات في الأسبوع ده</div>' +
         '<div class="s">الخطة بتتبني من عناصر الشهر المنشور. لو الشهر مش منشور، مفيش تسليمات.</div></div>';
-    } else {
-      d.days.forEach(day => {
-        const isToday = day.date === c.today;
-        out += '<div class="v5-day"><b>' + esc(isToday ? 'النهاردة' : day.name) + '</b>' +
-          '<span>' + esc(U.fmtDay(day.date)) + '</span><span class="ln"></span>' +
-          '<span>' + day.ready + '/' + day.items.length + '</span></div>';
-        out += '<div class="v5-rows">' + day.items.map(x => {
-          const t = x.card.title || 'بدون عنوان';
-          const miss = x.missing.length ? 'ناقص: ' + x.missing.join(' و ') : 'جاهز';
-          return '<button class="v5-row" data-go="post:' + esc(x.card.item_id) + '" style="flex-direction:column;align-items:stretch;gap:0">' +
-            '<span style="display:flex;align-items:center;gap:10px;width:100%">' +
-            '<span class="main"><span class="t">' + esc(t) + '</span>' +
-            '<span class="s">' + esc(root.V5.POST_TYPES[x.card.item_type] || '') + ' · ' + esc(miss) + '</span></span>' +
-            '<span class="end">' + (x.missing.length ? '<span class="v5-pill warn">' + x.missing.length + ' ناقص</span>' : '<span class="v5-pill ok">جاهز</span>') + '</span>' +
-            '</span>' + ladderHTML(x.lad) + '</button>';
-        }).join('') + '</div>';
-      });
+      return out;
     }
 
-    out += '<div class="v5-sec">خطوتين لسه مالهمش مكان<span class="ln"></span></div>';
-    out += gapCard('استلمت و اتنشر بيتسجلوا',
-      'التلات خطوات الأولى متسجلة: اتعمل، وجهز، واتبع. آخر خطوتين لأ — مفيش عندنا تسجيل لوصول التسليم ولا لنشره، ' +
-      'فالسلم بيوقف عند «اتبعت» وبيكمّل بعلامة رمادية. أول ما التسجيل ده يتضاف، الخطوتين بيشتغلوا من غير أي تغيير في الشاشة.');
+    out += '<div class="v5-card gold">' +
+      '<div style="font-size:11.5px;color:var(--mut)">ناقص النهاردة</div>' +
+      '<div style="font-size:34px;font-weight:800;line-height:1.15">' + num(missToday.length) + '</div>' +
+      '<div class="why">' + num(okToday.length) + ' من ' + num(today.length) + ' جاهزين النهاردة · ' +
+      num(d.weekReady) + ' من ' + num(d.weekCards) + ' في الأسبوع كله</div></div>';
+
+    if (missToday.length) {
+      out += '<div class="v5-sec">النهاردة — ناقص<span class="ln"></span><span class="n">' + missToday.length + '</span></div>';
+      out += '<div class="v5-rows">' + missToday.map(line).join('') + '</div>';
+    } else {
+      out += '<div class="v5-sec">النهاردة<span class="ln"></span></div>' +
+        '<div class="v5-note">مفيش حاجة ناقصة النهاردة.</div>';
+    }
+    if (okToday.length) {
+      out += '<div class="v5-sec">النهاردة — جاهز<span class="ln"></span><span class="n">' + okToday.length + '</span></div>';
+      out += '<div class="v5-rows">' + okToday.map(line).join('') + '</div>';
+    }
+    if (latePast.length) {
+      out += '<div class="v5-sec">فات ميعاده<span class="ln"></span><span class="n">' + latePast.length + '</span></div>';
+      out += '<div class="v5-rows">' + latePast.map(x =>
+        row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name, 'post:' + x.card.item_id, 'bad',
+          'ناقص من ' + x.name)).join('') + '</div>';
+    }
+    if (rest.length) {
+      out += '<div class="v5-sec">باقي الأسبوع<span class="ln"></span><span class="n">' + rest.length + '</span></div>';
+      out += '<div class="v5-rows">' + rest.map(dayLine).join('') + '</div>';
+    }
     return out;
   }
 
