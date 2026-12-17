@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1830-v6cast187';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1840-v6cast188';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -531,6 +531,12 @@ function portraitOf(p){ if (!p) return ''; return p.portrait || p.photo || PORTR
 function paintPortraits(root){
   try {
     (root || document).querySelectorAll('[data-pid]').forEach(el => {
+      /* A CONVERSATION ROW IS A ROW, NOT A FACE. 181 gave every thread row data-act="convo" + data-pid so anything
+         outside the app could select it; this painter then treated those rows as avatars — it set the portrait as
+         the row's background AND wiped its text, so the list drew a full-bleed photo of the employee where the
+         name and the last message belong. He read it as «بيفتح لي الصورة مش الرسالة». Rows are excluded by name
+         here rather than by dropping data-pid, because the stable attribute is what makes the row addressable. */
+      if (el.classList && (el.classList.contains('cv-list-r') || el.getAttribute('data-act') === 'convo')) return;
       const src = portraitOf(P(el.getAttribute('data-pid'))); if (!src) return;
       el.style.backgroundImage = 'url("' + src + '")';
       el.style.backgroundSize = 'cover'; el.style.backgroundPosition = 'center 28%';
