@@ -154,8 +154,13 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
     const { clone: skClone } = await import('./assets/jsm/utils/SkeletonUtils.js');
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    /* one place builds every asset URL, so the version cannot be forgotten on one of them */
-    const AV = (u) => u + (window.__build ? ('?v=' + encodeURIComponent(window.__build)) : '');
+    /* ===== THE MODELS DO NOT CHANGE WITH THE BUILD, SO THEIR URL MUST NOT EITHER =====
+       Every body and face used to carry ?v=<build>, so each deploy made twenty-five URLs that the browser had
+       never seen: the cache was useless and 4 MB came down again on every release, on his connection. The
+       version is now a constant that is bumped when the models themselves are replaced (it is '2' because the
+       bodies were re-compressed), and nothing else touches it. */
+    const ASSET_V = '2';
+    const AV = (u) => u + '?v=' + ASSET_V;
     const texLoader = new T.TextureLoader();
     const tex = (url) => new Promise((res, rej) => texLoader.load(url, t => {
       /* r149 has no texture.colorSpace: the same thing here is encoding. Leaving the cast's
@@ -201,15 +206,34 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
        file, all at once; the per-body work below stays sequential because it touches the scene. */
     const t0 = performance.now();
     const bodies = {};
-    const fileLoads = {};
-    for (const row of CAST){
-      const bodyFile = row[2];
-      if (!fileLoads[bodyFile]) fileLoads[bodyFile] = tick1(loader.loadAsync(AV('./assets/bodies/' + bodyFile + '.glb')));
-    }
-    const fileNames = Object.keys(fileLoads);
+    /* SIX AT A TIME, EACH FILE ON ITS OWN. Twenty-five parallel requests on a weak connection is what turned
+       one slow body into «cast failed» for the whole room. A file that fails is retried three times and then
+       LEFT OUT — that person keeps the simple figure and the rest of the office is unaffected. */
+    const fileNames = [];
+    for (const row of CAST) if (row[2] && fileNames.indexOf(row[2]) < 0) fileNames.push(row[2]);
     const fileGltf = {};
-    const loaded = await Promise.all(fileNames.map(f => fileLoads[f]));
-    fileNames.forEach((f, i) => { fileGltf[f] = loaded[i]; });
+    let bodyOk = 0, bodyFail = 0;
+    const loadOne = async (file) => {
+      for (let attempt = 1; attempt <= 3; attempt++){
+        try {
+          const g = await loader.loadAsync(AV('./assets/bodies/' + file + '.glb'));
+          bodyOk++; return g;
+        } catch(e){
+          if (attempt === 3){ bodyFail++; RIG.errors.push('body ' + file + ': ' + String(e && e.message || e)); return null; }
+          await new Promise(r => setTimeout(r, 400 * attempt));
+        }
+      }
+      return null;
+    };
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < fileNames.length){
+        const f = fileNames[cursor++];
+        fileGltf[f] = await tick1(loadOne(f));
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, fileNames.length) }, worker));
+    try { RIG.bodiesOk = bodyOk; RIG.bodiesFail = bodyFail; } catch(e){}
     for (const row of CAST){
       const [key, , bodyFile] = row;
       bodies[key] = fileGltf[bodyFile];
@@ -272,6 +296,7 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
       const c = chars[id];
       if (!c || !c.group) continue;
       if (c.__castBody) continue;                     /* already wearing a body on this group */
+      if (!bodies[key] || !bodies[key].scene){ RIG.errors.push('no body for ' + name + ' (' + key + ')'); continue; }
       const obj = skClone(bodies[key].scene);
       /* life size, feet on the floor: measured, not assumed */
       const bb = new T.Box3().setFromObject(obj);
@@ -605,8 +630,13 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
   } catch (e){
     RIG.errors.push(String(e && e.message || e));
     try { console.error('cast failed', e); } catch(x){}
-    /* a failed cast must not leave the line up for ever saying it is still working */
-    try { castLoad.set('fail'); } catch(x2){}
+    /* ONE BROKEN FILE IS NOT A BROKEN OFFICE. The line says how many people are actually standing, and the
+       old «fail» is kept only for the case where nothing loaded at all. */
+    try {
+      const ok = Number(RIG.bodiesOk || 0), bad = Number(RIG.bodiesFail || 0);
+      if (ok > 0) castLoad.set(String(ok) + ' من ' + (ok + bad));
+      else castLoad.set('fail');
+    } catch(x2){}
     setTimeout(function(){ try { castLoad.end(); } catch(x3){} }, 8000);
   }
 })();

@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1600-v6cast172';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1600-v6cast173';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -10185,7 +10185,16 @@ let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeA
    count in one call: per person, unassigned, per priority, per stage, per city. Nothing here is derived from
    the page. */
 let LEAD_FACETS = null;
-function facetsPeople(){ return (LEAD_FACETS && (LEAD_FACETS.people || LEAD_FACETS.by_person)) || null; }
+/* THE SERVER'S SHAPE IS THE SHAPE: `people` is an ARRAY of {id,name,short,count}, already ordered by count,
+   plus `total` and `unassigned` at the top. The old object-of-ids is kept as a fallback only because the server
+   may still answer with it for a while. */
+function facetsPeople(){
+  if (!LEAD_FACETS) return null;
+  const p = LEAD_FACETS.people;
+  if (Array.isArray(p)) return p;
+  return LEAD_FACETS.by_person || null;
+}
+function facetsTotal(){ const v = LEAD_FACETS && facetNum(LEAD_FACETS.total); return (v == null) ? null : v; }
 function facetNum(v){ const n = Number(v); return isFinite(n) ? n : null; }
 async function loadLeadsFacets(){
   try {
@@ -10913,9 +10922,18 @@ function leadsChrome(all, rows){
     const list = leadsPeopleList(leadsSeeAll() ? all : rows);
     /* a chip's number is the server's count for that person when the facets call has answered */
     const fp = facetsPeople();
-    if (fp){
+    if (Array.isArray(fp)){
+      /* one chip per person the server named, in the server's order, with the server's count */
+      const byId = {};
+      fp.forEach(function(x){ if (x && x.id) byId[String(x.id)] = x; });
       list.forEach(function(p){
-        const v = fp[p.key] != null ? fp[p.key] : fp[String(p.key)] ;
+        const hit = byId[String(p.key)];
+        if (hit){ const n = facetNum(hit.count); if (n != null) p.n = n; if (hit.short) p.name = hit.short; }
+      });
+      list.sort(function(a, b){ return (facetNum(b.n) || 0) - (facetNum(a.n) || 0); });
+    } else if (fp){
+      list.forEach(function(p){
+        const v = fp[p.key] != null ? fp[p.key] : fp[String(p.key)];
         const n = facetNum(v);
         if (n != null) p.n = n;
       });
@@ -10930,7 +10948,8 @@ function leadsChrome(all, rows){
        person chips and a sales account got one chip with no name and no «الكل» — a filter bar that reads as
        broken. The number follows the same rule the list does: everyone for an account that may see everyone,
        its own rows otherwise. */
-    const allN = leadsSeeAll() ? leadsTotalText() : (rows || []).length;
+    const tot = facetsTotal();
+    const allN = leadsSeeAll() ? (tot != null ? tot : leadsTotalText()) : (rows || []).length;
     h += chip('', 'الكل', allN, !leadsState.person);
     /* «غير معيّن» sits next to «الكل», not at the end of the row: it is the pile he works from, and a pile that
        is a scroll away from the total is a pile nobody opens. It is an icon rather than an avatar because it is
@@ -11295,7 +11314,11 @@ async function leadDetailLoad(id){
     const r = await SB.rpc('lead_detail', { p_lead_id: String(id) });
     if (r && r.error) return false;
     const d = (r && r.data) || null;
-    const row = Array.isArray(d) ? d[0] : (d && d.lead ? d.lead : d);
+    /* WHATEVER SHAPE IT COMES IN, TAKE THE ROW OUT OF IT: an array, {row}, {lead}, or the row itself. The blank
+       page came from assuming one shape and silently doing nothing with the others. */
+    let row = null;
+    if (Array.isArray(d)) row = d[0] || null;
+    else if (d && typeof d === 'object') row = d.row || d.lead || d.data || d;
     if (!row || !row.id) return false;
     const rows = leadsState.rows || [];
     const i = rows.findIndex(function(x){ return x && String(x.id) === String(id); });
@@ -11622,6 +11645,18 @@ function leadSheetRender(){
   const tabs = document.querySelectorAll('#ls-tabs button');
   for (let i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].getAttribute('data-lstab') === LS.tab);
   const body = $('#ls-body'); if (!body) return;
+  try { leadSheetPaint(l, body); }
+  catch(e){
+    /* A WHITE SHEET IS THE WORST THING HE CAN SEE. If painting fails, the row's own facts still show, with one
+       honest line about the rest. */
+    body.innerHTML = '<div class="ls-rows">' +
+      '<div class="ls-row"><span class="k">الاسم</span><span class="v">' + esc(String(l.name || 'بدون اسم')) + '</span></div>' +
+      (l.phone ? '<div class="ls-row"><span class="k">التليفون</span><span class="v ltr">' + esc(phoneLtr(String(l.phone))) + '</span></div>' : '') +
+      (l.city ? '<div class="ls-row"><span class="k">المدينة</span><span class="v">' + esc(String(l.city)) + '</span></div>' : '') +
+      '</div><div class="ls-empty">مش قادر أجيب باقي التفاصيل — اسحب لتحديث</div>';
+  }
+}
+function leadSheetPaint(l, body){
   if (LS.tab === 'log'){
     body.innerHTML = leadTimelineHTML(l);
     if (LS.highlight){
