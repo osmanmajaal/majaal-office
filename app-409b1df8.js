@@ -11362,6 +11362,68 @@ function leadsFiltersHTML(){
 
 /* the WhatsApp button: it opens WhatsApp with the message already written and HE taps send.
    The text comes from the lead row itself; the app writes no copy of its own. */
+
+/* ===== A FIRST MESSAGE FOR A LEAD THAT HAS NONE =====
+   He asked for one thing: every lead opens a WhatsApp chat from its own button, one tap. Until now the button
+   only lit up when wa_message was filled AND wa_state was «ready», so 2,118 of 2,293 leads showed a dead grey
+   button and the screen read as broken. The words are still his to change, and he still sends them himself in
+   WhatsApp: nothing leaves the app.
+   THIS IS NOT A GENERATED PITCH. It uses only what the row actually holds - the name, the trade and the area -
+   and it asks one question. No price, no package, no link, no promise, and no claim about their page that the
+   row cannot back. Three openings, picked by the id so the same lead always gets the same words, and the
+   greeting follows Cairo's clock.
+   When the office writes a real prepared message later, wa_message is filled and these are never used again:
+   leadWaText wins every time. */
+function leadWaKind(l){
+  const b = String((l && l.business_type) || '').trim();
+  const cut = b.indexOf('(');
+  const short = (cut > 0 ? b.slice(0, cut) : b).trim();
+  return short || 'شغلكم';
+}
+function leadWaGreet(){
+  let h = new Date().getHours();
+  try {
+    const hh = new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Africa/Cairo' });
+    const v = parseInt(String(hh).slice(0, 2), 10);
+    if (!isNaN(v)) h = v;
+  } catch(e){}
+  return (h >= 4 && h < 12) ? 'صباح الخير' : 'مساء الخير';
+}
+function leadWaCompose(l){
+  if (!l) return '';
+  const name = String(l.name || '').trim();
+  const kind = leadWaKind(l);
+  const city = String(l.city || '').trim();
+  const where = city ? (' في ' + city) : '';
+  const hi = leadWaGreet();
+  const who = name ? (name + '، ') : '';
+  const bodies = [
+    'أهلاً ' + who + 'معاكم محمد من مجال أجنسي. وصلت لصفحتكم وأنا بلف على ' + kind + where + '.\n\nسؤال سريع: مين اللي بيمسك الصفحة والبوستات عندكم دلوقتي؟',
+    hi + ' ' + who + 'أنا محمد من مجال أجنسي، بنشتغل سوشيال ميديا للشركات. وصلت لصفحتكم وأنا بلف على ' + kind + where + '.\n\nالصفحة عندكم بتتعمل هنا ولا في حد مسؤول عنها؟',
+    hi + '، أنا محمد من مجال أجنسي. وقفت على صفحتكم وأنا بشوف ' + kind + where + '.\n\nعندكم حد متابع الصفحة والردود ولا لسه بتعملوها بنفسكم؟'
+  ];
+  const id = String(l.id || l.phone || name || 'x');
+  let n = 0;
+  for (let i = 0; i < id.length; i++) n = (n + id.charCodeAt(i) * (i + 1)) % 1000003;
+  return bodies[n % bodies.length];
+}
+/* THE WORDS STAY ON THE ROW ONCE HE USES THEM, so the lead's record shows what was sent and the next tap
+   opens the same text instead of writing a new one. Fire and forget: he is already in WhatsApp, and a failed
+   write must not stop the chat opening - it says so on the card instead. */
+function saveWaComposed(id){
+  const l = (leadsState.rows || []).find(function(x){ return x && x.id === id; });
+  if (!l || leadWaText(l)) return;
+  const text = leadWaCompose(l);
+  if (!text) return;
+  l.wa_message = text;
+  l.wa_state = 'ready';
+  try {
+    SB.from('leads').update({ wa_message: text, wa_state: 'ready' }).eq('id', id).then(function(r){
+      if (r && r.error) leadsCardNote(id, 'الرسالة اتفتحت بس مش اتحفظت: ' + (errText(r.error) || 'مفيش اتصال'));
+    }, function(){});
+  } catch(e){}
+}
+
 function leadWaText(l){
   /* one field only: the bridge writes the prepared message into leads.wa_message.
      No guessing at other columns, because a wrong column would put words he never
@@ -11389,9 +11451,10 @@ function leadWaNumber(raw){
 }
 function leadWhatsAppHTML(l){
   const num = leadWaNumber(l && l.phone);
-  const text = leadWaText(l);
+  const own = leadWaText(l);
+  const text = own || leadWaCompose(l);
   if (!num.ok) return '<div class="ld-wa off">واتساب: ' + esc(num.why) + '</div>';
-  if (!text) return '<div class="ld-wa off">واتساب: مفيش رسالة جاهزة على الليد ده لسه</div>';
+  if (!text) return '<div class="ld-wa off">واتساب: مش قادر أكتب رسالة للليد ده</div>';
   /* A BUTTON FOLLOWS THE FLAG, NOT THE TEXT.
      The text existing is not the same as the text being his: the bridge can write a prepared
      message into a row he has never opened. wa_state says whether he approved it, and only
@@ -11399,7 +11462,7 @@ function leadWhatsAppHTML(l){
      a null state, a state we have never seen - shows the words as a preview and a mark that
      says they are not approved, because the alternative is our words reaching a stranger's
      phone on his name. A state we do not recognise is treated as not approved, deliberately. */
-  const ready = String((l && l.wa_state) || '').trim().toLowerCase() === 'ready';
+  const ready = !own || String((l && l.wa_state) || '').trim().toLowerCase() === 'ready';
   /* THE MESSAGE IS THE TEXT HE READS, WHETHER OR NOT HE HAS APPROVED IT.
      It used to be cut to 120 characters in small grey type under the button while the analysis below ran
      full width, so the card read as if the analysis were the message. It is now shown whole, in its own
@@ -11432,6 +11495,7 @@ function leadWhatsAppHTML(l){
       '<button data-waforce="' + esc(l.id) + '" data-href="' + esc(href) + '" style="display:block;width:100%;background:transparent;border:1px solid rgba(224,112,95,.55);color:#ffd9d3;border-radius:10px;padding:9px;font-size:13px;margin:6px 0;cursor:pointer">ابعت برضه</button>';
   }
   return box +
+    (own ? '' : '<div class="ld-wa-note" style="font-size:11px;opacity:.65;margin-top:2px">الرسالة دي اتكتبت دلوقتي من بيانات الليد — عدّلها في واتساب لو حابب</div>') +
     '<a class="ld-wa" href="' + esc(href) + '" target="_blank" rel="noopener" data-wa="' + esc(l.id) + '">' +
     'ابعت على واتساب</a>';
 }
@@ -11601,11 +11665,15 @@ function leadCardHTML(l){
   const pri = String(l.priority || '').toUpperCase();
   const holder = leadHolderName(l), ini = String(l.name || '?').trim().charAt(0);
   const wnum = leadWaNumber(l && l.phone), wtxt = leadWaText(l);
+  /* NO MESSAGE IS NO LONGER A DEAD BUTTON. A lead the office has not written for gets words built from its own
+     row, so every card he can call, he can also message. A stored-but-unapproved message keeps its gate. */
+  const wnew = (!wtxt && wnum.ok) ? leadWaCompose(l) : '';
+  const wtext = wtxt || wnew;
   const wready = String((l && l.wa_state) || '').trim().toLowerCase() === 'ready';
-  const wlink = (wnum.ok && wtxt && wready) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtxt)) : '';
+  const wlink = (wnum.ok && wtext && (wready || !wtxt)) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtext)) : '';
   const wa = wlink
-    ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">واتساب</a>'
-    : '<span class="ld2-b wa off">واتساب</span>';
+    ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener"' + (wnew ? ' data-wanew="' + esc(l.id) + '"' : '') + '>واتساب</a>'
+    : '<span class="ld2-b wa off"' + (wnum.ok ? '' : ' title="' + esc(wnum.why || '') + '"') + '>واتساب</span>';
   const selOn = !!(leadsState.sel && leadsState.sel[l.id]);
   return '<div class="ld-card ld2-card' + (selOn ? ' sel' : '') + '" data-lead="' + esc(l.id) + '">' +
     '<div class="ld2-top">' +
@@ -12232,7 +12300,8 @@ function leadSheetRender(){
   if (acts){
     const tel = String(l.phone || '').replace(/[^0-9+]/g, '');
     const wnum = leadWaNumber(l.phone), wtxt = leadWaText(l), wready = String(l.wa_state || '').trim().toLowerCase() === 'ready';
-    const wlink = (wnum.ok && wtxt && wready) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtxt)) : '';
+    const wtext2 = wtxt || (wnum.ok ? leadWaCompose(l) : '');
+    const wlink = (wnum.ok && wtext2 && (wready || !wtxt)) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtext2)) : '';
     acts.innerHTML =
       (tel ? '<a class="ld2-b" href="tel:' + esc(tel) + '">اتصال</a>' : '<span class="ld2-b off">اتصال</span>') +
       (wlink ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">WhatsApp</a>'
@@ -15073,13 +15142,17 @@ $('#leads').addEventListener('click', e => {
      write, and it is deliberately NOT awaited, because the navigation must not wait on the network or he
      will tap twice. If the write fails the row goes back and the card says so. */
   const wa = e.target.closest('a.ld-wa[data-wa]');
-  if (wa){ leadMarkWhatsApp(wa.dataset.wa); return; }
+  if (wa){ saveWaComposed(wa.dataset.wa); leadMarkWhatsApp(wa.dataset.wa); return; }
+  /* the list card's own button: same words, kept on the row when he actually uses them */
+  const wn = e.target.closest('[data-wanew]');
+  if (wn){ saveWaComposed(wn.getAttribute('data-wanew')); return; }
   /* past the cap: the second button. It opens the same link and records the same way — the only difference is
      that it took a deliberate tap to get here. */
   const wf = e.target.closest('[data-waforce]');
   if (wf){
     const href = wf.getAttribute('data-href') || '';
     if (href){ try { window.open(href, '_blank', 'noopener'); } catch(err){ location.href = href; } }
+    saveWaComposed(wf.getAttribute('data-waforce'));
     leadMarkWhatsApp(wf.getAttribute('data-waforce'));
     return;
   }
