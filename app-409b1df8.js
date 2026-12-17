@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1840-v6cast188';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1900-v6cast189';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -9362,7 +9362,23 @@ function wsName(id){
   if (a) return a.name || 'مشروع';
   return id === '__home' ? 'مجال' : 'مشروع';
 }
-function wsOf(m){ return (m && m.workspace) || homeWS() || ''; }
+/* A MESSAGE WITH NO WORKSPACE IS NOT A MESSAGE FROM ANOTHER PROJECT. `null` used to fall through to the home
+   workspace, and every thread is drawn after `wsOf(m) === ws` — so on an account whose home is not the thread's
+   workspace, every row the office wrote (they carry data.stage/model/ack_for and no data.workspace at all) was
+   filtered out of its own thread, and only his own rows survived. 137 rows in th-dsg drew 46.
+   The order is: the message's own workspace, then the THREAD's, then the one being looked at. A message inside a
+   thread is never dropped for missing a field it was never given. */
+function wsOf(m){
+  if (!m) return homeWS() || '';
+  if (m.workspace) return m.workspace;
+  try {
+    const ths = DB.threads || [];
+    if (m.threadId){ const byId = ths.find(function(t){ return t && String(t.id) === String(m.threadId); }); if (byId && byId.workspace) return byId.workspace; }
+    const who = m.senderPersonId || m.personId || '';
+    if (who){ const byOwner = ths.find(function(t){ return t && String(t.owner) === String(who); }); if (byOwner && byOwner.workspace) return byOwner.workspace; }
+  } catch(e){}
+  return cvWS || homeWS() || '';
+}
 function wsTasks(){ return (DB.tasks || []).filter(t => t && t.account === cvWS); }
 function wsUnread(id){
   /* a count is a disclosure too: «4» on a project tells an account there are four things it cannot read.
@@ -11877,14 +11893,40 @@ function leadSheetPaint(l, body){
        A field with nothing in it is not drawn at all: a dash beside «فيسبوك» reads as a page that failed. */
     const fb = String(l.facebook_url || '').trim(), ig = String(l.instagram_url || '').trim();
     const fbLast = String(l.fb_last_post || '').trim(), igLast = String(l.ig_last_post || '').trim();
+    /* THE FOLLOWER COUNT IS THE FIRST THING HE ASKED FOR AND THE ONE THING THIS SCREEN NEVER READ: the row
+       carries fb_followers / ig_followers and the tab showed the link and the last post and skipped them.
+       «مش متاح» is a different answer from 0: zero followers is a real number and printing it for a missing
+       value would be a lie about the account. */
+    const follN = function(v){
+      if (v === null || v === undefined || v === '') return null;
+      const t = String(v).replace(/[^0-9.]/g, '');
+      if (!t) return null;                 /* «مش متاح» is not «0»: a word is not a count */
+      const n = Number(t);
+      return isFinite(n) ? n : null;
+    };
+    const follTxt = function(v){
+      const n = follN(v);
+      if (n === null) return 'مش متاح';
+      if (n >= 10000){ const k = Math.round(n / 100) / 10; return String(k).replace(/\.0$/, '') + ' ألف'; }
+      return n.toLocaleString('en-US');
+    };
+    /* what the row actually carries, so a missing column can be read off a live session instead of guessed at */
+    try { window.__leadShape = Object.keys(l || {}).filter(function(k){ return /foll|_url|last_post|analysis/.test(k); }); } catch(e){}
     const ana = String(l.analysis || '').trim(), first = String(l.wa_message || '').trim();
     const ph = String(l.phone || '').trim();
     let h = '<div class="ls-sec"><label>صفحات العميل</label>';
-    if (fb || ig){
+    const fbF = follTxt(l.fb_followers), igF = follTxt(l.ig_followers);
+    if (fb || ig || fbF !== 'مش متاح' || igF !== 'مش متاح'){
       h += '<div class="ls-rows">';
-      if (fb) h += '<div class="ls-row"><span class="k">فيسبوك</span><span class="v ltr"><a href="' + esc(fb) + '" target="_blank" rel="noopener">' + esc(String(fb).replace(/^https?:\/\//,'')) + '</a></span>' +
+      if (fb || fbF !== 'مش متاح') h += '<div class="ls-row"><span class="k">فيسبوك</span>' +
+        (fb ? '<span class="v ltr"><a href="' + esc(fb) + '" target="_blank" rel="noopener">' + esc(String(fb).replace(/^https?:\/\//,'')) + '</a></span>'
+            : '<span class="v">مفيش رابط محفوظ</span>') +
+        '<span class="k" style="margin-top:4px">المتابعين</span><span class="v">' + esc(fbF) + '</span>' +
         (fbLast ? '<span class="k" style="margin-top:4px">آخر بوست</span><span class="v">' + esc(fbLast) + '</span>' : '') + '</div>';
-      if (ig) h += '<div class="ls-row"><span class="k">إنستجرام</span><span class="v ltr"><a href="' + esc(ig) + '" target="_blank" rel="noopener">' + esc(String(ig).replace(/^https?:\/\//,'')) + '</a></span>' +
+      if (ig || igF !== 'مش متاح') h += '<div class="ls-row"><span class="k">إنستجرام</span>' +
+        (ig ? '<span class="v ltr"><a href="' + esc(ig) + '" target="_blank" rel="noopener">' + esc(String(ig).replace(/^https?:\/\//,'')) + '</a></span>'
+            : '<span class="v">مفيش رابط محفوظ</span>') +
+        '<span class="k" style="margin-top:4px">المتابعين</span><span class="v">' + esc(igF) + '</span>' +
         (igLast ? '<span class="k" style="margin-top:4px">آخر بوست</span><span class="v">' + esc(igLast) + '</span>' : '') + '</div>';
       h += '</div>';
     } else {
