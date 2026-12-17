@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1600-v6cast173';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1600-v6cast174';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -8918,11 +8918,13 @@ function uploadHTML(m){
   const n = Number(m.count) || 0;
   const done = Number(m.filesDone) || 0;
   const failed = Array.isArray(m.failed) ? m.failed : [];
-  if (!m.uploading && !failed.length) return '';
+  /* A PARTIAL BATCH IS STILL NEWS: six of fifty-two landed and nothing failed, and the line used to vanish
+     because it only appeared while uploading or after a failure. */
+  if (!m.uploading && !failed.length && !(n && done < n)) return '';
   const pct = n ? Math.round(done / n * 100) : 0;
   let h = '<div class="cv-up">';
   if (m.uploading) h += 'بيترفع <b>' + done + '</b> من <b>' + n + '</b><div class="bar"><i style="width:' + pct + '%"></i></div>';
-  else h += 'وصل <b>' + done + '</b> من <b>' + n + '</b>';
+  else h += 'رفعت <b>' + done + '</b> من <b>' + n + '</b>';
   if (failed.length){
     h += '<div class="bad">مفشلش: ' + esc(failed.slice(0, 4).join('، ')) + (failed.length > 4 ? ' و' + (failed.length - 4) + ' كمان' : '') + '</div>' +
       '<button data-act="retry" data-msg="' + esc(m.id) + '">جرّب الفاشل</button>';
@@ -12451,7 +12453,19 @@ async function uploadBatch(files, p, taskId){
   const uid0 = await myUid();
   if (!uid0){ toast('مش عارف أتأكد من الحساب — جرّب تاني'); return; }
   /* the row exists before the first byte, so nothing he sent can vanish with a dropped connection */
-  const local = await insertMessage(p, { text: '', taskId: taskId || null,
+  /* ===== AN ATTACHMENT IS NOT AN EMPTY MESSAGE =====
+     The reply to an image-only message was «الرسالة وصلت من غير كلام» because the engine reads `body` and the
+     body was ''. The row now carries one short Arabic line from the first instant — before the first byte — so
+     the trigger fires with something to answer, and the chat shows what arrived. */
+  const attachLine = (function(){
+    if (payload.length === 1){
+      const f = payload[0] || {};
+      const k = kindOfMime(f.type, f.name);
+      return 'مرفق: ' + (k === 'image' ? 'صورة' : (k === 'video' ? 'فيديو' : (k === 'audio' ? 'تسجيل صوتي' : 'ملف'))) + (f.name ? ' — ' + String(f.name).slice(0, 40) : '');
+    }
+    return 'مرفق: ' + payload.length + ' ملفات';
+  })();
+  const local = await insertMessage(p, { text: attachLine, taskId: taskId || null,
     data: { files: [], count: payload.length, filesDone: 0, uploading: true, light: payload !== list } });
   if (!local) return;
   const got = [];
@@ -12480,15 +12494,31 @@ async function uploadBatch(files, p, taskId){
     }
   };
   await Promise.all([worker(), worker(), worker()]);
-  /* the first file's own columns keep every older reader working */
+  /* ===== THE ROW IS WRITTEN WHATEVER HAPPENED =====
+     This block used to run only `if (got.length)`, so a batch where nothing landed left the row saying
+     `uploading: true` for ever, with `failed` never stored and no way for him to tell a slow upload from a
+     lost one. Now the final write always happens — zero files or fifty-two — and if the write itself fails the
+     screen says so instead of swallowing it. */
   if (got.length){
     local.filePath = got[0].path; local.fileName = got[0].name; local.fileMime = got[0].mime; local.fileSize = got[0].size;
-    try { await SB.from('messages').update({ attachment_path: got[0].path, attachment_name: got[0].name,
-      attachment_mime: got[0].mime, attachment_size: got[0].size, data: { files: got.slice(), count: payload.length,
-      filesDone: got.length, uploading: false, failed: failed.slice(), light: payload !== list } }).eq('id', local.id); } catch(e){}
   }
+  const finalData = { files: got.slice(), count: payload.length, filesDone: got.length, uploading: false,
+    failed: failed.slice(), light: payload !== list };
+  const finalRow = { data: finalData };
+  if (got.length) Object.assign(finalRow, { attachment_path: got[0].path, attachment_name: got[0].name,
+    attachment_mime: got[0].mime, attachment_size: got[0].size });
+  let writeErr = null;
+  try {
+    const wr = await SB.from('messages').update(finalRow).eq('id', local.id);
+    if (wr && wr.error) writeErr = wr.error;
+  } catch(e){ writeErr = e; }
   local._retry = failedFiles.slice();
+  local.files = got.slice(); local.count = payload.length; local.filesDone = got.length;
+  local.uploading = false; local.failed = failed.slice();
   await save(true);
+  if (writeErr){
+    toast('الملفات اترفعت بس ماقدرتش أسجّل الحالة' + errNote(writeErr, 'query'));
+  }
   if (failed.length) toast('وصل ' + got.length + ' من ' + payload.length + ' — الفاشل: ' + failed.slice(0, 3).join('، ') + (failed.length > 3 ? '…' : ''));
 }
 
