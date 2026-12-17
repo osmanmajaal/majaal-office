@@ -579,6 +579,9 @@ body.v5-panel #cast-load{display:none !important}
 .ld2-p.on{background:var(--gold);border-color:var(--gold);color:#20160a}
 .ld2-p.on .av{background:rgba(0,0,0,.16);color:#20160a}
 .ld2-p.on i{opacity:.85}
+/* a filter, not a colleague: same size as the person chips so the row lines up, but outlined and square-ish */
+.ld2-p.none .av.ico{background:transparent;border:1px dashed rgba(217,174,105,.7);color:var(--gold);font-size:15px}
+.ld2-p.none.on .av.ico{border-style:solid}
 #ld-shown{padding:6px 12px 2px;font-size:11.5px;opacity:.72;flex:0 0 auto}
 #ld-moref{padding:0 12px;flex:0 0 auto}
 #ld-moref > summary{font-size:11.5px;opacity:.7;padding:6px 0;cursor:pointer}
@@ -1898,7 +1901,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1400-v6cast155';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1400-v6cast156';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -9157,7 +9160,10 @@ async function afterAuth(){
   if (error) return 'مش قادر أقرا الحساب — جرّب تاني';
   if (!prof) return 'الحساب مش متفعّل — كلّم مدير المكتب';
   if (prof.active === false) return 'الحساب موقوف — كلّم مدير المكتب';
-  CURRENT = { id: prof.id, name: prof.display_name || prof.username, role: prof.role, personId: prof.employee_id || '' };
+  /* caps ride on the session. The column may not exist yet — an undefined here is the normal case until hosting
+     adds it, and capsOf() falls back to the role rather than to a wall of «no». */
+  CURRENT = { id: prof.id, name: prof.display_name || prof.username, role: prof.role, personId: prof.employee_id || '',
+    active: prof.active !== false, caps: (prof.caps && typeof prof.caps === 'object') ? prof.caps : null };
   const [, ok] = await Promise.all([
     refreshProfiles().catch(function(){ return false; }),
     loadAll().catch(function(){ return false; }),
@@ -11480,6 +11486,14 @@ async function loadLeads(){
     const r = await SB.from('leads').select('*');
     if (r.error){ toast('مش قادر أجيب الليدز' + errNote(r.error, 'query')); leadsState.rows = []; return false; }
     leadsState.rows = r.data || [];
+    /* «غير معيّن» IS COUNTED BY THE SERVER, NOT SUBTRACTED HERE. Every row this account can read is not every
+       row in the table (a staff account is narrowed by RLS), so «total minus assigned» would be a number about
+       a different set of rows. One head-only count, and null when the query fails so the chip can say it does
+       not know instead of showing a zero. */
+    try {
+      const u = await SB.from('leads').select('id', { count: 'exact', head: true }).is('assigned_to', null);
+      leadsState.unassigned = (u && !u.error && typeof u.count === 'number') ? u.count : null;
+    } catch(e){ leadsState.unassigned = null; }
     return true;
   } catch(e){ leadsState.rows = []; return false; }
 }
@@ -11574,6 +11588,26 @@ function leadsSeeAll(){
   const r = String((ME() || {}).role || '');
   return r === 'super' || r === 'manager';
 }
+/* ===== CAPS: WHAT THIS ACCOUNT MAY DO =====
+   The contract, in his words: profiles.caps = office, leads_view, leads_all, leads_assign, deliveries, money,
+   team. The column may not be in the table yet, so the fallback is the role's own defaults and it is written
+   here once: super = everything · manager = office+leads_view+leads_all+deliveries+money · sales = leads_view.
+   A role outside those three (a legacy owner/staff row) keeps the rule that was already on screen — leadsSeeAll()
+   — instead of silently losing a screen because a column arrived with nothing in it. */
+const CAP_KEYS = ['office', 'leads_view', 'leads_all', 'leads_assign', 'deliveries', 'money', 'team'];
+function capsOf(){
+  const c = (CURRENT && CURRENT.caps) || null;
+  const role = String((CURRENT && CURRENT.role) || '');
+  const out = {};
+  CAP_KEYS.forEach(function(k){ out[k] = false; });
+  if (role === 'super') CAP_KEYS.forEach(function(k){ out[k] = true; });
+  else if (role === 'manager'){ ['office','leads_view','leads_all','deliveries','money'].forEach(function(k){ out[k] = true; }); }
+  else if (role === 'sales'){ out.leads_view = true; }
+  else { const see = leadsSeeAll(); ['office','leads_view','leads_all','deliveries'].forEach(function(k){ out[k] = see; }); }
+  if (c) CAP_KEYS.forEach(function(k){ if (typeof c[k] === 'boolean') out[k] = c[k]; });
+  return out;
+}
+function capOn(k){ try { return !!capsOf()[k]; } catch(e){ return false; } }
 /* ===== THE FEEDBACK ON A LEAD =====
    His rule: a lead cannot be closed without feedback on it. The words live in contact_outcome — the column
    that exists and is empty — composed as «<الحالة> · <اللي قاله>», with the WhatsApp marker kept in front
@@ -11900,7 +11934,8 @@ function leadsFiltered(){
     /* THE STAGE IS THE SERVER'S STATUS, read by the same function the badge uses, so the filter and the badge
        on the card can never disagree about which stage a row is in. */
     if (leadsState.stage && leadStateOf(l) !== leadsState.stage) return false;
-    if (leadsState.person && leadHolderKey(l) !== leadsState.person) return false;
+    if (leadsState.person === '__none__'){ if (String(l.assigned_to || '').trim()) return false; }
+    else if (leadsState.person && leadHolderKey(l) !== leadsState.person) return false;
     if (leadsState.pri && String(l.priority || '').toUpperCase() !== leadsState.pri) return false;
     if (leadsState.city && (l.city || '').trim() !== leadsState.city) return false;
     if (leadsState.contact === 'yes' && !leadContacted(l)) return false;
@@ -12068,6 +12103,16 @@ function leadsChrome(all, rows){
     };
     let h = '';
     if (leadsSeeAll()) h += chip('', 'الكل', (all || []).length, !leadsState.person);
+    /* «غير معيّن» sits next to «الكل», not at the end of the row: it is the pile he works from, and a pile that
+       is a scroll away from the total is a pile nobody opens. It is an icon rather than an avatar because it is
+       a filter and not a person — a face there would read as a colleague. */
+    /* ONLY FOR AN ACCOUNT THAT MAY SEE EVERY LEAD. A sales account with leads_all=false reads its own rows and
+       nothing else, so this tab would be a permanently empty room — he named that exact risk. */
+    if (leadsSeeAll() && capOn('leads_all')){
+      const un = leadsState.unassigned;
+      h += '<button class="ld2-p none' + (leadsState.person === '__none__' ? ' on' : '') + '" data-lperson="__none__">' +
+        '<span class="av ico">؟</span><b>غير معيّن</b><i>' + (un == null ? '—' : String(un)) + '</i></button>';
+    }
     list.forEach(function(p){ h += chip(p.key, p.name, p.n, leadsState.person === p.key); });
     ppl.innerHTML = h;
   }
