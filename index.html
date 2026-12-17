@@ -1940,7 +1940,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1445-v6cast158';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1450-v6cast159';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -9211,7 +9211,8 @@ async function afterAuth(){
   /* caps ride on the session. The column may not exist yet — an undefined here is the normal case until hosting
      adds it, and capsOf() falls back to the role rather than to a wall of «no». */
   CURRENT = { id: prof.id, name: prof.display_name || prof.username, role: prof.role, personId: prof.employee_id || '',
-    active: prof.active !== false, caps: (prof.caps && typeof prof.caps === 'object') ? prof.caps : null };
+    active: prof.active !== false, caps: (prof.caps && typeof prof.caps === 'object') ? prof.caps : null,
+    onboardedAt: prof.onboarded_at || null };
   const [, ok] = await Promise.all([
     refreshProfiles().catch(function(){ return false; }),
     loadAll().catch(function(){ return false; }),
@@ -9221,7 +9222,11 @@ async function afterAuth(){
   lkHide();
   afterLogin();
   try { if (window.__ensurePush) window.__ensurePush(); } catch(e){}
-  if (!DB.accounts.length && !DB.ui.onboarded) showOnboard();
+  /* «ضيف أول عميل» IS NOT A GREETING, IT IS A FACT ABOUT THE ACCOUNT. It was decided by `DB.accounts.length`,
+     which is what the client could read — so an account whose `clients` read came back empty got the modal on
+     every single open, for ever, while the business had ٧٢٩ leads and a brand sitting in the table. The test is
+     now the table's own count, and the answer «there are clients» always wins over a local flag. */
+  maybeOnboard();
   try { document.body.setAttribute('data-boot', 'ready'); } catch(e){}
   return true;
 }
@@ -9802,7 +9807,43 @@ function showOnboard(){
   $('#onboard').classList.add('open');
   setTimeout(() => { const i = $('#ob-name'); if (i) i.focus(); }, 200);
 }
-function hideOnboard(){ $('#onboard').classList.remove('open'); DB.ui.onboarded = true; save(); }
+/* THE DISMISSAL IS NOT A BROWSER PREFERENCE. `localStorage` (and DB.ui, which never leaves the page) is wiped by
+   a reload, a new browser or a different domain, and the modal comes back — which is exactly what he reported.
+   It is written to the profile when the column exists, and the local copy is only the fallback until it does. */
+async function hideOnboard(){
+  $('#onboard').classList.remove('open');
+  DB.ui.onboarded = true;
+  try { localStorage.setItem('mj_ob_done', '1'); } catch(e){}
+  try {
+    const pid = (CURRENT && CURRENT.id) || '';
+    if (pid){
+      const r = await SB.from('profiles').update({ onboarded_at: new Date().toISOString() }).eq('id', pid);
+      if (r && r.error) throw r.error;
+      CURRENT.onboardedAt = new Date().toISOString();
+    }
+  } catch(e){ try { console.warn('[onboard] التخطي مش متسجل على السيرفر — عمود onboarded_at مش موجود لسه'); } catch(x){} }
+}
+/* one place decides whether the first-client modal may open */
+async function maybeOnboard(){
+  try {
+    let local = false;
+    try { local = localStorage.getItem('mj_ob_done') === '1'; } catch(e){}
+    if (CURRENT && CURRENT.onboardedAt) return;      /* he dismissed it on this account, on the server */
+    let n = null;
+    try {
+      const c = await SB.from('clients').select('id', { count: 'exact', head: true });
+      if (c && !c.error && typeof c.count === 'number') n = c.count;
+    } catch(e){}
+    if (n === null){
+      /* the count could not be read: fall back to what the page holds, never to «there are no clients» */
+      if (!DB.accounts.length && !DB.ui.onboarded && !local) showOnboard();
+      return;
+    }
+    if (n > 0) return;                               /* there are clients: this modal is not for this account */
+    if (DB.ui.onboarded || local) return;
+    showOnboard();
+  } catch(e){}
+}
 $('#ob-chips').addEventListener('click', e => {
   const b = e.target.closest('.chip'); if (!b) return;
   b.classList.toggle('on');
