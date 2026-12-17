@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1600-v6cast176';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1600-v6cast177';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6928,18 +6928,25 @@ function viewIntake(){
   h += '</div>';
 
   /* 4 · المراجع */
-  h += '<div class="sec"><b>٤ · المراجع</b><span>' + (a.refs.length) + ' ملف</span></div><div class="card">';
+  const up = a._refUp || null;
+  h += '<div class="sec"><b>٤ · المراجع</b><span>' + (a.refs.length) + ' ملف' + (up ? ' · ' + up.done + ' من ' + up.count : '') + '</span></div><div class="card">';
+  if (up){
+    h += '<div class="ls-empty" style="text-align:right;padding:4px 2px 8px">' +
+      (up.done < up.count ? ('بيرفع <b>' + up.done + '</b> من <b>' + up.count + '</b>…') : ('رفعت <b>' + up.done + '</b> من <b>' + up.count + '</b>')) +
+      (up.failed && up.failed.length ? ('<div style="color:#e2564a;margin-top:4px">' + esc(up.failed.slice(0,3).join(' · ')) + (up.failed.length > 3 ? ' و' + (up.failed.length - 3) + ' كمان' : '') + '</div>') : '') +
+      '</div>';
+  }
   if (!a.refs.length) h += '<div class="empty" style="margin-bottom:9px"><b>مفيش مراجع</b>ارفع صور أو فيديوهات من شغل قديم أو هوية البراند.</div>';
   a.refs.forEach((r, i) => {
     h += '<div class="refrow"><div class="refthumb">' +
-      (r.kind === 'image' && r.dataUrl ? '<img src="' + r.dataUrl + '" alt="">' : '<span>' + (r.kind === 'video' ? '▶' : '▢') + '</span>') +
+      (r.kind === 'image' && (r.path || r.dataUrl) ? '<img data-refthumb="' + esc(r.path || '') + '"' + (r.dataUrl ? ' src="' + r.dataUrl + '"' : '') + ' alt="">' : '<span>' + (r.kind === 'video' ? '▶' : '▢') + '</span>') +
       '</div><div class="refmeta"><b>' + esc(r.name || 'ملف') + '</b><i>' + (r.kind === 'video' ? 'فيديو' : 'صورة') + (r.size ? ' · ' + Math.round(r.size / 1024) + ' ك.ب' : '') + '</i>' +
       '<input data-refnote="' + i + '" value="' + esc(r.note || '') + '" placeholder="وصف قصير للملف"></div>' +
       '<button class="ibtn sm" data-act="refdel" data-i="' + i + '">✕</button></div>';
   });
   h += '<button class="btn ghost" data-act="refimg" style="margin-top:8px">＋ صورة من الجهاز</button>';
   h += '<button class="btn ghost" data-act="refvid" style="margin-top:7px">＋ فيديو</button>';
-  h += '<p style="margin:8px 0 0">الصور بتتصغّر تلقائي وتتحفظ جوه التطبيق. الفيديو بيتسجل باسمه ووصفه ولينكه — الملف نفسه محتاج سيرفر.</p>';
+  h += '<p style="margin:8px 0 0">الصور والفيديوهات بتترفع على السيرفر وتفضل مربوطة بالعميل — لو النت قطع، اللي راح بيتقال.</p>';
   h += '</div>';
 
   /* 5 · التعليمات */
@@ -7083,24 +7090,51 @@ function addLogoFile(file){
     toast('لوجو العميل اتحفظ');
   }, { max: 360, mime: 'image/png' });
 }
-function addRefFile(file){
-  const a = intakeDraft; if (!a || !file) return;
-  const isVid = /^video\//.test(file.type);
-  if (isVid){
-    a.refs.push({ id: uid('r'), kind:'video', name: file.name, size: file.size, mime: file.type, note:'', dataUrl:null, url:'' });
-    save(); renderDrawer();
-    toast('الفيديو اتسجل باسمه — الملف نفسه محتاج سيرفر');
-    return;
-  }
-  if (file.size > 6 * 1024 * 1024){ toast('الصورة كبيرة — اختار صورة أصغر من 6 ميجا'); return; }
-  shrinkImage(file, (dataUrl) => {
-    if (!dataUrl){ toast('مش قادر أقرا الصورة'); return; }
-    a.refs.push({ id: uid('r'), kind:'image', name: file.name, size: file.size, mime:'image/jpeg', note:'', dataUrl, url:'' });
-    try { save(); } catch(e){}
-    renderDrawer();
-    const bytes = dataUrl.length;
-    toast(bytes > 400000 ? 'الصورة اتحفظت (كبيرة شوية)' : 'الصورة اتضافت');
-  });
+/* ===== THE BUTTONS THAT DID NOTHING =====
+   «＋ صورة من الجهاز» and «＋ فيديو» opened a file picker and no code ever read the choice: there was no change
+   handler on #in-refimg or #in-refvid at all, and addRefFile() below was never called from anywhere. Fifty-two
+   files were picked and dropped without a word. This is the path that makes them real: upload to the same
+   office-files bucket the chat uses, with a path unique per file, one entry per file in `refs` carrying its
+   PATH (not a base64 blob inside the client row), and a running «N من M» that survives a reload because it is
+   written to the account as it goes. */
+async function uploadAccountRefs(files, kind){
+  const a = intakeDraft; if (!a) return;
+  const list = Array.from(files || []).filter(Boolean);
+  if (!list.length) return;
+  const uid0 = await myUid();
+  if (!uid0){ toast('مش عارف أتأكد من الحساب — جرّب تاني'); return; }
+  a._refUp = { count: list.length, done: 0, failed: [] };
+  renderDrawer();
+  const saveUp = function(){ try { save(); } catch(e){} try { renderDrawer(); } catch(e){} };
+  let idx = 0;
+  const worker = async function(){
+    while (idx < list.length){
+      const i = idx++;
+      const f = list[i];
+      let done = false, why = '';
+      for (let attempt = 1; attempt <= 3 && !done; attempt++){
+        try {
+          const path = uid0 + '/' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 8) + '-' + safeName(f.name || ('file-' + i));
+          const up = await SB.storage.from('office-files').upload(path, f, { contentType: f.type || 'application/octet-stream' });
+          if (up && up.error) throw srvErr(up.error, 'upload failed');
+          a.refs.push({ id: uid('r'), kind: kind || (/^video\//.test(f.type) ? 'video' : 'image'),
+            name: f.name || '', size: Number(f.size) || 0, mime: f.type || '', note: '', path: path, dataUrl: null, url: '' });
+          done = true;
+        } catch(e){
+          why = String((e && (e.message || e.details || e.hint)) || e || 'خطأ').slice(0, 120);
+          if (attempt < 3) await new Promise(r => setTimeout(r, 300 * attempt));
+        }
+      }
+      if (done) a._refUp.done++; else a._refUp.failed.push((f.name || 'ملف') + ' — ' + why);
+      saveUp();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  const up = a._refUp;
+  saveUp();
+  if (up.failed.length) toast('رفعت ' + up.done + ' من ' + up.count + ' — الفاشل: ' + up.failed.slice(0,2).join('، '));
+  else toast('رفعت ' + up.done + ' من ' + up.count);
+  setTimeout(function(){ try { if (intakeDraft && intakeDraft._refUp === up) { intakeDraft._refUp = null; renderDrawer(); } } catch(e){} }, 2500);
 }
 document.addEventListener('focusin', e => {
   const t = e.target;
@@ -15424,6 +15458,26 @@ document.addEventListener('input', function(e){
 document.addEventListener('change', function(e){
   const el = e.target;
   if (!el || !el.getAttribute) return;
+  /* ===== THE THREE INPUTS THAT HAD NO LISTENER ===== */
+  const rid = el.id || '';
+  if (rid === 'in-refimg' || rid === 'in-refvid'){
+    const files = Array.from(el.files || []);
+    el.value = '';
+    if (files.length) uploadAccountRefs(files, rid === 'in-refvid' ? 'video' : 'image');
+    return;
+  }
+  if (rid === 'in-logoimg'){
+    const f = (el.files || [])[0];
+    el.value = '';
+    if (f) uploadAccountRefs([f], 'image').then(function(){
+      const a = intakeDraft; if (!a) return;
+      const last = (a.refs || []).filter(function(r){ return r && r.path; }).slice(-1)[0];
+      if (last && !a.brand) a.brand = {};
+      if (last) a.brand.logoRef = { path: last.path, name: last.name, size: last.size, mime: last.mime };
+      try { save(); } catch(x){} try { renderDrawer(); } catch(x){}
+    });
+    return;
+  }
   const id = el.getAttribute('data-dlnote');
   if (!id) return;
   const d = DB.deliveries.find(x => x.id === id); if (!d) return;
