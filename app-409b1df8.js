@@ -11013,6 +11013,9 @@ async function refreshLeadsQuiet(){
   let open = false;
   try { const el = document.getElementById('leads'); open = !!(el && el.classList.contains('open')); } catch(e){}
   if (!open) return false;
+  /* NOT OVER A LIST HE HAS SCROLLED INTO. This minute-by-minute refresh re-reads the first page and redraws, so a
+     man two hundred rows down was being pulled back to thirty every minute - the list looked like it stopped. */
+  if ((leadsState.rows || []).length > LEAD_PAGE) return false;
   const sc = (function(el){ while (el && el !== document.body){ if (el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el; el = el.parentElement; } return null; })(document.getElementById('ld-list'));
   const keep = sc ? sc.scrollTop : 0;
   await loadLeadsFacets();
@@ -11049,6 +11052,11 @@ async function loadLeads(){
     leadsState.rows = rows;
     leadsState.loaded = true;
     leadsState.stale = false;
+    leadsState.moreEnd = false;
+    leadsState.moreFail = false;
+    /* A FRESH READ IS ONE PAGE. The screen is redrawn from the page that just arrived, so a depth carried over
+       from the last list would claim rows that are no longer in memory. */
+    leadsState.shown = LEAD_PAGE;
     if (rows.length) LEADS_PAGE_CACHE = { rows: rows, total: (typeof payload.total_count === 'number' ? payload.total_count : null) };
     /* ZERO ROWS WITH A NON-ZERO TOTAL IS NOT AN EMPTY SCREEN, IT IS A FAULT. Say it out loud, once. */
     try {
@@ -11979,16 +11987,17 @@ async function loadLeadsMore(){
   try {
     const have = (leadsState.rows || []).length;
     const total = leadsTotalNum();
-    if (typeof total === 'number' && have >= total) return false;
+    if (typeof total === 'number' && have >= total){ leadsState.moreEnd = true; return false; }
     const args = leadsPageArgs(have);
     const r = await SB.rpc('leads_page', args);
-    if (r && r.error){ toast('مش قادر أجيب باقي الليدز' + errNote(r.error, 'query')); return false; }
+    if (r && r.error){ leadsState.moreFail = true; toast('مش قادر أجيب باقي الليدز' + errNote(r.error, 'query')); return false; }
     const payload = (r && r.data) || {};
     const rows = Array.isArray(payload) ? payload : (payload.rows || []);
     if (!Array.isArray(payload) && typeof payload.total_count === 'number') SERVER_COUNTS.leads = payload.total_count;
     if (rows.length) leadsState.rows = (leadsState.rows || []).concat(rows);
+    if (!rows.length) leadsState.moreEnd = true;
     return rows.length > 0;
-  } catch(e){ return false; } finally { leadsState.more = false; }
+  } catch(e){ leadsState.moreFail = true; return false; } finally { leadsState.more = false; }
 }
 function leadsTotalNum(){ return (typeof SERVER_COUNTS.leads === 'number') ? SERVER_COUNTS.leads : null; }
 function leadsTotalText(){ const t = leadsTotalNum(); return (t == null) ? '—' : t; }
@@ -11999,6 +12008,118 @@ function leadsCountText(n){
   /* «ليك» IS ONLY TRUE WHEN THE LIST IS HIS. An account that sees everything was reading «٠ رقم ليك» over a
      table of ٧٢٩ rows, which is the number that made him ask what the screen was doing. */
   return (leadsSeeAll() ? (all + ' رقم · ') : (n + ' رقم ليك · ')) + 'اتبعت النهاردة ' + leadsSentToday() + ' من ' + LEAD_DAY_CAP;
+}
+/* ===== THE TAIL OF THE LIST =====
+   One builder for the «حمّل المزيد» button, so the button a repaint draws, the button the scroll leaves behind, and
+   the number it prints can never disagree. */
+function leadsTailHTML(left){
+  if (!(left > 0)) return '';
+  return '<button class="ld-more" data-lmore="1">حمّل المزيد · فاضل ' + left + '</button>';
+}
+/* ===== «وريهم كمان» THAT ACTUALLY SHOWS THEM =====
+   الارقام الباقيه تحت ما بيحملهاش. The button fetched the next page and then drew the same thirty cards,
+   because the slice still stopped at `shown`: the rows arrived and nothing on the screen changed, so every tap
+   looked like a dead button. One step now does both halves - reveal what is already in memory first, and ask
+   the server only when there is nothing left to reveal. */
+async function leadsMoreStep(){
+  if (leadsState.more) return 'busy';
+  const shown = leadsState.shown || LEAD_PAGE;
+  const rows = leadsFiltered();
+  if (shown < rows.length){
+    leadsState.shown = Math.min(rows.length, shown + LEAD_PAGE);
+    return 'grown';
+  }
+  const before = (leadsState.rows || []).length;
+  leadsState.moreFail = false;
+  const got = await loadLeadsMore();
+  const after = (leadsState.rows || []).length;
+  if (after > before){
+    leadsState.shown = Math.min(after, shown + (after - before));
+    return 'grown';
+  }
+  if (leadsState.moreFail) return 'fail';
+  return got ? 'grown' : 'end';
+}
+/* THE NEXT PAGE IS ADDED TO THE LIST, NOT PAINTED OVER IT. A full repaint of a hundred cards costs more than the
+   request did on a slow phone, and it throws the scroll away. The tail button is the marker the new cards go in
+   front of. */
+function leadsAppendMore(){
+  const list = $('#ld-list'); if (!list) return false;
+  const rows = leadsFiltered();
+  const page = rows.slice(0, leadsState.shown || LEAD_PAGE);
+  const drawn = list.querySelectorAll('.ld-card').length;
+  if (drawn > page.length){ leadsRender(); return true; }   /* a filter or a delete changed the shape */
+  if (page.length <= drawn) return false;
+  const tail = list.querySelector('[data-lmore]');
+  const html = page.slice(drawn).map(leadCardHTML).join('');
+  if (tail) tail.insertAdjacentHTML('beforebegin', html);
+  else list.insertAdjacentHTML('beforeend', html);
+  const left = leadsLeft(page.length, rows);
+  if (tail){
+    if (left > 0) tail.textContent = 'حمّل المزيد · فاضل ' + left;
+    else tail.remove();
+  } else if (left > 0){
+    list.insertAdjacentHTML('beforeend', leadsTailHTML(left));
+  }
+  leadsChrome(leadsState.rows || [], rows);
+  return true;
+}
+/* ===== THE LIST CONTINUES AS HE SCROLLS =====
+   The button stays for a tap he can see, but the scroll is what he actually does. One step at a time, and a step
+   that fails or a list with nothing left stops the scroll from asking again: a dead network must not turn the
+   list into a retry loop on a 28 KB/s line. */
+let LEAD_SCROLL_T = null;
+function leadsScrollKick(){
+  clearTimeout(LEAD_SCROLL_T);
+  LEAD_SCROLL_T = setTimeout(function(){ leadsAutoMore(); }, 140);
+}
+/* WHICH ELEMENT ACTUALLY SCROLLS IS NOT ASSUMED. On one layout #ld-list scrolls itself and on another it is an
+   ancestor (a v5 screen puts its scroll on .v5-scr) that carries it, so the same walk the rest of this screen
+   already does finds it here too. */
+function leadsScroller(){
+  const el = document.getElementById('ld-list');
+  if (!el) return null;
+  if (el.scrollHeight > el.clientHeight + 20) return el;
+  let p = el.parentElement;
+  while (p && p !== document.body){
+    if (p.scrollHeight > p.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
+    p = p.parentElement;
+  }
+  return el;
+}
+function leadsGap(){
+  const el = leadsScroller();
+  if (!el) return 0;
+  return el.scrollHeight - el.scrollTop - el.clientHeight;
+}
+async function leadsAutoMore(){
+  /* ONLY WHILE HE IS LOOKING AT THE LIST. A closed or hidden screen has a zero-height list, and a zero gap on a
+     zero-height list would read as «at the bottom» and pull pages he never asked for. */
+  const scr = document.getElementById('leads');
+  if (!scr || !scr.classList.contains('open')) return;
+  if (!leadsState.rows || !(leadsState.rows || []).length) return;
+  if (leadsState.more || leadsState.moreEnd || leadsState.moreFail) return;
+  if (leadsGap() > 700) return;
+  const step = await leadsMoreStep();
+  if (step !== 'grown') return;
+  leadsAppendMore();
+  if (leadsGap() <= 700) leadsScrollKick();
+}
+/* capture, so the scroll is caught whether it fires on #ld-list or on the ancestor that scrolls it */
+document.addEventListener('scroll', function(e){
+  const t = e.target;
+  const list = document.getElementById('ld-list');
+  if (!t || !list || !t.contains || !t.contains(list)) return;
+  leadsScrollKick();
+}, true);
+/* HOW MANY ARE STILL BEHIND THE BUTTON. The rows in memory are one page of thirty now, so «what is left» is the
+   server's total minus what is on screen - counting only the rows that arrived would say «فاضل 0» with two
+   thousand still on the server, which is the same dead end the list had before. */
+function leadsLeft(shownN, rows){
+  if (leadsState.moreEnd) return 0;   /* the server answered with nothing past this point: the button is a lie */
+  const total = leadsTotalNum();
+  if (typeof total === 'number' && total > shownN) return total - shownN;
+  return Math.max(0, (rows || []).length - shownN);
 }
 function leadsRender(){
   const list = $('#ld-list'); if (!list) return;
@@ -12028,9 +12149,8 @@ function leadsRender(){
     return;
   }
   const page = rows.slice(0, leadsState.shown || LEAD_PAGE);
-  const left = rows.length - page.length;
-  list.innerHTML = leadBulkBarHTML(page) + leadNotifBarHTML() + page.map(leadCardHTML).join('') +
-    (left > 0 ? '<button class="ld-more" data-lmore="1">وريهم ' + Math.min(left, LEAD_PAGE) + ' كمان · فاضل ' + left + '</button>' : '');
+  const left = leadsLeft(page.length, rows);
+  list.innerHTML = leadBulkBarHTML(page) + leadNotifBarHTML() + page.map(leadCardHTML).join('') + leadsTailHTML(left);
 }
 /* THE TRAINING LIBRARY. It used to be a section of the department board, drawn inline from training_items and
    training_assignments. The board is gone, so it gets a door of its own and the same two lists, same wording,
@@ -12255,6 +12375,7 @@ function leadSheetOpen(id){
      points at a movement still lands on the timeline because openLeadFromUrl asks for it explicitly. */
   LS.id = String(id); LS.tab = 'info'; LS.row = leadById(id); LS.msgs = null; LS.msgErr = '';
   LS.events = null; LS.evErr = ''; LS.compose = ''; LS.draft = { body:'', due:'' };
+  LS.extraDone = false; LS.extraBusy = false;
   leadPerfReset(id);
   const tOpen = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
   const el = $('#leadsheet'); if (el) el.classList.add('open');
@@ -12599,6 +12720,28 @@ function leadSheetRender(){
       '</div><div class="ls-empty">مش قادر أجيب باقي التفاصيل — اسحب لتحديث</div>';
   }
 }
+/* ===== THE LINKS TAB ASKS FOR ITS OWN FIELDS =====
+   `lead_detail` used to carry the page links and the follower counts, and the details tab he actually opens never
+   drew them. They arrive from `lead_extra` when the links tab is opened, and the tab paints what the list row
+   already has while that call is in the air. */
+async function leadExtraLoad(id){
+  if (LS.extraBusy || LS.extraDone) return false;
+  LS.extraBusy = true;
+  try {
+    const r = await SB.rpc('lead_extra', { p_lead_id: String(id) });
+    if (r && r.error) return false;
+    let d = (r && r.data) || null;
+    if (Array.isArray(d)) d = d[0] || null;
+    if (!d || typeof d !== 'object') return false;
+    LS.extraDone = true;
+    LS.row = Object.assign({}, LS.row || {}, d);
+    const rows = leadsState.rows || [];
+    const i = rows.findIndex(function(x){ return x && String(x.id) === String(id); });
+    if (i >= 0) rows[i] = Object.assign({}, rows[i], d);
+    if (String(LS.id) === String(id) && LS.tab === 'links') leadSheetRender();
+    return true;
+  } catch(e){ return false; } finally { LS.extraBusy = false; }
+}
 function leadSheetPaint(l, body){
   if (LS.tab === 'log'){
     body.innerHTML = leadTimelineHTML(l);
@@ -12612,6 +12755,7 @@ function leadSheetPaint(l, body){
     return;
   }
   if (LS.tab === 'links'){
+    if (!LS.extraDone && !LS.extraBusy){ try { leadExtraLoad(LS.id); } catch(e){} }
     /* «اللينكات والتحليل» — the pages, the number, the brand analysis and the first message, in one place.
        A field with nothing in it is not drawn at all: a dash beside «فيسبوك» reads as a page that failed. */
     const fb = String(l.facebook_url || '').trim(), ig = String(l.instagram_url || '').trim();
@@ -12680,6 +12824,7 @@ function leadSheetPaint(l, body){
       h += '<div class="ls-sec"><label>الرقم</label><div class="ls-rows"><div class="ls-row"><span class="v ltr">' + esc(phoneLtr(ph)) + '</span></div></div>' +
         '<button class="btn ghost" data-lcopy="' + esc(ph.replace(/[^0-9+]/g, '')) + '" style="margin-top:8px">انسخ الرقم</button></div>';
     }
+    if (!ana && !LS.extraDone) h += '<div class="ls-empty">بجيب التحليل…</div>';
     if (ana) h += '<div class="ls-sec"><label>تحليل البراند</label><div class="ls-rows"><div class="ls-row"><span class="v" style="font-weight:400;line-height:1.75">' + esc(ana) + '</span></div></div></div>';
     if (first) h += '<div class="ls-sec"><label>الرسالة الأولى</label><div class="ls-msg">' + esc(first) + '</div></div>';
     body.innerHTML = h;
@@ -15453,7 +15598,10 @@ $('#leads').addEventListener('click', e => {
     const keep = sc ? sc.scrollTop : 0;
     /* «وريهم كمان» ASKS THE SERVER FOR THE NEXT PAGE. The rows in memory are one page of thirty now, so
        growing a client-side slice would have shown the same thirty again and called it more. */
-    loadLeadsMore().then(function(){ leadsRender(); if (sc && keep) sc.scrollTop = keep; });
+    leadsMoreStep().then(function(step){
+      if (step === 'grown') leadsAppendMore(); else leadsRender();
+      if (sc && keep) sc.scrollTop = keep;
+    });
     return;
   }
   const lhb = e.target.closest('[data-lh]');
