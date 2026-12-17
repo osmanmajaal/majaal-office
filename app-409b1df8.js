@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-2010-v6cast192';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-2110-v6cast193';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -698,10 +698,9 @@ function msgScope(){
     return parts.join(',');
   } catch(e){ return null; }
 }
-async function loadMessages(){
+let MSG_READ_INFO = null;
+async function readMessages(scope){
   const out = [];
-  const scope = msgScope();
-  try { window.__msgScope = scope || 'all'; } catch(e){}
   for (let from = 0; from < 200000; from += MSG_PAGE){
     let r = null;
     for (let attempt = 0; attempt < 2; attempt++){
@@ -721,17 +720,87 @@ async function loadMessages(){
   }
   return { data: out, error: null };
 }
+async function loadMessages(){
+  const peopleAtLoad = (DB.people || []).length;
+  const scope = msgScope();
+  try { window.__msgScope = scope || 'all'; } catch(e){}
+  try { window.__loadOrder = (window.__loadOrder || []).concat(['messages (people=' + peopleAtLoad + ')']); } catch(e){}
+  const scoped = await readMessages(scope);
+  let used = scoped, allRows = null;
+  if (scope){
+    /* ===== THE CLIENT FILTER IS A CONVENIENCE, NOT THE BOUNDARY =====
+       A scoped read asks for the rows this account is «in» by person_id or sender_id. If that test is ever wrong
+       — an owner whose row does not say «owner», a thread whose replies were written under another person — the
+       rows are not hidden, they are never downloaded, and no screen can put them back. So when the scope is on,
+       the same read is made once more without it and the two are compared. The table's own rule (RLS) decides
+       what comes back; this only makes sure the app asked for everything it is allowed to have. */
+    allRows = await readMessages(null);
+    if (!allRows.error && (allRows.data || []).length > (scoped.data || []).length) used = allRows;
+    try {
+      MSG_READ_INFO = { scope: scope, scopedRows: (scoped.data || []).length, allRows: (allRows.data || []).length,
+        usedUnscoped: used === allRows, peopleCountAtLoad: peopleAtLoad,
+        scopedErr: scoped.error ? String(scoped.error.message || scoped.error) : '',
+        allErr: allRows.error ? String(allRows.error.message || allRows.error) : '' };
+    } catch(e){}
+  } else {
+    MSG_READ_INFO = { scope: 'all', scopedRows: (scoped.data || []).length, allRows: null, usedUnscoped: true, peopleCountAtLoad: peopleAtLoad, scopedErr: scoped.error ? String(scoped.error.message || scoped.error) : '', allErr: '' };
+  }
+  try { window.__msgRead = MSG_READ_INFO; } catch(e){}
+  return used;
+}
 async function loadAll(){
   /* TEST SEED: ?v6=1 is a screenshot fixture, so it must not be unioned with the account's rows */
   if (/[?&]v6=1/.test(location.search)){ try { normalize(); } catch(e){} return; }
 
-  const res = await Promise.all(TABLES.filter(t => t !== 'messages').map(t => SB.from(t).select('*'))
-    .concat([loadMessages(), SB.from('office').select('*').eq('id', 1).maybeSingle()]));
+  /* ===== THE ORDER IS PART OF THE ANSWER =====
+     This was one Promise.all: employees, clients, tasks, deliveries, the messages and the office row, all at once.
+     `loadMessages()` decides what it may download from who is signed in, and that decision read `DB.people` — which
+     the SAME Promise.all was still fetching. On his phone the array was empty every single time, the answer was
+     «not the owner», and the office's replies were filtered out of the download before any screen could show them.
+     It worked in every harness because the harness fills the data first. So: the roster lands, THEN the messages,
+     then the office row. One extra round trip, and the decision is never made against an empty array. */
+  try { window.__loadOrder = ['tables']; } catch(e){}
+  const tables = TABLES.filter(t => t !== 'messages');
+  const first = await Promise.all(tables.map(t => SB.from(t).select('*')));
+  const firstBad = first.find(r => r.error);
+  if (firstBad){ toast('مش قادر أجيب البيانات'); return false; }
+  try {
+    const ei = tables.indexOf('employees');
+    if (ei >= 0 && first[ei] && !first[ei].error) DB.people = (first[ei].data || []).map(mapEmployee);
+  } catch(e){}
+  const msgsRes = await loadMessages();
+  try { window.__loadOrder = (window.__loadOrder || []).concat(['office']); } catch(e){}
+  const offRes = await SB.from('office').select('*').eq('id', 1).maybeSingle();
+  const res = first.concat([msgsRes, offRes]);
   const bad = res.find(r => r.error && !r.partial);
   if (bad){ toast('مش قادر أجيب البيانات'); return false; }
   if (res.some(r => r && r.partial)) toast('مش قادر أجيب كل الرسائل. اللي وصل ظاهر، جرّب تحديث الصفحة');
   const [pe, cl, ta, de, ms, of] = res.map(r => r.data);
   DB = assemble(pe, cl, ta, de, ms, of);
+  /* WHAT THE PHONE ACTUALLY HAS, ON THE SCREEN HE IS LOOKING AT. He cannot send a console, so this has to be
+     readable from the window: who the app thinks he is, whether it treated him as the owner, what it asked the
+     server for, how many rows came back, and the busiest thread's own numbers. */
+  try {
+    const byThread = {};
+    (ms || []).forEach(function(r){ if (!r) return; const k = String(r.thread_id || ''); byThread[k] = (byThread[k] || 0) + 1; });
+    let topT = '', topN = -1;
+    Object.keys(byThread).forEach(function(k){ if (byThread[k] > topN){ topN = byThread[k]; topT = k; } });
+    const myPid = String(myPersonId() || '');
+    const topRows = (ms || []).filter(function(r){ return String(r.thread_id || '') === topT; });
+    const empRows = topRows.filter(function(r){ return r && r.sender_person_id && String(r.sender_person_id) !== myPid; }).length;
+    /* a thread with something in it, counted from the people the messages were attached to: DB.threads is read
+       by a later request, so counting through it here would always say zero */
+    const withReplies = (DB.people || []).filter(function(p){ return p && (p.chat || []).length; }).length;
+    window.__msgDiag = {
+      build: BUILD, isOwner: isOwnerAccount(), scope: (MSG_READ_INFO && MSG_READ_INFO.scope) || 'all',
+      myPersonId: myPid, myUid: (ME() && ME().id) || '',
+      peopleCountAtLoad: (MSG_READ_INFO && MSG_READ_INFO.peopleCountAtLoad),
+      loadedRows: (ms || []).length, threadsWithReplies: withReplies,
+      perThread: { 'th-dsg': byThread['th-dsg'] || 0, 'th-vid': byThread['th-vid'] || 0, 'th-soc': byThread['th-soc'] || 0 },
+      read: MSG_READ_INFO, loadOrder: (window.__loadOrder || []),
+      sample: { threadId: topT, inChat: topRows.length, empRows: empRows, byThread: byThread }
+    };
+  } catch(e){ try { window.__msgDiag = { err: String(e && e.message || e) }; } catch(e2){} }
   try { await loadReads(); } catch(e){}   /* per-person read state, before anything draws a count */
   try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
   if (typeof v5Boot === 'function') v5Boot();
@@ -5122,7 +5191,13 @@ function leadsCountLazy(){
   } catch(e){ LEADS_COUNT_ASKED = false; }
 }
 function menuCounts(){
-  try { leadsCountLazy(); } catch(e){}
+  /* ONLY WHEN THE DRAWER IS ACTUALLY ON SCREEN, AND NEVER IN THE SAME BREATH AS A SCREEN OPENING. The menu is
+     rendered at login and again whenever a screen changes; firing a two-second count from there put it in the
+     same moment as the leads page and the cards waited behind it. Now it goes ٦٠٠ms after the menu is really open,
+     which is a moment when he is reading a menu, not waiting for a list. */
+  try {
+    if (menuIsOpen('#drawer')) setTimeout(function(){ try { leadsCountLazy(); } catch(e){} }, 600);
+  } catch(e){}
   const c = {};
   try { c.tasks = (typeof SERVER_COUNTS.tasks === 'number') ? SERVER_COUNTS.tasks : scopedTasks().filter(isOpen).length; } catch(e){ c.tasks = 0; }
   try { c.deliv = (DB.deliveries || []).length; } catch(e){ c.deliv = 0; }
@@ -5155,6 +5230,9 @@ function viewMenu(){
         badge + '<span class="ch">‹</span></button>';
     });
   });
+  /* THE BUILD HE CAN READ WITHOUT A CONSOLE. He will not open one, so the page names itself here, at the
+     bottom of the menu: one small line, always the build that is actually running on his phone. */
+  h += '<div style="margin:14px 4px 4px;font-size:10.5px;opacity:.45;direction:ltr;text-align:center;letter-spacing:.02em" id="dr-build">' + esc(BUILD) + '</div>';
   return h + '</div>';
 }
 /* one level down, never two: a section opens inside the drawer, and the head's arrow goes back up */
@@ -8049,6 +8127,28 @@ async function healWorkerOnce(srv){
     return true;
   } catch(e){ return false; }
 }
+/* ===== A NEW BUILD CLEARS THE GROUND ONCE =====
+   A phone can keep an old page alive with a worker and a cache that no deploy can reach. Rather than asking him
+   to clear anything, the page compares itself with the last build it saw on this device and, on a change, deletes
+   every cache, unregisters every worker and reloads ONCE. The mark is written BEFORE the reload, so a reload that
+   fails cannot become a loop, and a build that never changed does nothing at all. */
+async function buildResetOnce(){
+  try {
+    const KEY = 'mjBuildReset';
+    let seen = null;
+    try { seen = localStorage.getItem(KEY); } catch(e){ return false; }   /* no storage: never reload blindly */
+    if (seen === BUILD) return false;
+    try { localStorage.setItem(KEY, BUILD); } catch(e){ return false; }    /* the mark first, always */
+    try { const ks = await caches.keys(); await Promise.all(ks.map(function(k){ return caches.delete(k); })); } catch(e){}
+    try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(function(r){ return r.unregister(); })); } catch(e){}
+    /* keep any query he arrived with (a lead link, a notification) and add the build as a changed parameter */
+    try {
+      const u = new URL(location.href); u.searchParams.set('b', BUILD);
+      location.replace(u.toString());
+    } catch(e){ try { location.replace(location.pathname + '?b=' + encodeURIComponent(BUILD)); } catch(e2){ location.reload(); } }
+    return true;
+  } catch(e){ return false; }
+}
 async function checkBuild(){
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
@@ -8067,6 +8167,7 @@ async function checkBuild(){
     updBar(srv);
   } catch(e){}
 }
+try { buildResetOnce(); } catch(e){}
 try {
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) { try { checkBuild(); } catch(e){} } });
   /* the build is checked every minute and when he comes back; the screen's data refreshes on the same beat */
@@ -9667,13 +9768,32 @@ function isHumanPerson(p){ try { return String((p && p._kind) || '').trim().toLo
    is not that person sees its own threads, and the owner still sees every thread he has written in, because
    his own messages carry his sender id. */
 function isOwnerAccount(){
+  /* ===== ONE SIGNAL WAS NOT ENOUGH, AND ITS FAILURE MODE WAS SILENCE =====
+     This asked `employees.role === 'owner'` and nothing else. If that column does not literally read «owner» —
+     or if DB.people had not arrived yet when the first message read went out — it answered false, msgScope()
+     returned a filter, and every reply the office wrote for someone else was dropped out of the DOWNLOAD, not
+     off the screen. The thread then held his own messages and nothing else, which is exactly what he reported
+     after ١٩١. Four independent signals now, and any one of them is enough: the person row, the caps, the
+     signed-in profile, and the owner's own person id. */
   try {
     const me = ME(); if (!me) return false;
     const pid = String(myPersonId() || '');
+    const roleIs = function(r){ return String(r || '').toLowerCase() === 'owner' || String(r || '').toLowerCase() === 'super'; };
+    /* THE SESSION FIRST, AND THE ARRAY LAST. `DB.people` is filled by a request that ran in the SAME Promise.all
+       as the message read, so at the moment this was asked it was still empty and every answer was false. A rule
+       about who may read what can never come from an array that may not have arrived: the signed-in profile, the
+       caps and the owner's own person id are all in hand before any data is. */
+    if (roleIs(me.role)) return true;
+    try { if (isSuper()) return true; } catch(e){}
+    try { if (pid && pid === 'p-mj-owner') return true; } catch(e){}
     if (pid){
       const p = (DB.people || []).find(function(x){ return x && String(x.id) === pid; });
-      if (p) return String(p.role || '').toLowerCase() === 'owner';
+      if (p && roleIs(p.role)) return true;
     }
+    try {
+      const pr = (PROFILES || []).find(function(x){ return x && me.id && String(x.id) === String(me.id); });
+      if (pr && roleIs(pr.role)) return true;
+    } catch(e){}
     return false;
   } catch(e){ return false; }
 }
@@ -11590,7 +11710,22 @@ function leadById(id){
    three numbers are written on the window by every open, so the wait can be measured on his own phone instead of
    guessed at from here: paintMs (tap → sheet drawn), detailMs (the lead_detail call), eventsMs (the timeline). */
 function leadPerfSet(k, v){ try { if (!window.__leadPerf) window.__leadPerf = {}; window.__leadPerf[k] = v; } catch(e){} }
-function leadPerfReset(id){ try { window.__leadPerf = { id: String(id || ''), paintMs: null, detailMs: null, eventsMs: null, at: new Date().toISOString() }; } catch(e){} }
+function leadPerfReset(id){ try { window.__leadPerf = { id: String(id || ''), paintMs: null, detailMs: null, eventsMs: null, rttMs: null, at: new Date().toISOString() }; } catch(e){} }
+/* HOW LONG THE LINE TAKES, SEPARATE FROM HOW LONG THE SERVER TAKES. detailMs is both added together, so a slow
+   detail tells you nothing about which half is slow. This reads the browser's own timing for the lead_detail
+   request and takes the gap between «request started» and «first byte back» — that is the round trip plus the
+   server's thinking, with no body time in it. null when the browser will not report it. */
+function leadRtt(){
+  try {
+    const list = (typeof performance !== 'undefined' && performance.getEntriesByType) ? performance.getEntriesByType('resource') : [];
+    for (let i = (list || []).length - 1; i >= 0; i--){
+      const e = list[i];
+      if (e && /lead_detail/.test(String(e.name || '')) && e.requestStart > 0 && e.responseStart > 0)
+        return Math.round(e.responseStart - e.requestStart);
+    }
+  } catch(e){}
+  return null;
+}
 async function leadDetailLoad(id){
   const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
   try {
@@ -11608,9 +11743,11 @@ async function leadDetailLoad(id){
     if (i >= 0) rows[i] = Object.assign({}, rows[i], row);
     if (String(LS.id) === String(id)){ LS.row = (i >= 0 ? rows[i] : row); leadSheetRender(); }
     leadPerfSet('detailMs', Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0));
+    leadPerfSet('rttMs', leadRtt());
     return true;
   } catch(e){
     leadPerfSet('detailMs', Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0));
+    leadPerfSet('rttMs', leadRtt());
     return false;
   }
 }
@@ -12291,7 +12428,17 @@ function closeLeads(){
         than no queue. The approve is read back before the card flips, because leadPatch has no
         returned-rows check and a card must not turn into «افتح واتساب» on a write the server did not make.
      4. Pending first, then approved and not yet sent, so he works down one list. */
-const WAQ = { rows: null, i: 0, busy: false, sent: 0, cap: 5 };
+/* ===== THE QUEUE IS A WINDOW, NOT THE WHOLE TABLE =====
+   It used to read every row of `leads` in one call — ٢٢٩٢ rows, each carrying its full prepared message — and then
+   sort and filter them in the browser. The screen shows ONE card at a time, so none of that was needed: the filter
+   and the order go to the server, the message text is fetched for the single card he is looking at, and the rows
+   arrive a page at a time. The set is the same set: the first bucket is every open lead whose wa_state is not
+   «ready» (exactly the test waqIsReady applies, moved into the query), the second is the ones that are, and each
+   bucket keeps the old order — oldest updated_at first, rows with no updated_at at the front. */
+const WAQ = { rows: null, i: 0, busy: false, sent: 0, cap: 5, more: false, bucket: 'pend', pend: 0, ready: 0, loading: false };
+const WAQ_PAGE = 120;
+/* wa_message is deliberately absent: it is the longest column in the table and only the card on screen needs it */
+const WAQ_COLS = 'id,name,phone,wa_state,contacted_at,updated_at,contact_outcome,assigned_to';
 
 function waqCairoDay(d){
   try { return new Date(d).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); }
@@ -12301,17 +12448,47 @@ function waqCairoDay(d){
    word the table happens to hold, so a state the app has never heard of still shows up here as work to do
    rather than disappearing. */
 function waqIsReady(l){ return String((l && l.wa_state) || '').trim().toLowerCase() === 'ready'; }
+/* ONE PAGE. The bucket decides the filter; when a bucket runs out the next one starts, so the order he works
+   through is the order he had before: not-yet-approved first, then approved-and-not-sent. */
+async function waqPage(){
+  if (!WAQ.more || WAQ.loading) return false;
+  WAQ.loading = true;
+  try {
+    for (let guard = 0; guard < 4; guard++){
+      const pend = (WAQ.bucket === 'pend');
+      const from = pend ? WAQ.pend : WAQ.ready;
+      let q = SB.from('leads').select(WAQ_COLS).is('contacted_at', null)
+        .order('updated_at', { ascending: true, nullsFirst: true })
+        .range(from, from + WAQ_PAGE - 1);
+      /* «not ready» is the client's own test moved into the query: null, or anything that is not «ready» */
+      q = pend ? q.or('wa_state.is.null,wa_state.not.ilike.ready') : q.ilike('wa_state', 'ready');
+      let r = null;
+      try { r = await q; } catch(e){ r = { error: e }; }
+      if (!r || r.error){ WAQ.more = false; return false; }
+      const rows = (r.data || []);
+      rows.forEach(function(x){ if (x && WAQ.rows.indexOf(x) < 0) WAQ.rows.push(x); });
+      if (pend) WAQ.pend += rows.length; else WAQ.ready += rows.length;
+      if (rows.length < WAQ_PAGE){
+        if (pend){ WAQ.bucket = 'ready'; continue; }   /* this bucket is done: go on to the approved ones */
+        WAQ.more = false;
+      }
+      return true;
+    }
+    return true;
+  } finally { WAQ.loading = false; }
+}
 async function waqLoad(){
-  const r = await SB.from('leads').select('id,name,phone,wa_state,wa_message,contacted_at,updated_at,contact_outcome,assigned_to');
-  if (r.error){ toast('مش قادر أجيب الليدز' + errNote(r.error, 'query')); return false; }
-  const all = r.data || [];
-  const today = waqCairoDay(Date.now());
-  WAQ.sent = all.filter(x => x.contacted_at && waqCairoDay(x.contacted_at) === today).length;
-  const open = all.filter(x => !x.contacted_at);
-  const byDate = (a, b) => String(a.updated_at || '').localeCompare(String(b.updated_at || ''));
-  WAQ.rows = open.filter(x => !waqIsReady(x)).sort(byDate)
-                 .concat(open.filter(waqIsReady).sort(byDate));
-  WAQ.i = 0;
+  WAQ.rows = []; WAQ.i = 0; WAQ.more = true; WAQ.bucket = 'pend'; WAQ.pend = 0; WAQ.ready = 0;
+  /* HOW MANY WENT OUT TODAY: the rows themselves over the last two days, not a count over the whole table.
+     The day test is the same waqCairoDay one, so the number means exactly what it meant before. */
+  try {
+    const r = await SB.from('leads').select('contacted_at').not('contacted_at', 'is', null)
+      .gte('contacted_at', new Date(Date.now() - 48 * 3600 * 1000).toISOString()).limit(500);
+    const today = waqCairoDay(Date.now());
+    WAQ.sent = (!r || r.error) ? 0 : (r.data || []).filter(x => x.contacted_at && waqCairoDay(x.contacted_at) === today).length;
+  } catch(e){ WAQ.sent = 0; }
+  const ok = await waqPage();
+  if (!ok && !WAQ.rows.length){ toast('مش قادر أجيب طابور الإرسال'); return false; }
   return true;
 }
 function waqEl(){ return document.getElementById('waq'); }
@@ -12335,25 +12512,41 @@ function waqRender(){
     '<div style="flex:1"></div>' +
     '<button id="waq-x" style="background:transparent;border:1px solid #2b4260;color:#eef2f7;border-radius:8px;padding:6px 10px;font-size:12px">إغلاق</button></div>';
   const l = (WAQ.rows && WAQ.i >= 0 && WAQ.i < WAQ.rows.length) ? WAQ.rows[WAQ.i] : null;
+  if (!l && WAQ.more){
+    /* the page he is on ran out before the table did: fetch the next one instead of claiming the queue is empty */
+    h += '<div style="border:1px solid #2b4260;border-radius:12px;padding:16px;line-height:1.7">بجيب الباقي…</div>';
+    el.innerHTML = h;
+    const x0 = document.getElementById('waq-x'); if (x0) x0.onclick = function(){ const e2 = waqEl(); if (e2) e2.remove(); };
+    waqPage().then(function(){ waqRender(); });
+    return;
+  }
   if (!l){
     h += '<div style="border:1px solid #2b4260;border-radius:12px;padding:16px;line-height:1.7">' +
       'مفيش ليدز مستنية موافقة، ومفيش ليدز موافق عليها لسه ما اتبعتتش.</div>';
   } else {
     const ready = waqIsReady(l);
-    const num = leadWaNumber(l.phone), text = leadWaText(l);
+    /* THE MESSAGE COMES WHEN THE CARD IS ON SCREEN, and until it does the card says so instead of saying
+       «مفيش رسالة» — a missing field and a lead with no message look identical, and only one of them is true. */
+    const msgPending = !l.__msgLoaded;
+    const num = leadWaNumber(l.phone), text = msgPending ? '' : leadWaText(l);
     const can = num.ok && !!text;
     const href = can ? 'https://wa.me/' + num.intl + '?text=' + encodeURIComponent(text) : '';
     const note = can ? '' : '<div style="font-size:12px;opacity:.8;margin-top:8px">' +
       esc(num.ok ? 'مفيش رسالة جاهزة على الليد ده' : num.why) + '</div>';
     h += '<div style="border:1px solid #2b4260;border-radius:12px;padding:14px">' +
-      '<div style="font-size:12px;opacity:.7;margin-bottom:6px">' + (WAQ.i + 1) + ' من ' + WAQ.rows.length +
+      '<div style="font-size:12px;opacity:.7;margin-bottom:6px">' + (WAQ.i + 1) + ' من ' +
+        (WAQ.more ? (WAQ.rows.length + '+') : WAQ.rows.length) +
         (ready ? '' : ' · مستنية موافقتك') + '</div>' +
       '<b style="font-size:15px">' + esc(l.name || '') + '</b>' +
       '<div style="font-size:11px;opacity:.7;margin:2px 0 10px">' +
         esc([l.business_type, l.city].filter(Boolean).join(' · ')) + '</div>' +
       '<div style="border:1px solid #2b4260;border-radius:10px;padding:10px 12px;white-space:pre-wrap;line-height:1.6;font-size:14px">' +
-        esc(text || 'مفيش رسالة') + '</div>';
-    if (!ready){
+        esc(msgPending ? 'بجيب الرسالة…' : (text || 'مفيش رسالة')) + '</div>';
+    if (msgPending){
+      h += '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">' +
+        '<button id="waq-skip" style="background:transparent;border:1px solid #2b4260;color:#eef2f7;border-radius:10px;padding:10px;font-size:13px">بعدين</button>' +
+        '</div>';
+    } else if (!ready){
       h += note +
         '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">' +
         '<button id="waq-ok" style="flex:1;background:#d9ae69;color:#0b1f3a;border:0;border-radius:10px;padding:10px;font-weight:600;font-size:13px">موافق على الرسالة</button>' +
@@ -12380,6 +12573,20 @@ function waqRender(){
   const sk = document.getElementById('waq-skip'); if (sk) sk.onclick = function(){ WAQ.i++; waqRender(); };
   const ok = document.getElementById('waq-ok'); if (ok) ok.onclick = waqApprove;
   const dn = document.getElementById('waq-done'); if (dn) dn.onclick = waqMarkSent;
+  /* THE ONE ROW HE IS LOOKING AT, not two thousand: one small read per card, and it re-renders only if the card
+     is still the one on screen. */
+  if (l && !l.__msgLoaded){
+    l.__msgLoaded = true;
+    SB.from('leads').select('wa_message').eq('id', l.id).then(function(r){
+      const row = ((r && !r.error && r.data) || [])[0] || {};
+      l.wa_message = row.wa_message || '';
+      try { if (WAQ.rows && WAQ.rows[WAQ.i] === l) waqRender(); } catch(e){}
+    }, function(){ l.__msgLoaded = false; });
+  }
+  /* keep a page in hand so «بعدين» never stalls */
+  if (WAQ.more && !WAQ.loading && WAQ.i >= WAQ.rows.length - 3){
+    waqPage().then(function(more){ if (more) { try { waqRender(); } catch(e){} } });
+  }
 }
 /* THE APPROVE, ON THE MESSAGE HE IS READING. It goes through the same leadPatch() the card's approve
    button uses, so there is one way to approve in the app and not two. leadPatch does not ask for the
