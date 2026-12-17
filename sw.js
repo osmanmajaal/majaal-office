@@ -2,7 +2,7 @@
    brings the app forward when the notification is tapped. It caches nothing. */
 /* SW_VERSION: bump this line whenever this file changes. The page registers sw.js?v=SW_VERSION, so a new
    version string makes the browser fetch and activate a new worker instead of running a cached one. */
-self.SW_VERSION = 'v24-20261216-2015';
+self.SW_VERSION = 'v25-20261217-1520';
 self.addEventListener('install', function(){ self.skipWaiting(); });
 self.addEventListener('activate', function(e){ e.waitUntil(self.clients.claim()); });
 self.addEventListener('push', function(e){
@@ -63,11 +63,43 @@ self.addEventListener('notificationclick', function(e){
    ============================================================ */
 const SHELL_CACHE = 'mj-shell-v1';
 const SHELL_RE = /\.(html|js|css|json)$/i;
+/* THE BUILD THE WORKER LAST SAW, AND THE PAGES IT HAS ALREADY WARNED.
+   He opened the app and got the build before last, after a deploy had gone live, and the only thing that
+   fixed it was closing and reopening — which is not a fix, it is a chore handed to him. So the worker asks
+   version.json on every activation with the cache switched off, and when the answer is not the build it
+   knew, every open page is told to reload once. */
+const BUILD_KEY = new URL('__build', self.registration.scope).href;
+async function knownBuild(){ try { const c = await caches.open(SHELL_CACHE); const m = await c.match(BUILD_KEY); return m ? await m.text() : ''; } catch(e){ return ''; } }
+async function setKnownBuild(b){ try { const c = await caches.open(SHELL_CACHE); await c.put(BUILD_KEY, new Response(b)); } catch(e){} }
+async function checkBuildAndTell(){
+  let b = '';
+  try {
+    const r = await fetch(new URL('version.json?t=' + Date.now(), self.registration.scope).href, { cache: 'no-store' });
+    if (r && r.ok){ const j = await r.json(); b = String((j && j.build) || ''); }
+  } catch(e){ return; }
+  if (!b) return;
+  const was = await knownBuild();
+  await setKnownBuild(b);
+  if (!was || was === b) return;                  /* first look, or the same build: nothing to say */
+  try {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    list.forEach(function(c){ try { c.postMessage({ type: 'mj-build', build: b }); } catch(e){} });
+  } catch(e){}
+}
 self.addEventListener('activate', function(e){
-  e.waitUntil(caches.keys().then(function(keys){
-    return Promise.all(keys.filter(function(k){ return k.indexOf('mj-shell') === 0 && k !== SHELL_CACHE; })
-      .map(function(k){ return caches.delete(k); }));
-  }));
+  e.waitUntil((async function(){
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter(function(k){ return k.indexOf('mj-shell') === 0 && k !== SHELL_CACHE; })
+        .map(function(k){ return caches.delete(k); }));
+    } catch(x){}
+    await self.clients.claim();
+    await checkBuildAndTell();
+  })());
+});
+self.addEventListener('message', function(e){
+  const d = e.data || {};
+  if (d && d.type === 'mj-check-build') e.waitUntil ? e.waitUntil(checkBuildAndTell()) : checkBuildAndTell();
 });
 const CAST_CACHE = 'mj-cast';
 const CAST_ASSET = /\/assets\/(bodies|faces)\//;
@@ -83,7 +115,10 @@ self.addEventListener('fetch', function(e){
     if (req.mode === 'navigate' || SHELL_RE.test(u.pathname)){
       e.respondWith((async function(){
         try {
-          const res = await fetch(req);
+          /* NO HTTP CACHE ON THE SHELL. This was `fetch(req)`, which honours the browser's own cache — so a
+             page could be served the previous index.html while the network was perfectly fine, which is the
+             exact «فتحت التطبيق فلقيت نسخة قديمة» he reported. */
+          const res = await fetch(req, { cache: 'no-store' });
           try { if (res && res.ok && res.type !== 'opaque'){ const c = await caches.open(SHELL_CACHE); await c.put(req, res.clone()); } } catch(x){}
           return res;
         } catch(x){

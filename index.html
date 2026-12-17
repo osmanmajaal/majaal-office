@@ -1940,7 +1940,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1510-v6cast160';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1520-v6cast161';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1970,8 +1970,17 @@ const mapEmployee = r => {
   try { Object.defineProperty(o, '_kind', { enumerable:false, configurable:true, value: String(r.kind || '') }); } catch(e){}
   return o;
 };
-const mapClient = r => ({ ...(r.data || {}), id:r.id, name:r.name, platforms:r.platforms || [], status:r.status,
-  fee:Number(r.fee) || 0, notes:r.notes || '', brand:r.brand || {}, plan:r.plan || [], publish:r.publish || {}, team:r.team || [] });
+const mapClient = r => {
+  const o = { ...(r.data || {}), id:r.id, name:r.name, platforms:r.platforms || [], status:r.status,
+    fee:Number(r.fee) || 0, notes:r.notes || '', brand:r.brand || {}, plan:r.plan || [], publish:r.publish || {}, team:r.team || [] };
+  /* MONEY IS A COLUMN, NOT A KEY INSIDE THE CONTENT PLAN. `data` is spread onto the client object, so a value
+     written there under a money-looking name was read by the screens as if it were the agreed price — that is
+     where «14000» on his client card came from while `clients.fee` was ٠. The column is the only money. */
+  ['amount', 'price', 'budget', 'monthly', 'fee_amount'].forEach(function(k){ if (k in o) delete o[k]; });
+  return o;
+};
+/* the one place a client's money is read: the column, and only when it is a positive number */
+function clientFee(a){ const n = Number(a && a.fee); return (isFinite(n) && n > 0) ? n : 0; }
 const mapTask = r => ({ ...(r.data || {}), id:r.id, title:r.title, brief:r.brief || '', person:r.person_id, account:r.client_id,
   type:r.type, prio:Number(r.prio) || 2, due:r.due || '', status:r.status, notes:r.notes || [], history:r.history || [], fromChat:!!r.from_chat });
 const mapDeliv = r => {
@@ -7418,7 +7427,7 @@ function viewAccount(){
   if (!a) return viewClients();
   const cols = (a.brand.colors || []);
   let h = '<div class="card"><div class="hd"><b style="font-size:15px">' + esc(a.name) + '</b><i>' + esc(a.status || '') + '</i></div>' +
-    '<p>' + (a.platforms || []).join(' · ') + (a.fee ? ' · ' + a.fee + ' ج/شهر' : '') + '</p></div>';
+    '<p>' + (a.platforms || []).join(' · ') + (clientFee(a) ? ' · ' + clientFee(a) + ' ج/شهر' : '') + '</p></div>';
   /* brand kit */
   h += '<div class="sec"><b>براند كيت</b><span>يتحط في كل طلب</span></div><div class="card">';
   h += '<div class="kit">' + cols.map(c => '<span class="sw"><i style="background:' + c.hex + '"></i>' + esc(c.name || '') + ' ' + esc(c.hex) + '</span>').join('') + '</div>';
@@ -8301,7 +8310,7 @@ function viewIntake(){
   h += '<div class="row"><div class="field"><label>رقم التليفون</label>' + fld('in-phone', a.phone, { ph:'01xxxxxxxxx', num:true, ltr:true }) + '</div>';
   h += '<div class="field"><label>رقم التواصل</label>' + fld('in-contact', a.contactPhone, { ph:'01xxxxxxxxx', num:true, ltr:true }) + '</div></div>';
   h += '<div class="row"><div class="field"><label>الباقة</label>' + fld('in-pack', a.packageName, { ph:'أساسي · بريميوم · مخصص' }) + '</div>';
-  h += '<div class="field"><label>المبلغ (ج.م)</label>' + fld('in-amount', a.amount, { ph:'0', num:true, ltr:true }) + '</div></div>';
+  h += '<div class="field"><label>المبلغ (ج.م)</label>' + fld('in-amount', (clientFee(a) || ''), { ph:'0', num:true, ltr:true }) + '</div></div>';
   h += '</div>';
 
   /* 2 · سوشيال */
@@ -8430,7 +8439,10 @@ function intakeCollect(){
   const g = id => { const e = $('#' + id); return e ? e.value.trim() : ''; };
   a.name = g('in-name'); a.activity = g('in-act'); a.pageUrl = g('in-url');
   a.phone = g('in-phone'); a.contactPhone = g('in-contact');
-  a.packageName = g('in-pack'); a.amount = g('in-amount');
+  a.packageName = g('in-pack');
+  /* the form's «المبلغ» is the agreed monthly fee, so it goes to the column the rest of the app reads */
+  a.fee = Number(String(g('in-amount') || '').replace(/[^0-9.]/g, '')) || 0;
+  delete a.amount;
   a.social = { instagram:g('in-instagram'), facebook:g('in-facebook'), tiktok:g('in-tiktok'), linkedin:g('in-linkedin') };
   if (!a.links || typeof a.links !== 'object') a.links = freshLinks();
   LINKS.forEach(l => { const e = $('#in-lk-' + l[0]); if (e) a.links[l[0]] = e.value.trim(); });
@@ -8892,7 +8904,7 @@ function planPdfHtml(a){
   if (a.activity) meta.push(['النشاط', a.activity]);
   if ((a.platforms || []).length) meta.push(['المنصات', a.platforms.join(' · ')]);
   if (a.packageName) meta.push(['الباقة', a.packageName]);
-  if (a.amount) meta.push(['القيمة الشهرية', a.amount + ' ج.م']);
+  if (clientFee(a)) meta.push(['القيمة الشهرية', clientFee(a) + ' ج.م']);
   if (logo) meta.push(['لوجو العميل', '<img class="pf-clogo" src="' + logo + '" alt="">']);
   H.push('<div class="pf-meta">' + meta.map(m => '<div class="pf-m"><b>' + pdfSafe(m[0]) + '</b><span>' + (m[0] === 'لوجو العميل' ? m[1] : pdfSafe(m[1])) + '</span></div>').join('') + '</div>');
 
@@ -9319,6 +9331,22 @@ try { paintBuildLabel(); } catch(e){}
 /* a deploy has to reach him without him knowing what a hard reload is.
    Ask the server for its build id; if it is not this page's, reload once with a
    cache-busting query. One reload, recorded, so it can never loop. */
+/* THE WORKER TELLS US THE BUILD. When sw.js finds a newer version.json it posts this; the page reloads once
+   per build, with the same guard checkBuild() uses, so the two can never loop each other. */
+try {
+  if (navigator.serviceWorker && navigator.serviceWorker.addEventListener){
+    navigator.serviceWorker.addEventListener('message', function(e){
+      const d = e && e.data || {};
+      if (d.type !== 'mj-build' || !d.build) return;
+      if (String(d.build) === BUILD) return;
+      let done = '', at = 0;
+      try { done = sessionStorage.getItem('zz-build-reload') || ''; at = Number(sessionStorage.getItem('zz-build-at') || 0) || 0; } catch(x){}
+      if (done === String(d.build) && (Date.now() - at) < 10 * 60 * 1000) return;
+      try { sessionStorage.setItem('zz-build-reload', String(d.build)); sessionStorage.setItem('zz-build-at', String(Date.now())); } catch(x){}
+      location.reload();
+    });
+  }
+} catch(e){}
 async function checkBuild(){
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
