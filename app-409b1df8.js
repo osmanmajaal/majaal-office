@@ -10959,7 +10959,7 @@ function leadNotifBarHTML(){
    one account's leads to the next, and the whole point of the split build was that the server is the record.
    It is painted the instant the screen opens and replaced the moment the fresh page lands. */
 let LEADS_PAGE_CACHE = { rows: [], total: null };
-let leadsState = { rows: null, loaded: false, stale: false, pri: '', city: '', contact: '', trade: '', tradeAll: false, q: '', scope: '', stage: '', person: '', shown: LEAD_PAGE, busy: false,
+let leadsState = { rows: null, loaded: false, stale: false, pri: '', areas: [], categories: [], trades: [], tradesAll: false, tradeQ: '', verified: '', contact: '', q: '', scope: '', stage: '', person: '', shown: LEAD_PAGE, busy: false,
   /* WHICH CARDS ARE TICKED. Ids, not rows: the list is re-read from the server after a transfer, so a row
      object would be stale the moment it matters. Cleared when the screen closes. */
   sel: {} };
@@ -11004,9 +11004,20 @@ function leadsPageArgs(offset){
   const per = String(leadsState.person || '').trim();
   if (per) a.p_person = (per === '__none__') ? '__unassigned__' : per;
   const pr = String(leadsState.pri || '').trim(); if (pr) a.p_priority = pr;
-  const ct = String(leadsState.city || '').trim(); if (ct) a.p_city = ct;
+  /* ===== الفلاتر كلها على السيرفر =====
+     التصنيف الرئيسي والمنطقة والنوع الفرعي كلهم في `leads_page_g`، ومعه `total_count` محسوب بنفس
+     الفلتر — فالرقم فوق والصفوف تحت بيوصفوا نفس المجموعة. الاختيار المتعدد يروح كمصفوفة. */
+  const cats = (leadsState.categories || []).filter(function(x){ return !!String(x).trim(); });
+  if (cats.length) a.p_categories = cats;
+  const areas = (leadsState.areas || []).filter(function(x){ return !!String(x).trim(); });
+  if (areas.length) a.p_areas = areas;
+  const tr = (leadsState.trades || []).filter(function(x){ return !!String(x).trim(); });
+  if (tr.length) a.p_trades = tr;
+  const ct = String(leadsState.contact || '').trim(); if (ct === 'yes' || ct === 'no') a.p_contact = ct;
+  const vf = String(leadsState.verified || '').trim(); if (vf === 'yes' || vf === 'no') a.p_verified = vf;
   return a;
 }
+
 let LEADS_SERVER_FILTERS = false;
 /* the screen refreshes itself: same data, same scroll, no rebuild flash */
 async function refreshLeadsQuiet(){
@@ -11039,7 +11050,7 @@ async function loadLeads(){
      question about a different table. */
   try {
     const args = leadsPageArgs(0);
-    const r = await SB.rpc('leads_page', args);
+    const r = await SB.rpc('leads_page_g', args);
     if (r && r.error){ toast('مش قادر أجيب الليدز' + errNote(r.error, 'query')); leadsState.rows = []; return false; }
     const payload = (r && r.data) || {};
     /* THE PAGE ARRIVES UNDER `rows` — AND A SERVER THAT RENAMES THAT KEY TURNS THE WHOLE LIST SILENT.
@@ -11583,14 +11594,14 @@ function leadsFiltered(){
       if (leadsState.person === '__none__'){ if (String(l.assigned_to || '').trim()) return false; }
       else if (leadsState.person && leadHolderKey(l) !== leadsState.person) return false;
       if (leadsState.pri && String(l.priority || '').toUpperCase() !== leadsState.pri) return false;
-      if (leadsState.city && (l.city || '').trim() !== leadsState.city) return false;
+      if ((leadsState.areas || []).length && leadsState.areas.indexOf(String(l.area_main || '').trim()) < 0) return false;
+      if ((leadsState.categories || []).length && leadsState.categories.indexOf(String(l.category_main || '').trim()) < 0) return false;
     }
     if (leadsState.contact === 'yes' && !leadContacted(l)) return false;
     if (leadsState.contact === 'no' && leadContacted(l)) return false;
     /* the trade filter reads the map, never the string: an unmapped row is reachable only under «غير مصنّف»,
        which is the honest place for it and the reason he can see the map needs an edit */
-    if (leadsState.trade === '__unmapped'){ if (leadTradeKey(l)) return false; }
-    else if (leadsState.trade && leadTradeKey(l) !== leadsState.trade) return false;
+    if ((leadsState.trades || []).length && leadsState.trades.indexOf(String(l.business_type || '').trim()) < 0) return false;
     return true;
   });
   /* THE ONE THAT IS DUE COMES FIRST. A follow-up that has passed is the only row that cannot wait, so it is
@@ -11608,32 +11619,163 @@ function leadPageURL(l){
 function leadPageLabel(u){
   return String(u).replace(/^https?:\/\//i, '').replace(/\/+$/, '').replace(/^www\./i, '');
 }
-function leadsFiltersHTML(){
-  const chip = (k, v, label) => '<button class="lf' + (leadsState[k] === v ? ' on' : '') + '" data-lf="' + k + '" data-v="' + esc(v) + '">' + esc(label) + '</button>';
-  const row = (label, inner) => '<div class="lf-row"><span class="lf-lab">' + label + '</span>' + inner + '</div>';
-  let h = '';
-  /* only the two roles that can see the whole table get a tab that says so */
-  if (leadsSeeAll()) h += row('القائمة', chip('scope', '', 'الكل') + chip('scope', 'mine', 'أرقامي'));
-  h += row('الأولوية', chip('pri', '', 'الكل') + ['A','B','C'].map(p => chip('pri', p, p)).join(''));
-  h += row('المنطقة', chip('city', '', 'كل المناطق') + leadsCities().map(c => chip('city', c, c)).join(''));
-  h += row('التواصل', chip('contact', '', 'الكل') + chip('contact', 'no', 'لسه متصلناش') + chip('contact', 'yes', 'اتصلنا'));
-  /* ---------- النشاط ----------
-     Fourteen chips do not fit across his phone, so the eight biggest are shown and the rest wait behind
-     «كل الأنشطة». They are NOT merged to save space: a pharmacy, a moving company and a furniture showroom
-     get three different messages from us. «غير مصنّف» appears only when a row actually is unmapped. */
-  const trades = (TRADE_MAP && Array.isArray(TRADE_MAP.trades)) ? TRADE_MAP.trades.slice() : [];
-  if (trades.length){
-    const byRows = trades.sort(function(a,b){ return (b.rows||0) - (a.rows||0); });
-    const shown = leadsState.tradeAll ? byRows : byRows.slice(0, 8);
-    h += row('النشاط', chip('trade', '', 'الكل') + shown.map(function(t){ return chip('trade', t.key, t.ar); }).join('') +
-      (byRows.length > 8
-        ? '<button class="lf' + (leadsState.tradeAll ? ' on' : '') + '" data-trade-all="1">' +
-          (leadsState.tradeAll ? 'أقل' : 'كل الأنشطة') + '</button>'
-        : '') +
-      (leadsUnmapped() ? chip('trade', '__unmapped', 'غير مصنّف') : ''));
+/* ===== الفلاتر من الداتا، لا من قائمة مكتوبة بالإيد =====
+   الشيبس القديمة كانت ١٤ نشاط مكتوبين في الكود ومدن مقروءة من الثلاثين صف اللي على الشاشة. الاتنين اتشالوا.
+   دلوقتي: ٢٤ تصنيف رئيسي و٢٨ منطقة من `leads_facets_new()` (استعلام واحد على الجدول كله)، والنوع الفرعي
+   (`business_type`) بيظهر تحت التصنيف المختار من نفس الاستعلام. الاختيار متعدد في التلاتة، والفلترة على
+   السيرفر في `leads_page_g` فالعدد فوق والصفوف تحت بيوصفوا نفس المجموعة. */
+let LEAD_FACETS_NEW = null;
+function leadsFacetNum(v){ const n = Number(v); return isFinite(n) ? n : null; }
+function leadsFacetPairs(obj){
+  if (!obj || typeof obj !== 'object') return [];
+  return Object.keys(obj).map(function(k){ return { v: k, c: leadsFacetNum(obj[k]) || 0 }; })
+    .filter(function(x){ return x.v && x.v !== '__none__'; })
+    .sort(function(a, b){ return b.c - a.c; });
+}
+async function loadLeadsFacetsNew(){
+  if (LEAD_FACETS_NEW) return true;
+  try {
+    const r = await SB.rpc('leads_facets_new');
+    if (r && r.error) return false;
+    let d = (r && r.data) || null;
+    if (Array.isArray(d)) d = d[0] || null;
+    if (!d || typeof d !== 'object') return false;
+    LEAD_FACETS_NEW = d;
+    return true;
+  } catch(e){ return false; }
+}
+function leadsFacetsEnsure(){
+  if (LEAD_FACETS_NEW || leadsFacetsEnsure.busy) return;
+  leadsFacetsEnsure.busy = true;
+  loadLeadsFacetsNew().then(function(ok){ leadsFacetsEnsure.busy = false; if (ok) leadsFiltersRepaint(true); });
+}
+function leadsSubtypes(){
+  const d = LEAD_FACETS_NEW && LEAD_FACETS_NEW.subtypes;
+  if (!d) return [];
+  const cats = (leadsState.categories || []);
+  const out = [];
+  const push = function(k, n){ const v = String(k || '').trim(); if (v && v !== '__none__' && out.map(function(x){return x.v;}).indexOf(v) < 0) out.push({ v: v, c: leadsFacetNum(n) || 0 }); };
+  if (cats.length){
+    cats.forEach(function(c){ const m = d[c]; if (m && typeof m === 'object') Object.keys(m).forEach(function(k){ push(k, m[k]); }); });
+  } else {
+    Object.keys(d).forEach(function(c){ const m = d[c]; if (m && typeof m === 'object') Object.keys(m).forEach(function(k){ push(k, m[k]); }); });
   }
+  return out.sort(function(a, b){ return b.c - a.c; });
+}
+function leadsActiveFilterCount(){
+  let n = 0;
+  if (leadsState.pri) n++;
+  if (leadsState.contact) n++;
+  if (leadsState.verified) n++;
+  if (leadsState.scope) n++;
+  n += (leadsState.areas || []).length + (leadsState.categories || []).length + (leadsState.trades || []).length;
+  return n;
+}
+function leadsFiltersBadge(){
+  const s = document.querySelector('#ld-moref > summary');
+  if (!s) return;
+  const n = leadsActiveFilterCount();
+  const html = 'فلاتر أكتر' + (n ? '<i class="lf-badge">' + n + '</i>' : '');
+  if (s.innerHTML !== html) s.innerHTML = html;
+}
+function leadsFiltersRepaint(keepFocus){
+  const f = $('#ld-filters'); if (!f) return;
+  const t0 = document.getElementById('lf-tq');
+  const typed = t0 ? t0.value : null;
+  f.innerHTML = leadsFiltersHTML();
+  leadsFiltersBadge();
+  if (keepFocus){
+    const t = document.getElementById('lf-tq');
+    if (t){
+      if (typed != null && t.value !== typed) t.value = typed;
+      try { t.focus(); const L = t.value.length; t.setSelectionRange(L, L); } catch(e){}
+    }
+  }
+}
+function leadsFilterTap(kind, v){
+  if (kind === 'areas' || kind === 'categories' || kind === 'trades'){
+    const arr = (leadsState[kind] || []).slice();
+    const i = arr.indexOf(v);
+    if (i >= 0) arr.splice(i, 1); else arr.push(v);
+    leadsState[kind] = arr;
+    /* تغيير التصنيف بيسغيّر قائمة الأنواع الفرعية تحته، فالأنواع المختارة اللي مابقتش تحت التصنيف بتتشال */
+    if (kind === 'categories'){
+      const subs = leadsSubtypes().map(function(x){ return x.v; });
+      leadsState.trades = (leadsState.trades || []).filter(function(t){ return subs.indexOf(t) >= 0; });
+    }
+  } else {
+    leadsState[kind] = (leadsState[kind] === v) ? '' : v;
+  }
+  leadsState.shown = LEAD_PAGE;
+  leadsReload();
+}
+function leadsCssOnce(){
+  if (document.getElementById('lf-css')) return;
+  const st = document.createElement('style');
+  st.id = 'lf-css';
+  st.textContent = [
+    '.lf-badge{display:inline-block;min-width:18px;padding:0 5px;margin-inline-start:6px;border-radius:9px;background:#0a7c4a;color:#fff;font-style:normal;font-size:11px;line-height:18px;text-align:center;vertical-align:middle}',
+    '.lf-n{font-style:normal;opacity:.5;font-size:11px;margin-inline-start:4px}',
+    '.lf.on .lf-n{opacity:.9}',
+    '.lf-search{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid rgba(0,0,0,.14);font:inherit;margin:6px 0;background:#fff}',
+    '.lf-hint{opacity:.6;font-size:12px;padding:6px 2px}',
+    '.ld2-note{display:block;font-size:12px;opacity:.72;margin-top:2px;line-height:1.5}',
+    '.ld2-warn{display:inline-block;font-size:11px;margin-top:3px;padding:1px 7px;border-radius:8px;background:#fdecec;color:#a32121}',
+    '.ls-pages{display:flex;flex-wrap:wrap;gap:8px}',
+    '.ls-pg{display:inline-flex;flex-direction:column;gap:1px;padding:9px 12px;border-radius:12px;background:#eef4ff;color:#12386e;text-decoration:none;font-weight:700;font-size:13px;max-width:100%}',
+    '.ls-pg i{font-style:normal;font-weight:400;font-size:11px;opacity:.65;direction:ltr;text-align:left;word-break:break-all}',
+    '.ls-find{padding:16px 14px;border-radius:14px;background:rgba(0,0,0,.035);text-align:center;border:1px dashed rgba(0,0,0,.14)}',
+    '.ls-find-t{font-weight:700;margin-bottom:6px;font-size:15px}',
+    '.ls-find-s{opacity:.7;font-size:12.5px;line-height:1.7;margin-bottom:12px}',
+    '.ls-find-in{width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid rgba(0,0,0,.14);font:inherit;margin-top:10px;direction:ltr;text-align:left}',
+    '.ls-num{display:flex;gap:8px;flex-wrap:wrap}',
+    '.ls-num .n{flex:1;min-width:84px;padding:9px 10px;border-radius:12px;background:rgba(0,0,0,.035);text-align:center}',
+    '.ls-num .n b{display:block;font-size:16px}',
+    '.ls-num .n i{font-style:normal;font-size:11px;opacity:.65}'
+  ].join('');
+  document.head.appendChild(st);
+}
+function leadsChipHTML(kind, v, label, on, n){
+  return '<button class="lf' + (on ? ' on' : '') + '" data-lf="' + kind + '" data-v="' + esc(v) + '">' + esc(label) +
+    (n == null ? '' : '<i class="lf-n">' + esc(String(n)) + '</i>') + '</button>';
+}
+function leadsFiltersHTML(){
+  leadsCssOnce();
+  const row = function(label, inner){ return '<div class="lf-row"><span class="lf-lab">' + label + '</span>' + inner + '</div>'; };
+  const d = LEAD_FACETS_NEW;
+  let h = '';
+  if (leadsSeeAll()) h += row('القائمة', leadsChipHTML('scope', '', 'الكل', !leadsState.scope) + leadsChipHTML('scope', 'mine', 'أرقامي', leadsState.scope === 'mine'));
+  h += row('الأولوية', leadsChipHTML('pri', '', 'الكل', !leadsState.pri) + ['A', 'B', 'C'].map(function(p){ return leadsChipHTML('pri', p, p, leadsState.pri === p); }).join(''));
+  const areas = leadsFacetPairs(d && d.areas);
+  const aSel = leadsState.areas || [];
+  let arRow = leadsChipHTML('areas', '', 'كل المناطق', !aSel.length);
+  if (areas.length) arRow += areas.map(function(x){ return leadsChipHTML('areas', x.v, x.v, aSel.indexOf(x.v) >= 0, x.c); }).join('');
+  else { arRow += '<span class="lf-hint">بجيب المناطق…</span>'; leadsFacetsEnsure(); }
+  h += row('المنطقة' + (aSel.length ? ' · ' + aSel.length : ''), arRow);
+  const cats = leadsFacetPairs(d && d.categories);
+  const cSel = leadsState.categories || [];
+  let cRow = leadsChipHTML('categories', '', 'كل التصنيفات', !cSel.length);
+  if (cats.length) cRow += cats.map(function(x){ return leadsChipHTML('categories', x.v, x.v, cSel.indexOf(x.v) >= 0, x.c); }).join('');
+  else cRow += '<span class="lf-hint">بجيب التصنيفات…</span>';
+  h += row('التصنيف' + (cSel.length ? ' · ' + cSel.length : ''), cRow);
+  const subs = leadsSubtypes();
+  const tSel = leadsState.trades || [];
+  if (subs.length){
+    const q = String(leadsState.tradeQ || '').trim();
+    const list = q ? subs.filter(function(x){ return x.v.indexOf(q) >= 0; }) : subs;
+    const cap = (q || leadsState.tradesAll) ? 150 : 24;
+    let tRow = leadsChipHTML('trades', '', 'كل الأنواع', !tSel.length);
+    tSel.forEach(function(v){ const f = subs.filter(function(x){ return x.v === v; })[0]; tRow += leadsChipHTML('trades', v, f ? f.v : v, true, f ? f.c : null); });
+    tRow += list.filter(function(x){ return tSel.indexOf(x.v) < 0; }).slice(0, cap).map(function(x){ return leadsChipHTML('trades', x.v, x.v, false, x.c); }).join('');
+    tRow += '<input id="lf-tq" class="lf-search" type="search" placeholder="دوّر على نوع (' + subs.length + ')" value="' + esc(q) + '">';
+    if (!q && subs.length > 24) tRow += '<button class="lf' + (leadsState.tradesAll ? ' on' : '') + '" data-trade-all="1">' + (leadsState.tradesAll ? 'أقل' : 'كل الأنواع (' + subs.length + ')') + '</button>';
+    h += row((cSel.length ? 'النوع تحت التصنيف' : 'النوع') + (tSel.length ? ' · ' + tSel.length : ''), tRow);
+  }
+  h += row('الصفحة', leadsChipHTML('verified', '', 'الكل', !leadsState.verified) + leadsChipHTML('verified', 'yes', 'صفحة مؤكدة', leadsState.verified === 'yes', d ? d.verified_yes : null) + leadsChipHTML('verified', 'no', 'مش مؤكد', leadsState.verified === 'no', d ? d.verified_no : null));
+  h += row('التواصل', leadsChipHTML('contact', '', 'الكل', !leadsState.contact) + leadsChipHTML('contact', 'no', 'لسه متصلناش', leadsState.contact === 'no') + leadsChipHTML('contact', 'yes', 'اتصلنا', leadsState.contact === 'yes'));
   return h;
 }
+
 
 /* the WhatsApp button: it opens WhatsApp with the message already written and HE taps send.
    The text comes from the lead row itself; the app writes no copy of its own. */
@@ -11677,7 +11819,7 @@ function waLinkFor(phone, text){
    page that the row cannot back. Three openings, chosen by the id, so the same lead always gets the same words.
    A prepared message, when one exists, is used instead: leadWaText wins. */
 function leadWaKind(l){
-  const b = String((l && l.business_type) || '').trim();
+  const b = String((l && (l.category_main || l.business_type)) || '').trim();
   const cut = b.indexOf('(');
   const short = (cut > 0 ? b.slice(0, cut) : b).trim();
   return short || 'شغلكم';
@@ -11695,14 +11837,17 @@ function leadWaCompose(l){
   if (!l) return '';
   const name = String(l.name || '').trim();
   const kind = leadWaKind(l);
-  const city = String(l.city || '').trim();
+  const city = String(l.area_main || l.city || '').trim();
+  const note = String(l.note || '').trim();
   const where = city ? (' في ' + city) : '';
   const hi = leadWaGreet();
   const who = name ? (name + '، ') : '';
+  /* سطر واحد من الداتا: `note` لو موجود، وإلا النوع والمنطقة */
+  const line = note ? ('وقفت على ' + note + '.') : ('وصلت لصفحتكم وأنا بلف على ' + kind + where + '.');
   const bodies = [
-    'أهلاً ' + who + 'معاكم محمد من مجال أجنسي. وصلت لصفحتكم وأنا بلف على ' + kind + where + '.\n\nسؤال سريع: مين اللي بيمسك الصفحة والبوستات عندكم دلوقتي؟',
-    hi + ' ' + who + 'أنا محمد من مجال أجنسي، بنشتغل سوشيال ميديا للشركات. وصلت لصفحتكم وأنا بلف على ' + kind + where + '.\n\nالصفحة عندكم بتتعمل هنا ولا في حد مسؤول عنها؟',
-    hi + '، أنا محمد من مجال أجنسي. وقفت على صفحتكم وأنا بشوف ' + kind + where + '.\n\nعندكم حد متابع الصفحة والردود ولا لسه بتعملوها بنفسكم؟'
+    'أهلاً ' + who + 'معاكم محمد من مجال أجنسي. ' + line + '\n\nسؤال سريع: مين اللي بيمسك الصفحة والبوستات عندكم دلوقتي؟',
+    hi + ' ' + who + 'أنا محمد من مجال أجنسي، بنشتغل سوشيال ميديا للشركات. ' + line + '\n\nالصفحة عندكم بتتعمل هنا ولا في حد مسؤول عنها؟',
+    hi + '، أنا محمد من مجال أجنسي. ' + line + '\n\nعندكم حد متابع الصفحة والردود ولا لسه بتعملوها بنفسكم؟'
   ];
   const id = String(l.id || l.phone || name || 'x');
   let n = 0;
@@ -11957,6 +12102,8 @@ function leadCardHTML(l){
       /* THE NAME IS THE DOOR: the whole name block is a real <button> that opens the lead. */
       '<div class="ld2-nm"><button class="ld2-name" data-ld2x="' + esc(l.id) + '"><b>' + esc(l.name || '') + '</b></button>' +
         '<span class="ld2-ph">' + esc(String(l.phone || '').trim() || 'مفيش رقم') + '</span>' +
+        (String(l.note || '').trim() ? '<span class="ld2-note">' + esc(String(l.note).trim()) + '</span>' : '') +
+        (l.phone_on_page === false ? '<span class="ld2-warn">الرقم مش على صفحته</span>' : '') +
         '<i>' + (holder ? 'مخصص لـ: ' + esc(holder) : 'مش مخصص لحد') + '</i></div>' +
       (pri ? '<span class="ld2-prib' + (pri === 'A' ? ' a' : '') + '">' + esc(pri) + '</span>' : '') +
       leadStateChip(l) + '</div>' +
@@ -11989,7 +12136,7 @@ async function loadLeadsMore(){
     const total = leadsTotalNum();
     if (typeof total === 'number' && have >= total){ leadsState.moreEnd = true; return false; }
     const args = leadsPageArgs(have);
-    const r = await SB.rpc('leads_page', args);
+    const r = await SB.rpc('leads_page_g', args);
     if (r && r.error){ leadsState.moreFail = true; toast('مش قادر أجيب باقي الليدز' + errNote(r.error, 'query')); return false; }
     const payload = (r && r.data) || {};
     const rows = Array.isArray(payload) ? payload : (payload.rows || []);
@@ -12128,6 +12275,9 @@ function leadsRender(){
   const c = $('#ld-count');
   if (c) c.textContent = leadsCountText(rows.length);
   const f = $('#ld-filters'); if (f) f.innerHTML = leadsFiltersHTML();
+  leadsFiltersBadge();
+  leadsFacetsEnsure();
+  leadsCssOnce();
   leadsChrome(all, rows);
   if (!leadsState.rows) { list.innerHTML = '<div class="empty"><b>بجيب الليدز…</b></div>'; return; }
   /* AN EMPTY SCREEN HAS TO SAY WHY IT IS EMPTY. An unassigned lead is invisible to everyone but him and أنس,
@@ -12135,8 +12285,9 @@ function leadsRender(){
      and «مفيش ليدز في الجدول» would have told him his table was empty when it is full. The staff message
      comes first because it is true whether the server sent nothing or sent rows the client then narrowed. */
   if (!rows.length) {
-    const anyFilter = !!(String(leadsState.q || '').trim() || leadsState.pri || leadsState.city ||
-      leadsState.contact || leadsState.trade || leadsState.scope);
+    const anyFilter = !!(String(leadsState.q || '').trim() || leadsState.pri || (leadsState.areas || []).length ||
+      (leadsState.categories || []).length || (leadsState.trades || []).length ||
+      leadsState.verified || leadsState.contact || leadsState.scope);
     /* AN EMPTY SCREEN MUST NOT SAY THE DATA IS GONE. A manager who is not محمد or أنس gets zero rows from
        the server while the table holds hundreds, so «مفيش ليدز في الجدول» was a lie told to a manager. The
        client cannot know the table's size, so it never claims it: the only true sentence is that nothing is
@@ -12756,98 +12907,81 @@ function leadSheetPaint(l, body){
   }
   if (LS.tab === 'links'){
     if (!LS.extraDone && !LS.extraBusy){ try { leadExtraLoad(LS.id); } catch(e){} }
-    /* «اللينكات والتحليل» — the pages, the number, the brand analysis and the first message, in one place.
-       A field with nothing in it is not drawn at all: a dash beside «فيسبوك» reads as a page that failed. */
-    const fb = String(l.facebook_url || '').trim(), ig = String(l.instagram_url || '').trim();
-    const fbLast = String(l.fb_last_post || '').trim(), igLast = String(l.ig_last_post || '').trim();
-    /* THE FOLLOWER COUNT IS THE FIRST THING HE ASKED FOR AND THE ONE THING THIS SCREEN NEVER READ: the row
-       carries fb_followers / ig_followers and the tab showed the link and the last post and skipped them.
-       «مش متاح» is a different answer from 0: zero followers is a real number and printing it for a missing
-       value would be a lie about the account. */
-    /* THE COLUMN IS FREE TEXT, NOT AN INTEGER: the archive holds «989», «94.9K» and Arabic digits in the same
-       field. So the parser takes a number, a K/M suffix, Arabic-Indic digits, or Arabic words for thousand and
-       million — and returns null for anything it cannot read, which is what makes «مش متاح» honest. */
-    const follN = function(v){
-      if (v === null || v === undefined) return null;
-      let t = String(v).trim();
-      if (!t) return null;
-      t = t.replace(/[\u0660-\u0669]/g, function(d){ return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
-           .replace(/[\u06F0-\u06F9]/g, function(d){ return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
-           .replace(/\u066B/g, '.').replace(/,/g, '').replace(/\s+/g, '');
-      const m = t.match(/([0-9]*\.?[0-9]+)(k|m|ألف|الف|مليون)?/i);
-      if (!m) return null;
-      const n = Number(m[1]);
-      if (!isFinite(n)) return null;
-      const suf = String(m[2] || '').toLowerCase();
-      const mult = (suf === 'k' || suf === 'ألف' || suf === 'الف') ? 1000 : ((suf === 'm' || suf === 'مليون') ? 1000000 : 1);
-      return n * mult;
-    };
-    const follTxt = function(v){
-      const n = follN(v);
-      if (n === null) return 'مش متاح';
-      if (n >= 1000000){ const m = Math.round(n / 100000) / 10; return String(m).replace(/\.0$/, '') + ' مليون'; }
-      if (n >= 10000){ const k = Math.round(n / 100) / 10; return String(k).replace(/\.0$/, '') + ' ألف'; }
-      return n.toLocaleString('en-US');
-    };
-    /* what the row actually carries, so a missing column can be read off a live session instead of guessed at */
-    try { window.__leadShape = Object.keys(l || {}).filter(function(k){ return /foll|_url|last_post|analysis/.test(k); }); } catch(e){}
+    /* ===== اللينكات والأرقام =====
+       الصفحات بقت أزرار بتفتح، والمتابعين وتقييم جوجل وآخر بوست ونوعه من الأعمدة الجديدة. ولما الصفحة
+       مش مؤكدة (`verified` مش true) أو مفيش صفحات، الحالة بقت مصممة بزرار «دوّر على صفحاته» — مش نص رمادي
+       بيقول «مفيش صفحة» ومش بيعمل حاجة. */
+    const nf = function(v){ if (v === null || v === undefined || v === '') return null; const n = Number(v); return isFinite(n) ? n : null; };
+    const urls = [];
+    (Array.isArray(l.pages) ? l.pages : []).concat([l.facebook_url, l.instagram_url]).forEach(function(u){
+      const v = String(u == null ? '' : u).trim();
+      if (v && urls.indexOf(v) < 0) urls.push(v);
+    });
+    const fol = nf(l.followers), rate = nf(l.google_rating), rev = nf(l.google_reviews);
+    const lpd = String(l.last_post_date || l.fb_last_post || '').trim();
+    const lpt = String(l.last_post_type || '').trim();
+    const ver = (l.verified === true);
     const ana = String(l.analysis || '').trim(), first = String(l.wa_message || '').trim();
     const ph = String(l.phone || '').trim();
+    const findHTML = '<div class="ls-find">' +
+      '<div class="ls-find-t">' + (urls.length ? 'الصفحة مش مؤكدة' : 'مفيش صفحة محفوظة') + '</div>' +
+      '<div class="ls-find-s">ندوّر بالاسم والمنطقة على فيسبوك وإنستجرام، وأول ما تلاقيها الزق الرابط هنا ويتحفظ على الليد.</div>' +
+      '<button class="btn" data-lfind="' + esc(String(l.id)) + '">دوّر على صفحاته</button>' +
+      '<div id="ls-find-out"></div>' +
+      '</div>';
     let h = '<div class="ls-sec"><label>صفحات العميل</label>';
-    const fbF = follTxt(l.fb_followers), igF = follTxt(l.ig_followers);
-    /* THE OLD `followers` COLUMN HAS 166 ROWS AND NO PLATFORM. It is shown only when neither platform has a count,
-       and it is never labelled فيسبوك or إنستجرام: nobody knows whose number it is, and pinning it to a page would
-       be inventing the attribution that the data does not carry. */
-    const genF = (fbF === 'مش متاح' && igF === 'مش متاح') ? follTxt(l.followers) : 'مش متاح';
-    if (fb || ig || fbF !== 'مش متاح' || igF !== 'مش متاح'){
-      h += '<div class="ls-rows">';
-      if (fb || fbF !== 'مش متاح') h += '<div class="ls-row"><span class="k">فيسبوك</span>' +
-        (fb ? '<span class="v ltr"><a href="' + esc(fb) + '" target="_blank" rel="noopener">' + esc(String(fb).replace(/^https?:\/\//,'')) + '</a></span>'
-            : '<span class="v">مفيش رابط محفوظ</span>') +
-        '<span class="k" style="margin-top:4px">المتابعين</span><span class="v">' + esc(fbF) + '</span>' +
-        (fbLast ? '<span class="k" style="margin-top:4px">آخر بوست</span><span class="v">' + esc(fbLast) + '</span>' : '') + '</div>';
-      if (ig || igF !== 'مش متاح') h += '<div class="ls-row"><span class="k">إنستجرام</span>' +
-        (ig ? '<span class="v ltr"><a href="' + esc(ig) + '" target="_blank" rel="noopener">' + esc(String(ig).replace(/^https?:\/\//,'')) + '</a></span>'
-            : '<span class="v">مفيش رابط محفوظ</span>') +
-        '<span class="k" style="margin-top:4px">المتابعين</span><span class="v">' + esc(igF) + '</span>' +
-        (igLast ? '<span class="k" style="margin-top:4px">آخر بوست</span><span class="v">' + esc(igLast) + '</span>' : '') + '</div>';
-      h += '</div>';
+    if (urls.length){
+      h += '<div class="ls-pages">' + urls.map(function(u){
+        const lbl = /instagram/i.test(u) ? 'إنستجرام' : (/facebook|fb\.com/i.test(u) ? 'فيسبوك' : 'الموقع');
+        return '<a class="ls-pg" href="' + esc(u) + '" target="_blank" rel="noopener">' + lbl + '<i>' + esc(leadPageLabel(u)) + '</i></a>';
+      }).join('') + '</div>';
+      if (!ver) h += '<div style="margin-top:10px">' + findHTML + '</div>';
     } else {
-      h += '<div class="ls-empty">مفيش صفحة</div>';
-    }
-    if (genF !== 'مش متاح'){
-      h += '<div class="ls-row" style="margin-top:8px"><span class="k">متابعين <small style="opacity:.6">(مش منسوب لمنصة)</small></span>' +
-           '<span class="v">' + esc(genF) + '</span></div>';
+      h += findHTML;
     }
     h += '</div>';
+    if (fol != null || rate != null || lpd){
+      h += '<div class="ls-sec"><label>أرقام الصفحة</label><div class="ls-num">';
+      if (fol != null) h += '<div class="n"><b>' + esc(fol.toLocaleString('en-US')) + '</b><i>متابعين</i></div>';
+      if (rate != null) h += '<div class="n"><b>' + esc(String(rate)) + '</b><i>تقييم جوجل' + (rev != null ? ' · ' + esc(String(rev)) + ' مراجعة' : '') + '</i></div>';
+      if (lpd) h += '<div class="n"><b>' + esc(lpd) + '</b><i>آخر بوست' + (lpt ? ' · ' + esc(lpt) : '') + '</i></div>';
+      h += '</div></div>';
+    }
     if (ph){
       h += '<div class="ls-sec"><label>الرقم</label><div class="ls-rows"><div class="ls-row"><span class="v ltr">' + esc(phoneLtr(ph)) + '</span></div></div>' +
         '<button class="btn ghost" data-lcopy="' + esc(ph.replace(/[^0-9+]/g, '')) + '" style="margin-top:8px">انسخ الرقم</button></div>';
     }
-    if (!ana && !LS.extraDone) h += '<div class="ls-empty">بجيب التحليل…</div>';
     if (ana) h += '<div class="ls-sec"><label>تحليل البراند</label><div class="ls-rows"><div class="ls-row"><span class="v" style="font-weight:400;line-height:1.75">' + esc(ana) + '</span></div></div></div>';
     if (first) h += '<div class="ls-sec"><label>الرسالة الأولى</label><div class="ls-msg">' + esc(first) + '</div></div>';
     body.innerHTML = h;
     return;
   }
   if (LS.tab === 'msg'){
-    /* HIS ORDER: the prepared message first (it exists on ١٥ leads and is what he will read first), then any
-       exchanged messages, and a sentence — not an empty box — when there are none. Office threads (th-…) are
-       never shown here: those are the staff talking to him, not the client. */
-    let h = '';
+    /* ===== كل ليد له رسالة =====
+       «مش قادر أجيب الرسايل» كانت بتظهر على كل ليد: الكود كان بيرتّب `lead_messages` على عمود `ts` والعمود
+       ده مش موجود، فالطلب كله كان بيرجع 42703. والرسالة نفسها مطلوبة حتى لو مفيش صفحة ومفيش رسايل متبادلة،
+       فبتتولّد من نفس الدالة اللي زرار الواتساب بيستخدمها: الاسم + التصنيف + المنطقة + `note`. */
     const prepared = leadWaText(l);
-    if (prepared) h += '<div class="ls-msg"><div class="k">الرسالة المجهزة على الليد</div>' + esc(prepared) + '</div>';
-    h += '<div id="ls-msgs">' + (LS.msgErr ? '<div class="ls-empty">' + esc(LS.msgErr) + '</div>'
-      : (LS.msgs === null ? '<div class="ls-empty">بجيب الرسايل…</div>'
-        : (LS.msgs.length ? LS.msgs.map(leadMsgLine).join('')
-          /* THE HONEST EMPTY STATE. `lead_messages` is the table built for this and it holds nothing yet, and
-             nothing in the database links a lead to a conversation: `threads.owner` and `messages.person_id`
-             are a member of staff, not a lead. So the tab says exactly that instead of pretending the client
-             never wrote. */
-          : '<div class="ls-empty">مفيش رسايل متبادلة مع الليد لسه</div>'))) + '</div>';
+    const gen = prepared || leadWaCompose(l);
+    const num = waStateFor(l && l.phone);
+    const link = (gen && num.ok) ? waLinkFor(l.phone, gen) : '';
+    let h = '<div class="ls-sec"><label>' + (prepared ? 'الرسالة المجهزة على الليد' : 'رسالة جاهزة من بيانات الليد') + '</label>' +
+      '<div class="ls-msg" id="ls-gen">' + esc(gen) + '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+      '<button class="btn" data-lmscopy="1">انسخ الرسالة</button>' +
+      (link ? '<a class="btn ghost" href="' + esc(link) + '" target="_blank" rel="noopener">افتح واتساب</a>'
+            : '<span class="ls-hint">' + esc(num.why || 'الرقم مش صالح') + '</span>') +
+      '</div></div>';
+    const mrows = Array.isArray(LS.msgs) ? LS.msgs : [];
+    let mh;
+    if (LS.msgs === null) mh = '<div class="ls-empty">بجيب الرسايل…</div>';
+    else if (!mrows.length) mh = '<div class="ls-empty">مفيش رسايل متبادلة متسجلة على الليد ده لسه — الرسالة اللي فوق جاهزة تبعتها من واتساب.</div>';
+    else mh = mrows.map(leadMsgLine).join('');
+    h += '<div class="ls-sec"><label>رسايل متبادلة</label><div id="ls-msgs">' + mh + '</div></div>';
     body.innerHTML = h;
     return;
   }
+
   /* ---- التفاصيل ---- */
   const holders = assignablePeople();
   const holderKey = leadHolderKey(l);
@@ -12901,16 +13035,63 @@ function leadMsgLine(m){
   const txt = String((m && (m.body || m.text || m.message)) || '');
   return '<div class="ls-msg"><div class="k">' + (mine ? 'من المكتب' : 'من العميل') + (ts ? ' · ' + esc(ts) : '') + '</div>' + esc(txt) + '</div>';
 }
+/* ===== «دوّر على صفحاته» =====
+   مفيش أي API في المشروع بيدوّر على صفحات فيسبوك/إنستجرام من السيرفر، فأي زرار بيدّعي إنه بيعمل كده لوحده
+   كان هيكدب. اللي بيحصل فعلاً: بيفتح بحث جوجل بالاسم والمنطقة في تاب جديد (site:facebook.com OR
+   site:instagram.com)، وبعدين حقل تحت الزرار تلزق فيه رابط الصفحة اللي لقيتها، ويتحفظ على الليد في
+   `leads.facebook_url` أو `instagram_url` ويرجع يظهر في التاب على طول. */
+function leadFindPages(id){
+  const l = (leadsState.rows || []).filter(function(x){ return x && String(x.id) === String(id); })[0] || LS.row;
+  if (!l) return;
+  const nm = String(l.name || '').trim();
+  const area = String(l.area_main || l.city || '').trim();
+  const q = [nm, area].filter(Boolean).join(' ');
+  const url = 'https://www.google.com/search?q=' + encodeURIComponent('site:facebook.com OR site:instagram.com ' + q);
+  try { window.open(url, '_blank', 'noopener'); } catch(e){}
+  const out = document.getElementById('ls-find-out');
+  if (out){
+    out.innerHTML = '<div class="ls-find-s" style="margin-top:12px">لو لقيت الصفحة، الزق الرابط هنا:</div>' +
+      '<input id="ls-find-url" class="ls-find-in" type="url" inputmode="url" placeholder="https://facebook.com/...">' +
+      '<div style="display:flex;gap:8px;margin-top:10px;justify-content:center">' +
+      '<button class="btn" data-lsave="' + esc(String(l.id)) + '">احفظ الرابط</button>' +
+      '</div>';
+  }
+}
+async function leadSavePage(id){
+  const inp = document.getElementById('ls-find-url');
+  const raw = String((inp && inp.value) || '').trim();
+  if (!/^https?:\/\//i.test(raw)){ toast('الرابط لازم يبدأ بـ http'); return; }
+  const isIG = /instagram\.com/i.test(raw);
+  const isFB = /facebook\.com|fb\.com/i.test(raw);
+  if (!isIG && !isFB){ toast('ده مش رابط فيسبوك أو إنستجرام'); return; }
+  const patch = isIG ? { instagram_url: raw } : { facebook_url: raw };
+  const ok = await leadPatch(id, patch);
+  if (ok){
+    LS.row = Object.assign({}, LS.row || {}, patch);
+    LS.extraDone = false;
+    leadSheetRender();
+    toast('اتحفظ الرابط ✓');
+  }
+}
 async function leadMsgsLoad(){
   const l = LS.row || leadById(LS.id); if (!l) return;
   const box = $('#ls-msgs');
   try {
-    const r = await SB.from('lead_messages').select('*').eq('lead_id', String(l.id)).order('ts', { ascending: true }).limit(200);
+    /* NO `order('ts')`: العمود مش موجود في `lead_messages`، والترتيب عليه كان بيوقّع التاب كله. */
+    const r = await SB.from('lead_messages').select('*').eq('lead_id', String(l.id)).limit(200);
     if (r && r.error) throw r.error;
-    LS.msgs = (r && r.data) || [];
-  } catch(e){ LS.msgs = []; LS.msgErr = 'مش قادر أجيب الرسايل' + errNote(e, 'lead-msgs'); }
+    const arr = (r && r.data) || [];
+    arr.sort(function(a, b){ return String((a && (a.created_at || a.at || a.ts)) || '').localeCompare(String((b && (b.created_at || b.at || b.ts)) || '')); });
+    LS.msgs = arr; LS.msgErr = '';
+  } catch(e){ LS.msgs = []; LS.msgErr = errNote(e, 'lead-msgs') || 'err'; }
   leadSheetRender();
 }
+/* البحث جوه شريط الأنواع بيعيد رسم الشيبس بس — مش الليستة، ومش بياخد الشبكة. */
+document.addEventListener('input', function(e){
+  if (!e.target || e.target.id !== 'lf-tq') return;
+  leadsState.tradeQ = e.target.value || '';
+  leadsFiltersRepaint(true);
+});
 /* #leadsheet is a sibling of #leads, so the leads click handler never sees a tap inside it. It gets its own. */
 document.addEventListener('click', function(e){
   if (!e.target || !e.target.closest) return;
@@ -12920,6 +13101,17 @@ document.addEventListener('click', function(e){
   if (stb){ LS.tab = stb.getAttribute('data-lstab'); leadSheetRender(); if (LS.tab === 'msg' && LS.msgs === null) leadMsgsLoad(); return; }
   if (e.target.closest('#ls-close')){ leadSheetClose(); return; }
   if (e.target.closest('[data-lsmsg]')){ LS.tab = 'msg'; leadSheetRender(); if (LS.msgs === null) leadMsgsLoad(); return; }
+  if (e.target.closest('[data-lmscopy]')){
+    const el = document.getElementById('ls-gen');
+    const txt = el ? el.textContent : '';
+    try { navigator.clipboard.writeText(txt).then(function(){ toast('اتنسخت'); }, function(){ toast('مش قادر أنسخ'); }); }
+    catch(err){ toast('مش قادر أنسخ'); }
+    return;
+  }
+  const fd = e.target.closest('[data-lfind]');
+  if (fd){ leadFindPages(fd.getAttribute('data-lfind')); return; }
+  const sv = e.target.closest('[data-lsave]');
+  if (sv){ leadSavePage(sv.getAttribute('data-lsave')); return; }
   const cp = e.target.closest('[data-lcopy]');
   if (cp){
     /* the number he taps to copy, on the links tab; the clipboard is the same one the card always used */
@@ -15568,9 +15760,9 @@ $('#leads').addEventListener('click', e => {
   const un = e.target.closest('[data-waundo]');
   if (un){ leadMarkWhatsApp(un.dataset.waundo, { undo: true }); return; }
   const ta = e.target.closest('[data-trade-all]');
-  if (ta){ leadsState.tradeAll = !leadsState.tradeAll; leadsRender(); return; }
+  if (ta){ leadsState.tradesAll = !leadsState.tradesAll; leadsFiltersRepaint(); return; }
   const f = e.target.closest('[data-lf]');
-  if (f){ leadsState[f.dataset.lf] = f.dataset.v || ''; leadsState.shown = LEAD_PAGE; leadsReload(); return; }
+  if (f){ leadsFilterTap(f.dataset.lf, f.dataset.v || ''); return; }
   const pp = e.target.closest('[data-lperson]');
   if (pp){ leadsState.person = pp.getAttribute('data-lperson') || ''; leadsState.shown = LEAD_PAGE; leadsReload(); return; }
   /* the chevron opens what it promises: the card's own full details, which is everything the old card carried.
