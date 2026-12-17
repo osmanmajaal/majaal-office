@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1810-v6cast185';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1820-v6cast186';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -7983,6 +7983,28 @@ function updBar(srv){
     el.setAttribute('data-for', String(srv || ''));
   } catch(e){}
 }
+/* ===== A DEVICE CAN BE STUCK ON AN OLD PAGE BY AN OLD WORKER =====
+   The worker that answers a navigation is whatever worker the BROWSER has, not the one this build ships. If an
+   older worker is in control it can keep answering with a page it cached, and no deploy can reach that phone:
+   the new code never runs, so nothing in the new code can fix it. What can reach it is the one thing every page
+   still runs — the build check. On a mismatch it deletes every cache, unregisters every worker and reloads
+   ONCE per build, which leaves the next navigation with no worker and no cache at all: a plain network fetch of
+   the current index.html. The guard lives in localStorage so a failed heal cannot become a reload loop, and the
+   whole thing is skipped when no worker is in control, because then there is nothing to heal. */
+async function healWorkerOnce(srv){
+  try {
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return false;
+    const key = 'zz-heal-' + String(srv || '');
+    let done = '';
+    try { done = localStorage.getItem(key) || ''; } catch(e){}
+    if (done) return false;
+    try { localStorage.setItem(key, String(Date.now())); } catch(e){}
+    try { const ks = await caches.keys(); await Promise.all(ks.map(function(k){ return caches.delete(k); })); } catch(e){}
+    try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(function(r){ return r.unregister(); })); } catch(e){}
+    location.reload();
+    return true;
+  } catch(e){ return false; }
+}
 async function checkBuild(){
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
@@ -7990,6 +8012,9 @@ async function checkBuild(){
     const j = await r.json();
     const srv = String((j && j.build) || '');
     if (!srv || srv === BUILD){ updHide(); return; }   /* we ARE the server's build: nothing to say */
+    /* A WORKER IN CONTROL THAT IS SERVING A PAGE THAT IS NOT THE SERVER'S BUILD IS THE STUCK CASE. Heal it
+       before saying anything, because a notice on a page that can never update is not a notice. */
+    if (await healWorkerOnce(srv)) return;
     try { const reg = await navigator.serviceWorker.getRegistration(); if (reg && reg.update) reg.update(); } catch(e){}
     /* ONE MOVE PER BUILD, and the record has to survive closing the tab, so localStorage — sessionStorage empties
        on every open on a phone, which is exactly how the old guard kept letting the reload through. */
