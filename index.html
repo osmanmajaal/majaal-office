@@ -1880,7 +1880,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1340-v6cast152d';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1300-v6cast152e';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6726,7 +6726,12 @@ function lbItemState(parts, ready){
   const latest = list.reduce(function(m, p){ return Math.max(m, lbDayMs(p.date)); }, 0);
   return lbPieceState(list, latest, function(){
     const sent = list.some(function(p){ return LB_SENDABLE.indexOf(String(p.status)) >= 0; });
-    if (sent || (ready && ready.done)) return { state:'approved', src:'default', note:'' };
+    /* READY IS NOT APPROVED, AND SAYING SO WAS INVENTING A NUMBER. This returned approved/default for any
+       piece with a part at status ready|approved|sent and no word from him, and the library printed those as
+       «معتمد افتراضي» — 11 of 25 in his own table, while `review_decision` is empty on 22 rows and only 2
+       carry his uid in `reviewed_by`. A finished file is not a judgement. It now waits, in the same word the
+       rest of the app uses for work sitting on his desk: «مستني حكمك». */
+    if (sent || (ready && ready.done)) return { state:'waiting', src:'default', note:'' };
     return { state:'wip', src:'', note:'' };
   });
 }
@@ -6744,7 +6749,8 @@ function lbPlanState(a, row){
   const v = lbVerdictOf(row);
   if (v.state) return { state:v.state, src:v.src, note:v.note, at:v.at || 0 };
   if (String((row && row.status) || '') === 'rejected') return { state:'rejected', src:'button', note:'' };
-  return { state:'approved', src:'default', note:'' };
+  /* same rule as a piece: a plan nobody judged is waiting on him, not approved by silence */
+  return { state:'waiting', src:'default', note:'' };
 }
 /* ملفات اتبعت في المحادثة ومبقى لها صف تسليم. البراند هو workspace الرسالة،
    وده المفتاح اللي التطبيق بيفلتر بيه المحادثة نفسها. */
@@ -6951,7 +6957,7 @@ function lbPartsWord(e){
   return bits.join(' + ');
 }
 function lbSrcWord(src){
-  return src === 'chat' ? 'من كلامه في المحادثة' : src === 'default' ? 'اتعتمد افتراضي — مفيش كلام منه عليها' : src === 'button' ? 'قرار متسجل على التسليم' : '';
+  return src === 'chat' ? 'من كلامه في المحادثة' : src === 'default' ? 'مستني حكمك — مفيش كلام منه عليها' : src === 'button' ? 'قرار متسجل على التسليم' : '';
 }
 function lbPartLine(p){
   const st = delivStatus(p.status);
@@ -7109,9 +7115,9 @@ function viewLibrary(){
       '<button class="dv-chip' + (anyPerson ? '' : ' on') + '" data-act="lb-clear-person" data-id="">كل الفريق</button>' +
       ppl.map(function(pid){ const nm = (P(pid) || {}).name || pid; return chip('lb-person', pid, nm, cnt.people[pid], on(f.people, pid)); }).join('') + '</div>';
   }
-  h += '<div class="lb-legend">الحالة جاية من كلامه: اللي قال عليه تمام أو ما اعترضش عليه معتمد، واللي طلب فيه تعديل «مطلوب تعديل»، واللي قال عليه وحش «مرفوض». ' +
+  h += '<div class="lb-legend">الحالة جاية من كلامه: اللي قال عليه تمام «اتعتمد»، واللي طلب فيه تعديل «مطلوب تعديل»، واللي قال عليه وحش «مرفوض»، واللي ما قالش عليه حاجة «مستني حكمك» — مفيش اعتماد من غير كلامه. ' +
     'الفلاتر بتشتغل مع بعض — براند + حالة + نوع + شهر + موظف، وكل واحدة بتضيّق على اللي قبلها.</div>';
-  if (all.def) h += '<div class="lb-defnote">' + all.def + ' حاجة معتمدة افتراضي — مفيش كلام منه عليها في المحادثة.</div>';
+  if (all.def) h += '<div class="lb-defnote">' + all.def + ' حاجة مستنية حكمك — مفيش كلام منه عليها في المحادثة.</div>';
 
   /* نفس حارس بورد التسليمات: الأعداد على الشاشة لازم تضيف لمجموع العناصر */
   try {
