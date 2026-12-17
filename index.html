@@ -1374,6 +1374,57 @@ function toast(msg){
   t.textContent = msg; t.classList.add('show');
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2000);
 }
+/* ===== ONE PLACE THAT TURNS A SERVER ERROR INTO WORDS HE CAN READ =====
+   The server keeps its English codes; that is the contract, and the client is what translates. What reaches
+   the screen is either Arabic or nothing: a bare «not_signed_in» or «permission denied for table deliveries»
+   is the same mistake as the raw text he once called «مرسل غير معروف». An error nobody mapped keeps the
+   sentence that was already on the button and goes into action_log, so it can be read later instead of
+   vanishing into a console nobody here holds. */
+const ERR_AR = [
+  [/not_signed_in/, 'مش مسجل دخول — سجّل وارجع'],
+  [/unknown_assignee/, 'الموظف ده مش مربوط بحساب'],
+  [/not_your_lead/, 'الليد ده مش بتاعك'],
+  [/not_approved/, 'البند لسه مش معتمد'],
+  [/already_sent_or_closed/, 'البند ده اتقفل خلاص'],
+  [/duplicate key|23505/, 'مسجل قبل كده'],
+  [/permission denied|row-level security|not allowed|unauthori[sz]ed|\b42501\b|\b403\b/, 'مش مسموح لك بالحاجة دي'],
+  [/jwt|token is expired|\b401\b/, 'الجلسة خلصت — سجّل وارجع'],
+  [/no rows|not found|\b404\b/, 'مفيش صف بالمعرف ده'],
+  [/failed to fetch|networkerror|network request failed|load failed/, 'النت وقع — جرّب تاني']
+];
+function errRaw(err){
+  return String((err && (err.message || err.details || err.hint || err.code)) || '').trim();
+}
+/* Arabic, or nothing. Never English: an unmapped code is logged, not shown. */
+function errText(err){
+  const m = errRaw(err);
+  if (!m) return '';
+  for (let i = 0; i < ERR_AR.length; i++) if (ERR_AR[i][0].test(m)) return ERR_AR[i][1];
+  if (!/[A-Za-z]/.test(m)) return m;          /* the server already said it in Arabic: use its sentence */
+  return '';
+}
+function errTail(err){ const a = errText(err); return a ? (' — ' + a) : ''; }
+/* the original, kept where it can be read: the app's own action_log, in its existing columns */
+function logClientError(op, err){
+  try {
+    const raw = errRaw(err);
+    if (!raw) return;
+    const row = { id: uid('al'), employee_id: (CURRENT && CURRENT.personId) || null,
+      actor: (CURRENT && CURRENT.name) || '', action: 'client_error', permission: '', decision: '',
+      domain: 'client', object: String(op || '').slice(0, 80), approval_id: null,
+      detail: { code: String((err && err.code) || ''), message: raw.slice(0, 400), details: String((err && err.details) || '').slice(0, 200) } };
+    try { SB.from('action_log').insert(row).then(function(){}, function(){}); } catch(e){}
+  } catch(e){}
+}
+/* use at a site that wants the detail on screen but Arabic: '' when there is nothing readable */
+function errNote(err, op){ if (!errText(err)) logClientError(op, err); return errTail(err); }
+/* keep the server's code and details on the way up: `new Error(r.error.message)` throws them away, and the
+   log row then has nothing to identify the failure with */
+function srvErr(err, fallback){
+  const e = new Error(errRaw(err) || fallback || 'error');
+  try { e.code = (err && err.code) || ''; e.details = (err && err.details) || ''; e.hint = (err && err.hint) || ''; } catch(x){}
+  return e;
+}
 function hexCss(n){ return '#' + ('000000' + n.toString(16)).slice(-6); }
 
 /* ---------- roles ---------- */
@@ -1428,7 +1479,11 @@ function roleOf(p){
   } catch(e){}
   return { label: label, short: short, color: (r && r.color) || 0x8899aa };
 }
-const STATUS = [ {k:'new', l:'جديد', c:'#8fa3bc'}, {k:'doing', l:'شغال', c:'#4f8df0'}, {k:'review', l:'مراجعة', c:'#7b6cf6'}, {k:'done', l:'خلص', c:'#2fbf71'} ];
+const STATUS = [ {k:'new', l:'جديد', c:'#8fa3bc'}, {k:'doing', l:'شغال', c:'#4f8df0'}, {k:'review', l:'مراجعة', c:'#7b6cf6'}, {k:'done', l:'خلص', c:'#2fbf71'}, {k:'canceled', l:'ملغي', c:'#ff6b6b'} ];
+/* ONE RULE FOR «OPEN». A task is open when it is neither finished nor cancelled; a cancelled task is not
+   work waiting on anybody and it is certainly not late. Every counter in the app asked «is it done?» and
+   nothing else, which was invisible while no screen could even name «ملغي». */
+const isOpen = t => !!t && t.status !== 'done' && t.status !== 'canceled';
 const PRIO = { 1:{l:'عالي', c:'p1'}, 2:{l:'متوسط', c:'p2'}, 3:{l:'عادي', c:'p3'} };
 const TYPES = { design:'تصميم', video:'فيديو', ads:'إعلانات', report:'تقرير', copy:'محتوى', other:'أخرى' };
 const DELIV = [
@@ -1715,7 +1770,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-0715-v6cast142';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1100-v6cast149b';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1895,7 +1950,7 @@ async function v5Boot(){
           let q = SB.from('notes').select('*').in('target_id', ids);
           if (card.client_id) q = q.eq('client_id', card.client_id);
           const r = await q;
-          if (r && r.error) return { ok: false, msg: r.error.message || '' };
+          if (r && r.error) return { ok: false, msg: errText(r.error) };
           return { ok: true, rows: (r && r.data) || [] };
         } catch(e){ return { ok: false, msg: (e && e.message) || '' }; }
       },
@@ -1989,8 +2044,8 @@ async function deleteRow(table, id){
      answer is a refusal, reported as one. Every table that uses this door gets that check for free. */
   let r;
   try { r = await SB.from(table).delete().eq('id', id).select('id'); }
-  catch(e){ toast('مش قادر أمسح — ' + ((e && e.message) || 'خطأ')); return false; }
-  if (r && r.error){ toast('مش قادر أمسح — ' + (r.error.message || '')); return false; }
+  catch(e){ toast('مش قادر أمسح' + errNote(e, 'app')); return false; }
+  if (r && r.error){ toast('مش قادر أمسح' + errNote(r.error, 'rpc')); return false; }
   if (!(r && r.data && r.data.length)){
     toast('مش قادر أمسح — الصلاحية مش مفتوحة على السيرفر');
     return false;
@@ -2029,7 +2084,7 @@ async function flush(){
     LAST_SEEN = new Date().toISOString();
   } catch (e) {
     DIRTY = true;
-    toast('مش قادر أحفظ — ' + (e && e.message ? e.message : ''));
+    toast('مش قادر أحفظ' + errNote(e, 'app'));
     window.__rosterSettled = function(){ return !!(window.__rosterLoaded || window.__rosterTimedOut); };
   await loadAll(); window.__rosterLoaded = true; placeAll(); refreshDeliveryRoom(); renderDrawer();
   }
@@ -2485,8 +2540,8 @@ const slotPerson = deskId => {
   return null;
 };
 function personTasks(id){ return DB.tasks.filter(t => t.person === id); }
-function openTasks(id){ return personTasks(id).filter(t => t.status !== 'done'); }
-function isLate(t){ const d = daysLeft(t.due); return t.status !== 'done' && d !== null && d < 0; }
+function openTasks(id){ return personTasks(id).filter(isOpen); }
+function isLate(t){ const d = daysLeft(t.due); return isOpen(t) && d !== null && d < 0; }
 function delivList(){
   const arr = (DB.deliveries || []).slice();
   arr.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
@@ -3023,7 +3078,7 @@ function dashDraw(g, w, h, live){
   g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '600 20px ' + AR;
   g.fillText(live ? 'بيانات المكتب — مباشر' : 'آخر تحديث اليوم', w - 34, 84);
   const kpis = live
-    ? [['عملاء', String(DB.accounts.length)], ['مهام مفتوحة', String(DB.tasks.filter(t => t.status !== 'done').length)], ['تسليمات', String(DB.deliveries.length)]]
+    ? [['عملاء', String(DB.accounts.length)], ['مهام مفتوحة', String(DB.tasks.filter(isOpen).length)], ['تسليمات', String(DB.deliveries.length)]]
     : [['وصول', '48.2K'], ['تفاعل', '6.8%'], ['تكلفة الليد', '18 ج']];
   kpis.forEach((k, i) => {
     const x = w - 34 - (i + 1) * 210;
@@ -5717,7 +5772,7 @@ function renderSheet(p){
     bioEl.textContent = bits.join(' · ');
   }
   /* the three numbers that matter, as compact pills on the card itself */
-  const allT = personTasks(p.id), openT = allT.filter(t => t.status !== 'done'), lateT = allT.filter(isLate), doneT = allT.filter(t => t.status === 'done');
+  const allT = personTasks(p.id), openT = allT.filter(isOpen), lateT = allT.filter(isLate), doneT = allT.filter(t => t.status === 'done');
   const pills = $('#sh-pills');
   if (pills) pills.innerHTML =
     '<span class="sh-pill"><b>' + openT.length + '</b> مفتوح</span>' +
@@ -5745,7 +5800,7 @@ function deskName(d){
 }
 function sheetTasks(p){
   const all = personTasks(p.id);
-  const open = all.filter(t => t.status !== 'done');
+  const open = all.filter(isOpen);
   const late = all.filter(isLate);
   const done = all.filter(t => t.status === 'done');
   let h = '';
@@ -6252,7 +6307,7 @@ function menuNow(){
 }
 function menuCounts(){
   const c = {};
-  try { c.tasks = scopedTasks().filter(function(t){ return t && t.status !== 'done'; }).length; } catch(e){ c.tasks = 0; }
+  try { c.tasks = scopedTasks().filter(isOpen).length; } catch(e){ c.tasks = 0; }
   try { c.deliv = (DB.deliveries || []).length; } catch(e){ c.deliv = 0; }
   try { c.library = lbAll().total; } catch(e){ c.library = 0; }
   try { c.clients = scopedAccounts().length; } catch(e){ c.clients = 0; }
@@ -7087,7 +7142,7 @@ function viewTeam(){
 }
 function viewTasks(){
   const all = scopedTasks().slice().sort((a, b) => (a.status === 'done' ? 1 : 0) - (b.status === 'done' ? 1 : 0) || String(a.due || '').localeCompare(String(b.due || '')));
-  let h = '<div class="sec"><b>' + all.length + ' تاسك</b><span>' + all.filter(t => t.status !== 'done').length + ' مفتوح</span></div>';
+  let h = '<div class="sec"><b>' + all.length + ' تاسك</b><span>' + all.filter(isOpen).length + ' مفتوح</span></div>';
   if (!all.length) return h + '<div class="empty"><b>مفيش مهام لسه</b>أول تاسك بيتولد من محادثة مع موظف، أو من تاب المهام في ملفه.</div>';
   all.forEach(t => {
     const p = P(t.person), a = A(t.account), st = STATUS.find(s => s.k === t.status) || STATUS[0];
@@ -7259,7 +7314,7 @@ async function delivSignedUrl(path, secs){
   const hit = DV_URL_CACHE.get(path);
   if (hit && hit.exp - 30000 > now) return hit.url;
   const r = await SB.storage.from(CHAT_BUCKET).createSignedUrl(path, life);
-  if (r && r.error) throw new Error(r.error.message || 'signed url failed');
+  if (r && r.error) throw srvErr(r.error, 'signed url failed');
   const url = (r && r.data && r.data.signedUrl) || (r && r.signedUrl) || '';
   if (!url) throw new Error('signed url failed');
   DV_URL_CACHE.set(path, { url:url, exp: now + life * 1000 });
@@ -7752,7 +7807,7 @@ async function hydrateDelivBundles(){
       }
     } catch(e){
       box.className = 'dv-done bad';
-      box.textContent = 'مش قادر أتأكد من الكمال — ' + ((e && e.message) || '');
+      box.textContent = 'مش قادر أتأكد من الكمال' + errNote(e, 'app');
     }
   }));
   const top = root.querySelector('.dv-top span');
@@ -7760,6 +7815,28 @@ async function hydrateDelivBundles(){
 }
 
 /* he sends it: share sheet or clipboard. The app never claims it posted. */
+/* ===== THE ONE PLACE THAT RECORDS «THE CLIENT HAS IT» =====
+   The server moves this item's design and content rows to sent — never rejected or superseded, and it refuses
+   before approval — which is what the office strip reads, so the strip clears by itself. Nothing is written
+   from here, and an item with no plan item gets no call at all. */
+async function deliveryMarkSent(itemId, note){
+  const id = String(itemId || '').trim();
+  if (!id){ toast('مفيش بند مربوط بالعنصر ده — مفيش إرسال من هنا'); return false; }
+  let r = null;
+  try { r = await SB.rpc('delivery_mark_sent', { p_item_id: id, p_note: note || null }); }
+  catch(e){ r = { error: e }; }
+  if (!r || r.error){
+    toast('مش قادر أسجل الإرسال' + errNote(r && r.error, 'rpc'));
+    return false;
+  }
+  try {
+    const list = await SB.from('deliveries').select('*');
+    if (list && !list.error && Array.isArray(list.data) && typeof mapDeliv === 'function') DB.deliveries = list.data.map(mapDeliv);
+  } catch(e){}
+  const n = (typeof r.data === 'number') ? r.data : null;
+  toast(n === 0 ? 'التسليم كان متسجل قبل كده' : 'التسليم اتسجل إنه راح للعميل ✓');
+  return true;
+}
 async function dvShareItem(itemId){
   const a = scopedAccounts().find(x => dvClientItems(x).some(it => it.id === itemId));
   const it = a ? dvClientItems(a).find(x => x.id === itemId) : null;
@@ -7770,6 +7847,9 @@ async function dvShareItem(itemId){
     toast('العنصر ناقص: ' + st.missing.join(' · ') + ' — مش هيتبعت ناقص');
     return;
   }
+  /* THE TAP MEANS «THE CLIENT HAS IT», so the record happens first and the share comes after it. A refused
+     record stops here instead of opening a share sheet that would leave the strip firing for ever. */
+  if (!(await deliveryMarkSent(it.id))) return;
   const cap = st.text || '';
   const vis = pick.visual ? String(pick.visual.link || '') : '';
   const msg = dvItemLabel(it) + '\n\n' + cap + (vis ? '\n\nالتصميم: ' + vis : '');
@@ -7814,7 +7894,7 @@ async function hydrateDelivMedia(){
       const t = await delivTextOf(path);
       el.textContent = t.slice(0, 900) + (t.length > 900 ? '\n…' : '');
     } catch(e){
-      el.textContent = 'مش قادر أقرا النص — ' + ((e && e.message) || '');
+      el.textContent = 'مش قادر أقرا النص' + errNote(e, 'app');
     }
   });
 }
@@ -8666,13 +8746,13 @@ function userForm(userId){
     if (u.role === 'super' && role !== 'super' && supers <= 1){ toast('ده آخر سوبر أدمن — مينفعش يتشال'); return; }
     const { error } = await SB.from('profiles')
       .update({ display_name: name || u.username, role, employee_id: personId || null }).eq('id', u.id);
-    if (error){ toast('مش قادر أحفظ — ' + error.message); return; }
+    if (error){ toast('مش قادر أحفظ' + errNote(error, 'query')); return; }
     await refreshProfiles(); m.remove(); renderDrawer(); toast('الحساب اتعدّل');
   });
   const del = m.querySelector('#uf-del');
   if (del) del.addEventListener('click', async () => {
     const { error } = await SB.from('profiles').update({ active: u.active === false }).eq('id', u.id);
-    if (error){ toast('مش قادر أعدّل — ' + error.message); return; }
+    if (error){ toast('مش قادر أعدّل' + errNote(error, 'query')); return; }
     await refreshProfiles(); m.remove(); renderDrawer();
     toast(u.active === false ? 'الحساب رجع' : 'الحساب اتوقف');
   });
@@ -8790,7 +8870,7 @@ function inviteScreen(){
     btn.disabled = true; btn.textContent = 'بيحفظ…';
     try {
       const { error } = await SB.auth.updateUser({ password: a });
-      if (error){ err(error.message || 'مش قادر أحفظ كلمة السر'); btn.disabled = false; btn.textContent = 'احفظ وافتح المكتب'; return; }
+      if (error){ err(errText(error) || 'مش قادر أحفظ كلمة السر'); btn.disabled = false; btn.textContent = 'احفظ وافتح المكتب'; return; }
       try { sessionStorage.setItem('majaal_pw_set', '1'); } catch(e){}
       wrap.remove();
       /* the session is already live; enter the office the same way a normal login does */
@@ -9590,7 +9670,7 @@ function isDeliverable(m){
    the bar may show a decision. A refused update is not a recorded decision. */
 async function messageReview(msgId, decision, note){
   const cur = await SB.from('messages').select('id,data').eq('id', msgId).maybeSingle();
-  if (cur && cur.error) throw new Error(cur.error.message || 'read failed');
+  if (cur && cur.error) throw srvErr(cur.error, 'read failed');
   if (!cur || !cur.data) throw new Error('الصف مش موجود');
   const data = JSON.parse(JSON.stringify(cur.data.data || {}));
   data.review = { decision: decision, note: note || '', at: new Date().toISOString(), by: 'owner' };
@@ -9599,7 +9679,7 @@ async function messageReview(msgId, decision, note){
   data.verdict = { state: decision, note: note || '', msg_id: msgId, at: data.review.at,
     by: 'chat', piece: (cur.data.data && cur.data.data.piece) || null };
   const up = await SB.from('messages').update({ data: data }).eq('id', msgId).select();
-  if (up && up.error) throw new Error(up.error.message || 'update failed');
+  if (up && up.error) throw srvErr(up.error, 'update failed');
   const row = up && up.data && up.data[0];
   const got = row && row.data && row.data.review ? row.data.review.decision : '';
   if (got !== decision) throw new Error('القرار ماتحفظش على الرسالة');
@@ -9642,9 +9722,9 @@ async function chatReview(deliveryId, decision, note, target){
   try { r = await SB.rpc('review_delivery_v2', args); } catch(e){ r = { error: e }; }
   const missing = r && r.error && /does not exist|not find|404|PGRST202|42883/i.test(String((r.error && (r.error.message || r.error.code)) || ''));
   if (!r || r.error){
-    if (!missing) throw new Error((r && r.error && (r.error.message || r.error.code)) || 'review failed');
+    if (!missing) throw srvErr(r && r.error, 'review failed');
     r = await SB.rpc('review_delivery', args);
-    if (r && r.error) throw new Error(r.error.message || 'review failed');
+    if (r && r.error) throw srvErr(r.error, 'review failed');
   }
   /* a tap on the bar and a word in the chat now write the same field on the same piece */
   try {
@@ -9751,7 +9831,7 @@ async function delivAction(id, what){
       toast(made ? 'معتمد واتسجل في تسليمات العميل ✓' : 'معتمد — دلوقتي تقدر تبعته للعميل');
     } catch(e){
       delete APPR[m.id]; convoRender();
-      toast('الاعتماد ماتسجلش — ' + ((e && e.message) || 'جرّب تاني'));
+      toast('الاعتماد ماتسجلش' + errNote(e, 'app'));
     }
     return;
   }
@@ -9781,7 +9861,7 @@ async function delivReject(id){
   } catch(e){
     APPR[m.id] = { decision: '', panel: 'reason', draft: note };
     convoRender();
-    toast('الرفض ماتسجلش — ' + ((e && e.message) || 'جرّب تاني'));
+    toast('الرفض ماتسجلش' + errNote(e, 'app'));
   }
 }
 /* retry only what failed, into the same row. The files live in this page's memory, so after a reload the
@@ -9800,7 +9880,7 @@ async function retryFailed(id){
     try {
       const path = uid0 + '/' + Date.now() + '-' + safeName(f.name || 'file');
       const up = await SB.storage.from(CHAT_BUCKET).upload(path, f, { contentType: f.type || 'application/octet-stream' });
-      if (up && up.error) throw new Error(up.error.message || 'upload failed');
+      if (up && up.error) throw srvErr(up.error, 'upload failed');
       m.files = (m.files || []).concat([{ path: path, name: f.name || '', mime: f.type || '', size: f.size || 0, state: 'ok' }]);
       m.filesDone = m.files.length;
     } catch(e){ still.push(f.name || 'ملف'); }
@@ -9828,7 +9908,7 @@ async function delivSendClient(id){
     let r = null;
     try { r = await SB.rpc('delivery_mark_sent', { p_item_id: dv.itemId, p_note: null }); }
     catch(e){ r = { error: e }; }
-    if (!r || r.error){ toast('مش قادر أسجل الإرسال — ' + ((r && r.error && (r.error.message || r.error.code)) || 'مفيش اتصال')); return; }
+    if (!r || r.error){ toast('مش قادر أسجل الإرسال' + errNote(r && r.error, 'rpc')); return; }
     try {
       const list = await SB.from('deliveries').select('*');
       if (list && !list.error && Array.isArray(list.data) && typeof mapDeliv === 'function') DB.deliveries = list.data.map(mapDeliv);
@@ -10354,7 +10434,7 @@ function projRailHTML(p){
   let general = 0;
   all.forEach(m => { const k = projOf(m); if (k) counts[k] = (counts[k] || 0) + 1; else general++; });
   const mine = wsTasks().filter(t => t && t.person === p.id);
-  const open = mine.filter(t => t.status !== 'done');
+  const open = mine.filter(isOpen);
   const done = mine.filter(t => t.status === 'done');
   const ordered = open.concat(done);
   const today = todayIso();
@@ -10366,7 +10446,7 @@ function projRailHTML(p){
   };
   let h = '<div class="cv-rail">' + chip('', 'الكل', all.length, '');
   ordered.forEach(t => {
-    const late = t.status !== 'done' && t.due && t.due < today;
+    const late = isOpen(t) && t.due && t.due < today;
     h += chip(t.id, t.title || 'تاسك', counts[t.id] || 0, (t.status === 'done' ? ' done' : '') + (late ? ' late' : ''));
   });
   if (general) h += chip('__general', 'عام', general, '');
@@ -10376,7 +10456,7 @@ function projRailHTML(p){
   if (t){
     const acc = (DB.accounts || []).find(a => a && a.id === t.account);
     const dl = (DB.deliveries || []).filter(d => d && (d.taskId === t.id || d.task_id === t.id)).length;
-    const late = t.status !== 'done' && t.due && t.due < today;
+    const late = isOpen(t) && t.due && t.due < today;
     h += '<div class="cv-strip">' +
       (acc ? '<span>العميل <b>' + esc(acc.name || '') + '</b></span>' : '<span>مفيش عميل مربوط</span>') +
       '<span>الحالة <b>' + esc(taskStatusLabel(t)) + '</b></span>' +
@@ -10463,7 +10543,7 @@ async function rxToggle(id, k){
   try {
     const nd = Object.assign({}, m.__raw || {}, { reactions: after });
     const r = await SB.from('messages').update({ data: nd }).eq('id', id).select('id');
-    if (r && r.error) throw new Error(r.error.message || '');
+    if (r && r.error) throw srvErr(r.error, '');
     m.__raw = nd;
   } catch(e){
     m.reactions = before;                 /* refused: the screen goes back to what the row really says */
@@ -10865,7 +10945,7 @@ async function markRead(list){
   ids.forEach(function(id){ READS[String(id)] = 1; });
   try {
     const r = await SB.from('message_reads').upsert(rows, { onConflict: 'message_id,person_id', ignoreDuplicates: true });
-    if (r && r.error) throw new Error(r.error.message || '');
+    if (r && r.error) throw srvErr(r.error, '');
     try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
   } catch(e){
     ids.forEach(function(id){ delete READS[String(id)]; });
@@ -11035,7 +11115,7 @@ function convoEmptyHTML(p){
     '<button class="cv-ask" data-act="cvask" data-text="' + esc('ابدأ في «' + (pt.title || '') + '» — إيه أول خطوة؟') + '">ابدأ في «' + esc(pt.title || '') + '» — إيه أول خطوة؟</button>' +
     (pt.due ? '<button class="cv-ask" data-act="cvask" data-text="' + esc('الميعاد ' + pt.due + ' — تقدر تخلّص قبله؟') + '">الميعاد ' + esc(pt.due) + ' — تقدر تخلّص قبله؟</button>' : '') +
     '</div>';
-  const t = p ? personTasks(p.id).filter(x => x.status !== 'done') : [];
+  const t = p ? personTasks(p.id).filter(isOpen) : [];
   const role = p ? ((roleOf(p)).label || '') : '';
   const asks = [];
   if (t[0]) asks.push('فين وصلت في «' + t[0].title + '»؟');
@@ -11053,7 +11133,7 @@ function convoEmptyHTML(p){
 function assignmentsBoardHTML(){
   const rows = DB.people.map(p => {
     const all = personTasks(p.id);
-    const open = all.filter(t => t.status !== 'done');
+    const open = all.filter(isOpen);
     const done = all.filter(t => t.status === 'done');
     const last = open[0] || all[0] || null;
     return { p, open: open.length, done: done.length, last };
@@ -11142,7 +11222,7 @@ let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeA
 async function loadLeads(){
   try {
     const r = await SB.from('leads').select('*');
-    if (r.error){ toast('مش قادر أجيب الليدز — ' + r.error.message); leadsState.rows = []; return false; }
+    if (r.error){ toast('مش قادر أجيب الليدز' + errNote(r.error, 'query')); leadsState.rows = []; return false; }
     leadsState.rows = r.data || [];
     return true;
   } catch(e){ leadsState.rows = []; return false; }
@@ -11422,7 +11502,7 @@ async function leadHistoryOpen(id, box){
     const rows = (r && r.data) || [];
     if (body) body.innerHTML = rows.length ? rows.map(leadHistoryLine).join('') : '<i>مفيش حركة متسجلة على الليد ده</i>';
   } catch(e){
-    if (body) body.textContent = 'مش قادر أجيب المسار — ' + ((e && e.message) || 'مفيش اتصال');
+    if (body) body.textContent = 'مش قادر أجيب المسار' + errNote(e, 'app');
     box.dataset.done = '';
   }
 }
@@ -11843,7 +11923,7 @@ function waqCairoDay(d){
 function waqIsReady(l){ return String((l && l.wa_state) || '').trim().toLowerCase() === 'ready'; }
 async function waqLoad(){
   const r = await SB.from('leads').select('*');
-  if (r.error){ toast('مش قادر أجيب الليدز — ' + r.error.message); return false; }
+  if (r.error){ toast('مش قادر أجيب الليدز' + errNote(r.error, 'query')); return false; }
   const all = r.data || [];
   const today = waqCairoDay(Date.now());
   WAQ.sent = all.filter(x => x.contacted_at && waqCairoDay(x.contacted_at) === today).length;
@@ -11958,7 +12038,7 @@ async function waqMarkSent(){
       .eq('id', l.id).select('id');
     /* the write IS the record. Nothing moves unless the row comes back updated. */
     if (r.error || !r.data || !r.data.length){
-      toast('مش قادر أسجل الإرسال — ' + ((r.error && r.error.message) || 'مفيش صف اتحدث'));
+      toast('مش قادر أسجل الإرسال' + errNote(r.error, 'rpc'));
       return;
     }
     WAQ.sent++; WAQ.i++;
@@ -12013,7 +12093,7 @@ async function leadPatch(id, patch){
   leadsState.busy = true;
   try {
     const r = await SB.from('leads').update(patch).eq('id', id);
-    if (r.error){ toast('مش قادر أحفظ — ' + r.error.message); return; }
+    if (r.error){ toast('مش قادر أحفظ' + errNote(r.error, 'query')); return; }
     const l = (leadsState.rows || []).find(x => x.id === id);
     if (l) Object.assign(l, patch);
     leadsRender();
@@ -12057,7 +12137,7 @@ async function leadMarkWhatsApp(id, opts){
     Object.assign(l, before);
     leadsRepaintCard(l);
     leadsCardNote(id, 'مش قادر أسجل ' + (undo ? 'الترجيع' : 'الإرسال') + ' — ' +
-      ((r && r.error && r.error.message) || 'مفيش اتصال') + '. الكارت رجع زي ما كان.');
+      (errText(r && r.error) || 'مفيش اتصال') + '. الكارت رجع زي ما كان.');
     return false;
   }
   /* the queue is built from the table every time it opens, so it only needs telling if it is open now */
@@ -12164,8 +12244,10 @@ function closeConvo(){ cvPerson = null; layerClose($('#convo'), 'convo'); setNav
 /* the single source of truth for whether someone is working: DB.tasks and nothing else */
 function workState(id){
   const t = (DB.tasks || []).filter(x => x.person === id);
-  const open = t.filter(x => x.status !== 'done');
-  return { working: open.length > 0, open: open.length, done: t.length - open.length, current: open[0] ? open[0].title : '' };
+  const open = t.filter(isOpen);
+  /* «done» is the finished ones, not «everything that is not open»: a cancelled task is neither working
+     nor finished, and counting it as done would inflate the finished number on the same screen. */
+  return { working: open.length > 0, open: open.length, done: t.filter(x => x.status === 'done').length, current: open[0] ? open[0].title : '' };
 }
 async function convoSend(){
   const inp = $('#cv-in');
@@ -12241,7 +12323,7 @@ async function uploadChatFile(file){
   if (!uid){ toast('مش عارف أتأكد من الحساب — جرّب تاني'); return null; }
   const path = uid + '/' + Date.now() + '-' + safeName(file.name);
   const up = await SB.storage.from(CHAT_BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream' });
-  if (up && up.error){ toast('الرفع فشل — ' + (up.error.message || '')); return null; }
+  if (up && up.error){ toast('الرفع فشل' + errNote(up.error, 'upload')); return null; }
   return { path: path, name: file.name, mime: file.type || '', size: file.size };
 }
 /* ===== a batch of pictures, one message row =====
@@ -12361,7 +12443,7 @@ async function uploadBatch(files, p, taskId){
       try {
         const path = uid0 + '/' + Date.now() + '-' + safeName(f.name || ('file-' + i));
         const up = await SB.storage.from(CHAT_BUCKET).upload(path, f, { contentType: f.type || 'application/octet-stream' });
-        if (up && up.error) throw new Error(up.error.message || 'upload failed');
+        if (up && up.error) throw srvErr(up.error, 'upload failed');
         got.push({ path: path, name: f.name || '', mime: f.type || '', size: f.size || 0, state: 'ok' });
         if (got.length % 5 === 0 || got.length + failed.length === payload.length) await save(false);
       } catch(e){ failed.push(f.name || ('ملف ' + (i + 1))); failedFiles.push(f); }
@@ -12411,7 +12493,7 @@ async function insertMessage(p, opts){
     row.attachment_size = opts.file.size;
   }
   const ins = await SB.from('messages').insert(row);
-  if (ins && ins.error){ toast('مش قادر أبعت — ' + (ins.error.message || '')); return null; }
+  if (ins && ins.error){ toast('مش قادر أبعت' + errNote(ins.error, 'insert')); return null; }
   const local = mapMsg(row);
   p.chat.push(local);
   p.chat = chatSort(p.chat);   /* his message takes its place by its time, not by being the last appended */
@@ -12602,7 +12684,7 @@ async function shareChatFile(id){
       rec.onend = () => { recOn = false; $('#cv-dictate').classList.remove('rec'); finish(); };
       rec.start(); recOn = true; $('#cv-dictate').classList.add('rec');
       const inp = $('#cv-in'); if (inp) inp.setAttribute('data-ph', inp.placeholder), inp.placeholder = 'بسمعك… سيب الزرار لما تخلّص';
-    } catch(e){ recOn = false; toast('الميكروفون مفتحش — ' + ((e && e.message) || '')); }
+    } catch(e){ recOn = false; toast('الميكروفون مفتحش' + errNote(e, 'app')); }
   }
   function micUp(){ if (rec && recOn){ try { rec.stop(); } catch(e){} } }
   const LOST = 'مسحتش آخر حاجة، جرّب تاني';
@@ -12710,7 +12792,7 @@ async function shareChatFile(id){
       if (clean && /^[A-Za-z0-9_\-]{80,120}$/.test(clean)){ PUSH_PUBLIC_KEY = clean; PUSH_KEY_STATE = 'ok'; return PUSH_PUBLIC_KEY; }
       PUSH_KEY_STATE = 'badkey:' + (clean ? clean.length + ' chars' : 'empty value');
       return '';
-    } catch(e){ PUSH_KEY_STATE = 'error:' + ((e && e.message) || ''); return ''; }
+    } catch(e){ PUSH_KEY_STATE = 'error:' + ((e && e.name) || ''); logClientError('push', e); return ''; }
   }
   const PUSH_WRITE = true;
   let list = [];
@@ -12935,7 +13017,7 @@ async function shareChatFile(id){
       try { localStorage.setItem(KEYMARK, key); } catch(e){}   /* remembered only after the row is written */
       try { if ($('#notifs').classList.contains('open')) renderList(); } catch(e){}
       return 'ok';
-    } catch(e){ window.__pushState = 'err'; window.__pushError = step + ': ' + ((e && e.name) || '') + ' ' + ((e && e.message) || ''); return window.__pushState; }
+    } catch(e){ window.__pushState = 'err'; window.__pushError = step + ': ' + ((e && e.name) || '') + ' ' + errRaw(e); logClientError('push', e); return window.__pushState; }
   }
   /* ONE SUBSCRIBE AT A TIME. The init path, the sign-in path and the auth-state event can all fire inside the
      same few milliseconds, and two concurrent runs each found no subscription and each made one: that is the
@@ -13037,7 +13119,7 @@ async function shareChatFile(id){
         return 'asked';
       }
       toast('مش قادر أعرض إشعار على الجهاز: ' + st);
-    } catch(e){ toast('مش قادر أعرض إشعار: ' + ((e && e.message) || '')); }
+    } catch(e){ toast('مش قادر أعرض إشعار' + errNote(e, 'app')); }
     renderList();
     return 'device-fail';
   }
@@ -13238,7 +13320,7 @@ async function shareChatFile(id){
   'use strict';
   const TYPE_L = { post:'بوست', story:'ستوري', reel:'ريل', report:'تقرير' };
   const DEC_L = { approved:'اتعتمد', changes:'مطلوب تعديل', rejected:'مرفوض' };
-  const S = { rows: null, err: '', loading: false, type: '', state: '', confirm: '', panel: {}, busy: {}, last: {}, only: null, notes: {}, moreTypes: false };
+  const S = { rows: null, err: '', loading: false, type: '', state: '', confirm: '', panel: {}, busy: {}, last: {}, only: null, notes: {}, moreTypes: false, pub: {}, pubOpen: '', pubUrl: {} };
   let seenSet = {}; try { seenSet = JSON.parse(localStorage.getItem('mj_seen_posts') || '{}') || {}; } catch(e){ seenSet = {}; }
   const root = () => document.getElementById('posts');
   const $p = sel => root().querySelector(sel);
@@ -13249,7 +13331,7 @@ async function shareChatFile(id){
     S.loading = true; S.err = ''; render();
     try {
       const r = await SB.from('v_post_cards').select('*').order('publish_date');
-      if (r.error) throw new Error(r.error.message || 'view unavailable');
+      if (r.error) throw srvErr(r.error, 'view unavailable');
       S.rows = Array.isArray(r.data) ? r.data : [];
     } catch(e){ S.err = (e && e.message) || 'مش قادر أقرا الكروت'; S.rows = null; }
     S.loading = false; render();
@@ -13303,10 +13385,38 @@ async function shareChatFile(id){
   }
   const isLate = r => { const d = deadlineOf(r); return !!d && d.left <= 0 && r.review_decision !== 'approved'; };
   function dateLabel(d){ return d ? String(d).split('-').reverse().join('/') : ''; }
+  /* ===== THE THREE CAPTIONS =====
+     hosting added `captions` to v_post_cards. It is an OBJECT keyed by platform, not a list:
+     { facebook:{text,hashtags}, instagram:{...}, tiktok:{...} }. A missing or empty column, or a column
+     that arrives as a list, falls back to the single caption the card has always shown, so a row without
+     the new column renders exactly as before instead of breaking. */
+  const CAP_PLATS = [['facebook','فيسبوك'],['instagram','إنستجرام'],['tiktok','تيك توك']];
+  function capTags(c){
+    const t = (c && c.hashtags);
+    if (Array.isArray(t)) return t.filter(Boolean).map(String);
+    if (typeof t === 'string') return t.split(/\s+/).filter(Boolean);
+    return [];
+  }
+  function capsOf(r){
+    const src = (r && r.captions) || null, out = [];
+    if (!src || typeof src !== 'object' || Array.isArray(src)) return out;
+    CAP_PLATS.forEach(function(p){
+      const c = src[p[0]];
+      if (!c || typeof c !== 'object') return;
+      const text = String(c.text || '').trim(), tags = capTags(c);
+      if (!text && !tags.length) return;
+      out.push({ k: p[0], l: p[1], text: text, tags: tags });
+    });
+    return out;
+  }
+  /* the whole caption in one string: the text, then its hashtags on their own line */
+  function capFull(c){ return [c.text, c.tags.join(' ')].filter(Boolean).join('\n\n'); }
   function missingLine(r){
     const m = [];
     if (!r.current_file_name) m.push('لسه مفيش تصميم' + (r.design_status ? ' (' + r.design_status + ')' : ''));
-    if (!r.caption) m.push('لسه مفيش كابشن');
+    /* the caption counts as there if the single one is there OR one of the three platform captions is:
+       the card must never print «لسه مفيش كابشن» on a row that carries three of them */
+    if (!r.caption && !capsOf(r).length) m.push('لسه مفيش كابشن');
     return m;
   }
 
@@ -13327,12 +13437,27 @@ async function shareChatFile(id){
     } else {
       h += '<div class="pc-img empty"><span>لسه مفيش تصميم</span></div>';
     }
-    /* the caption: his to edit */
-    h += '<label class="pc-lab">الكابشن</label>';
+    /* the captions: the three platform ones when the row carries them, his single editable one otherwise.
+       The count is read from the keys that actually carry text, so it cannot print a number the row does
+       not back. His own box stays available under the blocks, it is not taken away. */
+    const caps = capsOf(r);
+    h += '<label class="pc-lab">الكابشن' + (caps.length ? '<span class="pc-capn">' + caps.length + ' من ' + CAP_PLATS.length + '</span>' : '') + '</label>';
+    if (caps.length){
+      h += '<div class="pc-caps">';
+      caps.forEach(function(c){
+        h += '<div class="pc-cap1" data-plat="' + E(c.k) + '"><div class="pc-cap1h"><b>' + E(c.l) + '</b>' +
+             '<button class="pc-btn ghost sm" data-act="pc-capcopy" data-id="' + E(id) + '" data-plat="' + E(c.k) + '">انسخ</button></div>' +
+             '<p class="pc-cap1t">' + E(c.text) + '</p>' +
+             (c.tags.length ? '<div class="pc-ht">' + E(c.tags.join(' ')) + '</div>' : '') + '</div>';
+      });
+      h += '</div>';
+      h += '<details class="pc-capmy"><summary>كابشني أنا (النسخة الواحدة)</summary>';
+    }
     h += '<textarea class="pc-cap" rows="4" data-cap="' + E(id) + '" data-orig="' + E(r.caption || '') + '" ' +
          'placeholder="' + (r.caption ? '' : 'لسه مفيش كابشن') + '"' + (r.content_id ? '' : ' disabled') + '>' + E(r.caption || '') + '</textarea>';
     h += '<div class="pc-capbar hide" data-capbar="' + E(id) + '"><button class="pc-btn ghost" data-act="pc-capsave" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>احفظ كابشني</button>' +
          '<small>نسختك هي اللي بتتخزن</small></div>';
+    if (caps.length) h += '</details>';
     h += '<div class="pc-tags">' + (r.emojis && r.emojis.length ? '<div class="pc-em">' + r.emojis.map(E).join(' ') + '</div>' : '') +
          (r.hashtags && r.hashtags.length ? '<div class="pc-ht">' + r.hashtags.map(E).join(' ') + '</div>' : '') + '</div>';
     if (r.burned_headline || (r.burned_checklist && r.burned_checklist.length)){
@@ -13347,7 +13472,11 @@ async function shareChatFile(id){
       else if (dl.left <= 0) h += '<div class="pc-due late">فات ميعاد الاعتماد من ' + E(spanLabel(dl.left)) + ' — لازم يتعتمد قبل النشر بـ 48 ساعة (' + E(dateLabel(new Date(dl.due).toISOString().slice(0, 10))) + ')</div>';
       else h += '<div class="pc-due' + (dl.left < 24 * 3600000 ? ' soon' : '') + '">فاضل ' + E(spanLabel(dl.left)) + ' على ميعاد الاعتماد (' + E(dateLabel(new Date(dl.due).toISOString().slice(0, 10))) + ')</div>';
     }
-    if (miss.length) h += '<div class="pc-miss">' + miss.map(E).join(' · ') + ' — الاعتماد مقفول لحد ما الاتنين يكتملوا</div>';
+    if (miss.length) h += '<div class="pc-miss">' + miss.map(E).join(' · ') + (miss.length > 1 ? ' — الاعتماد مقفول لحد ما الاتنين يكتملوا' : ' — الاعتماد مقفول لحد ما يكتمل') + '</div>';
+    /* THE TWO SOURCES MUST AGREE. The card prints `miss` from the row's own fields, and the gate also reads
+       the view's is_complete. When the fields look complete and the flag says otherwise, say it out loud
+       instead of showing a card that looks ready with no reason why the button is missing. */
+    if (!miss.length && !r.is_complete) h += '<div class="pc-miss">مفيش نقص في التصميم ولا الكابشن على الكارت — بس راية الخطة (is_complete) لسه مقفولة، والبوابة بتقراها</div>';
     /* the last decision, and the one before it if he changed his mind */
     const lastDec = r.review_decision;
     const lp = S.last[id];
@@ -13363,6 +13492,26 @@ async function shareChatFile(id){
       '<button class="pc-btn ok' + (conf ? ' conf' : '') + '" data-act="pc-approve" data-id="' + E(id) + '"' + (canApprove ? '' : ' disabled') + '>' + (conf ? 'اضغط تاني للتأكيد' : 'اعتماد') + '</button>' +
       '<button class="pc-btn edit' + (pan && pan.mode === 'changes' ? ' on' : '') + '" data-act="pc-edit" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>تعديل</button>' +
       '<button class="pc-btn bad' + (pan && pan.mode === 'rejected' ? ' on' : '') + '" data-act="pc-reject" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>رفض</button></div>';
+    /* the approved card carries the one action that is left to take */
+    /* ONLY A CARD THAT SHOWS NOTHING MISSING GETS THE TAP. The gate reads the same `miss` list the card prints,
+       not only the view's is_complete flag: when the two disagreed, a card that said «لسه مفيش تصميم» offered
+       «ابعت للعميل» underneath it, and that is a post the client would receive empty. */
+    if (r.review_decision === 'approved' && r.is_complete && !miss.length){
+      h += '<div class="pc-act" style="margin-top:8px">' +
+        '<button class="pc-btn send" data-act="pc-send-client" data-id="' + E(id) + '">ابعت للعميل</button></div>';
+      /* HIS WORD ABOUT PUBLISHING, said as his word. Once stamped it is a line, never a second button. */
+      const pub = S.pub[id] || (r.published_at ? { at: r.published_at, url: r.published_url || '' } : null);
+      if (pub){
+        h += '<div class="pc-pub">قال إنه اتنشر في ' + E(dateLabel(String(pub.at).slice(0, 10))) +
+             (pub.url ? ' — <a href="' + E(pub.url) + '" target="_blank" rel="noopener">اللينك</a>' : '') + '</div>';
+      } else if (S.pubOpen === id){
+        h += '<div class="pc-pubbox"><input class="pc-pubin" data-pub-url="' + E(id) + '" placeholder="لينك البوست (اختياري)" value="' + E(S.pubUrl[id] || '') + '">' +
+             '<button class="pc-btn send" data-act="pc-published" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>سجّل إنه اتنشر</button>' +
+             '<small>ده بيسجل كلامك إنه نزل — المكتب مش بينشر ومش بيتحقق</small></div>';
+      } else {
+        h += '<div class="pc-act" style="margin-top:6px"><button class="pc-btn ghost" data-act="pc-pubask" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>قال إنه اتنشر</button></div>';
+      }
+    }
     h += notesHTML(id);
     if (S.notes[id] === undefined) { S.notes[id] = { state: 'loading', rows: [] }; setTimeout(() => { loadNotes(id); }, 0); }
     if (pan){
@@ -13498,7 +13647,7 @@ async function shareChatFile(id){
       if (r.client_id) q = q.eq('client_id', r.client_id);
       res = await q;
     } catch(e){ res = { error: { message: (e && e.message) || '' } }; }
-    if (!res || res.error){ S.notes[id] = { state: 'err', msg: (res && res.error && res.error.message) || '' }; render(); return; }
+    if (!res || res.error){ S.notes[id] = { state: 'err', msg: errText(res && res.error) }; render(); return; }
     const rows = (res.data || []).slice().sort((a, b) => String(noteWhen(a)).localeCompare(String(noteWhen(b))));
     S.notes[id] = { state: 'ok', rows: rows };
     render();
@@ -13598,9 +13747,9 @@ async function shareChatFile(id){
     try { r = await SB.rpc('review_delivery_v2', args); } catch(e){ r = { error: e }; }
     const missing = r && r.error && /does not exist|not find|404|PGRST202|42883/i.test(String(r.error.message || r.error.code || ''));
     if (!r || r.error){
-      if (!missing) throw new Error((r && r.error && r.error.message) || 'review failed');
+      if (!missing) throw srvErr(r && r.error, 'review failed');
       r = await SB.rpc('review_delivery', args);
-      if (r && r.error) throw new Error(r.error.message || 'review failed');
+      if (r && r.error) throw srvErr(r.error, 'review failed');
     }
     return (r && r.data) || {};
   }
@@ -13616,7 +13765,7 @@ async function shareChatFile(id){
       try {
         const res = await review(did, decision, note, p === 'design' ? 'design' : 'caption');
         done.push(p); if (!S.last[id] || S.last[id].decision !== decision || !done.length || done.length === 1) S.last[id] = { decision: decision, prev: prevOf(res) };   /* the first part's previous decision is the one worth showing */
-      } catch(e){ failed.push((p === 'design' ? 'الصورة' : 'الكلام') + ': ' + ((e && e.message) || '')); }
+      } catch(e){ failed.push((p === 'design' ? 'الصورة' : 'الكلام') + ': ' + errNote(e, 'app')); }
     }
     delete S.busy[id];
     if (!failed.length){ delete S.panel[id]; S.confirm = ''; }
@@ -13634,19 +13783,45 @@ async function shareChatFile(id){
     S.busy[id] = true;
     try {
       const cur = await SB.from('deliveries').select('id,data').eq('id', r.content_id).maybeSingle();
-      if (cur.error) throw new Error(cur.error.message || 'read failed');
+      if (cur.error) throw srvErr(cur.error, 'read failed');
       if (!cur.data) throw new Error('الصف مش موجود');
       const data = JSON.parse(JSON.stringify(cur.data.data || {}));
       data.copy = Object.assign({}, data.copy || {}, { caption: text, caption_flat: text.replace(/\s*\n\s*/g, ' ') });
       const up = await SB.from('deliveries').update({ data: data }).eq('id', r.content_id);
-      if (up.error) throw new Error(up.error.message || 'write failed');
+      if (up.error) throw srvErr(up.error, 'write failed');
       const back = await SB.from('v_post_cards').select('item_id,caption').eq('item_id', id).maybeSingle();
-      if (back.error) throw new Error(back.error.message || 'read-back failed');
+      if (back.error) throw srvErr(back.error, 'read-back failed');
       if (!back.data || String(back.data.caption || '').trim() !== text) throw new Error('اتكتب بس الـ view لسه بيرجّع نسخة تانية');
       toast('الكابشن اتخزن');
-    } catch(e){ toast('الكابشن متخزنش — ' + ((e && e.message) || '')); }
+    } catch(e){ toast('الكابشن متخزنش' + errNote(e, 'app')); }
     delete S.busy[id];
     await load();
+  }
+
+  /* ===== «قال إنه اتنشر» =====
+     The office does not publish, so the app has no publish event of its own. This records HIS WORD, not a
+     verification, and every string around it says so. It is stamped on every delivery row of the item
+     (design and content) so a published post's design row never reads as unpublished, and the write is
+     read back before the card claims it landed. */
+  async function markPublished(id, url){
+    const r = rowOf(id); if (!r || S.busy[id]) return;
+    const rows = [r.design_id, r.content_id].filter(Boolean);
+    if (!rows.length){ toast('مفيش صف تسليم للبند ده — مفيش مكان يتسجل فيه'); return; }
+    const link = String(url || '').trim(), at = new Date().toISOString();
+    S.busy[id] = true; render();
+    try {
+      for (let i = 0; i < rows.length; i++){
+        const up = await SB.from('deliveries').update({ published_at: at, published_url: link || null }).eq('id', rows[i]);
+        if (up.error) throw up.error;
+      }
+      const back = await SB.from('deliveries').select('id,published_at,published_url').eq('id', rows[0]).maybeSingle();
+      if (back.error) throw back.error;
+      if (!back.data || !back.data.published_at) throw new Error('اتكتب بس الصف مش راجّع التاريخ — مش هقول إنه اتسجل');
+      S.pub[id] = { at: back.data.published_at, url: back.data.published_url || '' };
+      S.pubOpen = ''; delete S.pubUrl[id];
+      toast('اتسجل إنه اتنشر — ده كلامك، مش تأكيد من المكتب');
+    } catch(e){ toast('مانتسجلش' + errNote(e, 'published')); }
+    delete S.busy[id]; render();
   }
 
   function onClick(e){
@@ -13656,6 +13831,28 @@ async function shareChatFile(id){
     if (act === 'pc-state'){ const v = b.getAttribute('data-v'); S.state = S.state === v ? '' : v; return render(); }
     if (act === 'pc-reload') return load();
     if (act === 'pc-only'){ const k = b.getAttribute('data-kind'); S.only = k ? alerts()[k] : null; if (k){ S.type = ''; S.state = ''; } render(); const bd = $p('#pc-body'); if (bd) bd.scrollTop = 0; return; }
+    if (act === 'pc-pubask'){ S.pubOpen = id; render(); const inp = root().querySelector('[data-pub-url="' + id + '"]'); if (inp) inp.focus(); return; }
+    if (act === 'pc-published'){
+      const inp = root().querySelector('[data-pub-url="' + id + '"]');
+      const url = ((inp && inp.value) || '').trim();
+      S.pubUrl[id] = url;
+      return markPublished(id, url);
+    }
+    if (act === 'pc-capcopy'){
+      const r = rowOf(id); if (!r) return;
+      const want = b.getAttribute('data-plat');
+      const c = capsOf(r).filter(function(x){ return x.k === want; })[0];
+      if (!c) return toast('مفيش كابشن للمنصة دي');
+      const txt = capFull(c);
+      b.disabled = true;
+      (async function(){
+        let ok = false;
+        try { if (navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(txt); ok = true; } } catch(e){}
+        b.disabled = false;
+        toast(ok ? ('كابشن ' + c.l + ' اتنسخ كامل مع الهاشتاجات') : 'النسخ محتاج إذن — الكابشن ظاهر، انسخه بإيدك');
+      })();
+      return;
+    }
     if (act === 'pc-approve'){
       const r = rowOf(id); if (!r || !r.is_complete) return;
       const t = root().querySelector('[data-cap="' + id + '"]');
@@ -13687,6 +13884,16 @@ async function shareChatFile(id){
       return;
     }
     if (act === 'pc-ref-open'){ refFull(ev.target.getAttribute('data-path') || ''); return; }
+    if (act === 'pc-send-client'){
+      /* onClick is not async, so the record is started here and the button state follows the answer */
+      const id = b.dataset.id;
+      b.disabled = true;
+      deliveryMarkSent(id, '').then(function(ok){
+        if (!ok){ b.disabled = false; return; }
+        load().then(function(){ render(); }, function(){ render(); });
+      }, function(){ b.disabled = false; });
+      return;
+    }
     if (act === 'pc-send'){
       const p = S.panel[id]; if (!p) return;
       const t = root().querySelector('[data-note="' + id + '"]'); const note = ((t && t.value) || '').trim(); p.note = note;
@@ -13729,10 +13936,10 @@ async function shareChatFile(id){
     return item;
   }
   window.__pcGoto = gotoRef;
-  window.openPosts = function(){
-    if (window.__V5 && typeof window.__V5.go === 'function'){ window.__V5.go('report:posts'); return; }
-    open();
-  };
+  /* THE TAB OPENS THE CARDS. It was routed to the v5 report, which is a list of numbers — so the screen with
+     موافق / تعديل / رفض was unreachable from every door he has (the nav, the bell, openPosts). The report is
+     still one call away for anyone who wants it; the tab goes where the decision is made. */
+  window.openPosts = function(){ open(); };
   window.closePosts = function(){ layerClose(root(), 'posts'); setNav('office'); };
 
   function init(){
@@ -13763,11 +13970,7 @@ async function shareChatFile(id){
     });
     document.getElementById('pc-close').addEventListener('click', window.closePosts);
     const nb = document.querySelector('#bottomnav [data-nav="posts"]');
-    /* the old posts list is retired: this tab now opens the v5 deliveries screen, so there is one card in the app */
-    if (nb) nb.addEventListener('click', function(ev){
-      if (window.__V5 && typeof window.__V5.go === 'function'){ ev.preventDefault(); window.__V5.go('report:posts'); }
-      else open();
-    });
+    if (nb) nb.addEventListener('click', function(ev){ ev.preventDefault(); open(); });
     /* test and measurement hooks: they read, they never write */
     window.__pc = function(){ const g = groups(); return { total: (S.rows || []).length, shown: g.shown.length, typeTotal: g.typeTotal, typeCount: g.typeCount,
       complete: g.complete, missing: g.missing, drawn: root().querySelectorAll('.pc-card').length, bad: document.body.getAttribute('data-pc-count-bad') || '', err: S.err }; };
@@ -14100,7 +14303,7 @@ function recStop(cancel){
       const p = convoPeer() || opsManager();
       const ftv = (cvProj && cvProj !== '__general') ? cvProj : null;
       if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { dur: dur, transcript: REC_TX || '', kind: 'voice' } });
-    } catch(e){ toast('التسجيل مابعتش — ' + ((e && e.message) || '')); }
+    } catch(e){ toast('التسجيل مابعتش' + errNote(e, 'app')); }
     finally { REC_BUSY = false; REC_CH = []; }
   };
 }
@@ -14892,7 +15095,7 @@ const PERM = {
     const status = yes ? 'approved' : 'denied';
     const { error } = await SB.from('approvals').update({ status:status, decided_at:new Date().toISOString(),
       decided_by:(ME() || {}).name || '' }).eq('id', approvalId);
-    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    if (error){ toast('مش قادر أحفظ' + errNote(error, 'query')); return false; }
     a.status = status;
     PERM.logIt(a.employee_id, a.action, a.permission, yes ? 'approved' : 'denied_by_owner', { approvalId:a.id, target:a.target });
     return true;
@@ -14903,7 +15106,7 @@ const PERM = {
     if (key === 'approve.as_user' && on) cur[key] = true;
     const row = { employee_id:empId, perms:cur, updated_at:new Date().toISOString(), updated_by:(ME() || {}).name || '' };
     const { error } = await SB.from('employee_permissions').upsert(row, { onConflict:'employee_id' });
-    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    if (error){ toast('مش قادر أحفظ' + errNote(error, 'query')); return false; }
     DB.perm.rows[empId] = { perms:cur, updated_at:row.updated_at, updated_by:row.updated_by };
     return true;
   },
@@ -14914,7 +15117,7 @@ const PERM = {
     if (ch.employee_id && ch.employee_id !== empId){ toast('الرقم ده مربوط بـ ' + ((P(ch.employee_id) || {}).name || 'حد تاني')); return false; }
     const { error } = await SB.from('channel_accounts').update({ employee_id: empId, status:'bound',
       updated_at:new Date().toISOString() }).eq('id', channelId);
-    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    if (error){ toast('مش قادر أحفظ' + errNote(error, 'query')); return false; }
     ch.employee_id = empId; ch.status = 'bound';
     return true;
   },
@@ -14924,7 +15127,7 @@ const PERM = {
     if (!ch) return false;
     const { error } = await SB.from('channel_accounts').update({ employee_id:null, status:'free',
       updated_at:new Date().toISOString() }).eq('id', channelId);
-    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    if (error){ toast('مش قادر أحفظ' + errNote(error, 'query')); return false; }
     ch.employee_id = null; ch.status = 'free';
     return true;
   },
@@ -14938,7 +15141,7 @@ const PERM = {
     const row = { id: uid('ch'), kind: kind, address: addr, label: label || '', employee_id:null, status:'free',
       daily_cap: 0, window_from:'10:00', window_to:'18:00' };
     const { error } = await SB.from('channel_accounts').insert(row);
-    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    if (error){ toast('مش قادر أحفظ' + errNote(error, 'query')); return false; }
     DB.perm.channels.push(row);
     return true;
   },
@@ -14947,7 +15150,7 @@ const PERM = {
     const row = { id: uid('sg'), employee_id:empId, action:key, scope:{ channel_id: channelId || null },
       granted_by:(ME() || {}).name || '' };
     const { error } = await SB.from('standing_grants').insert(row);
-    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    if (error){ toast('مش قادر أحفظ' + errNote(error, 'query')); return false; }
     if (!DB.perm.grants) DB.perm.grants = [];
     DB.perm.grants.push(row);
     return true;
@@ -14955,7 +15158,7 @@ const PERM = {
   revokeStanding: async function(grantId){
     if (!isSuper()) return false;
     const { error } = await SB.from('standing_grants').update({ revoked_at:new Date().toISOString() }).eq('id', grantId);
-    if (error){ toast('مش قادر أحفظ — ' + error.message); return false; }
+    if (error){ toast('مش قادر أحفظ' + errNote(error, 'query')); return false; }
     const g = (DB.perm.grants || []).find(function(x){ return x.id === grantId; });
     if (g) g.revoked_at = new Date().toISOString();
     return true;
@@ -15271,7 +15474,7 @@ window.__app = {
 #pc-count{font-size:11px;color:var(--mut)}
 #pc-close{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:#fff;font-size:16px}
 #pc-alerts{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 0;align-items:center} #pc-alerts:empty{display:none}
-.pc-al-h{width:100%;font-size:11px;color:var(--mut)} .pc-al{min-height:40px;border-radius:999px;border:1px solid rgba(240,162,58,.5);background:rgba(240,162,58,.12);color:#fff;font-size:12px;font-weight:700;padding:6px 12px} .pc-al.late{border-color:rgba(226,86,74,.7);background:rgba(226,86,74,.18)} .pc-al.on{border-color:var(--gold);background:var(--goldsoft)} .pc-al i{font-style:normal;opacity:.8;margin-inline-start:6px}
+.pc-al-h{width:100%;font-size:11px;color:var(--mut)} .pc-al{min-height:40px;max-width:100%;box-sizing:border-box;white-space:normal;text-align:start;line-height:1.45;border-radius:18px;border:1px solid rgba(240,162,58,.5);background:rgba(240,162,58,.12);color:#fff;font-size:12px;font-weight:700;padding:8px 12px} .pc-al.late{border-color:rgba(226,86,74,.7);background:rgba(226,86,74,.18)} .pc-al.on{border-color:var(--gold);background:var(--goldsoft)} .pc-al i{font-style:normal;opacity:.8;margin-inline-start:6px}
 #pc-chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 6px}
 #pc-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 12px calc(env(safe-area-inset-bottom,0px) + 28px)}
 .pc-chip{flex:0 0 auto;min-height:40px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:999px;color:#c6d6e8;font-size:12.5px;padding:6px 13px;font-weight:700}
@@ -15293,6 +15496,20 @@ window.__app = {
 .pc-capbar small{font-size:10.5px;color:var(--warn)}
 .pc-capbar.hide,.pc-capbar .hide{display:none}
 .pc-tags{margin-top:8px;font-size:13px;line-height:1.8}
+.pc-pub{margin-top:8px;font-size:12.5px;color:#2fbf71;background:rgba(47,191,113,.10);border:1px solid rgba(47,191,113,.35);border-radius:10px;padding:7px 10px}
+.pc-pub a{color:#7fb6f0}
+.pc-pubbox{margin-top:8px;border:1px solid rgba(230,182,76,.35);border-radius:12px;padding:9px;background:rgba(230,182,76,.06)}
+.pc-pubin{width:100%;box-sizing:border-box;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.16);border-radius:10px;color:#fff;font-size:14px;padding:8px 10px;margin-bottom:7px;direction:ltr;text-align:left}
+.pc-pubbox small{display:block;margin-top:6px;font-size:11px;color:#93a8c4}
+.pc-capn{margin-right:8px;font-size:11px;color:#e6b64c;border:1px solid rgba(230,182,76,.45);border-radius:9px;padding:1px 7px;font-weight:700}
+.pc-caps{margin:2px 0 8px}
+.pc-cap1{border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px 10px;margin-bottom:7px;background:rgba(255,255,255,.04)}
+.pc-cap1h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+.pc-cap1h b{font-size:12.5px;color:#e6b64c}
+.pc-cap1t{margin:0;font-size:13.5px;line-height:1.85;white-space:pre-wrap;word-break:break-word}
+.pc-capmy{margin-top:6px}
+.pc-capmy summary{font-size:12px;color:#93a8c4;cursor:pointer;padding:4px 0}
+.pc-btn.sm{padding:4px 10px;font-size:12px;min-height:0}
 .pc-ht{color:#7fb6f0;direction:ltr;text-align:right;word-break:break-word}
 .pc-burn{margin-top:8px;font-size:12px;color:var(--mut2)} .pc-burn summary{min-height:36px;display:flex;align-items:center}
 .pc-miss{margin-top:8px;font-size:11.5px;color:var(--warn)}
@@ -15528,6 +15745,21 @@ const castLoad = (function(){
      numbers are now computed here, on every tick, from RIG itself. The line ends when the cast has
      actually placed somebody — not when a pass happens to finish — and the count is the cast's own
      tally, so it cannot be stale or missing. */
+  /* THE LINE NEVER DRAWS OVER A PANEL. The line is pinned near the top of the screen, and a panel that
+     opens there (the posts panel, whose alerts bar starts at y 63 and runs past the line's own top edge)
+     owns that band: the gold box used to land across the alerts chips and the filter strip under them.
+     No top position is safe, because the panel fills the screen, so while one of the app's panels is
+     open the line is not drawn at all. It is not lost: the visibility is re-decided four times a second,
+     so it comes back as soon as the panel closes, and the login screen and the office scene still show
+     it exactly as before. */
+  const covered = function(){ try {
+      const sels = ['#posts','#convo','#leads','#notifs','#training','#pdfview','#drawer','#sheet','.modal'];
+      for (let i = 0; i < sels.length; i++){
+        const n = document.querySelector(sels[i]);
+        if (!n) continue;
+        if (n.classList.contains('open') && getComputedStyle(n).display !== 'none') return true;
+      }
+    } catch(e){} return false; };
   const paint = function(){ try { if (done) return; mount(); if (!el) return;
       const R = (typeof window.__cast === 'object' && window.__cast) ? window.__cast : null;
       const placed = R ? (R.placed ? R.placed.length : 0) : 0;
@@ -15548,6 +15780,7 @@ const castLoad = (function(){
         : (msg === 'slow')
           ? 'بنجهّز المكتب… لسه بيحمّل، النت بطيء شوية.'
           : (onLock ? 'بنجهّز المكتب…' : ('بنجهّز المكتب… ' + step));
+      if (covered()){ el.style.display = 'none'; return; }
       el.style.display = 'block'; } catch(e){} };
   const set = function(t){ if (t === 'slow' || t === 'fail') msg = t; paint(); if (!done && !timer){ timer = setInterval(paint, 400); } };
   const end = function(){ try { done = true; if (timer){ clearInterval(timer); timer = null; }

@@ -296,9 +296,11 @@
     return out.sort((a, b) => a.left - b.left);
   }
 
+  /* a task is open when it is neither finished nor cancelled (same rule as the app's isOpen) */
+  const openT = t => !!t && t.status !== 'done' && t.status !== 'canceled';
   /* ---------------- late work ---------------- */
   function late(c) {
-    const open = c.tasks.filter(t => t.status !== 'done');
+    const open = c.tasks.filter(openT);
     const withDue = open.filter(t => dOnly(t.due));
     const lateTasks = withDue
       .filter(t => dOnly(t.due) < c.today)
@@ -470,13 +472,13 @@
   function departments(c) {
     /* one rule for the late number everywhere: if the due dates do not cover half the
        open tasks, no screen gets to print a confident late count. */
-    const openAll = c.tasks.filter(t => t.status !== 'done');
+    const openAll = c.tasks.filter(openT);
     const dueAll = openAll.filter(t => dOnly(t.due));
     const canCountLate = openAll.length ? (dueAll.length / openAll.length) >= 0.5 : true;
     return c.depts.map(d => {
       /* employees.department_id = departments.id, the same key space: direct equality, no translation */
       const seats = c.people.filter(p => (p.department_id || p._dept || c.deptOf[p.id] || '') === d.id);
-      const open = c.tasks.filter(t => t.status !== 'done' && seats.some(s => s.id === t.person));
+      const open = c.tasks.filter(t => openT(t) && seats.some(s => s.id === t.person));
       const lateN = open.filter(t => dOnly(t.due) && dOnly(t.due) < c.today).length;
       const reps = reportsOf(d.id);
       const ids = seats.map(s => s.id);
@@ -487,13 +489,13 @@
       const anyDone = c.tasks.some(t => t.done_at || t.closed_at);
       const doneToday = anyDone ? mine.filter(t => t.status === 'done' &&
         dayInCairo(t.done_at || t.closed_at || '') === c.today).length : null;
-      const dueToday = mine.filter(t => t.status !== 'done' && dOnly(t.due) === c.today).length;
+      const dueToday = mine.filter(t => openT(t) && dOnly(t.due) === c.today).length;
       return {
         id: d.id, name: d.name, manager: d.manager || null, hasRow: d.hasRow !== false,
         seats, seated: seats.filter(s => s.deskId).length, open: open.length, late: canCountLate ? lateN : null, lateCounted: canCountLate,
         today: { done: doneToday, due: dueToday, late: canCountLate ? lateN : null, doneCounted: anyDone },
         current: seats.map(s => {
-          const t = mine.filter(x => x.status !== 'done' && x.person === s.id)[0];
+          const t = mine.filter(x => openT(x) && x.person === s.id)[0];
           return { personId: s.id, title: t ? String(t.title || '') : '' };
         }),
         reports: reps,

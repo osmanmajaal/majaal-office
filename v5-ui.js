@@ -234,7 +234,7 @@
     out += '<div class="v5-sec">الفريق<span class="ln"></span><span class="n">' + d.seats.length + '</span></div>';
     out += '<div class="v5-card"><div class="v5-seats">' + (d.seats.map(p => {
       const cur = (d.current || []).find(x => x.personId === p.id) || {};
-      const open = c.tasks.filter(t => t.status !== 'done' && t.person === p.id).length;
+      const open = c.tasks.filter(t => t && t.status !== 'done' && t.status !== 'canceled' && t.person === p.id).length;
       const w = h.waiting.list.find(x => x.personId === p.id);
       return seatHTML(p.id, avatarHTML(p) +
         '<span class="nm"><b>' + esc(p.name) + '</b><span>' + (cur.title ? esc(cur.title) : (open ? open + ' شغل مفتوح' : 'مفيش شغل مفتوح')) + '</span></span>' +
