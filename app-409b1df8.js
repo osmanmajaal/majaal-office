@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-2350-v6cast197';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-2100-v6cast198';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -626,6 +626,7 @@ async function loadShell(){
 /* ---------- v5 shell: the new IA and screens. Additive: it mounts into its own #v5 root
    and reads DB, so nothing else in the app changes shape. ---------- */
 let V5_CARDS = [];
+let V5_ROUTE = 'scene';
 async function v5LoadCards(){
   try { const r = await SB.from('v_post_cards').select('*'); V5_CARDS = (r && !r.error && r.data) ? r.data : []; }
   catch(e){ V5_CARDS = []; }
@@ -670,7 +671,7 @@ async function v5Boot(){
           return { ok: true, rows: (r && r.data) || [] };
         } catch(e){ return { ok: false, msg: (e && e.message) || '' }; }
       },
-      onRoute: function(r){ document.body.classList.toggle('v5-panel', r !== 'scene'); }
+      onRoute: function(r){ V5_ROUTE = String(r || 'scene'); document.body.classList.toggle('v5-panel', r !== 'scene'); }
     });
   } catch(e){ console.warn('[v5] mount', e); }
 }
@@ -4799,6 +4800,7 @@ $('#sh-tabs').addEventListener('click', e => {
   const p = P(selectedId); if (p) renderSheet(p);
 });
 $('#sh-close').addEventListener('click', closeSheet);
+$('#sheet-back').addEventListener('click', closeSheet);
 $('#sh-edit').addEventListener('click', () => {
   const nm = $('#sh-name'); nm.hidden = false; $('#sh-nmtext').hidden = true; nm.focus(); nm.select();
 });
@@ -7991,12 +7993,82 @@ async function afterAuth(){
   try { document.body.setAttribute('data-boot', 'ready'); } catch(e){}
   return true;
 }
+/* ===== COMING BACK IS NOT A RESTART (main, 20:40) =====
+   A phone that goes to the home screen and comes back should find the office where it left it, not a fresh boot.
+   iOS may kill the page anyway; this is what makes the return free when it does not, and cheap when it does. The
+   state lives in sessionStorage on purpose: a tab that closes forgets, and a new day starts on the floor. */
+const ST_KEY = 'mjScreenState';
+const ST_TTL = 6 * 60 * 60 * 1000;   /* six hours: overnight starts fresh */
+/* NOTHING IS SAVED UNTIL THE RESTORE HAS HAD ITS TURN. The five-second beat below used to write an empty screen
+   over a good record while a slow boot was still loading, and the return then found nothing to come back to. */
+let ST_READY = false;
+function stTop(id){ const e = document.getElementById(id); return e ? Math.round(e.scrollTop || 0) : 0; }
+function saveScreenState(){
+  try {
+    if (!ST_READY) return;                                        /* the record is not ours to overwrite yet */
+    if (/[?&]v6=1/.test(location.search)) return;                 /* a screenshot fixture owns its own screen */
+    const st = { v: 1, t: Date.now(), scroll: {} };
+    const cv = $('#convo');
+    if (cv && cv.classList.contains('open')) st.convo = { person: String(cvPerson || ''), ws: String(cvWS || ''), proj: String(cvProj || '') };
+    const sh = $('#sheet');
+    if (sh && sh.classList.contains('open')) st.sheet = { id: String(selectedId || ''), tab: String(shTab || 'tasks') };
+    const dr = $('#drawer');
+    if (dr && dr.classList.contains('open')) st.drawer = { tab: String(drTab || 'menu') };
+    const ld = $('#leads');
+    if (ld && ld.classList.contains('open')) st.leads = true;
+    if (V5_ROUTE && V5_ROUTE !== 'scene') st.v5 = V5_ROUTE;
+    st.scroll.cv = stTop('cv-thread');
+    st.scroll.ld = stTop('ld-list');
+    st.scroll.dr = stTop('dr-body');
+    const vs = document.querySelector('#v5 .v5-scr'); st.scroll.v5 = vs ? Math.round(vs.scrollTop || 0) : 0;
+    sessionStorage.setItem(ST_KEY, JSON.stringify(st));
+  } catch(e){}
+}
+function restoreScreenState(){
+  try {
+    if (Q.get('open')) return;                                     /* a notification deep link picks the screen */
+    if (/[?&]v6=1/.test(location.search)) return;
+    const raw = sessionStorage.getItem(ST_KEY); if (!raw) return;
+    const st = JSON.parse(raw);
+    if (!st || st.v !== 1 || !st.t || (Date.now() - st.t) > ST_TTL){ sessionStorage.removeItem(ST_KEY); return; }
+    window.__stRestored = { v5: st.v5 || '', convo: st.convo ? st.convo.person : '', sheet: st.sheet ? st.sheet.id : '', drawer: st.drawer ? st.drawer.tab : '', scroll: st.scroll || {}, ageMs: Date.now() - st.t };
+    /* the screen first, then the things that sit on top of it */
+    if (st.v5 && window.__V5 && typeof window.__V5.go === 'function'){ try { window.__V5.go(st.v5); } catch(e){} }
+    if (st.leads){ try { openLeads(); } catch(e){} }
+    /* THE BOOT CAN OPEN A PANEL BY ITSELF (a sales account lands on الليدز), and الليدز sits above the chat, so a
+       restored chat behind it would be invisible. What he left on is what he comes back to. */
+    else if (st.convo || st.v5){ try { const ld = $('#leads'); if (ld && ld.classList.contains('open')) closeLeads(); } catch(e){} }
+    if (st.drawer){ try { openDrawer(st.drawer.tab); } catch(e){} }
+    if (st.convo && st.convo.person){ try { if (st.convo.ws) cvWS = st.convo.ws; openConvo(st.convo.person); } catch(e){} }
+    if (st.sheet && st.sheet.id && P(st.sheet.id)){ try { selectPerson(st.sheet.id, false); shTab = st.sheet.tab || 'tasks'; renderSheet(P(st.sheet.id)); } catch(e){} }
+    /* the scroll goes back after the layer has drawn, and again after late images have grown */
+    const put = function(){
+      try {
+        const sc = st.scroll || {};
+        const cv = document.getElementById('cv-thread'); if (cv && sc.cv) cv.scrollTop = sc.cv;
+        const ld = document.getElementById('ld-list'); if (ld && sc.ld) ld.scrollTop = sc.ld;
+        const dr = document.getElementById('dr-body'); if (dr && sc.dr) dr.scrollTop = sc.dr;
+        const vs = document.querySelector('#v5 .v5-scr'); if (vs && sc.v5) vs.scrollTop = sc.v5;
+      } catch(e){}
+    };
+    put(); requestAnimationFrame(put); setTimeout(put, 160); setTimeout(put, 700);
+  } catch(e){}
+  finally { ST_READY = true; }   /* from here on the beat may record what he is looking at */
+}
+/* saved when he leaves, and on a slow beat while he stays: a page killed without a pagehide still has a record */
+try {
+  document.addEventListener('visibilitychange', function(){ if (document.hidden) saveScreenState(); });
+  window.addEventListener('pagehide', saveScreenState);
+  setInterval(function(){ if (!document.hidden && CURRENT) saveScreenState(); }, 5000);
+} catch(e){}
+
 function afterLogin(){
   try { liveStart(); } catch(e){}
   const u = ME();
   toast(u ? ('أهلاً ' + String(u.name || '').split(' ')[0]) : 'أهلاً');
   placeAll(); refreshDeliveryRoom(); renderDrawer();
   if ($('#sheet').classList.contains('open') && selectedId) renderSheet(P(selectedId));
+  try { restoreScreenState(); } catch(e){}
 }
 
 if ($('#lk-go')) $('#lk-go').addEventListener('click', lkTry);
@@ -8100,6 +8172,15 @@ function updHide(){
   const el = document.getElementById('upd-bar');
   if (el) el.remove();
 }
+/* THE ONLY UPDATE NAVIGATION IN THE APP, and it runs from his tap. A changed query is a different URL, so the
+   browser cannot answer it from the entry for the old page. */
+function updGo(srv){
+  try {
+    const u = new URL(location.href);
+    u.searchParams.set('b', String(srv || Date.now()));
+    location.replace(u.toString());
+  } catch(e){ try { location.reload(); } catch(e2){} }
+}
 function updBar(srv){
   try {
     let el = document.getElementById('upd-bar');
@@ -8107,10 +8188,13 @@ function updBar(srv){
       el = document.createElement('div');
       el.id = 'upd-bar';
       el.setAttribute('role', 'status');
-      el.innerHTML = '<span class="upd-t">في تحديث جاهز — اقفل الصفحة وافتحها تاني وده هيوصلك.</span>' +
+      el.innerHTML = '<span class="upd-t">فيه نسخة جديدة — اضغط للتحديث.</span>' +
+                     '<button type="button" class="upd-go">تحديث</button>' +
                      '<button type="button" class="upd-x" aria-label="إغلاق">✕</button>';
       const x = el.querySelector('.upd-x');
       if (x) x.addEventListener('click', function(){ updRemember(srv); updHide(); });
+      const g = el.querySelector('.upd-go');
+      if (g) g.addEventListener('click', function(){ updGo(srv); });
       (document.body || document.documentElement).appendChild(el);
     }
     el.setAttribute('data-for', String(srv || ''));
@@ -8138,12 +8222,11 @@ async function healWorkerOnce(srv){
     try { localStorage.setItem(key, String(Date.now())); } catch(e){ return false; }
     try { const ks = await caches.keys(); await Promise.all(ks.map(function(k){ return caches.delete(k); })); } catch(e){}
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(function(r){ return r.unregister(); })); } catch(e){}
-    /* NOT location.reload(). index.html is served with max-age=600, so a plain reload can be answered from the
-       browser's own cache — the page comes back old AND the mark is spent. A changed query is a different URL
-       and cannot be answered from the entry for the old one. */
-    try { location.replace(location.pathname + '?b=' + Date.now()); }
-    catch(e){ location.reload(); }
-    return true;
+    /* NO NAVIGATION HERE, EVER. This used to reload with a changed query to shake off an old worker, and it ran
+       from the build check that fires when he comes back from the background — so every return could restart the
+       app under him. The ground is cleared (caches + worker) and the bar is left for him to press; the next load
+       he starts, or the bar he taps, is what picks the new build up. */
+    return false;
   } catch(e){ return false; }
 }
 /* ===== A NEW BUILD CLEARS THE GROUND ONCE =====
@@ -8160,11 +8243,9 @@ async function buildResetOnce(){
     try { localStorage.setItem(KEY, BUILD); } catch(e){ return false; }    /* the mark first, always */
     try { const ks = await caches.keys(); await Promise.all(ks.map(function(k){ return caches.delete(k); })); } catch(e){}
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(function(r){ return r.unregister(); })); } catch(e){}
-    /* keep any query he arrived with (a lead link, a notification) and add the build as a changed parameter */
-    try {
-      const u = new URL(location.href); u.searchParams.set('b', BUILD);
-      location.replace(u.toString());
-    } catch(e){ try { location.replace(location.pathname + '?b=' + encodeURIComponent(BUILD)); } catch(e2){ location.reload(); } }
+    /* NO RELOAD. A new build on this device used to replace the page on the spot; he asked for the opposite —
+       "it was already running, don't start it over" — so the caches and the worker are cleared here and the
+       update bar carries the new build. The page he is on keeps running until he taps it. */
     return true;
   } catch(e){ return false; }
 }
@@ -15304,7 +15385,10 @@ $('#cv-in').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shift
   const b = e.target.closest('[data-act="person"]'); if (!b) return;
   closeConvo(); selectPerson(b.dataset.id, true);
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeSheet(); closeDrawer(); } });
+/* Esc closes whatever is on top, the same way the phone's back button does: the sheet, then the
+   chat, then the drawer. It used to close only the sheet and the drawer, so a chat panel opened
+   from a v5 screen had no key to leave it. */
+document.addEventListener('keydown', e => { if (e.key === 'Escape'){ if (!closeTopLayer()){ closeSheet(); closeDrawer(); } } });
 /* THE PRESET IS A FRAME FOR A SCREEN, AND THE SCREEN CAN CHANGE UNDER IT. Rotating to landscape
    resized the renderer and switched the fov to 50, but never re-applied the camera, so 915×412 kept
    the portrait framing — radius 12.4, phi 1.21 — squeezed into a 412 px tall screen with a third of the

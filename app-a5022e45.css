@@ -68,6 +68,10 @@ body.v5-panel #cast-load{display:none !important}
   border-radius:22px 22px 0 0;box-shadow:0 -16px 44px rgba(0,0,0,.5);
   transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
 #sheet.open{transform:translateY(0)}
+/* the sheet's own backdrop: the tap that closes it. z 59 sits under the sheet (60) and over every
+   other layer, so a tap outside the sheet closes the sheet, not the chat or the drawer behind it. */
+#sheet-back{position:fixed;inset:0;z-index:59;background:rgba(3,7,12,.42);display:none;-webkit-tap-highlight-color:transparent}
+body.sheet-open #sheet-back{display:block}
 .sh-grip{width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.20);margin:8px auto 2px;flex:0 0 auto}
 .sh-top{display:flex;align-items:center;gap:10px;padding:6px 13px 8px;flex:0 0 auto}
 .sh-hero{display:flex;align-items:flex-start;gap:12px;padding:4px 13px 10px;flex:0 0 auto}
@@ -997,6 +1001,7 @@ body.v5-panel #cast-load{display:none !important}
 #upd-bar{position:fixed;left:8px;right:8px;top:8px;z-index:2147483000;display:flex;align-items:center;gap:8px;background:#1c2430;color:#f2f5f8;border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:9px 11px;font:600 12.5px/1.35 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);direction:rtl}
 #upd-bar .upd-t{flex:1}
 #upd-bar .upd-x{background:transparent;border:0;color:#9fb0c3;font-size:14px;padding:2px 4px;cursor:pointer}
+#upd-bar .upd-go{background:#e6b64c;border:0;color:#20160a;font:inherit;font-size:12.5px;font-weight:800;border-radius:9px;padding:7px 12px;cursor:pointer}
 
 .cv-q-w{display:flex;align-items:center;gap:6px;margin:2px 0 8px}
 .cv-q-w input{flex:1;min-width:0;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:10px;color:#eaf1f9;font:600 12.5px system-ui,Tahoma,sans-serif;padding:9px 11px;direction:rtl}
