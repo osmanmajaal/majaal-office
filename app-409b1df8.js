@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1600-v6cast175';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1600-v6cast176';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12494,12 +12494,21 @@ async function uploadBatch(files, p, taskId){
       const i = idx++;
       const f = payload[i];
       try {
-        const path = uid0 + '/' + Date.now() + '-' + safeName(f.name || ('file-' + i));
+        /* UNIQUE PER FILE, NOT PER MILLISECOND. Three workers starting together shared a Date.now() value, so
+           two files with the same name in the same tick asked for the same path and the second was refused as a
+           duplicate. The index and a random suffix make every path its own. */
+        const path = uid0 + '/' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 8) + '-' + safeName(f.name || ('file-' + i));
         const up = await SB.storage.from(CHAT_BUCKET).upload(path, f, { contentType: f.type || 'application/octet-stream' });
         if (up && up.error) throw srvErr(up.error, 'upload failed');
         got.push({ path: path, name: f.name || '', mime: f.type || '', size: f.size || 0, state: 'ok' });
         if (got.length % 5 === 0 || got.length + failed.length === payload.length) await save(false);
-      } catch(e){ failed.push(f.name || ('ملف ' + (i + 1))); failedFiles.push(f); }
+      } catch(e){
+        /* THE REASON TRAVELS WITH THE NAME. A list of names says «fifty-two failed» and nothing about why;
+           the row now carries the server's own words for each file, so the next report is a diagnosis. */
+        const why = String((e && (e.message || e.details || e.hint)) || e || 'خطأ غير معروف').slice(0, 160);
+        failed.push((f.name || ('ملف ' + (i + 1))) + ' — ' + why);
+        failedFiles.push(f);
+      }
     }
   };
   await Promise.all([worker(), worker(), worker()]);
