@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1640-v6cast180';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1710-v6cast181';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -9285,6 +9285,7 @@ function delivForMsg(m){
 let cvWS = '';                     /* '' = the workspace list is showing, not a chat */
 let cvUnreadOnly = false;          /* the panel is showing «الرسائل اللي ما اتقرتش» and nothing else */
 let listLevel = 1;                 /* the panel always opens on the workspaces, which is the level he named first */
+let cvQ = '';                      /* the conversation list's search box: he went looking for «الشات» and did not find it */
 function wsList(){ return (DB.accounts || []).filter(a => a && a.id); }
 /* The home workspace is ONE row that says so: clients.data.workspace.home === true (the bridge writes
    {"home": true, "key": "majaal"}). There is no name matching and no first-row fallback on purpose: filing a
@@ -9614,6 +9615,14 @@ function lastRealOf(p){
 }
 function lastTsOf(p){ const m = lastRealOf(p); return m ? (Number(m.ts) || Date.parse(m.ts || '') || 0) : 0; }
 function listBodyHTML(){
+  /* THE BOX AT THE TOP IS A SEARCH, because he went looking for a thread and the list gave him headings. It
+     filters the projects at level one and the people and the تاسكات at level two — the same rows, narrowed. */
+  const Q = String(cvQ || '').trim().toLowerCase();
+  const hitQ = function(){ for (let i = 0; i < arguments.length; i++){ if (String(arguments[i] || '').toLowerCase().indexOf(Q) >= 0) return true; } return false; };
+  const searchBox = function(){
+    return '<div class="cv-q-w"><input id="cv-q" type="search" inputmode="search" autocomplete="off" placeholder="دوّر على حد أو تاسك…" value="' + esc(cvQ) + '">' +
+      (cvQ ? '<button type="button" id="cv-q-clear" aria-label="امسح البحث">✕</button>' : '') + '</div>';
+  };
   const peer = convoPeer();
   const pid = peer ? peer.id : '';
   const personRow = (p) => {
@@ -9629,7 +9638,9 @@ function listBodyHTML(){
       else if (lm.authorName) sub += ' · من ' + lm.authorName;
       else if (!isHumanPerson(p)) sub += ' · من ' + (p.name || '');
     }
-    return '<button class="cv-list-r' + (on ? ' on' : '') + '" data-goto-person="' + esc(p.id) + '">' +
+    /* TWO NAMES FOR THE SAME DOOR: data-goto-person is what the app's own handler reads, and data-act/data-pid
+       are the stable pair anything outside the app can select on without knowing the internals. */
+    return '<button class="cv-list-r' + (on ? ' on' : '') + '" data-act="convo" data-pid="' + esc(p.id) + '" data-goto-person="' + esc(p.id) + '">' +
       '<span class="nm"><b>' + esc(rowName(p)) + '</b><i>' + esc(sub) + '</i></span>' +
       (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
   };
@@ -9651,7 +9662,7 @@ function listBodyHTML(){
       const newest = function(p){ let t = 0; (p.chat || []).forEach(function(m){ if (!m || m.who === 'me' || m.readAt || rxMine(m)) return; if (uscope && wsOf(m) !== uscope) return; const at = Number(m.ts) || Date.parse(m.ts || '') || 0; if (at > t) t = at; }); return t; };
       return newest(b) - newest(a);
     });
-    let uh = '<button class="cv-list-r back" data-unread-all="1">‹ كل المحادثات</button>';
+    let uh = searchBox() + '<button class="cv-list-r back" data-unread-all="1">‹ كل المحادثات</button>';
     uh += '<div class="cv-list-g">ما اتقرتش · ' + unreadRows.length + '</div>';
     if (!unreadRows.length) uh += '<div class="cv-list-e">مفيش رسالة ما اتقرتش — كل حاجة مفتوحة.</div>';
     unreadRows.forEach(function(p){ uh += personRow(p); });
@@ -9659,9 +9670,9 @@ function listBodyHTML(){
   }
   /* LEVEL ONE: the workspaces. He calls them مشاريع, so that is what the panel says. */
   if (listLevel === 1 || !cvWS){
-    let h = '<div class="cv-list-g">المشاريع</div>';
-    const list = wsList();
-    if (!list.length) h += '<div class="cv-list-e">مفيش مشاريع لسه</div>';
+    let h = searchBox() + '<div class="cv-list-g">المشاريع</div>';
+    const list = wsList().filter(function(a){ return !Q || hitQ(a && a.name); });
+    if (!list.length) h += '<div class="cv-list-e">' + (Q ? 'مفيش مشروع بالاسم ده' : 'مفيش مشاريع لسه') + '</div>';
     list.forEach(a => {
       const n = wsUnread(a.id);
       const tcount = (DB.tasks || []).filter(t => t && t.account === a.id).length;
@@ -9674,7 +9685,7 @@ function listBodyHTML(){
     return h;
   }
   /* LEVEL TWO: inside one workspace — the people, and the work items he calls تاسك */
-  let h = '<button class="cv-list-r back" data-goto-ws="">‹ المشاريع</button>';
+  let h = searchBox() + '<button class="cv-list-r back" data-goto-ws="">‹ المشاريع</button>';
   h += '<div class="cv-list-g">' + esc(wsName(cvWS)) + '</div>';
   /* ---------- المحادثات، مقسومة: الناس الحقيقية في ناحية وموظفين المكتب في ناحية ----------
      He asked for this twice, in his own words. The distinction already exists as employees.kind, so
@@ -9744,6 +9755,7 @@ const _mePid = (function(){
   const _meName = (function(){ try { const c = ME(); return (c && c.name) ? String(c.name).trim() : ''; } catch(e){ return ''; } })();
   const _ppl = _allPpl.filter(function(p){
     if (!p) return false;
+    if (Q && !hitQ(p.name, rowName(p), (roleOf(p) || {}).label)) return false;
     /* the boss is not a conversation of his own; a staff member's own row IS his conversation, kept above */
     if (!_boss) return true;
     if (_mePid && p.id === _mePid) return false;
@@ -9863,9 +9875,10 @@ const _mePid = (function(){
   if (!ts.length) h += '<div class="cv-list-e">مفيش تاسكات في المشروع ده</div>';
   ts.forEach(t => {
     const p = P(t.person);
+    if (Q && !hitQ(t.title, p && p.name)) return;
     const n = unreadOf((p ? p.chat : []).filter(m => projOf(m) === String(t.id)));
     const on = String(cvProj) === String(t.id) && pid === t.person;
-    h += '<button class="cv-list-r' + (on ? ' on' : '') + '" data-goto-proj="' + esc(t.id) + '" data-goto-who="' + esc(t.person || '') + '">' +
+    h += '<button class="cv-list-r' + (on ? ' on' : '') + '" data-act="convo" data-pid="' + esc(t.person || '') + '" data-goto-proj="' + esc(t.id) + '" data-goto-who="' + esc(t.person || '') + '">' +
       '<span class="nm"><b>' + esc(t.title || 'تاسك') + '</b><i>' + esc(p ? p.name : 'مفيش موظف') +
       (t.due ? ' · ' + esc(t.due) : '') + (t.status === 'done' ? ' · خلص' : '') + '</i></span>' +
       (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
@@ -9877,8 +9890,9 @@ const _mePid = (function(){
   h += '<button class="cv-list-r" data-open-training="1"><span class="nm"><b>مكتبة التدريب</b><i>مواد · تكليفات</i></span></button>';
   return h;
 }
-function listOpen(){
-  listLevel = 1;
+function listOpen(level){
+  listLevel = level || 1;
+  cvQ = '';                      /* a filter left over from last time would hide the very thing he opened the list for */
   cvUnreadOnly = false;      /* the ordinary door always opens the ordinary list */
   const b = $('#cv-list-body'); if (b) b.innerHTML = listBodyHTML();
   const t = $('#cv-list .cv-list-h b');
@@ -12317,6 +12331,7 @@ function convoRender(){
 }
 function openConvo(personId){
   cvPerson = personId || null;
+  try { const cv = $('#convo'); if (cv){ cv.setAttribute('data-act', 'convo'); cv.setAttribute('data-pid', String(personId || '')); } } catch(e){}
   cvProj = ''; cvNewProj = false;
   if (!cvWS) cvWS = homeWS();   /* '' when the office workspace is not set: the screen says so */
   layerOpen($('#convo'), 'convo');
@@ -14145,7 +14160,13 @@ $$('#bottomnav .nav').forEach(b => {
     if (n === 'map'){ setNav('map'); PRESETS.map(); }
     if (n === 'library'){ setNav('library'); openLibrary('all'); }
     if (n === 'client'){ setNav(null); closeSheet(); openIntake(null); }
-    if (n === 'convo'){ setNav('convo'); openConvo(); }
+    /* «محادثة» USED TO OPEN AN EMPTY CHAT SCREEN and leave the list behind a ☰ he never found. The button says
+       conversations, so it shows the conversations: the thread list at the level that names the people. */
+    if (n === 'convo'){
+      setNav('convo');
+      openConvo();
+      try { if (!cvWS) cvWS = homeWS(); listOpen(cvWS ? 2 : 1); } catch(e){ try { listOpen(); } catch(e2){} }
+    }
   });
 });
 ($('#cv-board') || { addEventListener(){} }).addEventListener('click', e => {
@@ -14311,6 +14332,18 @@ $('#cv-send').addEventListener('click', convoSend);
 })();
 $('#cv-open-list').addEventListener('click', () => listOpen());
 $('#cv-list-x').addEventListener('click', () => listClose());
+/* THE SEARCH BOX: typing narrows the list in place, and the field keeps the caret so a second letter does not
+   throw him out of it. The ✕ clears it. Neither marks anything read. */
+$('#cv-list').addEventListener('input', e => {
+  if (!e.target || e.target.id !== 'cv-q') return;
+  cvQ = e.target.value || '';
+  const b = $('#cv-list-body'); if (!b) return;
+  b.innerHTML = listBodyHTML();
+  const q = $('#cv-q'); if (q){ try { q.focus(); const n = q.value.length; q.setSelectionRange(n, n); } catch(x){} }
+});
+$('#cv-list').addEventListener('click', e => {
+  if (e.target && e.target.id === 'cv-q-clear'){ cvQ = ''; const b = $('#cv-list-body'); if (b) b.innerHTML = listBodyHTML(); }
+});
 $('#cv-list').addEventListener('click', e => {
   if (e.target.id === 'cv-list'){ listClose(); return; }
   const sh = e.target.closest('[data-set-home]');
