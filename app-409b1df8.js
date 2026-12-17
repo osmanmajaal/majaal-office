@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1600-v6cast171';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1600-v6cast172';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -7958,7 +7958,12 @@ try {
 } catch(e){}
 try {
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) { try { checkBuild(); } catch(e){} } });
-  setInterval(function(){ if (!document.hidden) { try { checkBuild(); } catch(e){} } }, 5 * 60 * 1000);
+  /* «محمد مش عايز يعمل ريفريش أبدًا»: the build is checked every minute, and the open screen re-reads its
+     data every minute and whenever he comes back to the app. */
+  setInterval(function(){ if (!document.hidden) { try { checkBuild(); } catch(e){} } }, 60 * 1000);
+  /* the data refreshes on the same beat, and again the moment he comes back to the app */
+  setInterval(function(){ if (!document.hidden) { try { refreshLeadsQuiet(); } catch(e){} } }, 60 * 1000);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) { try { refreshLeadsQuiet(); } catch(e){} } });
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('controllerchange', function(){
     /* a new worker took control: its build is the server's build, so come forward to it unless he is typing */
     try { checkBuild(); } catch(e){}
@@ -10174,6 +10179,28 @@ let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeA
 /* THE FILTERS ARE THE SERVER'S, IN ONE PLACE. `leads_page` takes the stage, the search text, the holder, the
    priority and the city, and its `total_count` is computed with the same filter — so the number on screen and
    the rows on screen always describe the same set. «غير معيّن» travels as the literal '__unassigned__'. */
+/* ===== THE CHIP NUMBERS COME FROM THE SERVER, NOT FROM THE THIRTY ROWS ON SCREEN =====
+   When the list started loading one page of thirty, the person chips were counting what had arrived — so a
+   rep with sixty leads read a blank or a one, and «غير معيّن» sat on «—». `leads_facets()` returns every
+   count in one call: per person, unassigned, per priority, per stage, per city. Nothing here is derived from
+   the page. */
+let LEAD_FACETS = null;
+function facetsPeople(){ return (LEAD_FACETS && (LEAD_FACETS.people || LEAD_FACETS.by_person)) || null; }
+function facetNum(v){ const n = Number(v); return isFinite(n) ? n : null; }
+async function loadLeadsFacets(){
+  try {
+    const r = await SB.rpc('leads_facets');
+    if (r && r.error) return false;
+    let d = (r && r.data) || null;
+    if (Array.isArray(d)) d = d[0] || null;
+    if (!d || typeof d !== 'object') return false;
+    LEAD_FACETS = d;
+    /* the unassigned count the «غير معيّن» chip reads has always lived here; keep one source */
+    const un = facetNum(d.unassigned != null ? d.unassigned : (d.unassigned_count != null ? d.unassigned_count : null));
+    if (un != null) leadsState.unassigned = un;
+    return true;
+  } catch(e){ return false; }
+}
 function leadsPageArgs(offset){
   const a = { p_limit: LEAD_PAGE, p_offset: offset || 0 };
   const q = String(leadsState.q || '').trim(); if (q) a.p_q = q;
@@ -10185,6 +10212,19 @@ function leadsPageArgs(offset){
   return a;
 }
 let LEADS_SERVER_FILTERS = false;
+/* the screen refreshes itself: same data, same scroll, no rebuild flash */
+async function refreshLeadsQuiet(){
+  let open = false;
+  try { const el = document.getElementById('leads'); open = !!(el && el.classList.contains('open')); } catch(e){}
+  if (!open) return false;
+  const sc = (function(el){ while (el && el !== document.body){ if (el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el; el = el.parentElement; } return null; })(document.getElementById('ld-list'));
+  const keep = sc ? sc.scrollTop : 0;
+  await loadLeadsFacets();
+  await loadLeads();
+  leadsRender();
+  if (sc && keep) sc.scrollTop = keep;
+  return true;
+}
 async function leadsReload(){
   if (leadsState.busy) return;
   leadsState.busy = true;
@@ -10871,6 +10911,15 @@ function leadsChrome(all, rows){
   const ppl = $('#ld-people');
   if (ppl){
     const list = leadsPeopleList(leadsSeeAll() ? all : rows);
+    /* a chip's number is the server's count for that person when the facets call has answered */
+    const fp = facetsPeople();
+    if (fp){
+      list.forEach(function(p){
+        const v = fp[p.key] != null ? fp[p.key] : fp[String(p.key)] ;
+        const n = facetNum(v);
+        if (n != null) p.n = n;
+      });
+    }
     const chip = function(k, nm, n, on){
       const ini = String(nm || '?').trim().charAt(0);
       return '<button class="ld2-p' + (on ? ' on' : '') + '" data-lperson="' + esc(k) + '">' +
@@ -11802,7 +11851,7 @@ async function openLeads(){
     const cl = document.getElementById('ld-close');
     if (cl) top.insertBefore(b, cl); else top.appendChild(b);
   }
-  if (!leadsState.rows){ await loadLeads(); await loadLeadNotifs(); leadsRender(); }
+  if (!leadsState.rows){ await loadLeads(); try { await loadLeadsFacets(); } catch(e){} await loadLeadNotifs(); leadsRender(); }
   else if (!LEAD_NOTIFS.length) { await loadLeadNotifs(); leadsRender(); }
 }
 function closeLeads(){
