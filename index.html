@@ -550,10 +550,23 @@ body.v5-panel #cast-load{display:none !important}
 .ls-sec{margin-bottom:14px}
 .ls-sec > label{display:block;font-size:12px;opacity:.7;margin-bottom:5px}
 .ls-sel{position:relative;display:flex;align-items:center}
-.ls-sel select{width:100%;box-sizing:border-box;appearance:none;-webkit-appearance:none;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:12px;color:var(--tx);font:inherit;font-size:14px;padding:11px 12px}
+.ls-sel select{width:100%;box-sizing:border-box;appearance:none;-webkit-appearance:none;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);border-radius:11px;color:var(--tx);font:inherit;font-size:13.5px;padding:9px 12px}
 .ls-chips{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ls-chips button{border:1px solid rgba(255,255,255,.16);background:transparent;color:var(--tx);border-radius:11px;font:inherit;font-size:13px;padding:10px;cursor:pointer}
 .ls-chips button.on{background:var(--gold);border-color:var(--gold);color:#20160a;font-weight:800}
+.ls-rows{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:14px;overflow:hidden;margin-bottom:12px}
+.ls-row{display:flex;flex-direction:column;gap:3px;padding:11px 13px}
+.ls-row + .ls-row{border-top:1px solid rgba(255,255,255,.06)}
+.ls-row .k{font-size:10.5px;opacity:.55}
+.ls-row .v{font-size:14.5px;font-weight:600;word-break:break-word;line-height:1.4}
+.ls-row .v.ltr{direction:ltr;text-align:right;unicode-bidi:isolate}
+.ls-hint{font-size:10.5px;opacity:.45;padding:2px 2px 0;text-align:right}
+.ls-stage{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px;scrollbar-width:none}
+.ls-stage::-webkit-scrollbar{display:none}
+.ls-stage button{flex:0 0 auto;border:1px solid rgba(255,255,255,.16);background:transparent;color:var(--tx);border-radius:9px;font:inherit;font-size:11.5px;padding:7px 11px;cursor:pointer;white-space:nowrap}
+.ls-stage button.on{background:var(--gold);border-color:var(--gold);color:#20160a;font-weight:800}
+.ls-chips.compact{display:flex;gap:6px;flex-wrap:nowrap}
+.ls-chips.compact button{flex:1 1 0;min-width:0;font-size:11px;padding:7px 4px;border-radius:9px}
 .ls-card{border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:11px 12px;background:rgba(255,255,255,.03);margin-bottom:10px}
 .ls-card .k{font-size:11.5px;opacity:.65;margin-bottom:3px}
 .ls-card .v{font-size:14px;word-break:break-word}
@@ -562,10 +575,12 @@ body.v5-panel #cast-load{display:none !important}
 /* WRAPPED, NOT SCROLLED. A horizontal strip cut the last button mid-word on a ٣٩٠ phone — «مكالمة» lost its
    first letter at the edge — and a button whose label is clipped is a button he has to guess at. Two rows of
    three fit the width exactly. */
-.le-quick{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 4px}
-.le-qb{flex:1 1 calc(33.33% - 6px);justify-content:center;display:flex;align-items:center;gap:5px;border:1px solid rgba(217,174,105,.4);background:rgba(217,174,105,.07);
-  color:var(--gold);font:inherit;font-size:12px;padding:8px 11px;border-radius:11px;cursor:pointer}
-.le-qb span{font-size:14px}
+.le-quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:9px 12px 4px}
+.le-qb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:76px;
+  border:1px solid rgba(217,174,105,.26);background:rgba(217,174,105,.06);border-radius:14px;color:var(--gold);
+  font:inherit;font-size:11px;line-height:1.25;text-align:center;padding:10px 4px;cursor:pointer}
+.le-qb:active{background:rgba(217,174,105,.14)}
+.le-qb span{font-size:20px;line-height:1;opacity:.95}
 .le-comp{padding:10px 12px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid rgba(255,255,255,.08)}
 .le-comp-h{display:flex;align-items:center;gap:8px}
 .le-comp-h b{flex:1 1 auto;font-size:13px;color:var(--gold)}
@@ -1988,7 +2003,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1545-v6cast163';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1545-v6cast164';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12678,17 +12693,20 @@ const LE_KINDS = [
   ['note',          '✎',  'ملاحظة'],
   ['meeting',       '◷',  'اجتماع'],
   ['preview',       '▣',  'معاينة'],
-  ['followup',      '⏰', 'فولو أب'],
+  ['followup',      '↻',  'فولو أب'],
   ['plan_sent',     '⇪',  'بلان اتبعت'],
-  ['quote_sent',    '₪',  'عرض سعر'],
+  ['quote_sent',    '▤',  'عرض سعر'],
   ['stage_change',  '⇄',  'تغيير المرحلة'],
   ['assignment',    '⇢',  'إسناد'],
   ['recording',     '●',  'تسجيل'],
   ['other',         '•',  'حركة']
 ];
 function leKind(k){ const hit = LE_KINDS.filter(function(x){ return x[0] === k; })[0]; return hit || ['other','•', String(k || 'حركة')]; }
-const LE_QUICK = ['call', 'whatsapp_out', 'note', 'meeting', 'preview', 'followup'];
-const LE_NEEDS_WHEN = { meeting:1, preview:1, followup:1 };
+/* «احنا ما عندناش معاينة، أنا اللي اتلخبطت» — the bar carries the six things his work actually does; «عرض سعر»
+   took the slot because it is what repeats. `preview` stays in LE_KINDS so the rows already written keep their
+   name and icon, it is just no longer offered as a new movement. */
+const LE_QUICK = ['call', 'whatsapp_out', 'note', 'meeting', 'quote_sent', 'followup'];
+const LE_NEEDS_WHEN = { meeting:1, followup:1 };
 /* THE THREE VALUES THAT ARE ACTUALLY IN THE COLUMN, counted from the table: منخفض ٥١٦ · عالي ١٠٣ · متوسط ٦٤,
    and ٤٦ rows with nothing. The four chips of the CRM he sent (غير مهتم/بارد/مهتم/مهتم جداً) are not our data,
    so they are gone; the fourth chip here is «غير محدد», which writes an empty value. The stored word is sent
@@ -13050,18 +13068,25 @@ function leadSheetRender(){
   const holderKey = leadHolderKey(l);
   const nlRaw = String(l.need_level || '').trim(), nl = needAr(nlRaw);
   let h = '';
-  h += '<div class="ls-sec"><label>المرحلة</label><div class="ls-sel"><select id="ls-stage">' +
-    Object.keys(LEAD_STATES).map(function(k){ return '<option value="' + esc(LEAD_STATES[k].label) + '"' + (leadStateOf(l) === k ? ' selected' : '') + '>' + esc(LEAD_STATES[k].label) + '</option>'; }).join('') +
-    '</select></div></div>';
+  /* THE STAGE IS A ROW OF SMALL CHIPS, NOT A DROPDOWN. One line, scrolls sideways when the long label needs it,
+     and it calls the same gate the select did — «رد» / «مرفوض» / «اتاخد عليه أكشن» still open the feedback form
+     before any write. */
+  h += '<div class="ls-sec"><label>المرحلة</label><div class="ls-stage">' +
+    Object.keys(LEAD_STATES).map(function(k){ return '<button data-lsstage="' + esc(LEAD_STATES[k].label) + '"' + (leadStateOf(l) === k ? ' class="on"' : '') + '>' + esc(LEAD_STATES[k].label) + '</button>'; }).join('') +
+    '</div></div>';
   /* «مش مسند» is the word: «متخصص» is not what this field means. And when the list of people cannot be read
      at all (a staff account does not load PROFILES), the control says that instead of claiming nobody holds
      the lead — the lead row itself still shows who holds it. */
   const holderName = leadHolderName(l);
   h += '<div class="ls-sec"><label>المسؤول</label>';
   if (!holders.length){
-    h += '<div class="ls-card"><div class="k">' + (holderName ? 'مسند لـ' : 'مفيش مسؤول') + '</div>' +
-         '<div class="v">' + (holderName ? esc(holderName) : 'مش مسند') + '</div></div>' +
-         '<div class="ls-empty" style="padding:10px 4px;text-align:right">مش قادر أقرا لستة المسؤولين من الحساب ده — المسند بيظهر من صف الليد</div>';
+    /* NO ERROR SENTENCE ON A CUSTOMER SCREEN. The staff list is unreadable on some accounts (a staff login does
+       not load PROFILES), and the old line printed an internal explanation at him, with a broken word in it. The
+       row shows the name that is actually on the lead; the only hint is one faint line, and only when there is
+       nothing to show at all. */
+    h += holderName
+      ? ('<div class="ls-rows"><div class="ls-row"><span class="k">مسند لـ</span><span class="v">' + esc(holderName) + '</span></div></div>')
+      : '<div class="ls-hint">اختيار المسؤول مش متاح هنا</div>';
   } else {
     h += '<div class="ls-sel"><select id="ls-holder">' +
       '<option value="">مش مسند</option>' +
@@ -13069,15 +13094,19 @@ function leadSheetRender(){
       '</select></div>';
   }
   h += '</div>';
-  h += '<div class="ls-sec"><label>مستوى الاهتمام</label><div class="ls-chips">' +
+  h += '<div class="ls-sec"><label>مستوى الاهتمام</label><div class="ls-chips compact">' +
     NEED_LEVELS.concat([NEED_NONE]).map(function(x){ return '<button data-lsneed="' + esc(x) + '"' + (nl === x ? ' class="on"' : '') + '>' + esc(x) + '</button>'; }).join('') +
-    '</div>' + (nlRaw && NEED_LEVELS.indexOf(nlRaw) < 0 ? '<div class="ls-card" style="margin-top:8px"><div class="k">القيمة المخزنة</div><div class="v">' + esc(nlRaw) + ' — مش من التلاتة</div></div>' : '') + '</div>';
-  h += '<div class="ls-card"><div class="k">التليفون</div><div class="v ltr">' + esc(String(l.phone || '—')) + '</div></div>';
-  h += '<div class="ls-card"><div class="k">النوع</div><div class="v">' + esc(String(l.business_type || '—')) + '</div></div>';
-  h += '<div class="ls-card"><div class="k">المدينة</div><div class="v">' + esc(String(l.city || '—')) + '</div></div>';
-  h += '<div class="ls-card"><div class="k">المصدر</div><div class="v ltr">' + esc(String(l.source_url || '—')) + '</div></div>';
-  if (l.notes) h += '<div class="ls-card"><div class="k">ملاحظات</div><div class="v">' + esc(String(l.notes)) + '</div></div>';
-  if (l.instagram_url) h += '<div class="ls-card"><div class="k">انستجرام</div><div class="v ltr"><a href="' + esc(l.instagram_url) + '" target="_blank" rel="noopener">' + esc(leadPageLabel(l.instagram_url)) + '</a></div></div>';
+    '</div>' + (nlRaw && NEED_LEVELS.indexOf(nlRaw) < 0 ? '<div class="ls-row" style="padding:8px 2px 0"><span class="k">القيمة المخزنة</span><span class="v">' + esc(nlRaw) + ' — مش من التلاتة</span></div>' : '') + '</div>';
+  /* ONE CARD, THIN LINES BETWEEN ROWS. A bordered box per field read as an empty input; a small faint label over
+     a clear value reads as a record. */
+  h += '<div class="ls-rows">' +
+    '<div class="ls-row"><span class="k">التليفون</span><span class="v ltr">' + esc(String(l.phone || '—')) + '</span></div>' +
+    '<div class="ls-row"><span class="k">النوع</span><span class="v">' + esc(String(l.business_type || '—')) + '</span></div>' +
+    '<div class="ls-row"><span class="k">المدينة</span><span class="v">' + esc(String(l.city || '—')) + '</span></div>' +
+    '<div class="ls-row"><span class="k">المصدر</span><span class="v ltr">' + esc(String(l.source_url || '—')) + '</span></div>' +
+    (l.notes ? '<div class="ls-row"><span class="k">ملاحظات</span><span class="v">' + esc(String(l.notes)) + '</span></div>' : '') +
+    (l.instagram_url ? '<div class="ls-row"><span class="k">انستجرام</span><span class="v ltr"><a href="' + esc(l.instagram_url) + '" target="_blank" rel="noopener">' + esc(leadPageLabel(l.instagram_url)) + '</a></span></div>' : '') +
+    '</div>';
   body.innerHTML = h;
 }
 function leadMsgLine(m){
@@ -13106,6 +13135,14 @@ document.addEventListener('click', function(e){
   if (stb){ LS.tab = stb.getAttribute('data-lstab'); leadSheetRender(); if (LS.tab === 'msg' && LS.msgs === null) leadMsgsLoad(); return; }
   if (e.target.closest('#ls-close')){ leadSheetClose(); return; }
   if (e.target.closest('[data-lsmsg]')){ LS.tab = 'msg'; leadSheetRender(); if (LS.msgs === null) leadMsgsLoad(); return; }
+  const stg = e.target.closest('[data-lsstage]');
+  if (stg){
+    const v = stg.getAttribute('data-lsstage') || '';
+    const needsFb = [LEAD_STATES.replied.label, LEAD_STATES.rejected.label, LEAD_STATES.acted.label];
+    if (needsFb.indexOf(v) >= 0){ leadReplySheet(LS.id, v); return; }
+    leadPatch(LS.id, { lead_status: v }).then(function(){ LS.row = leadById(LS.id); leadSheetRender(); });
+    return;
+  }
   const need = e.target.closest('[data-lsneed]');
   if (need){
     const v = need.getAttribute('data-lsneed');
