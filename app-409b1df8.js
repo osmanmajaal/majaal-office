@@ -12102,7 +12102,7 @@ function leadCardHTML(l){
       /* THE NAME IS THE DOOR: the whole name block is a real <button> that opens the lead. */
       '<div class="ld2-nm"><button class="ld2-name" data-ld2x="' + esc(l.id) + '"><b>' + esc(l.name || '') + '</b></button>' +
         '<span class="ld2-ph">' + esc(String(l.phone || '').trim() || 'مفيش رقم') + '</span>' +
-        (String(l.note || '').trim() ? '<span class="ld2-note">' + esc(String(l.note).trim()) + '</span>' : '') +
+        (String(l.note_short || l.note || '').trim() ? '<span class="ld2-note">' + esc(String(l.note_short || l.note).trim()) + '</span>' : '') +
         (l.phone_on_page === false ? '<span class="ld2-warn">الرقم مش على صفحته</span>' : '') +
         '<i>' + (holder ? 'مخصص لـ: ' + esc(holder) : 'مش مخصص لحد') + '</i></div>' +
       (pri ? '<span class="ld2-prib' + (pri === 'A' ? ' a' : '') + '">' + esc(pri) + '</span>' : '') +
