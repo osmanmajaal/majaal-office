@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1900-v6cast189';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1910-v6cast190';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11897,16 +11897,28 @@ function leadSheetPaint(l, body){
        carries fb_followers / ig_followers and the tab showed the link and the last post and skipped them.
        «مش متاح» is a different answer from 0: zero followers is a real number and printing it for a missing
        value would be a lie about the account. */
+    /* THE COLUMN IS FREE TEXT, NOT AN INTEGER: the archive holds «989», «94.9K» and Arabic digits in the same
+       field. So the parser takes a number, a K/M suffix, Arabic-Indic digits, or Arabic words for thousand and
+       million — and returns null for anything it cannot read, which is what makes «مش متاح» honest. */
     const follN = function(v){
-      if (v === null || v === undefined || v === '') return null;
-      const t = String(v).replace(/[^0-9.]/g, '');
-      if (!t) return null;                 /* «مش متاح» is not «0»: a word is not a count */
-      const n = Number(t);
-      return isFinite(n) ? n : null;
+      if (v === null || v === undefined) return null;
+      let t = String(v).trim();
+      if (!t) return null;
+      t = t.replace(/[\u0660-\u0669]/g, function(d){ return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
+           .replace(/[\u06F0-\u06F9]/g, function(d){ return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
+           .replace(/\u066B/g, '.').replace(/,/g, '').replace(/\s+/g, '');
+      const m = t.match(/([0-9]*\.?[0-9]+)(k|m|ألف|الف|مليون)?/i);
+      if (!m) return null;
+      const n = Number(m[1]);
+      if (!isFinite(n)) return null;
+      const suf = String(m[2] || '').toLowerCase();
+      const mult = (suf === 'k' || suf === 'ألف' || suf === 'الف') ? 1000 : ((suf === 'm' || suf === 'مليون') ? 1000000 : 1);
+      return n * mult;
     };
     const follTxt = function(v){
       const n = follN(v);
       if (n === null) return 'مش متاح';
+      if (n >= 1000000){ const m = Math.round(n / 100000) / 10; return String(m).replace(/\.0$/, '') + ' مليون'; }
       if (n >= 10000){ const k = Math.round(n / 100) / 10; return String(k).replace(/\.0$/, '') + ' ألف'; }
       return n.toLocaleString('en-US');
     };
@@ -11916,6 +11928,10 @@ function leadSheetPaint(l, body){
     const ph = String(l.phone || '').trim();
     let h = '<div class="ls-sec"><label>صفحات العميل</label>';
     const fbF = follTxt(l.fb_followers), igF = follTxt(l.ig_followers);
+    /* THE OLD `followers` COLUMN HAS 166 ROWS AND NO PLATFORM. It is shown only when neither platform has a count,
+       and it is never labelled فيسبوك or إنستجرام: nobody knows whose number it is, and pinning it to a page would
+       be inventing the attribution that the data does not carry. */
+    const genF = (fbF === 'مش متاح' && igF === 'مش متاح') ? follTxt(l.followers) : 'مش متاح';
     if (fb || ig || fbF !== 'مش متاح' || igF !== 'مش متاح'){
       h += '<div class="ls-rows">';
       if (fb || fbF !== 'مش متاح') h += '<div class="ls-row"><span class="k">فيسبوك</span>' +
@@ -11931,6 +11947,10 @@ function leadSheetPaint(l, body){
       h += '</div>';
     } else {
       h += '<div class="ls-empty">مفيش صفحة</div>';
+    }
+    if (genF !== 'مش متاح'){
+      h += '<div class="ls-row" style="margin-top:8px"><span class="k">متابعين <small style="opacity:.6">(مش منسوب لمنصة)</small></span>' +
+           '<span class="v">' + esc(genF) + '</span></div>';
     }
     h += '</div>';
     if (ph){
