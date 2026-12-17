@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1745-v6cast183';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1800-v6cast184';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -2746,7 +2746,9 @@ function placeAll(){
     const st = ROLE_STATION[String(p.role || '').trim()] || '';
     return { p: p, named: named, st: st, seat: null };
   });
-  const note = function(o){ try { window.__seatConflicts.push(o); if (window.__seatConflicts.length <= 5) console.warn('[seats] ' + JSON.stringify(o)); } catch(e){} };
+  const note = function(o){ try { window.__seatConflicts.push(o);
+    /* a MOVE is not a fault: the person was placed, so it does not belong in the console as a warning */
+    if (o.kind !== 'desk-moved' && window.__seatConflicts.length <= 5) console.warn('[seats] ' + JSON.stringify(o)); } catch(e){} };
   const claim = function(w, seat){
     w.seat = seat; taken[seat.id] = true; takenBy[seat.id] = w.p.name || w.p.id;
     const a = freeStations.findIndex(st => st.id === seat.id); if (a >= 0) freeStations.splice(a, 1);
@@ -2754,7 +2756,14 @@ function placeAll(){
   };
   want.forEach(w => {
     if (!w.named) return;
-    if (!taken[w.named]) claim(w, deskOf(w.named));
+    if (!taken[w.named]){ claim(w, deskOf(w.named)); return; }
+    /* SOMEBODY ELSE IS ALREADY IN THE CHAIR HE WAS GIVEN. Recording «desk-taken» and moving on left the person to
+       a bench in the open room while the console carried a line nobody reads: a manager whose desk the owner
+       holds sat in the middle of the floor. He now gets the nearest free desk in the SAME room, and the record
+       says where he actually went. A room with no free desk still falls through to the bench pass below. */
+    const held = deskOf(w.named);
+    const alt = freeSeats.find(function(d){ return d && d.id !== w.named && held && d.room && d.room === held.room; });
+    if (alt){ claim(w, alt); note({ kind:'desk-moved', person: w.p.name || w.p.id, id: w.p.id, wanted: w.named, held_by: takenBy[w.named] || 'someone', got: alt.id }); }
     else note({ kind:'desk-taken', person: w.p.name || w.p.id, id: w.p.id, wanted: w.named, held_by: takenBy[w.named] || 'someone' });
   });
   want.forEach(w => { if (!w.seat && w.st && !taken[w.st] && deskOf(w.st)) claim(w, deskOf(w.st)); });
@@ -10283,7 +10292,11 @@ function leadNotifBarHTML(){
     (list.length > shown.length ? '<div class="ld-nb-r" style="opacity:.7">و' + (list.length - shown.length) + ' كمان</div>' : '') +
     '</div>';
 }
-let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeAll: false, q: '', scope: '', stage: '', person: '', shown: LEAD_PAGE, busy: false,
+/* THE LAST PAGE HE SAW, KEPT IN MEMORY FOR THIS SESSION ONLY. Not localStorage: a shared phone must not hand
+   one account's leads to the next, and the whole point of the split build was that the server is the record.
+   It is painted the instant the screen opens and replaced the moment the fresh page lands. */
+let LEADS_PAGE_CACHE = { rows: [], total: null };
+let leadsState = { rows: null, loaded: false, stale: false, pri: '', city: '', contact: '', trade: '', tradeAll: false, q: '', scope: '', stage: '', person: '', shown: LEAD_PAGE, busy: false,
   /* WHICH CARDS ARE TICKED. Ids, not rows: the list is re-read from the server after a transfer, so a row
      object would be stale the moment it matters. Cleared when the screen closes. */
   sel: {} };
@@ -10371,6 +10384,9 @@ async function loadLeads(){
     const rows = Array.isArray(payload) ? payload : (payload.rows || payload.data || payload.items || payload.results || []);
     try { window.__leadsShape = { keys: Object.keys(payload || {}), rows: rows.length, total: (payload && payload.total_count) }; } catch(e){}
     leadsState.rows = rows;
+    leadsState.loaded = true;
+    leadsState.stale = false;
+    if (rows.length) LEADS_PAGE_CACHE = { rows: rows, total: (typeof payload.total_count === 'number' ? payload.total_count : null) };
     /* ZERO ROWS WITH A NON-ZERO TOTAL IS NOT AN EMPTY SCREEN, IT IS A FAULT. Say it out loud, once. */
     try {
       const tot = (payload && typeof payload.total_count === 'number') ? payload.total_count : null;
@@ -11110,7 +11126,12 @@ function leadsChrome(all, rows){
     ppl.innerHTML = h;
   }
   const shown = $('#ld-shown');
-  if (shown){
+  if (shown && !leadsState.loaded && !(rows || []).length){
+    /* NO NUMBER BEFORE THERE IS DATA. «عرض ٠ من ٢٢٩٢» sat on the screen for six seconds while the page was
+       still in flight, and he read it as every lead being gone. A zero is a fact about a response, not about
+       the state of a request. */
+    shown.innerHTML = 'بجيب الليدز…';
+  } else if (shown){
     const n = (rows || []).length, total = leadsSeeAll() ? leadsTotalText() : n;
     const page = Math.min(n, leadsState.shown || LEAD_PAGE);
     /* «٦ من ٦ عميل» is not Arabic. One is «عميل واحد», two is «عميلين», three to ten take «عملاء», and eleven
@@ -11120,7 +11141,8 @@ function leadsChrome(all, rows){
       : '<b>' + n + '</b> ' + leadWord(n) + ' ليك') +
       ((n && capOn('leads_assign')) ? ' <button class="ld2-selall" data-lbulk="all">تحديد الكل</button>' : '') +
       ' <button class="ld2-selall" data-lexp="csv">إكسل</button>' +
-      ' <button class="ld2-selall" data-lexp="pdf">PDF</button>';
+      ' <button class="ld2-selall" data-lexp="pdf">PDF</button>' +
+      (leadsState.stale ? ' <span class="ld2-stale">· بيتحدّث…</span>' : '');
   }
 }
 /* the card in the CRM's shape: stage badge, name, number, who it is assigned to, and the two actions. Every
@@ -12029,8 +12051,35 @@ async function openLeads(){
     const cl = document.getElementById('ld-close');
     if (cl) top.insertBefore(b, cl); else top.appendChild(b);
   }
-  if (!leadsState.rows){ await loadLeads(); try { await loadLeadsFacets(); } catch(e){} await loadLeadNotifs(); leadsRender(); }
-  else if (!LEAD_NOTIFS.length) { await loadLeadNotifs(); leadsRender(); }
+  const hadRows = !!(leadsState.rows && leadsState.rows.length);
+  if (!hadRows && LEADS_PAGE_CACHE.rows.length){
+    /* STALE FIRST, THEN THE TRUTH. The last page he saw is on screen in the same frame the screen opens,
+       marked «بيتحدّث…», and the fresh page replaces it. Nothing is invented: it is the same rows the server
+       sent, from earlier in this same session, and the mark goes away the moment the new page lands. */
+    leadsState.rows = LEADS_PAGE_CACHE.rows;
+    leadsState.loaded = true;
+    if (LEADS_PAGE_CACHE.total != null) SERVER_COUNTS.leads = LEADS_PAGE_CACHE.total;
+  }
+  const fresh = function(){
+    /* THE TWO CALLS GO OUT TOGETHER. They were awaited one after the other — 1.7s then 1.7s on his line — and
+       neither needs the other: the facets draw the chips, the page draws the cards. Each repaints as it lands,
+       so the chips appear while the cards are still coming. */
+    return Promise.all([
+      (async function(){ await loadLeads(); leadsState.loaded = true; try { leadsRender(); } catch(e){} })(),
+      (async function(){ try { await loadLeadsFacets(); } catch(e){} try { leadsRender(); } catch(e){} })()
+    ]).then(function(){ leadsState.stale = false; try { leadsRender(); } catch(e){} });
+  };
+  if (hadRows || LEADS_PAGE_CACHE.rows.length){
+    /* something is already on screen: refresh behind it and say so, instead of a blank six seconds */
+    leadsState.stale = true;
+    try { leadsRender(); } catch(e){}
+    fresh();
+    if (!LEAD_NOTIFS.length){ try { await loadLeadNotifs(); leadsRender(); } catch(e){} }
+    return;
+  }
+  await fresh();
+  try { await loadLeadNotifs(); } catch(e){}
+  leadsRender();
 }
 function closeLeads(){
   leadsState.sel = {};            /* a ticked card that survives the screen closing is a trap */
