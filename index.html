@@ -535,6 +535,76 @@ body.v5-panel #cast-load{display:none !important}
 .ld-state{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ld-state .st{font-size:11.5px;opacity:.72}
 .ld-state button{font:inherit;font-size:12px;border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:9px;padding:6px 10px}
+#leadsheet{position:fixed;inset:0;z-index:38;background:var(--bg);display:none;flex-direction:column}
+#leadsheet.open{display:flex}
+#ls-top{display:flex;align-items:flex-start;gap:10px;padding:12px 12px 8px;flex:0 0 auto}
+.ls-id{flex:1 1 auto;min-width:0;text-align:center;display:flex;flex-direction:column;gap:5px;align-items:center}
+.ls-id b{font-size:17px}
+.ls-badges{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.ls-av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(217,174,105,.14);color:var(--gold);font-weight:800;font-size:17px;flex:0 0 auto}
+#ls-acts{display:flex;gap:8px;padding:0 12px 10px;flex:0 0 auto}
+#ls-tabs{display:flex;gap:0;border-bottom:1px solid rgba(255,255,255,.1);flex:0 0 auto}
+#ls-tabs button{flex:1 1 0;background:transparent;border:0;color:var(--tx);font:inherit;font-size:13.5px;padding:11px 4px;cursor:pointer;opacity:.65;border-bottom:2px solid transparent}
+#ls-tabs button.on{opacity:1;font-weight:800;border-bottom-color:var(--gold);color:var(--gold)}
+#ls-body{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px 30px}
+.ls-sec{margin-bottom:14px}
+.ls-sec > label{display:block;font-size:12px;opacity:.7;margin-bottom:5px}
+.ls-sel{position:relative;display:flex;align-items:center}
+.ls-sel select{width:100%;box-sizing:border-box;appearance:none;-webkit-appearance:none;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:12px;color:var(--tx);font:inherit;font-size:14px;padding:11px 12px}
+.ls-chips{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ls-chips button{border:1px solid rgba(255,255,255,.16);background:transparent;color:var(--tx);border-radius:11px;font:inherit;font-size:13px;padding:10px;cursor:pointer}
+.ls-chips button.on{background:var(--gold);border-color:var(--gold);color:#20160a;font-weight:800}
+.ls-card{border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:11px 12px;background:rgba(255,255,255,.03);margin-bottom:10px}
+.ls-card .k{font-size:11.5px;opacity:.65;margin-bottom:3px}
+.ls-card .v{font-size:14px;word-break:break-word}
+.ls-card .v.ltr{direction:ltr;text-align:right;unicode-bidi:isolate}
+.ls-msg{border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;margin-bottom:10px;white-space:pre-wrap;line-height:1.7;font-size:14px}
+.ls-msg .k{font-size:11px;opacity:.65;margin-bottom:5px}
+.ls-empty{opacity:.7;font-size:13px;line-height:1.7;text-align:center;padding:24px 8px}
+#ld-stage-row{padding:8px 12px 0;flex:0 0 auto}
+.ld2-sel{position:relative;display:flex;align-items:center}
+.ld2-sel select{width:100%;box-sizing:border-box;appearance:none;-webkit-appearance:none;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.14);border-radius:12px;color:var(--tx);font:inherit;font-size:13.5px;padding:11px 38px 11px 34px;text-align:right}
+.ld2-sel .ld2-ic{position:absolute;inset-inline-start:12px;opacity:.7;pointer-events:none}
+.ld2-sel .ld2-ch{position:absolute;inset-inline-end:12px;opacity:.7;pointer-events:none}
+#ld-add-row{padding:9px 12px 0;flex:0 0 auto}
+#ld-add{width:100%;border:0;border-radius:12px;background:var(--gold);color:#20160a;font:inherit;font-size:14.5px;font-weight:800;padding:12px;cursor:pointer}
+#ld-people{display:flex;gap:8px;overflow-x:auto;padding:11px 12px 4px;flex:0 0 auto;-webkit-overflow-scrolling:touch}
+#ld-people::-webkit-scrollbar{display:none}
+.ld2-p{flex:0 0 auto;width:74px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:14px;
+  color:var(--tx);font:inherit;padding:9px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+.ld2-p .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(217,174,105,.16);color:var(--gold);font-weight:800;font-size:13px}
+.ld2-p b{font-size:11.5px;font-weight:600;max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ld2-p i{font-style:normal;font-size:11px;opacity:.7}
+.ld2-p.on{background:var(--gold);border-color:var(--gold);color:#20160a}
+.ld2-p.on .av{background:rgba(0,0,0,.16);color:#20160a}
+.ld2-p.on i{opacity:.85}
+#ld-shown{padding:6px 12px 2px;font-size:11.5px;opacity:.72;flex:0 0 auto}
+#ld-moref{padding:0 12px;flex:0 0 auto}
+#ld-moref > summary{font-size:11.5px;opacity:.7;padding:6px 0;cursor:pointer}
+.ld2-card{padding:11px 12px}
+.ld2-top{display:flex;align-items:flex-start;gap:9px}
+.ld2-nm{flex:1 1 auto;min-width:0;text-align:right;display:flex;flex-direction:column;gap:2px}
+.ld2-nm b{font-size:14.5px}
+.ld2-nm .ld2-ph{font-size:12.5px;opacity:.85;direction:ltr;text-align:right;unicode-bidi:isolate}
+.ld2-nm i{font-style:normal;font-size:11.5px;opacity:.65}
+.ld-st.raw{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#cfe0f5}
+.ld2-top .ld-st{flex:0 0 auto;align-self:flex-start;margin-top:1px}
+.ld2-av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(217,174,105,.14);
+  color:var(--gold);font-weight:800;font-size:15px;flex:0 0 auto}
+.ld2-acts{display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.08)}
+.ld2-b{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid rgba(255,255,255,.16);
+  border-radius:11px;background:transparent;color:var(--tx);font:inherit;font-size:13px;padding:9px 10px;text-decoration:none;cursor:pointer}
+.ld2-b.off{opacity:.45}
+.ld2-b.wa{color:var(--gold);border-color:rgba(217,174,105,.4)}
+.ld2-why{font-size:11px;opacity:.6;margin-top:6px}
+.ld2-chev{flex:0 0 auto;width:34px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:transparent;
+  color:var(--tx);font-size:19px;line-height:1;cursor:pointer}
+.ld2-more{margin-top:9px}
+.ld2-more > summary{font-size:11.5px;opacity:.7;cursor:pointer;padding:2px 0}
+.ld2-more .ld-fu{margin-top:7px}
+.ld2-pri{font-size:11.5px;opacity:.75;margin:5px 0}
+.ld2-mini{background:transparent;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:3px 9px;font-size:11.5px;margin-inline-start:6px;cursor:pointer}
 #ld-search{padding:9px 12px 0;flex:0 0 auto}
 #ld-search input{width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
   border-radius:11px;color:#fff;font-family:inherit;font-size:13.5px;padding:11px 12px}
@@ -1091,8 +1161,18 @@ body.v5-panel #cast-load{display:none !important}
 <div id="leads">
   <div id="ld-top"><b>الليدز</b><span id="ld-count"></span><div class="sp"></div>
     <button class="ibtn sm" id="ld-close" aria-label="إغلاق">&#10005;</button></div>
-  <div id="ld-search"><input id="ld-q" type="search" placeholder="دوّر بالاسم أو الرقم أو المنطقة" autocomplete="off" value=""></div>
-  <div id="ld-filters"></div>
+  <div id="ld-search"><input id="ld-q" type="search" placeholder="ابحث عن العملاء…" autocomplete="off" value=""></div>
+  <div id="ld-stage-row">
+    <div class="ld2-sel">
+      <select id="ld-stage" aria-label="المرحلة"></select>
+      <svg class="ld2-ic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>
+      <svg class="ld2-ch" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+    </div>
+  </div>
+  <div id="ld-add-row"><button id="ld-add">+ إضافة ليد</button></div>
+  <div id="ld-people"></div>
+  <div id="ld-shown"></div>
+  <details id="ld-moref"><summary>فلاتر أكتر</summary><div id="ld-filters"></div></details>
   <div id="ld-list"></div>
 </div>
 <div id="convo">
@@ -1254,6 +1334,35 @@ body.v5-panel #cast-load{display:none !important}
 </div>
 
 
+<div id="leadsheet">
+  <div id="ls-top">
+    <button class="ibtn sm" id="ls-close" aria-label="إغلاق">✕</button>
+    <div class="ls-id"><b id="ls-name"></b><span class="ls-badges" id="ls-badges"></span></div>
+    <span class="ls-av" id="ls-av"></span>
+  </div>
+  <div id="ls-acts"></div>
+  <div id="ls-tabs">
+    <button data-lstab="log">السجل</button>
+    <button data-lstab="msg">الرسايل</button>
+    <button data-lstab="info">التفاصيل</button>
+  </div>
+  <div id="ls-body"></div>
+</div>
+<div class="modal" id="leadadd">
+  <div class="mcard">
+    <div class="mhead"><b>إضافة ليد</b><button class="ibtn sm" id="la-close">✕</button></div>
+    <div class="field"><label>الاسم</label><input id="la-name" type="text" placeholder="اسم صاحب النشاط"></div>
+    <div class="field"><label>التليفون</label><input id="la-phone" type="tel" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx"></div>
+    <div class="row"><div class="field"><label>النوع</label><input id="la-type" type="text" placeholder="مطعم · عيادة · معرض…"></div>
+      <div class="field"><label>المدينة</label><input id="la-city" type="text" placeholder="القاهرة"></div></div>
+    <div class="field"><label>المصدر</label><input id="la-src" type="text" dir="ltr" style="text-align:left" placeholder="https://…"></div>
+    <div class="row"><div class="field"><label>المسؤول</label><select id="la-holder"></select></div>
+      <div class="field"><label>الحالة</label><select id="la-status"></select></div></div>
+    <div class="field"><label>ملاحظات</label><textarea id="la-notes" rows="2" placeholder="أي حاجة تتقال عنه"></textarea></div>
+    <button class="btn" id="la-save">أضف الليد</button>
+    <div id="la-hint" style="font-size:11px;opacity:.65;margin-top:7px">الرقم إلزامي: ١١ رقم ويبدأ بـ 01. رقم الأرضي مش هيتقبل.</div>
+  </div>
+</div>
 <div class="modal" id="planbox">
   <div class="mcard">
     <div class="mhead"><b>بند في البلان</b><button class="ibtn sm" id="pb-close">✕</button></div>
@@ -1771,7 +1880,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1100-v6cast151';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1330-v6cast152c';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -2139,6 +2248,13 @@ async function pull(){
     placeAll(); refreshDeliveryRoom(); renderDrawer();
     try { if (convoOpenNow()) convoRender(); } catch(e){}
     if ($('#sheet').classList.contains('open') && selectedId) renderSheet(P(selectedId));
+    /* THE SCREENS THE POLL NEVER REPAINTED. liveApply() (the realtime path) ended in liveRender(), which
+       refreshes the v5 shell and the conversation list; pull() (the polling path) stopped at the drawer and
+       the open thread. So when realtime is not published on the tables — the normal case — a message arrived,
+       pull() fetched it, and «المحادثات» kept drawing its mount-time snapshot: «٠ ما اتقرتش» while the rows
+       were sitting in DB. One repaint on the same branch that already knows something changed. */
+    try { if (window.__V5) window.__V5.refresh(); } catch(e){}
+    try { const b = $('#cv-list-body'); if (b && !$('#cv-list').classList.contains('hide')) b.innerHTML = listBodyHTML(); } catch(e){}
   }
 }
 /* ---------- live: realtime subscription, pull stays the fallback ---------- */
@@ -2153,6 +2269,7 @@ function livePatchSnap(t, row, removed){
 function liveRender(){
   try {
     if ($('#convo').classList.contains('open')){ try { if (__awaitAt) awaitClear(); } catch(e){} convoRender(); }
+    { const b = $('#cv-list-body'); if (b && !$('#cv-list').classList.contains('hide')) b.innerHTML = listBodyHTML(); }
     if ($('#drawer').classList.contains('open')) renderDrawer();
     if ($('#sheet').classList.contains('open') && selectedId) renderSheet(P(selectedId));
     refreshDeliveryRoom();
@@ -2309,7 +2426,37 @@ setInterval(() => {
     if (awaitState() && convoOpenNow()) pull();
   } catch(e){}
 }, 2000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && CURRENT) pull(); });
+/* ---------- the light tick: one tiny read, once a second ----------
+   He asked for the screen to update itself «كل ثانية», and a full pull() every second is every table on every
+   second on his phone's data. This asks one question — did the message table change — and only when the answer
+   is yes does it do the full pull(). Two numbers, one row: the row count and the newest id+timestamp. A quiet
+   second costs one small query and nothing is redrawn.
+   It stops when the tab is hidden, and it does not fight the realtime channel: if that is SUBSCRIBED the event
+   has already landed and this finds the same fingerprint, so it does nothing. */
+let __fp = '', __fpBusy = false, __fpAt = 0;
+async function lightTick(){
+  if (__fpBusy || document.hidden) return;
+  try { if (!mjCurrent()) return; } catch(e){ return; }
+  if (Date.now() - __fpAt < 1200) return;
+  __fpBusy = true; __fpAt = Date.now();
+  try {
+    const r = await SB.from('messages').select('id,ts', { count:'exact' }).order('ts', { ascending:false }).limit(1);
+    if (r && !r.error){
+      const top = (r.data && r.data[0]) ? (String(r.data[0].id) + '|' + String(r.data[0].ts)) : '';
+      const fp = (typeof r.count === 'number' ? r.count : '?') + '#' + top;
+      if (!__fp) __fp = fp;                      /* the first read is the baseline, not a change */
+      else if (fp !== __fp){
+        __fp = fp;
+        await pull();
+        try { if (window.__V5) window.__V5.refresh(); } catch(e){}
+        try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
+      }
+    }
+  } catch(e){}
+  __fpBusy = false;
+}
+setInterval(lightTick, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && CURRENT) { pull(); lightTick(); } });
 function normalize(){
   if (!DB.agency) DB.agency = { name:'مجال أجنسي', tagline:'', phone:'' };
   if (!Array.isArray(DB.people)) DB.people = [];
@@ -11279,7 +11426,7 @@ function leadNotifBarHTML(){
     (list.length > shown.length ? '<div class="ld-nb-r" style="opacity:.7">و' + (list.length - shown.length) + ' كمان</div>' : '') +
     '</div>';
 }
-let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeAll: false, q: '', scope: '', shown: LEAD_PAGE, busy: false };
+let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeAll: false, q: '', scope: '', stage: '', person: '', shown: LEAD_PAGE, busy: false };
 async function loadLeads(){
   try {
     const r = await SB.from('leads').select('*');
@@ -11349,6 +11496,16 @@ function leadStateOf(l){
 }
 function leadStateChip(l){
   const k = leadStateOf(l), st = LEAD_STATES[k] || LEAD_STATES.fresh;
+  /* AN UNKNOWN STAGE SHOWS ITS OWN WORD, NOT «جديد». The derivation above falls back to «جديد» when it cannot
+     read a status, and «جديد» on a lead the office has already called is a small lie that makes him ask why.
+     A value this app has never heard of is printed as it came, in a neutral chip, so the screen says what the
+     row says. */
+  const raw = String((l && (l.lead_status || l.stage)) || '').trim();
+  if (raw){
+    const known = Object.keys(LEAD_STATES).some(function(x){ return LEAD_STATES[x].label === raw; }) ||
+      /reject|مرفوض|رفض|action|converted|closed|اكشن|أكشن|repl|رد|sent|اتبعت|new|جديد/i.test(raw);
+    if (!known) return '<span class="ld-st raw">' + esc(raw) + '</span>';
+  }
   return '<span class="ld-st ' + st.cls + '">' + esc(st.label) + '</span>';
 }
 /* ===== WHO HOLDS A LEAD, AND WHO MAY SEE THE WHOLE TABLE =====
@@ -11682,6 +11839,10 @@ function leadsFiltered(){
     if (narrow && String(l.assigned_to || '') !== myKey) return false;
     if (leadsState.scope === 'mine' && !leadIsMine(l)) return false;
     if (q && leadHay(l).indexOf(q) < 0) return false;
+    /* THE STAGE IS THE SERVER'S STATUS, read by the same function the badge uses, so the filter and the badge
+       on the card can never disagree about which stage a row is in. */
+    if (leadsState.stage && leadStateOf(l) !== leadsState.stage) return false;
+    if (leadsState.person && leadHolderKey(l) !== leadsState.person) return false;
     if (leadsState.pri && String(l.priority || '').toUpperCase() !== leadsState.pri) return false;
     if (leadsState.city && (l.city || '').trim() !== leadsState.city) return false;
     if (leadsState.contact === 'yes' && !leadContacted(l)) return false;
@@ -11809,69 +11970,123 @@ function leadWhatsAppHTML(l){
     '<a class="ld-wa" href="' + esc(href) + '" target="_blank" rel="noopener" data-wa="' + esc(l.id) + '">' +
     'ابعت على واتساب</a>';
 }
-function leadCardHTML(l){
-  const conf = leadConf(l);
-  const pri = String(l.priority || '').toUpperCase();
-  const tel = String(l.phone || '').replace(/[^0-9+]/g, '');
-  const pg = leadPageURL(l);
-  const fbTxt = leadOutcomeText(l);
-  const fuLine = leadFuLine(l);
-  const st = leadContacted(l)
-    ? '<span class="st">اتصلنا' + (fbTxt ? ' · ' + esc(fbTxt) : '') + '</span>'
-    : '<span class="st">لسه متصلناش</span>';
-  /* A WRONG MARK IS ONE TAP TO REVERSE, and the button sits on the chip it reverses so the thing he is
-     looking at is the thing he can take back. It covers both marks — the WhatsApp tap and «كلّمت العميل»
-     — because both write the same two fields, and one undo is smaller than two. */
-  const undo = leadContacted(l)
-    ? '<button data-waundo="' + esc(l.id) + '" style="background:transparent;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:3px 9px;font-size:11.5px;margin-inline-start:6px;cursor:pointer">ترجيع</button>'
-    : '';
-  return '<div class="ld-card" data-lead="' + esc(l.id) + '">' +
-    '<div class="ld-h">' + leadStateChip(l) + '<div class="nm"><b>' + esc(l.name || '') + '</b><i>' + esc([leadTradeKey(l) ? l.business_type : (String(l.business_type || '').trim() ? 'غير مصنّف · ' + l.business_type : ''), l.city].filter(Boolean).join(' · ')) + '</i></div>' +
-    (pri ? '<span class="ld-pri ' + esc(pri) + '">' + esc(pri) + '</span>' : '') + '</div>' +
-    '<div class="ld-fu ' + esc(fuLine.cls) + '" data-lfu="' + esc(l.id) + '">' + esc(fuLine.text) + '</div>' +
-    (tel ? '<a class="ld-call" href="tel:' + esc(tel) + '">اتصل · ' + esc(phoneLtr(l.phone)) + '</a>' : '<div class="ld-call" style="background:transparent;border:1px solid var(--line);color:var(--tx)">مفيش رقم</div>') +
-    '<div class="ld-acts">' +
-      (tel ? '<button class="cp" data-cp="' + esc(l.id) + '">انسخ الرقم</button>' : '') +
-      (pg ? '<a class="ld-page" href="' + esc(pg) + '" target="_blank" rel="noopener">' + esc(leadPageLabel(pg)) + '</a>'
-          : '<span class="ld-page">مفيش لينك صفحة</span>') +
-    '</div>' +
-    leadWhatsAppHTML(l) +
-    '<div class="ld-conf' + (conf.warn ? ' warn' : '') + '">' + esc(conf.text) + '</div>' +
-    '<div class="ld-meta">' +
-      (l.followers ? '<span>' + esc(l.followers) + ' متابع</span>' : '') +
-      (l.facebook_url ? '<a href="' + esc(l.facebook_url) + '" target="_blank" rel="noopener">فيسبوك</a>' : '') +
-      (l.instagram_url ? '<a href="' + esc(l.instagram_url) + '" target="_blank" rel="noopener">انستجرام</a>' : '') +
-    '</div>' +
-    /* The analysis stays reachable — it is what explains why the message says what it says — but it is
-       folded behind one label so it stops being the loudest text on the card. Nothing is deleted. */
-    ((l.page_strength || l.opportunity_note) ?
-      '<details class="ld-an"><summary style="cursor:pointer;font-size:12px;opacity:.75;margin:4px 0">التحليل</summary>' +
-        (l.page_strength ? '<div style="font-size:13px;line-height:1.6;opacity:.9;margin:4px 0">' + esc(l.page_strength) + '</div>' : '') +
-        (l.opportunity_note ? '<p class="ld-note" style="font-size:13px;line-height:1.6;opacity:.9">' + esc(l.opportunity_note) + '</p>' : '') +
-      '</details>' : '') +
-    '<details class="ld-lh" data-lh="' + esc(l.id) + '"><summary style="cursor:pointer;font-size:12px;opacity:.75;margin:4px 0">مسار الليد</summary><div class="lh-body" style="font-size:12px;line-height:1.75;opacity:.9"></div></details>' +
-    '<div class="ld-state">' + st + undo +
-      '<button class="ld-fb" data-lfb="' + esc(l.id) + '">' + (fbTxt ? 'عدّل الفيدباك' : 'فيدباك') + '</button>' +
-      '<button class="ld-asg" data-lasg="' + esc(l.id) + '">' +
-        (leadHolderName(l) ? 'مسؤول: ' + esc(leadHolderName(l)) : 'اسنده لحد') + '</button>' +
-      '<button data-lm="called" data-id="' + esc(l.id) + '">كلّمت العميل</button>' +
-      /* A LEAD HE DOES NOT WANT HAS TO BE REMOVABLE. There is no delete anywhere in the app, so a test
-         row and a wrong import both sit in his list for ever. Only the two roles that can change the
-         roster see it, and the server decides in the end: the policy is what actually allows this. */
-      /* HIDE IT ONLY FROM A PLAIN STAFF ACCOUNT. Naming the two roles that may see it means a role string
-         nobody expected — his own included — hides the button from the one person it is for. 'staff' is
-         the only non-admin value this app knows, so everything that is not 'staff' sees it, and the
-         server policy is what actually decides. */
-      ((String((ME() || {}).role || '') !== 'staff')
-        ? '<button data-ldel="' + esc(l.id) + '" style="color:#ff9b91">امسح</button>' : '') +
-    '</div></div>';
+/* ===== THE LIST, DIVIDED LIKE THE CRM HE SENT =====
+   search · stage dropdown · «إضافة عميل» · a strip of the people the leads are assigned to with their counts
+   and «الكل» · «عرض N من M عميل» · then the cards. The counts are computed from the rows in hand, never
+   written down, and a staff account still sees only its own numbers (leadsSeeAll). */
+function leadWord(n){
+  const v = Number(n) || 0;
+  if (v === 1) return 'عميل واحد';
+  if (v === 2) return 'عميلين';
+  if (v >= 3 && v <= 10) return 'عملاء';
+  return 'عميل';
 }
+function leadsStageLabel(k){ return k && LEAD_STATES[k] ? LEAD_STATES[k].label : 'جميع المراحل'; }
+function leadsPeopleList(rows){
+  const map = {}, out = [];
+  (rows || []).forEach(function(l){
+    const k = leadHolderKey(l); if (!k) return;
+    if (!map[k]){ map[k] = { key: k, name: leadHolderName(l) || 'بدون اسم', n: 0 }; out.push(map[k]); }
+    map[k].n++;
+  });
+  out.sort(function(a, b){ return b.n - a.n; });
+  return out;
+}
+function leadsChrome(all, rows){
+  const sel = $('#ld-stage');
+  if (sel){
+    const opts = [['', 'جميع المراحل']].concat(Object.keys(LEAD_STATES).map(function(k){ return [k, LEAD_STATES[k].label]; }));
+    const html = opts.map(function(o){ return '<option value="' + esc(o[0]) + '"' + (leadsState.stage === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
+    if (sel.innerHTML !== html) sel.innerHTML = html;
+    sel.value = leadsState.stage || '';
+  }
+  const ppl = $('#ld-people');
+  if (ppl){
+    const list = leadsPeopleList(leadsSeeAll() ? all : rows);
+    const chip = function(k, nm, n, on){
+      const ini = String(nm || '?').trim().charAt(0);
+      return '<button class="ld2-p' + (on ? ' on' : '') + '" data-lperson="' + esc(k) + '">' +
+        '<span class="av">' + esc(ini) + '</span><b>' + esc(nm) + '</b><i>' + esc(String(n)) + '</i></button>';
+    };
+    let h = '';
+    if (leadsSeeAll()) h += chip('', 'الكل', (all || []).length, !leadsState.person);
+    list.forEach(function(p){ h += chip(p.key, p.name, p.n, leadsState.person === p.key); });
+    ppl.innerHTML = h;
+  }
+  const shown = $('#ld-shown');
+  if (shown){
+    const n = (rows || []).length, total = leadsSeeAll() ? (all || []).length : n;
+    const page = Math.min(n, leadsState.shown || LEAD_PAGE);
+    /* «٦ من ٦ عميل» is not Arabic. One is «عميل واحد», two is «عميلين», three to ten take «عملاء», and eleven
+       and up go back to «عميل». */
+    shown.innerHTML = leadsSeeAll()
+      ? 'عرض <b>' + page + '</b> من <b>' + total + '</b> ' + leadWord(total)
+      : '<b>' + n + '</b> ' + leadWord(n) + ' ليك';
+  }
+}
+/* the card in the CRM's shape: stage badge, name, number, who it is assigned to, and the two actions. Every
+   control the card used to carry is still there, one tap away under «كل التفاصيل» — nothing was dropped to
+   make it look lighter. */
+function leadCardHTML(l){
+  const conf = leadConf(l), tel = String(l.phone || '').replace(/[^0-9+]/g, '');
+  const pri = String(l.priority || '').toUpperCase();
+  const pg = leadPageURL(l), fbTxt = leadOutcomeText(l), fuLine = leadFuLine(l);
+  const holder = leadHolderName(l), ini = String(l.name || '?').trim().charAt(0);
+  /* ONE WHATSAPP BUTTON ON THE CARD, AND THE GATE STILL HOLDS. The full block — the message and the
+     «موافق على الرسالة» tap — lives in the details; on the card a send link appears only when the message is
+     approved and the number is one wa.me can open. Otherwise the button is dead and says why underneath, which
+     is the honest shape of a gate: the alternative is a button that opens a chat with unapproved words. */
+  const wnum = leadWaNumber(l && l.phone), wtxt = leadWaText(l);
+  const wready = String((l && l.wa_state) || '').trim().toLowerCase() === 'ready';
+  const wlink = (wnum.ok && wtxt && wready) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtxt)) : '';
+  const wa = wlink
+    ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">WhatsApp</a>'
+    : '<span class="ld2-b wa off">WhatsApp</span>';
+  const waWhy = wlink ? '' : (!wnum.ok ? wnum.why : (!wtxt ? 'مفيش رسالة على الليد' : 'الرسالة محتاجة موافقتك'));
+  const undo = leadContacted(l) ? '<button data-waundo="' + esc(l.id) + '" class="ld2-mini">ترجيع</button>' : '';
+  return '<div class="ld-card ld2-card" data-lead="' + esc(l.id) + '">' +
+    '<div class="ld2-top">' +
+      '<span class="ld2-av">' + esc(ini) + '</span>' +
+      '<div class="ld2-nm"><b>' + esc(l.name || '') + '</b>' +
+        '<span class="ld2-ph">' + esc(String(l.phone || '').trim() || 'مفيش رقم') + '</span>' +
+        '<i>' + (holder ? 'مخصص لـ: ' + esc(holder) : 'مش مخصص لحد') + '</i></div>' +
+      leadStateChip(l) + '</div>' +
+    '<div class="ld2-acts">' +
+      (tel ? '<a class="ld2-b" href="tel:' + esc(tel) + '">اتصال</a>' : '<span class="ld2-b off">اتصال</span>') +
+      wa +
+      '<button class="ld2-chev" data-ld2x="' + esc(l.id) + '" aria-label="تفاصيل">‹</button>' +
+    '</div>' +
+    (waWhy ? '<div class="ld2-why">واتساب مقفول — ' + esc(waWhy) + '</div>' : '') +
+    '<details class="ld2-more"><summary>كل التفاصيل</summary>' +
+      leadWhatsAppHTML(l) +
+      '<div class="ld-fu ' + esc(fuLine.cls) + '">' + esc(fuLine.text) + '</div>' +
+      (pri ? '<div class="ld2-pri">أولوية ' + esc(pri) + '</div>' : '') +
+      '<div class="ld-acts">' +
+        (tel ? '<button class="cp" data-cp="' + esc(l.id) + '">انسخ الرقم</button>' : '') +
+        (pg ? '<a class="ld-page" href="' + esc(pg) + '" target="_blank" rel="noopener">' + esc(leadPageLabel(pg)) + '</a>' : '<span class="ld-page">مفيش لينك صفحة</span>') +
+      '</div>' +
+      '<div class="ld-conf' + (conf.warn ? ' warn' : '') + '">' + esc(conf.text) + '</div>' +
+      ((l.page_strength || l.opportunity_note) ?
+        '<details class="ld-an"><summary>التحليل</summary>' +
+          (l.page_strength ? '<div>' + esc(l.page_strength) + '</div>' : '') +
+          (l.opportunity_note ? '<p class="ld-note">' + esc(l.opportunity_note) + '</p>' : '') + '</details>' : '') +
+      '<details class="ld-lh" data-lh="' + esc(l.id) + '"><summary>مسار الليد</summary><div class="lh-body"></div></details>' +
+      '<div class="ld-state"><span class="st">' + (leadContacted(l) ? 'اتصلنا' + (fbTxt ? ' · ' + esc(fbTxt) : '') : 'لسه متصلناش') + '</span>' + undo +
+        '<button class="ld-fb" data-lfb="' + esc(l.id) + '">' + (fbTxt ? 'عدّل الفيدباك' : 'فيدباك') + '</button>' +
+        '<button class="ld-asg" data-lasg="' + esc(l.id) + '">' + (holder ? 'مسؤول: ' + esc(holder) : 'اسنده لحد') + '</button>' +
+        '<button data-lm="called" data-id="' + esc(l.id) + '">كلّمت العميل</button>' +
+        ((String((ME() || {}).role || '') !== 'staff') ? '<button data-ldel="' + esc(l.id) + '">امسح</button>' : '') +
+      '</div>' +
+    '</details></div>';
+}
+
 /* a staff account never reads a total it cannot see, and both renderers read this one line so a repaint
    cannot put «N من M» back on a screen that must not show it */
 function leadsCountText(n){
   const all = (leadsState.rows || []).length;
-  return (leadsSeeAll() ? n + ' من ' + all : n + ' رقم ليك') +
-    ' · اتبعت النهاردة ' + leadsSentToday() + ' / ' + LEAD_DAY_CAP;
+  /* «N من M» moved under the people strip, where the CRM puts it; this line keeps only the number that has no
+     other home — what was sent today against the cap. A staff account still never reads a total it cannot see. */
+  return (leadsSeeAll() ? '' : n + ' رقم ليك · ') + 'اتبعت النهاردة ' + leadsSentToday() + ' من ' + LEAD_DAY_CAP;
 }
 function leadsRender(){
   const list = $('#ld-list'); if (!list) return;
@@ -11880,6 +12095,7 @@ function leadsRender(){
   const c = $('#ld-count');
   if (c) c.textContent = leadsCountText(rows.length);
   const f = $('#ld-filters'); if (f) f.innerHTML = leadsFiltersHTML();
+  leadsChrome(all, rows);
   if (!leadsState.rows) { list.innerHTML = '<div class="empty"><b>بجيب الليدز…</b></div>'; return; }
   /* AN EMPTY SCREEN HAS TO SAY WHY IT IS EMPTY. An unassigned lead is invisible to everyone but him and أنس,
      so a staff account with nothing handed to it yet is the normal state of a fresh account, not a fault —
@@ -11936,6 +12152,246 @@ function openTraining(){
   if (!DB.training) loadShell().then(() => trainingRender());
 }
 function closeTraining(){ layerClose($('#training'), 'training'); }
+/* the two controls the CRM division added. The stage is a plain change event so a native picker does the work
+   on a phone; the add button has no create path behind it yet, and it says so instead of pretending. */
+document.addEventListener('change', function(e){
+  const sel = e.target && e.target.id === 'ld-stage' ? e.target : null;
+  if (!sel) return;
+  leadsState.stage = sel.value || ''; leadsState.shown = LEAD_PAGE; leadsRender();
+});
+document.addEventListener('click', function(e){
+  if (!e.target || !e.target.closest) return;
+  if (e.target.closest('#ld-add')){ leadAddOpen(); return; }
+  if (e.target.closest('#la-close')){ leadAddClose(); return; }
+  if (e.target.closest('#la-save')){ leadAddSave(); return; }
+});
+/* ===== ADDING A LEAD =====
+   There was no insert on `leads` anywhere in the app — select, update and lead_transfer only — so a person
+   who wanted to add the numbers he was given could not. This is the one create path, and it writes only
+   columns that exist: `id` and `seq` are left to the database (the trigger builds both), and the row is read
+   back before anything says it was added. */
+const LEAD_PHONE_RE = /^01[0-9]{9}$/;
+function leadAddOpen(){
+  const m = $('#leadadd'); if (!m) return;
+  const h = $('#la-holder');
+  if (h){
+    const ppl = assignablePeople();
+    h.innerHTML = '<option value="">مش متخصص</option>' + ppl.map(function(p){
+      return '<option value="' + esc(assignKeyOf(p)) + '">' + esc(firstNameOf(p.name) || p.name) + '</option>';
+    }).join('');
+  }
+  const st = $('#la-status');
+  if (st) st.innerHTML = Object.keys(LEAD_STATES).map(function(k){ return '<option value="' + esc(LEAD_STATES[k].label) + '">' + esc(LEAD_STATES[k].label) + '</option>'; }).join('');
+  ['la-name','la-phone','la-type','la-city','la-src','la-notes'].forEach(function(id){ const e = $('#' + id); if (e) e.value = ''; });
+  m.classList.add('open');
+}
+function leadAddClose(){ const m = $('#leadadd'); if (m) m.classList.remove('open'); }
+async function leadAddSave(){
+  const v = function(id){ const e = document.getElementById(id); return e ? String(e.value || '').trim() : ''; };
+  const name = v('la-name'), digits = v('la-phone').replace(/[^0-9]/g, '');
+  if (!name){ toast('اكتب اسم الليد'); return; }
+  if (!digits){ toast('التليفون إلزامي — الليد من غير موبايل مش ليد'); return; }
+  if (!LEAD_PHONE_RE.test(digits)){
+    toast(digits.slice(0, 2) !== '01' ? 'الرقم لازم يبدأ بـ 01 — ده رقم أرضي، والواتساب مش هيوصله' : 'الرقم لازم ١١ رقم ويبدأ بـ 01');
+    return;
+  }
+  /* THE ID IS BUILT HERE, BECAUSE THE COLUMN HAS NO DEFAULT. A row sent without `id` is refused by the
+     table, so «إضافة ليد» would have failed for every employee who tried it. The shape is the table's own:
+     `lead-` and the number as he types it, `lead-01200138176`. `seq` is NOT sent — the trigger sets it.
+     A number already in the list is caught before the write, in his words, not as a raw error. */
+  const newId = 'lead-' + digits;
+  const known = (leadsState.rows || []).some(function(r){
+    return String(r.phone || '').replace(/[^0-9]/g, '') === digits || String(r.id || '') === newId;
+  });
+  if (known){ toast('الرقم ده متسجل قبل كده'); return; }
+  const btn = document.getElementById('la-save'); if (btn) btn.disabled = true;
+  const row = { id: newId, name: name, phone: digits, lead_status: v('la-status') || LEAD_STATES.fresh.label };
+  const put = function(k, id){ const x = v(id); if (x) row[k] = x; };
+  put('business_type', 'la-type'); put('city', 'la-city'); put('source_url', 'la-src');
+  put('assigned_to', 'la-holder'); put('notes', 'la-notes');
+  try {
+    const codeOf = function(e){ return e ? String(e.code || '') : ''; };
+    const textOf = function(e){ return e ? String(e.message || '') + ' ' + String(e.details || '') + ' ' + String(e.hint || '') : ''; };
+    let ins = await SB.from('leads').insert(row);
+    /* A SEQ COLLISION IS A RETRY, NOT A FAILURE. `leads_seq_uniq` is the trigger's numbering racing another
+       insert; the row itself is fine, so it gets one more try and the screen says so while it happens. */
+    if (ins.error && codeOf(ins.error) === '23505' && /seq/i.test(textOf(ins.error))){
+      toast('حصل تصادم في الترقيم، بجرب تاني');
+      await new Promise(function(r){ setTimeout(r, 400); });
+      ins = await SB.from('leads').insert(row);
+    }
+    if (ins.error){
+      if (codeOf(ins.error) === '23505'){ toast('الرقم ده متسجل قبل كده'); if (btn) btn.disabled = false; return; }
+      throw ins.error;
+    }
+    /* READ IT BACK BEFORE SAYING IT LANDED. The id and the seq are the database's, and a screen that says
+       «اتضاف» on a write it never saw is the exact thing this app keeps getting caught doing. */
+    const back = await SB.from('leads').select('id,seq,name,phone,assigned_to,lead_status').eq('id', newId).limit(1);
+    if (back.error) throw back.error;
+    const got = (back.data || [])[0];
+    if (!got){ throw new Error('الصف اتكتب بس مش راجع في القراءة — مش هقول إنه اتضاف'); }
+    leadAddClose();
+    toast('الليد اتضاف — ' + String(got.id || '') + (got.seq != null ? ' · رقم ' + got.seq : ''));
+    leadsState.rows = null; leadsState.shown = LEAD_PAGE;
+    await loadLeads(); leadsRender();
+  } catch(e){
+    toast('الليد ماتضافش' + errNote(e, 'lead-add'));
+  }
+  if (btn) btn.disabled = false;
+}
+/* ===== ONE LEAD, THREE TABS =====
+   السجل from lead_history, الرسايل from lead_messages (plus the message prepared on the row), التفاصيل with the
+   stage, the owner, need_level and the contact facts. Every control writes through the one path that already
+   exists (leadPatch / assignLead), so this screen cannot invent a second way to change a lead. */
+const LS = { id: '', tab: 'info', row: null, msgs: null, msgErr: '' };
+/* THE THREE VALUES THAT ARE ACTUALLY IN THE COLUMN, counted from the table: منخفض ٥١٦ · عالي ١٠٣ · متوسط ٦٤,
+   and ٤٦ rows with nothing. The four chips of the CRM he sent (غير مهتم/بارد/مهتم/مهتم جداً) are not our data,
+   so they are gone; the fourth chip here is «غير محدد», which writes an empty value. The stored word is sent
+   exactly as it is. */
+const NEED_LEVELS = ['منخفض', 'متوسط', 'عالي'];
+const NEED_NONE = 'غير محدد';
+function needAr(v){ const x = String(v == null ? '' : v).trim(); return x || NEED_NONE; }
+function needStored(ar){ return (ar === NEED_NONE) ? null : ar; }
+function leadById(id){
+  const rows = leadsState.rows || [];
+  for (let i = 0; i < rows.length; i++) if (String(rows[i].id) === String(id)) return rows[i];
+  return null;
+}
+function leadSheetOpen(id){
+  LS.id = String(id); LS.tab = 'info'; LS.row = leadById(id); LS.msgs = null; LS.msgErr = '';
+  const el = $('#leadsheet'); if (el) el.classList.add('open');
+  leadSheetRender();
+  if (LS.tab === 'msg') leadMsgsLoad();
+}
+function leadSheetClose(){ const el = $('#leadsheet'); if (el) el.classList.remove('open'); }
+function leadSheetRender(){
+  const l = LS.row || leadById(LS.id); LS.row = l;
+  if (!l) return;
+  const nm = $('#ls-name'); if (nm) nm.textContent = l.name || 'بدون اسم';
+  const av = $('#ls-av'); if (av) av.textContent = String(l.name || '?').trim().charAt(0);
+  const bd = $('#ls-badges');
+  if (bd){
+    let h = leadStateChip(l);
+    const nl = String(l.need_level || '').trim();
+    if (nl) h += '<span class="ld-st raw">' + esc(needAr(nl)) + '</span>';
+    bd.innerHTML = h;
+  }
+  const acts = $('#ls-acts');
+  if (acts){
+    const tel = String(l.phone || '').replace(/[^0-9+]/g, '');
+    const wnum = leadWaNumber(l.phone), wtxt = leadWaText(l), wready = String(l.wa_state || '').trim().toLowerCase() === 'ready';
+    const wlink = (wnum.ok && wtxt && wready) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtxt)) : '';
+    acts.innerHTML =
+      (tel ? '<a class="ld2-b" href="tel:' + esc(tel) + '">اتصال</a>' : '<span class="ld2-b off">اتصال</span>') +
+      (wlink ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">WhatsApp</a>'
+             : '<span class="ld2-b wa off">WhatsApp</span>') +
+      '<button class="ld2-b" data-lsmsg="1">الرسايل</button>';
+  }
+  const tabs = document.querySelectorAll('#ls-tabs button');
+  for (let i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].getAttribute('data-lstab') === LS.tab);
+  const body = $('#ls-body'); if (!body) return;
+  if (LS.tab === 'log'){
+    body.innerHTML = '<div class="ls-sec"><div class="ld-lh" data-lh="' + esc(l.id) + '"><div class="lh-body">بجيب المسار…</div></div></div>';
+    leadHistoryOpen(l.id, body.querySelector('.ld-lh'));
+    return;
+  }
+  if (LS.tab === 'msg'){
+    /* HIS ORDER: the prepared message first (it exists on ١٥ leads and is what he will read first), then any
+       exchanged messages, and a sentence — not an empty box — when there are none. Office threads (th-…) are
+       never shown here: those are the staff talking to him, not the client. */
+    let h = '';
+    const prepared = leadWaText(l);
+    if (prepared) h += '<div class="ls-msg"><div class="k">الرسالة المجهزة على الليد</div>' + esc(prepared) + '</div>';
+    h += '<div id="ls-msgs">' + (LS.msgErr ? '<div class="ls-empty">' + esc(LS.msgErr) + '</div>'
+      : (LS.msgs === null ? '<div class="ls-empty">بجيب الرسايل…</div>'
+        : (LS.msgs.length ? LS.msgs.map(leadMsgLine).join('')
+          /* THE HONEST EMPTY STATE. `lead_messages` is the table built for this and it holds nothing yet, and
+             nothing in the database links a lead to a conversation: `threads.owner` and `messages.person_id`
+             are a member of staff, not a lead. So the tab says exactly that instead of pretending the client
+             never wrote. */
+          : '<div class="ls-empty">مفيش رسايل متبادلة مع الليد لسه</div>'))) + '</div>';
+    body.innerHTML = h;
+    return;
+  }
+  /* ---- التفاصيل ---- */
+  const holders = assignablePeople();
+  const holderKey = leadHolderKey(l);
+  const nlRaw = String(l.need_level || '').trim(), nl = needAr(nlRaw);
+  let h = '';
+  h += '<div class="ls-sec"><label>المرحلة</label><div class="ls-sel"><select id="ls-stage">' +
+    Object.keys(LEAD_STATES).map(function(k){ return '<option value="' + esc(LEAD_STATES[k].label) + '"' + (leadStateOf(l) === k ? ' selected' : '') + '>' + esc(LEAD_STATES[k].label) + '</option>'; }).join('') +
+    '</select></div></div>';
+  /* «مش مسند» is the word: «متخصص» is not what this field means. And when the list of people cannot be read
+     at all (a staff account does not load PROFILES), the control says that instead of claiming nobody holds
+     the lead — the lead row itself still shows who holds it. */
+  const holderName = leadHolderName(l);
+  h += '<div class="ls-sec"><label>المسؤول</label>';
+  if (!holders.length){
+    h += '<div class="ls-card"><div class="k">' + (holderName ? 'مسند لـ' : 'مفيش مسؤول') + '</div>' +
+         '<div class="v">' + (holderName ? esc(holderName) : 'مش مسند') + '</div></div>' +
+         '<div class="ls-empty" style="padding:10px 4px;text-align:right">مش قادر أقرا لستة المسؤولين من الحساب ده — المسند بيظهر من صف الليد</div>';
+  } else {
+    h += '<div class="ls-sel"><select id="ls-holder">' +
+      '<option value="">مش مسند</option>' +
+      holders.map(function(p){ return '<option value="' + esc(assignKeyOf(p)) + '"' + (holderKey === assignKeyOf(p) ? ' selected' : '') + '>' + esc(p.name || '') + '</option>'; }).join('') +
+      '</select></div>';
+  }
+  h += '</div>';
+  h += '<div class="ls-sec"><label>مستوى الاهتمام</label><div class="ls-chips">' +
+    NEED_LEVELS.concat([NEED_NONE]).map(function(x){ return '<button data-lsneed="' + esc(x) + '"' + (nl === x ? ' class="on"' : '') + '>' + esc(x) + '</button>'; }).join('') +
+    '</div>' + (nlRaw && NEED_LEVELS.indexOf(nlRaw) < 0 ? '<div class="ls-card" style="margin-top:8px"><div class="k">القيمة المخزنة</div><div class="v">' + esc(nlRaw) + ' — مش من التلاتة</div></div>' : '') + '</div>';
+  h += '<div class="ls-card"><div class="k">التليفون</div><div class="v ltr">' + esc(String(l.phone || '—')) + '</div></div>';
+  h += '<div class="ls-card"><div class="k">النوع</div><div class="v">' + esc(String(l.business_type || '—')) + '</div></div>';
+  h += '<div class="ls-card"><div class="k">المدينة</div><div class="v">' + esc(String(l.city || '—')) + '</div></div>';
+  h += '<div class="ls-card"><div class="k">المصدر</div><div class="v ltr">' + esc(String(l.source_url || '—')) + '</div></div>';
+  if (l.notes) h += '<div class="ls-card"><div class="k">ملاحظات</div><div class="v">' + esc(String(l.notes)) + '</div></div>';
+  if (l.instagram_url) h += '<div class="ls-card"><div class="k">انستجرام</div><div class="v ltr"><a href="' + esc(l.instagram_url) + '" target="_blank" rel="noopener">' + esc(leadPageLabel(l.instagram_url)) + '</a></div></div>';
+  body.innerHTML = h;
+}
+function leadMsgLine(m){
+  const ts = m && (m.ts || m.at || m.created_at) ? String(m.ts || m.at || m.created_at).slice(0, 16).replace('T', ' ') : '';
+  const who = String((m && (m.direction || m.who || m.sender)) || '').toLowerCase();
+  const mine = /out|me|agent|office/.test(who);
+  const txt = String((m && (m.body || m.text || m.message)) || '');
+  return '<div class="ls-msg"><div class="k">' + (mine ? 'من المكتب' : 'من العميل') + (ts ? ' · ' + esc(ts) : '') + '</div>' + esc(txt) + '</div>';
+}
+async function leadMsgsLoad(){
+  const l = LS.row || leadById(LS.id); if (!l) return;
+  const box = $('#ls-msgs');
+  try {
+    const r = await SB.from('lead_messages').select('*').eq('lead_id', String(l.id)).order('ts', { ascending: true }).limit(200);
+    if (r && r.error) throw r.error;
+    LS.msgs = (r && r.data) || [];
+  } catch(e){ LS.msgs = []; LS.msgErr = 'مش قادر أجيب الرسايل' + errNote(e, 'lead-msgs'); }
+  leadSheetRender();
+}
+/* #leadsheet is a sibling of #leads, so the leads click handler never sees a tap inside it. It gets its own. */
+document.addEventListener('click', function(e){
+  if (!e.target || !e.target.closest) return;
+  const sheet = document.getElementById('leadsheet');
+  if (!sheet || !sheet.contains(e.target)) return;
+  const stb = e.target.closest('[data-lstab]');
+  if (stb){ LS.tab = stb.getAttribute('data-lstab'); leadSheetRender(); if (LS.tab === 'msg' && LS.msgs === null) leadMsgsLoad(); return; }
+  if (e.target.closest('#ls-close')){ leadSheetClose(); return; }
+  if (e.target.closest('[data-lsmsg]')){ LS.tab = 'msg'; leadSheetRender(); if (LS.msgs === null) leadMsgsLoad(); return; }
+  const need = e.target.closest('[data-lsneed]');
+  if (need){
+    const v = need.getAttribute('data-lsneed');
+    leadPatch(LS.id, { need_level: needStored(v) }).then(function(){ LS.row = leadById(LS.id); leadSheetRender(); });
+    return;
+  }
+});
+document.addEventListener('change', function(e){
+  const t = e.target;
+  if (!t || !t.id) return;
+  if (t.id === 'ls-stage'){ leadPatch(LS.id, { lead_status: t.value }).then(function(){ LS.row = leadById(LS.id); leadSheetRender(); }); return; }
+  if (t.id === 'ls-holder'){
+    const k = t.value || '';
+    if (!k){ leadPatch(LS.id, { assigned_to: null }).then(function(){ LS.row = leadById(LS.id); leadSheetRender(); }); return; }
+    assignLead(LS.id, k).then(function(){ LS.row = leadById(LS.id); leadSheetRender(); });
+    return;
+  }
+});
 async function openLeads(){
   layerOpen($('#leads'), 'leads');
   leadsRender();
@@ -14119,6 +14575,12 @@ $('#leads').addEventListener('click', e => {
   if (ta){ leadsState.tradeAll = !leadsState.tradeAll; leadsRender(); return; }
   const f = e.target.closest('[data-lf]');
   if (f){ leadsState[f.dataset.lf] = f.dataset.v || ''; leadsRender(); return; }
+  const pp = e.target.closest('[data-lperson]');
+  if (pp){ leadsState.person = pp.getAttribute('data-lperson') || ''; leadsState.shown = LEAD_PAGE; leadsRender(); return; }
+  /* the chevron opens what it promises: the card's own full details, which is everything the old card carried.
+     The dedicated lead screen replaces this, and until it exists the tap must do something real. */
+  const ch = e.target.closest('[data-ld2x]');
+  if (ch){ leadSheetOpen(ch.getAttribute('data-ld2x')); return; }
   if (e.target.closest('[data-nbx]')){
     /* THE DISMISS IS THE READ. seen_at is stamped on the tap, not on render, so a notification he never
        looked at is still waiting for him next time. The write is fired and not awaited: hiding the bar must
