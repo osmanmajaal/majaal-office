@@ -1940,7 +1940,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1450-v6cast159';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1510-v6cast160';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -2596,9 +2596,10 @@ function planLogAdd(a, entry){
 function cpLogAdd(a, text){
   planLogAdd(a, { ts: Date.now(), by: (ME() || {}).name || '', text: text, clock: clockNow() });
 }
-function canEditPlan(){ const u = ME(); return !!u && (u.role === 'super' || u.role === 'manager'); }
+function canEditPlan(){ return capOn('office'); }
 function whoLabel(){
   const u = ME(); if (!u) return 'حد';
+  if (u.role === 'owner') return 'المالك';
   if (u.role === 'super') return 'السوبر أدمن';
   if (u.role === 'manager') return 'المدير';
   return u.name || 'موظف';
@@ -6555,6 +6556,10 @@ function viewMenu(){
 function openSection(tab){
   drTab = tab;
   if (tab === 'perms'){ try { loadPerms().then(function(){ renderDrawer(); }, function(){}); } catch(e){} }
+  /* THE CLIENTS SCREEN READS THE TABLE WHEN IT OPENS. It drew from DB.accounts, which is filled once at login —
+     so a page whose login read came back empty stayed empty for ever, and the brand he has sat behind a blank
+     screen while the row was in the table. One read on the door. */
+  if (tab === 'clients'){ try { refreshClients().then(function(){ if (drTab === 'clients') renderDrawer(); }, function(){}); } catch(e){} }
   openDrawer(tab);
 }
 function drawerUp(){
@@ -7255,7 +7260,9 @@ function isCompanyManager(p){
   if (!p) return false;
   const ops = Array.isArray(DB.depts) ? DB.depts.find(d => d && d.id === 'ops') : null;
   if (ops && ops.manager_employee_id) return ops.manager_employee_id === p.id;
-  return p.id === 'p-mj-mgr';
+  /* NO NAME FALLBACK. This used to return true for one hardcoded person id when the departments table had not
+     loaded, which is a title invented from a constant. Without the row, nobody is titled «مدير الشركة». */
+  return false;
 }
 function personRoleLabel(p){
   const r = roleOf(p);
@@ -7374,6 +7381,17 @@ function viewTasks(){
       ' · <span style="color:' + (isLate(t) ? '#ff9b91' : '#93a8c4') + '">' + fmtDay(t.due) + '</span></p></div>';
   });
   return h;
+}
+/* one read, straight from the table, mapped the same way login maps it */
+async function refreshClients(){
+  try {
+    const r = await SB.from('clients').select('*');
+    if (r && r.error) throw r.error;
+    const rows = (r && r.data) || [];
+    DB.accounts = rows.map(mapClient);
+    try { if (window.__V5) window.__V5.refresh(); } catch(e){}
+    return rows.length;
+  } catch(e){ return -1; }
 }
 function viewClients(){
   let h = '';
@@ -9008,7 +9026,7 @@ function userForm(userId){
     DB.people.map(p => '<option value="' + p.id + '"' + (u.personId === p.id ? ' selected' : '') + '>' +
       esc(p.name) + ' — ' + (roleOf(p)).label + '</option>')
   ).join('');
-  const supers = PROFILES.filter(x => x.role === 'super' && x.active !== false).length;
+  const supers = PROFILES.filter(x => (x.role === 'super' || x.role === 'owner') && x.active !== false).length;
   m.innerHTML = '<div class="mcard"><div class="ob-step"><i>✎</i> تعديل مستخدم</div>' +
     '<div class="mhead"><b>' + esc(u.name) + '</b><button class="ibtn sm" data-x="1">✕</button></div>' +
     '<p class="mhint">اسم المستخدم هو الإيميل: ' + esc(u.username) + '@' + STAFF_DOMAIN + '. الباسورد بيتغير من لوحة Supabase.</p>' +
@@ -9047,7 +9065,11 @@ function userForm(userId){
 let CURRENT = null;                     // { id, name, role, personId } — filled from the profiles row
 let PROFILES = [];                      // every login this account is allowed to see
 const ME = () => CURRENT;
-function isSuper(){ return !!CURRENT && CURRENT.role === 'super'; }
+/* «IS THIS A TOP-LEVEL ACCOUNT» IS ANSWERED BY CAPS, NOT BY A ROLE NAME. It read `role === 'super'`, and the day
+   the owner role was added محمد stopped being super — so scopedAccounts() filtered his own client out of the
+   clients screen and it said «مفيش عملاء لسه» over a table that had مجال in it. Two caps that only a top-level
+   account carries are the test: the office and every lead in it. */
+function isSuper(){ try { return capOn('office') && capOn('leads_all'); } catch(e){ return false; } }
 async function refreshProfiles(){
   /* SELECT *, NOT A COLUMN LIST. `caps` is being added to this table right now; naming it here would make the
      whole read fail on the day the column is missing, and the app would open with no profiles at all. Star
@@ -11673,9 +11695,11 @@ function assignKeyOf(p){
   return String((ASSIGN_KEY === 'profile' ? p.id : p.personId) || '');
 }
 function myAssignKey(){ return assignKeyOf(ME()); }
+/* WHO SEES EVERY LEAD IS A CAP, NOT A ROLE NAME. This read `role === 'super' || 'manager'`, which is the same
+   mistake that hid the clients table from him: a role string is a label, and the day a role was renamed the
+   screen quietly narrowed to nothing. It asks `caps.leads_all` now — the switch the permissions screen writes. */
 function leadsSeeAll(){
-  const r = String((ME() || {}).role || '');
-  return r === 'super' || r === 'manager';
+  return capOn('leads_all');
 }
 /* ===== CAPS: WHAT THIS ACCOUNT MAY DO =====
    The contract, in his words: profiles.caps = office, leads_view, leads_all, leads_assign, deliveries, money,
@@ -12393,7 +12417,9 @@ function leadsCountText(n){
   const all = (leadsState.rows || []).length;
   /* «N من M» moved under the people strip, where the CRM puts it; this line keeps only the number that has no
      other home — what was sent today against the cap. A staff account still never reads a total it cannot see. */
-  return (leadsSeeAll() ? '' : n + ' رقم ليك · ') + 'اتبعت النهاردة ' + leadsSentToday() + ' من ' + LEAD_DAY_CAP;
+  /* «ليك» IS ONLY TRUE WHEN THE LIST IS HIS. An account that sees everything was reading «٠ رقم ليك» over a
+     table of ٧٢٩ rows, which is the number that made him ask what the screen was doing. */
+  return (leadsSeeAll() ? (all + ' رقم · ') : (n + ' رقم ليك · ')) + 'اتبعت النهاردة ' + leadsSentToday() + ' من ' + LEAD_DAY_CAP;
 }
 function leadsRender(){
   const list = $('#ld-list'); if (!list) return;
@@ -12416,7 +12442,7 @@ function leadsRender(){
        client cannot know the table's size, so it never claims it: the only true sentence is that nothing is
        assigned to this person yet. */
     if (!anyFilter){
-      list.innerHTML = '<div class="empty"><b>مفيش أرقام مسندة ليك</b>الليدز اللي مش متسندة لحد بتظهر لمحمد وأنس بس. أول ما رقم يتسندلك هتلاقيه هنا.</div>';
+      list.innerHTML = '<div class="empty"><b>مفيش أرقام مسندة ليك</b></div>';
     } else {
       list.innerHTML = '<div class="empty"><b>مفيش حد بالبحث أو الفلاتر دي</b>جرّب كلمة تانية، أو شيل فلتر.</div>';
     }
