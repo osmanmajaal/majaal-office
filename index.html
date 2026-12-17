@@ -1465,9 +1465,9 @@ body.sales-only #v5 .v5-nav{display:none}
   <div id="ls-next"></div>
   <div id="ls-quick"></div>
   <div id="ls-tabs">
-    <button data-lstab="log">السجل</button>
-    <button data-lstab="msg">الرسايل</button>
     <button data-lstab="info">التفاصيل</button>
+    <button data-lstab="msg">الرسايل</button>
+    <button data-lstab="log">السجل</button>
   </div>
   <div id="ls-body"></div>
 </div>
@@ -2003,7 +2003,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1545-v6cast164';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1545-v6cast164b';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12680,7 +12680,7 @@ async function leadAddSave(){
    السجل from lead_history, الرسايل from lead_messages (plus the message prepared on the row), التفاصيل with the
    stage, the owner, need_level and the contact facts. Every control writes through the one path that already
    exists (leadPatch / assignLead), so this screen cannot invent a second way to change a lead. */
-const LS = { id: '', tab: 'log', row: null, msgs: null, msgErr: '',
+const LS = { id: '', tab: 'info', row: null, msgs: null, msgErr: '',
   /* THE TIMELINE IS THE SCREEN NOW. `events` is lead_events read for this lead; `compose` is the quick-add
      kind being written (empty when the bar is closed) and `draft` keeps what he typed across re-renders. */
   events: null, evErr: '', compose: '', draft: { body: '', due: '' }, saving: false };
@@ -12721,9 +12721,10 @@ function leadById(id){
   return null;
 }
 function leadSheetOpen(id){
-  /* THE TIMELINE IS WHAT HE OPENS THE LEAD FOR — «أبقى عارف كل حاجة الناس بتعملها خطوة بخطوة» — so it is the
-     tab that opens, not the form. */
-  LS.id = String(id); LS.tab = 'log'; LS.row = leadById(id); LS.msgs = null; LS.msgErr = '';
+  /* «لما باجي أفتح الرقم بيدخلني على طول على السجل — أنا عايزه يفتح على التفاصيل». The sheet opens on the
+     details tab, and it is the first tab from the right. The timeline is one tap away, and a notification that
+     points at a movement still lands on the timeline because openLeadFromUrl asks for it explicitly. */
+  LS.id = String(id); LS.tab = 'info'; LS.row = leadById(id); LS.msgs = null; LS.msgErr = '';
   LS.events = null; LS.evErr = ''; LS.compose = ''; LS.draft = { body:'', due:'' };
   const el = $('#leadsheet'); if (el) el.classList.add('open');
   leadSheetRender();
@@ -13182,11 +13183,22 @@ async function openLeadFromUrl(){
   if (!id) return false;
   try {
     await openLeads();
-    await new Promise(function(r){ setTimeout(r, 300); });
-    const l = (leadsState.rows || []).filter(function(x){ return x && String(x.id) === id; })[0];
+    /* WAIT FOR THE ROWS, DO NOT GUESS AT A DELAY. This used one fixed 300ms sleep, which is enough on a warm
+       list and too short on a cold one — the sheet then opened on nothing and the link was lost for the rest of
+       the session. Bounded retry: up to ~3s, then give up quietly. */
+    let waits = 0, l = null;
+    while (waits < 15){
+      l = (leadsState.rows || []).filter(function(x){ return x && String(x.id) === id; })[0];
+      if (l) break;
+      await new Promise(function(r){ setTimeout(r, 200); });
+      waits++;
+    }
     if (!l) return false;
     LS.highlight = ev;
     leadSheetOpen(id);
+    /* the link names a movement, so the timeline is the tab that shows it — otherwise the mark would land on a
+       tab nobody is looking at */
+    if (ev){ LS.tab = 'log'; leadSheetRender(); }
     /* the events are fetched after the sheet paints, so keep trying for a few seconds to land the mark */
     let tries = 0;
     const timer = setInterval(function(){
