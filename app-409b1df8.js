@@ -55,7 +55,10 @@ function stripIds(s){
     .replace(/\s+\n/g, '\n')
     .trim();
 }
-function fmtClock(ts){ const d = new Date(ts); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+function fmtClock(ts){
+  try { return new Date(ts).toLocaleTimeString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit', hour12:true, timeZone:'Africa/Cairo' }).replace(/\s+/g, ' '); }
+  catch(e){ const d = new Date(ts); const h = d.getHours() % 12 || 12; return h + ':' + pad2(d.getMinutes()) + (d.getHours() < 12 ? ' ص' : ' م'); }
+}
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 /* ONE FIXED HEIGHT, NOT A MEASURED ONE. I tried deciding the bottom offset by probing what sits at the
    bottom of the screen, so a full-screen layer could let the toast drop to the edge. It put the toast ON TOP
@@ -463,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0022-v6cast202';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0035-v6cast203';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1224,9 +1227,10 @@ function whoLabel(){
   if (u.role === 'manager') return 'المدير';
   return u.name || 'موظف';
 }
+/* 12 HOURS, CAIRO, WITH ص/م - every clock in the office. */
 function clockNow(){
-  try { return new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'Africa/Cairo' }); }
-  catch(e){ const d = new Date(); return ('0'+d.getHours()).slice(-2) + ':' + ('0'+d.getMinutes()).slice(-2); }
+  try { return new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit', hour12:true, timeZone:'Africa/Cairo' }).replace(/\s+/g, ' '); }
+  catch(e){ const d = new Date(); const h = d.getHours() % 12 || 12; return h + ':' + ('0'+d.getMinutes()).slice(-2) + (d.getHours() < 12 ? ' ص' : ' م'); }
 }
 function planChangeText(it, from, to){
   const unit = it.k === 'ads' ? ' جنيه' : '';
@@ -9470,11 +9474,12 @@ function chatMediaPath(m, dv){
 }
 function chatMediaKind(m, dv){
   const mime = String((m && m.fileMime) || (dv && dv._file && dv._file.mime) || '').toLowerCase();
-  if (/^image\//.test(mime)) return 'image';
-  if (/^video\//.test(mime)) return 'video';
   const p = String((m && m.filePath) || (dv && dv._file && dv._file.path) || '');
+  if (/\.pdf$/i.test(p) || /pdf/.test(mime)) return '';
   if (/\.(png|jpe?g|webp|gif|avif|heic)$/i.test(p)) return 'image';
   if (/\.(mp4|webm|mov|m4v)$/i.test(p)) return 'video';
+  if (/^image\//.test(mime)) return 'image';
+  if (/^video\//.test(mime)) return 'video';
   return '';
 }
 /* ===== THE DOWNLOAD BUTTON IS PART OF THE MEDIA, NOT A DECORATION THE CALLER ADDS =====
@@ -9482,6 +9487,26 @@ function chatMediaKind(m, dv){
    a harness and be missing on the phone: any other path that draws media drew none. Now mediaHTML itself returns
    the card AND the button, beside it — never on top, so a tap on the picture still opens it and a tap on the video
    still plays it. */
+function attIcon(kind, name){
+  const t = String(name || '').toLowerCase();
+  if (kind === 'pdf' || /\.pdf$/.test(t)) return 'PDF';
+  if (/\.(docx?|rtf)$/.test(t)) return 'DOC';
+  if (/\.(xlsx?|csv)$/.test(t)) return 'XLS';
+  if (/\.pptx?$/.test(t)) return 'PPT';
+  if (/\.(zip|rar|7z)$/.test(t)) return 'ZIP';
+  if (kind === 'video' || /\.(mp4|webm|mov|m4v)$/.test(t)) return 'MP4';
+  return 'FILE';
+}
+/* one card for every file, and the same card is the fallback when a picture will not open */
+function fileCardHTML(m, path, name, size, kind, tf){
+  const nm = name || (m && m.fileName) || 'ملف', mid = esc((m && m.id) || '');
+  return '<div class="att" data-file-path="' + esc(path || '') + '"><b><span class="fi">' + attIcon(kind, nm) +
+    '</span> ' + esc(nm) + ' · ' + fileSizeLabel(size || (m && m.fileSize)) + '</b><div class="row">' +
+    '<button data-act="fopen" data-msg="' + mid + '">افتح</button>' +
+    (tf ? '<button data-act="fread" data-msg="' + mid + '">اقرأه هنا</button>' : '') +
+    '<button data-act="fdown" data-msg="' + mid + '">تنزيل</button>' +
+    '<button data-act="fshare" data-msg="' + mid + '">شير</button></div></div>';
+}
 function mediaDL(m, path){
   const nm = esc(String((m && m.fileName) || '').replace(/"/g, ''));
   return '<button class="cv-dl" data-act="fdown" data-msg="' + esc(m.id) + '" data-path="' + esc(path) +
@@ -9525,8 +9550,10 @@ function uploadHTML(m){
   if (!m.uploading && !failed.length && !(n && done < n)) return '';
   const pct = n ? Math.round(done / n * 100) : 0;
   let h = '<div class="cv-up">';
-  if (m.uploading) h += 'بيترفع <b>' + done + '</b> من <b>' + n + '</b><div class="bar"><i style="width:' + pct + '%"></i></div>';
-  else h += 'رفعت <b>' + done + '</b> من <b>' + n + '</b>';
+  /* «رفعت ٠ من ١» answered nothing: the bar while uploading, nothing when done unless something failed */
+  if (!m.uploading) return failed.length ? ('<div class="cv-up"><div class="bad">مفشلش: ' + esc(failed.slice(0, 4).join('، ')) +
+    (failed.length > 4 ? ' و' + (failed.length - 4) + ' كمان' : '') + '</div><button data-act="retry" data-msg="' + esc(m.id) + '">جرّب الفاشل</button></div>') : '';
+  h += 'بيترفع <b>' + done + '</b> من <b>' + n + '</b><div class="bar"><i style="width:' + pct + '%"></i></div>';
   if (failed.length){
     h += '<div class="bad">مفشلش: ' + esc(failed.slice(0, 4).join('، ')) + (failed.length > 4 ? ' و' + (failed.length - 4) + ' كمان' : '') + '</div>' +
       '<button data-act="retry" data-msg="' + esc(m.id) + '">جرّب الفاشل</button>';
@@ -9545,7 +9572,7 @@ async function chatMediaUrl(path){
   MEDIA_CACHE[path] = { url: url, at: Date.now() };
   return url;
 }
-/* the three ways this can fail say three different things: no path, no signed URL, the file itself */
+
 async function hydrateChat(){
   const th = $('#cv-thread'); if (!th) return;
   th.querySelectorAll('[data-media-path]:not([data-mdone])').forEach(async el => {
@@ -9562,16 +9589,24 @@ async function hydrateChat(){
     const path = el.getAttribute('data-media-path') || '';
     const kind = el.getAttribute('data-media-kind') || 'image';
     const ph = el.querySelector('.ph');
-    if (!path){ if (ph){ ph.className = 'ph bad'; ph.textContent = 'مفيش مسار للملف ده'; } return; }
+    /* no sentence is ever shown for a file: the block becomes the card */
+    const toCard = function(){
+      try {
+        const hit = msgById(el.getAttribute('data-msg') || ''), mm = hit ? hit.m : {};
+        el.removeAttribute('data-act');
+        el.outerHTML = fileCardHTML({ id: mm.id || el.getAttribute('data-msg'), fileName: mm.fileName, fileSize: mm.fileSize }, path, mm.fileName, mm.fileSize, kind);
+      } catch(e){}
+    };
+    if (!path){ toCard(); return; }
     let url = '';
     try { url = await chatMediaUrl(path); }
-    catch(e){ if (ph){ ph.className = 'ph bad'; ph.textContent = 'الملف موجود بس اللينك ماتعملش — جرّب تاني'; } return; }
+    catch(e){ toCard(); return; }
     if (kind === 'video'){
       if (el.querySelector('video')) return;
       const v = document.createElement('video');
       v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('playsinline', '');
       v.onloadedmetadata = () => { if (ph) ph.remove(); };
-      v.onerror = () => { if (ph){ ph.className = 'ph bad'; ph.textContent = 'الفيديو مابيتشغلش — الملف وصل بس المتصفح رفضه'; } };
+      v.onerror = () => { toCard(); };
       v.src = url;
       el.appendChild(v);
       return;
@@ -9580,7 +9615,7 @@ async function hydrateChat(){
     const img = document.createElement('img');
     img.alt = '';
     img.onload = () => { if (ph) ph.remove(); };
-    img.onerror = () => { if (ph){ ph.className = 'ph bad'; ph.textContent = 'الصورة مابتفتحش — الملف وصل بس مش صورة مقروءة'; } };
+    img.onerror = () => { toCard(); };
     img.src = url;
     el.appendChild(img);
   });
@@ -9589,11 +9624,10 @@ async function hydrateChat(){
   th.querySelectorAll('[data-file-path]:not([data-fdone])').forEach(async el => {
     el.setAttribute('data-fdone', '1');
     const path = el.getAttribute('data-file-path') || '';
-    const note = el.querySelector('.att-msg');
-    if (!path){ if (note){ note.hidden = false; note.textContent = 'الملف مالوش مسار محفوظ — مش هينفع يتفتح'; } return; }
+    if (!path) return;
     let u = '';
     try { u = await chatMediaUrl(path); }
-    catch(e){ if (note){ note.hidden = false; note.textContent = 'الملف متسجل بس اللينك ماتعملش — جرّب شير أو استنى لحظة'; } return; }
+    catch(e){ return; }
     setFileUrl(el, u);
   });
   /* a delivery card carries a decision that lives on the delivery row, not on the message */
@@ -10768,13 +10802,16 @@ function convoThreadHTML(p){
          when there is no path, or the link cannot be minted, the card says which of the two it is instead
          of returning silently. */
       const tf = isTextFile(m.fileName, m.fileMime);
-      inner = '<div class="att" data-file-path="' + esc(m.filePath) + '">' +
-        '<b>' + esc(m.fileName || 'ملف') + ' · ' + fileSizeLabel(m.fileSize) + '</b>' +
-        '<div class="row"><button data-act="fopen" data-msg="' + m.id + '">افتح</button>' +
-        (tf ? '<button data-act="fread" data-msg="' + m.id + '">اقرأه هنا</button>' : '') +
-        '<button data-act="fdown" data-msg="' + m.id + '">تنزيل</button>' +
-        '<button data-act="fshare" data-msg="' + m.id + '">شير</button></div>' +
-        '<i class="att-msg" hidden></i></div>';
+      /* the first page is made where the document is made: the chat only shows a PNG, no library, no extra bytes */
+      const pv = String(m.previewPath || m.preview_path || (m.data && m.data.preview_path) || '');
+      const ph2 = MEDIA_CACHE[pv], pfresh = ph2 && (Date.now() - ph2.at) < MEDIA_TTL;
+      inner = pv
+        ? ('<div class="cv-mwrap"><div class="cv-media" data-media-kind="image" data-media-path="' + esc(pv) +
+           '" data-act="media" data-msg="' + esc(m.id) + '">' +
+           (pfresh ? '<img alt="' + esc(m.fileName || '') + '" src="' + esc(ph2.url) + '">'
+                   : '<span class="ph">' + esc(m.fileName || 'PDF') + '</span>') +
+           '</div>' + mediaDL(m, m.filePath) + '</div>')
+        : fileCardHTML(m, m.filePath, m.fileName, m.fileSize, kindOfMime(m.fileMime, m.fileName), tf);
     }
     /* A delivery is resolved from the rows that exist, not from a column nobody writes: the message's
        attachment_path is matched against deliveries.file_path, then its attachment_name against
@@ -13453,8 +13490,10 @@ function storageUsedBytes(){
   }));
   return n;
 }
+/* the extension decides before the mime: a delivery PDF was drawn as a picture because its mime said image */
 function kindOfMime(mime, name){
-  const t = String(mime || '').toLowerCase();
+  const t = String(mime || '').toLowerCase(), nm = String(name || '');
+  if (/\.pdf$/i.test(nm) || /pdf/.test(t)) return 'pdf';
   if (/^image\//.test(t)) return 'image';
   if (/^video\//.test(t)) return 'video';
   if (/^audio\//.test(t)) return 'audio';
