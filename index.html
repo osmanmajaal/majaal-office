@@ -2003,7 +2003,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1545-v6cast165';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1545-v6cast166';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12836,7 +12836,7 @@ const LE_EXPORT_COLS = [
   ['extra_phones','أرقام إضافية'], ['facebook_url','فيسبوك'], ['instagram_url','انستجرام'], ['followers','متابعين'],
   ['need_level','مستوى الاهتمام'], ['priority','الأولوية'], ['lead_status','المرحلة'], ['assigned_to','المسؤول'],
   ['contact_outcome','النتيجة'], ['contact_note','الملاحظة'], ['next_follow_up','الميعاد الجاي'], ['contacted_at','آخر تواصل'],
-  ['created_at','تاريخ الإضافة'], ['source_url','المصدر'], ['wa_state','حالة الرسالة'], ['tracking_note','ملاحظة التتبع']
+  ['created_at','تاريخ الإضافة'], ['source_url','المصدر'], ['wa_state','حالة الرسالة'], ['notes','ملاحظات'], ['fb_last_post','آخر بوست']
 ];
 async function leadsExportRows(){
   let err = null;
