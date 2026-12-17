@@ -597,6 +597,8 @@ body.v5-panel #cast-load{display:none !important}
 .le-mt{font-style:normal;font-size:11px;opacity:.55}
 .le-due{font-style:normal;font-size:11.5px;color:var(--gold)}
 .le-row.st .le-ic{background:rgba(123,108,246,.16);color:#b7adff}
+.le-row.hit{background:rgba(217,174,105,.12);border-radius:10px;animation:lehit 1.6s ease-out}
+@keyframes lehit{from{background:rgba(217,174,105,.34)}to{background:rgba(217,174,105,.12)}}
 .le-row.st b{color:#b7adff}
 .le-audio audio{width:100%;margin-top:4px}
 .ls-msg{border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;margin-bottom:10px;white-space:pre-wrap;line-height:1.7;font-size:14px}
@@ -701,6 +703,8 @@ body.sales-only #v5 .v5-nav{display:none}
   font-size:11.5px;padding:5px 9px;border-radius:9px;cursor:pointer;margin-inline-start:8px}
 .ld2-chev{flex:0 0 auto;width:34px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:transparent;
   color:var(--tx);font-size:19px;line-height:1;cursor:pointer}
+.ld2-morebtn{display:block;width:100%;text-align:right;background:none;border:0;padding:9px 2px 0;font-family:inherit;font-size:11.5px;color:var(--gold);cursor:pointer;opacity:.9}
+.ld2-morebtn:active{opacity:.6}
 .ld2-more{margin-top:9px}
 .ld2-more > summary{font-size:11.5px;opacity:.7;cursor:pointer;padding:2px 0}
 .ld2-more .ld-fu{margin-top:7px}
@@ -1984,7 +1988,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1530-v6cast162';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1545-v6cast163';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -2252,6 +2256,7 @@ async function loadAll(){
   LAST_SEEN = new Date().toISOString();
   try { capsChrome(); } catch(e){}
   try { capsLanding(); } catch(e){}
+  try { setTimeout(function(){ openLeadFromUrl(); }, 250); } catch(e){}
   return true;
 }
 
@@ -12367,7 +12372,9 @@ function leadsChrome(all, rows){
     shown.innerHTML = (leadsSeeAll()
       ? 'عرض <b>' + page + '</b> من <b>' + total + '</b> ' + leadWord(total)
       : '<b>' + n + '</b> ' + leadWord(n) + ' ليك') +
-      ((n && capOn('leads_assign')) ? ' <button class="ld2-selall" data-lbulk="all">تحديد الكل</button>' : '');
+      ((n && capOn('leads_assign')) ? ' <button class="ld2-selall" data-lbulk="all">تحديد الكل</button>' : '') +
+      ' <button class="ld2-selall" data-lexp="csv">إكسل</button>' +
+      ' <button class="ld2-selall" data-lexp="pdf">PDF</button>';
   }
 }
 /* the card in the CRM's shape: stage badge, name, number, who it is assigned to, and the two actions. Every
@@ -12460,7 +12467,10 @@ function leadCardHTML(l){
       '<button class="ld2-chev" data-ld2x="' + esc(l.id) + '" aria-label="تفاصيل">‹</button>' +
     '</div>' +
     (waWhy ? '<div class="ld2-why">واتساب مقفول — ' + esc(waWhy) + '</div>' : '') +
-    '<details class="ld2-more"><summary>كل التفاصيل</summary>' +
+    /* «كل التفاصيل» IS A DOOR, NOT A DRAWER. He said the name opens the details, and the label that promises the
+       full details must land on the same screen; the card keeps only its own actions, one line below. */
+    '<button class="ld2-morebtn" data-ld2x="' + esc(l.id) + '">كل التفاصيل</button>' +
+    '<details class="ld2-more"><summary>خيارات</summary>' +
       leadWhatsAppHTML(l) +
       '<div class="ld-fu ' + esc(fuLine.cls) + '">' + esc(fuLine.text) + '</div>' +
       (pri ? '<div class="ld2-pri">أولوية ' + esc(pri) + '</div>' : '') +
@@ -12755,7 +12765,7 @@ function leadTimelineHTML(l){
     const k = leKind(e.kind), when = leWhen(e.occurred_at), who = leWho(e);
     const due = e.due_at ? '<i class="le-due">ميعاد: ' + esc(leWhen(e.due_at)) + '</i>' : '';
     const audio = e.audio_path ? '<div class="le-audio"><audio controls preload="none" src="' + esc(e.audio_path) + '"></audio></div>' : '';
-    return '<div class="le-row' + (e.kind === 'stage_change' ? ' st' : '') + '">' +
+    return '<div class="le-row' + (e.kind === 'stage_change' ? ' st' : '') + '" data-ev="' + esc(String(e.id || '')) + '">' +
       '<span class="le-ic">' + esc(k[1]) + '</span>' +
       '<div class="le-bd"><b>' + esc(e.title || k[2]) + '</b>' +
         (e.body ? '<span>' + esc(e.body) + '</span>' : '') +
@@ -12779,6 +12789,92 @@ function leadNextDue(l){
   return '<div class="le-next' + (late ? ' late' : '') + '">' +
     '<b>' + esc(best.title) + '</b><span>' + esc(leadFuWhen(best.t, true)) + '</span>' +
     (late ? '<i>فات ميعاده</i>' : '') + '</div>';
+}
+/* ===== التصدير =====
+   `leads_export()` is the server's own query: it applies the same visibility rule the list does, so the file can
+   never contain a lead the account may not see. The client asks for the rows, then keeps only the ones on screen
+   (the selection if there is one, otherwise the filtered result) — so the file matches the list he is looking at
+   rather than «everything», which is a different and much more dangerous thing to hand somebody.
+   The shape of the response is not confirmed yet, so both doors are tried and the error is shown if neither works. */
+const LE_EXPORT_COLS = [
+  ['seq','الرقم'], ['name','الاسم'], ['business_type','النشاط'], ['city','المدينة'], ['phone','التليفون'],
+  ['extra_phones','أرقام إضافية'], ['facebook_url','فيسبوك'], ['instagram_url','انستجرام'], ['followers','متابعين'],
+  ['need_level','مستوى الاهتمام'], ['priority','الأولوية'], ['lead_status','المرحلة'], ['assigned_to','المسؤول'],
+  ['contact_outcome','النتيجة'], ['contact_note','الملاحظة'], ['next_follow_up','الميعاد الجاي'], ['contacted_at','آخر تواصل'],
+  ['created_at','تاريخ الإضافة'], ['source_url','المصدر'], ['wa_state','حالة الرسالة'], ['tracking_note','ملاحظة التتبع']
+];
+async function leadsExportRows(){
+  let err = null;
+  try {
+    const r = await SB.rpc('leads_export');
+    if (r && !r.error && Array.isArray(r.data)) return { rows: r.data };
+    if (r && r.error) err = r.error;
+  } catch(e){ err = e; }
+  try {
+    const r2 = await SB.from('leads_export').select('*');
+    if (r2 && !r2.error && Array.isArray(r2.data)) return { rows: r2.data };
+    if (r2 && r2.error) err = r2.error;
+  } catch(e){ err = err || e; }
+  return { rows: null, err: err };
+}
+/* the file holds the rows on screen: the selection when there is one, the filtered result otherwise */
+function leadsExportScope(rows){
+  const sel = leadSelIds();
+  if (sel.length){ const want = {}; sel.forEach(function(id){ want[String(id)] = 1; }); return rows.filter(function(r){ return want[String(r.id)]; }); }
+  const ids = {}; leadsFiltered().forEach(function(l){ ids[String(l.id)] = 1; });
+  return rows.filter(function(r){ return ids[String(r.id)]; });
+}
+function leCell(v){
+  const t = String(v == null ? '' : v);
+  return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+}
+function leWhoName(v){
+  const k = String(v || '');
+  if (!k) return '';
+  return personNameOf(k) || ((PROFILES || []).filter(function(p){ return p && (String(p.personId) === k || String(p.id) === k); })[0] || {}).name || k;
+}
+async function leadsExport(kind){
+  const got = await leadsExportRows();
+  if (!got.rows){ toast('مش قادر أجيب صفوف التصدير — ' + String((got.err && (got.err.message || got.err.details)) || 'مفيش اتصال')); return; }
+  const rows = leadsExportScope(got.rows);
+  if (!rows.length){ toast('مفيش صفوف تتصدّر'); return; }
+  if (kind === 'csv'){
+    const head = LE_EXPORT_COLS.map(function(c){ return leCell(c[1]); }).join(',');
+    const body = rows.map(function(r){
+      return LE_EXPORT_COLS.map(function(c){
+        const v = (c[0] === 'assigned_to') ? leWhoName(r[c[0]]) : r[c[0]];
+        return leCell(v);
+      }).join(',');
+    }).join('\r\n');
+    /* the BOM is what makes Excel read the Arabic as Arabic instead of a row of question marks */
+    const blob = new Blob(['\uFEFF' + head + '\r\n' + body], { type: 'text/csv;charset=utf-8' });
+    const name = 'leads-' + new Date().toISOString().slice(0, 10) + '.csv';
+    try {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      toast('اتصدّر ' + rows.length + ' صف');
+    } catch(e){ toast('المتصفح رفض التنزيل'); }
+    return;
+  }
+  /* PDF: the phone's own «Save as PDF». A print sheet in RTL, one row per lead, the same columns. */
+  const w = window.open('', '_blank');
+  if (!w){ toast('المتصفح قافل النوافذ — اسمح بيها عشان الـPDF'); return; }
+  const th = LE_EXPORT_COLS.map(function(c){ return '<th>' + c[1] + '</th>'; }).join('');
+  const tr = rows.map(function(r){
+    return '<tr>' + LE_EXPORT_COLS.map(function(c){
+      const v = (c[0] === 'assigned_to') ? leWhoName(r[c[0]]) : r[c[0]];
+      return '<td>' + String(v == null ? '' : v).replace(/[&<>]/g, function(ch){ return ({'&':'&amp;','<':'&lt;','>':'&gt;'})[ch]; }) + '</td>';
+    }).join('') + '</tr>';
+  }).join('');
+  w.document.write('<!doctype html><meta charset="utf-8"><title>الليدز</title><style>' +
+    'body{font:11px system-ui;padding:12px;direction:rtl}h1{font-size:15px;margin:0 0 8px}' +
+    'table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:3px 4px;text-align:right;vertical-align:top}' +
+    'th{background:#eee}@page{size:A4 landscape;margin:8mm}</style>' +
+    '<h1>الليدز — ' + rows.length + ' صف</h1><table><thead><tr>' + th + '</tr></thead><tbody>' + tr + '</tbody></table>');
+  w.document.close();
+  setTimeout(function(){ try { w.focus(); w.print(); } catch(e){} }, 400);
+  toast('اتفتح ' + rows.length + ' صف للطباعة');
 }
 function leadQuickHTML(){
   if (LS.compose){
@@ -12831,7 +12927,19 @@ async function leadEventSave(){
 }
 /* THE FEEDBACK FORM THAT «رد» REQUIRES. Three outcomes, one note, and the move happens only after both are in —
    the same two fields the database checks, written in the same call as the status so there is no half-move. */
-const LEAD_OUTCOMES = ['اتفقنا', 'رفض', 'مؤجل'];
+/* THE CHOICES BELONG TO THE STAGE. One shared list put «اتفقنا» under «مرفوض», which he would spot in a second.
+   Each stage carries its own words — these are the ones he named. */
+const LEAD_OUTCOMES = {
+  'رد':              ['اتفقنا', 'مهتم بس مش دلوقتي', 'عايز عرض سعر', 'غالي'],
+  'مرفوض':           ['غالي', 'مش محتاج دلوقتي', 'مش مقتنع', 'رقم غلط', 'قافل'],
+  'اتاخد عليه أكشن': ['اتبعته عرض', 'اتبعته بلان', 'اتكلمنا', 'مستني رد']
+};
+function leadOutcomesFor(status){
+  const k = String(status || '');
+  if (LEAD_OUTCOMES[k]) return LEAD_OUTCOMES[k];
+  for (const key in LEAD_OUTCOMES) if (key === k.trim()) return LEAD_OUTCOMES[key];
+  return ['اتفقنا', 'مؤجل', 'مرفوض'];
+}
 function leadReplySheet(id, status){
   const old = document.getElementById('lrsheet'); if (old) old.remove();
   const m = document.createElement('div');
@@ -12839,7 +12947,7 @@ function leadReplySheet(id, status){
   m.innerHTML = '<div class="mcard">' +
     '<div class="mhead"><b>قبل ما نسجّل «' + esc(String(status || LEAD_STATES.replied.label)) + '»</b><button class="ibtn sm" data-lrx="1">✕</button></div>' +
     '<p class="mhint">الحالة دي مش بتتسجل غير لما تكتب النتيجة وملاحظة — ده شرط الجدول نفسه.</p>' +
-    '<div class="ls-chips" id="lr-out">' + LEAD_OUTCOMES.map(function(x, i){
+    '<div class="ls-chips" id="lr-out">' + leadOutcomesFor(status).map(function(x, i){
       return '<button data-lrout="' + esc(x) + '"' + (i === 0 ? ' class="on"' : '') + '>' + esc(x) + '</button>';
     }).join('') + '</div>' +
     '<div class="field"><label>ملاحظة</label><textarea id="lr-note" rows="3" placeholder="قال إيه بالظبط؟"></textarea></div>' +
@@ -12910,6 +13018,13 @@ function leadSheetRender(){
   const body = $('#ls-body'); if (!body) return;
   if (LS.tab === 'log'){
     body.innerHTML = leadTimelineHTML(l);
+    if (LS.highlight){
+      /* KEEP THE MARK UNTIL THE ROW ACTUALLY EXISTS: the timeline is painted before its events arrive, so clearing
+         it on the first miss threw the notification's target away and the reader landed on an unmarked sheet. */
+      const hit = body.querySelector('[data-ev="' + String(LS.highlight).replace(/"/g, '') + '"]');
+      if (hit) LS.highlight = '';
+      if (hit){ setTimeout(function(){ try { hit.scrollIntoView({ block:'center' }); hit.classList.add('hit'); } catch(e){} }, 60); }
+    }
     return;
   }
   if (LS.tab === 'msg'){
@@ -13019,7 +13134,39 @@ document.addEventListener('change', function(e){
     return;
   }
 });
+/* A NOTIFICATION OPENS THE LEAD IT IS ABOUT, NOT THE LIST. The link carries the lead and, when it has one, the
+   movement that caused it — the row is flashed so the eye lands on the thing that happened. */
+async function openLeadFromUrl(){
+  let id = '', ev = '';
+  try {
+    const q = new URLSearchParams(location.search);
+    id = String(q.get('lead') || ''); ev = String(q.get('event') || '');
+  } catch(e){ return false; }
+  if (!id) return false;
+  try {
+    await openLeads();
+    await new Promise(function(r){ setTimeout(r, 300); });
+    const l = (leadsState.rows || []).filter(function(x){ return x && String(x.id) === id; })[0];
+    if (!l) return false;
+    LS.highlight = ev;
+    leadSheetOpen(id);
+    /* the events are fetched after the sheet paints, so keep trying for a few seconds to land the mark */
+    let tries = 0;
+    const timer = setInterval(function(){
+      tries++;
+      const sheet = document.getElementById('leadsheet');
+      const hit = sheet && ev ? sheet.querySelector('[data-ev="' + ev.replace(/"/g, '') + '"]') : null;
+      if (hit){ hit.classList.add('hit'); hit.scrollIntoView({block:'center'}); LS.highlight = ''; clearInterval(timer); }
+      else if (tries > 14) clearInterval(timer);
+    }, 300);
+    return true;
+  } catch(e){ return false; }
+}
 async function openLeads(){
+  /* THE LINK IS HONOURED WHENEVER THE LIST OPENS, not only on the one boot path that happened to run it: a
+     notification can arrive while the app is already open, and a timer that fired before the data landed would
+     otherwise swallow the lead id for the rest of the session. */
+  setTimeout(function(){ try { if (!document.getElementById('leadsheet').classList.contains('open')) openLeadFromUrl(); } catch(e){} }, 0);
   layerOpen($('#leads'), 'leads');
   leadsRender();
   /* the way into the send queue, next to the close button */
@@ -15252,6 +15399,8 @@ $('#leads').addEventListener('click', e => {
   if (fub){ leadFollowSheet(fub.dataset.lfu); return; }
   const fbb = e.target.closest('[data-lfb]');
   if (fbb){ leadFeedbackSheet(fbb.dataset.lfb); return; }
+  const exp = e.target.closest('[data-lexp]');
+  if (exp){ leadsExport(exp.getAttribute('data-lexp')); return; }
   const bulkb = e.target.closest('[data-lbulk]');
   if (bulkb){
     const what = bulkb.getAttribute('data-lbulk');
