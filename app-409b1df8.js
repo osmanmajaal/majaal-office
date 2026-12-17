@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1620-v6cast178';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1630-v6cast179';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -7924,82 +7924,79 @@ try {
       const d = e && e.data || {};
       if (d.type !== 'mj-build' || !d.build) return;
       if (String(d.build) === BUILD) return;
-      let done = '', at = 0;
-      try { done = sessionStorage.getItem('zz-build-reload') || ''; at = Number(sessionStorage.getItem('zz-build-at') || 0) || 0; } catch(x){}
-      if (done === String(d.build) && (Date.now() - at) < 10 * 60 * 1000) return;
-      try { sessionStorage.setItem('zz-build-reload', String(d.build)); sessionStorage.setItem('zz-build-at', String(Date.now())); } catch(x){}
-      location.reload();
+      const retry = !updSeen(d.build);
+      if (!retry) return;
+      updBar(String(d.build));       /* the worker saw a newer build: tell him, never move the page */
     });
   }
 } catch(e){}
+/* ===== NOBODY RELOADS THE PAGE ANY MORE. =====
+   The old path reloaded whenever version.json did not match the running build. GitHub Pages keeps index.html in a
+   ~10 minute cache and serves version.json with no-store, so the phone reloaded, got the SAME old index.html back,
+   saw the mismatch again, and reloaded again. The reload was the bug, not the cure: the one-attempt-per-build guard
+   was computed into `retry` and then never read, and the record lived in sessionStorage, which empties on every open
+   on a phone. What it does now: it says so, once, and never touches the page. Closing and opening the tab is his
+   move, and the next load takes the new build. A build that cannot be fetched yet is not a reason to take the app
+   away from him. */
+const UPD_KEY = 'zz-upd-seen-v1';
+function updSeenMap(){
+  try { const m = JSON.parse(localStorage.getItem(UPD_KEY) || '{}'); return (m && typeof m === 'object') ? m : {}; } catch(e){ return {}; }
+}
+function updSeen(v){
+  try { return !!updSeenMap()[String(v)]; } catch(e){ return false; }
+}
+function updRemember(v){
+  try {
+    const m = updSeenMap();
+    m[String(v)] = Date.now();
+    const ks = Object.keys(m);
+    if (ks.length > 12) ks.sort(function(a,b){ return m[a] - m[b]; }).slice(0, ks.length - 12).forEach(function(k){ delete m[k]; });
+    localStorage.setItem(UPD_KEY, JSON.stringify(m));
+  } catch(e){}
+}
+function updHide(){
+  const el = document.getElementById('upd-bar');
+  if (el) el.remove();
+}
+function updBar(srv){
+  try {
+    let el = document.getElementById('upd-bar');
+    if (!el){
+      el = document.createElement('div');
+      el.id = 'upd-bar';
+      el.setAttribute('role', 'status');
+      el.innerHTML = '<span class="upd-t">في تحديث جاهز — اقفل الصفحة وافتحها تاني وده هيوصلك.</span>' +
+                     '<button type="button" class="upd-x" aria-label="إغلاق">✕</button>';
+      const x = el.querySelector('.upd-x');
+      if (x) x.addEventListener('click', function(){ updRemember(srv); updHide(); });
+      (document.body || document.documentElement).appendChild(el);
+    }
+    el.setAttribute('data-for', String(srv || ''));
+  } catch(e){}
+}
 async function checkBuild(){
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) return;
     const j = await r.json();
     const srv = String((j && j.build) || '');
-    if (!srv || srv === BUILD) return;
-    /* One reload per build, but the record EXPIRES. It used to last forever, so a reload that did not
-       land, or an app closed while it was happening, stranded the phone on the old build with no way
-       back except clearing site data. That is how his device sat on an old bar for hours. */
-    let done = '', at = 0;
-    try { done = sessionStorage.getItem('zz-build-reload') || ''; at = Number(sessionStorage.getItem('zz-build-at') || 0) || 0; } catch(e){}
-    const retry = (done !== srv) || (Date.now() - at > 45000);
-    try { sessionStorage.setItem('zz-build-reload', srv); sessionStorage.setItem('zz-build-at', String(Date.now())); } catch(e){}
+    if (!srv || srv === BUILD){ updHide(); return; }   /* we ARE the server's build: nothing to say */
     try { const reg = await navigator.serviceWorker.getRegistration(); if (reg && reg.update) reg.update(); } catch(e){}
-    /* NOT WHILE HE IS WRITING. If a field on screen has text, the move waits — and the next cold open, or the
-       moment that field empties, carries it out. The old path fell back to a button here; there is no button. */
-    if (tryReload(srv)) return;
-    RELOAD_PENDING = srv;
+    /* ONE MOVE PER BUILD, and the record has to survive closing the tab, so localStorage — sessionStorage empties
+       on every open on a phone, which is exactly how the old guard kept letting the reload through. */
+    const retry = !updSeen(srv);
+    if (!retry) return;
+    updBar(srv);
   } catch(e){}
 }
-/* ===== THE APP UPDATES ITSELF. THERE IS NO UPDATE BUTTON. =====
-   He said it plainly: no update button at all, every build should reach every account on its own. The pill was
-   there because nothing else ever asked the server for a new build while the app was open — so this does.
-   The pieces, and why each one is needed:
-   - the service worker already calls skipWaiting() on install and clients.claim() on activate, and it serves
-     index.html, the scripts and version.json NETWORK FIRST (the cache answers only a failed request), so a new
-     build is never hidden behind a cache. That is the half that used to be the whole bug.
-   - what was missing is the page noticing. It asks version.json on load, when it comes back to the foreground,
-     every five minutes while visible, and when a new worker takes control.
-   - and it will NOT reload on top of him: if the composer has text, or any field on screen has text, the reload
-     waits until that is empty, and if it never empties the next cold open picks the new build up instead. */
-let RELOAD_PENDING = '';
-function fieldBusy(){
-  try {
-    const inp = document.getElementById('cv-in');
-    if (inp && String(inp.value || '').trim()) return true;
-    const sels = document.querySelectorAll('.layer.open input, .layer.open textarea, .modal.open input, .modal.open textarea');
-    for (let i = 0; i < sels.length; i++){
-      const el = sels[i];
-      if (el && String(el.value || '').trim() && el.type !== 'range' && el.type !== 'checkbox') return true;
-    }
-  } catch(e){}
-  return false;
-}
-function doReload(srv){
-  try { sessionStorage.removeItem('zz-build-reload'); sessionStorage.removeItem('zz-build-at'); } catch(x){}
-  location.replace(location.pathname + '?v=' + encodeURIComponent(srv || '1') + '&r=' + Date.now());
-}
-function tryReload(srv){
-  if (fieldBusy()){ RELOAD_PENDING = srv || '1'; return false; }
-  doReload(srv); return true;
-}
-try {
-  document.addEventListener('input', function(){
-    if (RELOAD_PENDING && !fieldBusy()) doReload(RELOAD_PENDING);
-  }, true);
-} catch(e){}
 try {
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) { try { checkBuild(); } catch(e){} } });
-  /* «محمد مش عايز يعمل ريفريش أبدًا»: the build is checked every minute, and the open screen re-reads its
-     data every minute and whenever he comes back to the app. */
+  /* the build is checked every minute and when he comes back; the screen's data refreshes on the same beat */
   setInterval(function(){ if (!document.hidden) { try { checkBuild(); } catch(e){} } }, 60 * 1000);
-  /* the data refreshes on the same beat, and again the moment he comes back to the app */
   setInterval(function(){ if (!document.hidden) { try { refreshLeadsQuiet(); } catch(e){} } }, 60 * 1000);
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) { try { refreshLeadsQuiet(); } catch(e){} } });
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('controllerchange', function(){
-    /* a new worker took control: its build is the server's build, so come forward to it unless he is typing */
+    /* a new worker took control: its build is the server's build, so check — still without moving the page */
     try { checkBuild(); } catch(e){}
   });
 } catch(e){}
@@ -13193,8 +13190,9 @@ async function shareChatFile(id){
     /* MUST MATCH self.SW_VERSION IN sw.js. It was pinned at v5 and never moved, so every registration
        asked for the same URL and the browser kept whatever worker it already had — which is why the
        asset cache never ran even once. */
-    const SW_V = 'v23-20261216-0900';
-    try { swReg = await navigator.serviceWorker.register('sw.js?v=' + SW_V); } catch(e){
+    /* THE WORKER'S URL CARRIES THE BUILD, like every other file the page loads. A URL that never changes is a
+       URL the browser and the worker's own cache can answer with an old script for ever. */
+    try { swReg = await navigator.serviceWorker.register('sw.js?v=' + encodeURIComponent(BUILD)); } catch(e){
       try { swReg = await navigator.serviceWorker.register('sw.js'); } catch(e2){ swReg = null; }
     }
     try { if (swReg && swReg.update) swReg.update(); } catch(e){}
