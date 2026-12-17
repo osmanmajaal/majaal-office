@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1600-v6cast168';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1600-v6cast169';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -10161,11 +10161,42 @@ let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeA
   /* WHICH CARDS ARE TICKED. Ids, not rows: the list is re-read from the server after a transfer, so a row
      object would be stale the moment it matters. Cleared when the screen closes. */
   sel: {} };
+/* THE FILTERS ARE THE SERVER'S, IN ONE PLACE. `leads_page` takes the stage, the search text, the holder, the
+   priority and the city, and its `total_count` is computed with the same filter — so the number on screen and
+   the rows on screen always describe the same set. «غير معيّن» travels as the literal '__unassigned__'. */
+function leadsPageArgs(offset){
+  const a = { p_limit: LEAD_PAGE, p_offset: offset || 0 };
+  const q = String(leadsState.q || '').trim(); if (q) a.p_q = q;
+  const st = String(leadsState.stage || '').trim(); if (st) a.p_stage = st;
+  const per = String(leadsState.person || '').trim();
+  if (per) a.p_person = (per === '__none__') ? '__unassigned__' : per;
+  const pr = String(leadsState.pri || '').trim(); if (pr) a.p_priority = pr;
+  const ct = String(leadsState.city || '').trim(); if (ct) a.p_city = ct;
+  return a;
+}
+let LEADS_SERVER_FILTERS = false;
+async function leadsReload(){
+  if (leadsState.busy) return;
+  leadsState.busy = true;
+  try { await loadLeads(); } finally { leadsState.busy = false; }
+  leadsRender();
+}
 async function loadLeads(){
+  /* ===== THE LIST IS ONE CALL, AND IT CARRIES ONLY WHAT A CARD DRAWS =====
+     `select('*')` on this table was 3.66 MB for one screen — the analysis text, the prepared message and the
+     rest came down for every row to render thirty cards. `leads_page` returns 30 light rows plus `total_count`
+     in the same response, and the heavy columns are read only when a lead is actually opened (lead_detail).
+     The search text and the stage go to the server: filtering the thirty rows in the browser would answer a
+     question about a different table. */
   try {
-    const r = await SB.from('leads').select('*');
-    if (r.error){ toast('مش قادر أجيب الليدز' + errNote(r.error, 'query')); leadsState.rows = []; return false; }
-    leadsState.rows = r.data || [];
+    const args = leadsPageArgs(0);
+    const r = await SB.rpc('leads_page', args);
+    if (r && r.error){ toast('مش قادر أجيب الليدز' + errNote(r.error, 'query')); leadsState.rows = []; return false; }
+    const payload = (r && r.data) || {};
+    const rows = Array.isArray(payload) ? payload : (payload.rows || []);
+    leadsState.rows = rows;
+    LEADS_SERVER_FILTERS = true;
+    if (!Array.isArray(payload) && typeof payload.total_count === 'number') SERVER_COUNTS.leads = payload.total_count;
     /* «غير معيّن» IS COUNTED BY THE SERVER, NOT SUBTRACTED HERE. Every row this account can read is not every
        row in the table (a staff account is narrowed by RLS), so «total minus assigned» would be a number about
        a different set of rows. One head-only count, and null when the query fails so the chip can say it does
@@ -10662,14 +10693,16 @@ function leadsFiltered(){
   const out = (leadsState.rows || []).filter(l => {
     if (narrow && String(l.assigned_to || '') !== myKey) return false;
     if (leadsState.scope === 'mine' && !leadIsMine(l)) return false;
-    if (q && leadHay(l).indexOf(q) < 0) return false;
+    if (!LEADS_SERVER_FILTERS && q && leadHay(l).indexOf(q) < 0) return false;
     /* THE STAGE IS THE SERVER'S STATUS, read by the same function the badge uses, so the filter and the badge
        on the card can never disagree about which stage a row is in. */
-    if (leadsState.stage && leadStateOf(l) !== leadsState.stage) return false;
-    if (leadsState.person === '__none__'){ if (String(l.assigned_to || '').trim()) return false; }
-    else if (leadsState.person && leadHolderKey(l) !== leadsState.person) return false;
-    if (leadsState.pri && String(l.priority || '').toUpperCase() !== leadsState.pri) return false;
-    if (leadsState.city && (l.city || '').trim() !== leadsState.city) return false;
+    if (!LEADS_SERVER_FILTERS && leadsState.stage && leadStateOf(l) !== leadsState.stage) return false;
+    if (!LEADS_SERVER_FILTERS){
+      if (leadsState.person === '__none__'){ if (String(l.assigned_to || '').trim()) return false; }
+      else if (leadsState.person && leadHolderKey(l) !== leadsState.person) return false;
+      if (leadsState.pri && String(l.priority || '').toUpperCase() !== leadsState.pri) return false;
+      if (leadsState.city && (l.city || '').trim() !== leadsState.city) return false;
+    }
     if (leadsState.contact === 'yes' && !leadContacted(l)) return false;
     if (leadsState.contact === 'no' && leadContacted(l)) return false;
     /* the trade filter reads the map, never the string: an unmapped row is reachable only under «غير مصنّف»,
@@ -10987,6 +11020,23 @@ function leadCardHTML(l){
 
 /* a staff account never reads a total it cannot see, and both renderers read this one line so a repaint
    cannot put «N من M» back on a screen that must not show it */
+async function loadLeadsMore(){
+  if (leadsState.more) return false;
+  leadsState.more = true;
+  try {
+    const have = (leadsState.rows || []).length;
+    const total = leadsTotalNum();
+    if (typeof total === 'number' && have >= total) return false;
+    const args = leadsPageArgs(have);
+    const r = await SB.rpc('leads_page', args);
+    if (r && r.error){ toast('مش قادر أجيب باقي الليدز' + errNote(r.error, 'query')); return false; }
+    const payload = (r && r.data) || {};
+    const rows = Array.isArray(payload) ? payload : (payload.rows || []);
+    if (!Array.isArray(payload) && typeof payload.total_count === 'number') SERVER_COUNTS.leads = payload.total_count;
+    if (rows.length) leadsState.rows = (leadsState.rows || []).concat(rows);
+    return rows.length > 0;
+  } catch(e){ return false; } finally { leadsState.more = false; }
+}
 function leadsTotalNum(){ return (typeof SERVER_COUNTS.leads === 'number') ? SERVER_COUNTS.leads : null; }
 function leadsTotalText(){ const t = leadsTotalNum(); return (t == null) ? '—' : t; }
 function leadsCountText(n){
@@ -11073,7 +11123,7 @@ document.addEventListener('change', function(e){
   }
   const sel = e.target && e.target.id === 'ld-stage' ? e.target : null;
   if (!sel) return;
-  leadsState.stage = sel.value || ''; leadsState.shown = LEAD_PAGE; leadsRender();
+  leadsState.stage = sel.value || ''; leadsState.shown = LEAD_PAGE; leadsReload();
 });
 document.addEventListener('click', function(e){
   if (!e.target || !e.target.closest) return;
@@ -11199,6 +11249,20 @@ function leadById(id){
   for (let i = 0; i < rows.length; i++) if (String(rows[i].id) === String(id)) return rows[i];
   return null;
 }
+async function leadDetailLoad(id){
+  try {
+    const r = await SB.rpc('lead_detail', { p_lead_id: String(id) });
+    if (r && r.error) return false;
+    const d = (r && r.data) || null;
+    const row = Array.isArray(d) ? d[0] : (d && d.lead ? d.lead : d);
+    if (!row || !row.id) return false;
+    const rows = leadsState.rows || [];
+    const i = rows.findIndex(function(x){ return x && String(x.id) === String(id); });
+    if (i >= 0) rows[i] = Object.assign({}, rows[i], row);
+    if (String(LS.id) === String(id)){ LS.row = (i >= 0 ? rows[i] : row); leadSheetRender(); }
+    return true;
+  } catch(e){ return false; }
+}
 function leadSheetOpen(id){
   /* «لما باجي أفتح الرقم بيدخلني على طول على السجل — أنا عايزه يفتح على التفاصيل». The sheet opens on the
      details tab, and it is the first tab from the right. The timeline is one tap away, and a notification that
@@ -11207,6 +11271,9 @@ function leadSheetOpen(id){
   LS.events = null; LS.evErr = ''; LS.compose = ''; LS.draft = { body:'', due:'' };
   const el = $('#leadsheet'); if (el) el.classList.add('open');
   leadSheetRender();
+  /* THE HEAVY COLUMNS ARRIVE WHEN THE LEAD IS OPENED, NOT WITH THE LIST. One call for the row the sheet is
+     showing; until it lands the sheet draws what the list already carried, then fills in. */
+  try { leadDetailLoad(id); } catch(e){}
   leadEventsLoad(id);
   if (LS.tab === 'msg') leadMsgsLoad();
 }
@@ -11742,7 +11809,7 @@ function waqCairoDay(d){
    rather than disappearing. */
 function waqIsReady(l){ return String((l && l.wa_state) || '').trim().toLowerCase() === 'ready'; }
 async function waqLoad(){
-  const r = await SB.from('leads').select('*');
+  const r = await SB.from('leads').select('id,name,phone,wa_state,wa_message,contacted_at,updated_at,contact_outcome,assigned_to');
   if (r.error){ toast('مش قادر أجيب الليدز' + errNote(r.error, 'query')); return false; }
   const all = r.data || [];
   const today = waqCairoDay(Date.now());
@@ -13917,9 +13984,9 @@ $('#leads').addEventListener('click', e => {
   const ta = e.target.closest('[data-trade-all]');
   if (ta){ leadsState.tradeAll = !leadsState.tradeAll; leadsRender(); return; }
   const f = e.target.closest('[data-lf]');
-  if (f){ leadsState[f.dataset.lf] = f.dataset.v || ''; leadsRender(); return; }
+  if (f){ leadsState[f.dataset.lf] = f.dataset.v || ''; leadsState.shown = LEAD_PAGE; leadsReload(); return; }
   const pp = e.target.closest('[data-lperson]');
-  if (pp){ leadsState.person = pp.getAttribute('data-lperson') || ''; leadsState.shown = LEAD_PAGE; leadsRender(); return; }
+  if (pp){ leadsState.person = pp.getAttribute('data-lperson') || ''; leadsState.shown = LEAD_PAGE; leadsReload(); return; }
   /* the chevron opens what it promises: the card's own full details, which is everything the old card carried.
      The dedicated lead screen replaces this, and until it exists the tap must do something real. */
   const ch = e.target.closest('[data-ld2x]');
@@ -13943,9 +14010,9 @@ $('#leads').addEventListener('click', e => {
        the scroll back at the top, so the scrollable ancestor's offset is taken before and put back after. */
     const sc = (function(el){ while (el && el !== document.body){ if (el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el; el = el.parentElement; } return null; })(e.target.closest('[data-lmore]'));
     const keep = sc ? sc.scrollTop : 0;
-    leadsState.shown = (leadsState.shown || LEAD_PAGE) + LEAD_PAGE;
-    leadsRender();
-    if (sc && keep) sc.scrollTop = keep;
+    /* «وريهم كمان» ASKS THE SERVER FOR THE NEXT PAGE. The rows in memory are one page of thirty now, so
+       growing a client-side slice would have shown the same thirty again and called it more. */
+    loadLeadsMore().then(function(){ leadsRender(); if (sc && keep) sc.scrollTop = keep; });
     return;
   }
   const lhb = e.target.closest('[data-lh]');
@@ -13993,10 +14060,17 @@ $('#leads').addEventListener('click', e => {
   if (delb){ leadDelete(delb.dataset.ldel); return; }
   if (e.target.id === 'ld-close') closeLeads();
 });
+/* TYPING ASKS THE SERVER, ONE REQUEST PER PAUSE. The search used to filter the rows already in the browser,
+   which over one page of thirty answers a question about thirty leads. 220ms after the last keystroke the
+   screen re-reads the filtered page; the field keeps its text and its focus while that happens. */
+let LEAD_Q_T = null;
 $('#ld-q').addEventListener('input', e => {
   leadsState.q = e.target.value || '';
-  leadsRender();
-  const q = $('#ld-q'); if (q && document.activeElement === q) q.focus();
+  clearTimeout(LEAD_Q_T);
+  LEAD_Q_T = setTimeout(function(){
+    leadsState.shown = LEAD_PAGE;
+    leadsReload().then(function(){ const q = $('#ld-q'); if (q){ q.value = leadsState.q; q.focus(); } });
+  }, 220);
 });
 $('#cv-newmsg').addEventListener('click', () => { threadBottom($('#cv-thread')); showNewPill(false); });
 $('#tr-close').addEventListener('click', () => closeTraining());
