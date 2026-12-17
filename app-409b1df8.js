@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-2130-v6cast199';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-2145-v6cast200';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -8191,6 +8191,21 @@ function updHide(){
 /* THE ONLY UPDATE NAVIGATION IN THE APP, and it runs from his tap. A changed query is a different URL, so the
    browser cannot answer it from the entry for the old page. */
 function updGo(srv){
+  /* A WAITING WORKER TAKES OVER ON THIS TAP, AND ONLY ON THIS TAP. The new worker installs and then waits; the
+     page asks it to skip waiting and reloads once when it takes control. If there is no waiting worker (the new
+     build is a plain file change, or the worker has not been fetched yet) the old route still works: a changed
+     query, which the browser cannot answer from the entry for this page. */
+  try {
+    const reg = (typeof swReg !== 'undefined' && swReg) ? swReg : null;
+    if (reg && reg.waiting && reg.waiting.postMessage){
+      let done = false;
+      const once = function(){ if (done) return; done = true; try { location.reload(); } catch(e){} };
+      try { navigator.serviceWorker.addEventListener('controllerchange', once); } catch(e){}
+      try { reg.waiting.postMessage({ type: 'mj-skip-waiting' }); } catch(e){}
+      setTimeout(once, 1500);   /* a worker that never takes control must not leave him on a dead button */
+      return;
+    }
+  } catch(e){}
   try {
     const u = new URL(location.href);
     u.searchParams.set('b', String(srv || Date.now()));
@@ -14061,6 +14076,19 @@ async function shareChatFile(id){
       try { swReg = await navigator.serviceWorker.register('sw.js'); } catch(e2){ swReg = null; }
     }
     try { if (swReg && swReg.update) swReg.update(); } catch(e){}
+    /* THE SHELL LIST, FROM THE PAGE THAT JUST LOADED IT. The worker precaches on install, but a worker that was
+       already installed on an earlier visit does not install again - so the page hands over the exact URLs it
+       loaded and the worker fills the cache from them. Read-only, same-origin, and version.json is refused. */
+    try {
+      const w = swReg && (swReg.active || swReg.waiting || swReg.installing);
+      if (w && w.postMessage){
+        const urls = performance.getEntriesByType('resource')
+          .map(function(r){ return r.name; })
+          .filter(function(u){ return u.indexOf(location.origin) === 0 && /\.(js|css|png|webp|glb|json)(\?|$)/.test(u) && u.indexOf('version.json') < 0; });
+        urls.push(location.origin + location.pathname);
+        w.postMessage({ type: 'mj-precache', urls: urls });
+      }
+    } catch(e){}
     return swReg;
   }
   /* THE WORKER IS NOT ONLY FOR PUSH. Its other half caches the cast — bodies, faces, the walk/idle/sit clips —
