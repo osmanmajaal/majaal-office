@@ -466,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0155-v6cast204wa';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0205-v6cast208wa';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -553,6 +553,9 @@ const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who:r.w
   senderId:r.sender_id || '', senderPersonId:r.sender_person_id || '', readAt:r.read_at || null,
   filePath:r.attachment_path || '', fileName:r.attachment_name || '',
   fileMime:r.attachment_mime || '', fileSize:Number(r.attachment_size) || 0,
+  /* THE FIRST-PAGE IMAGE HAS ITS OWN COLUMN and mapMsg never read it: the query was select('*') so the row had
+     it, and the card still got nothing because this object is what the card sees. */
+  previewPath:r.preview_path || (r.data && r.data.preview_path) || '',
   threadId:r.thread_id || '', createdAt:r.created_at || '' });
 
 /* ===== THE ORDER OF A THREAD =====
@@ -953,6 +956,11 @@ function livePatchSnap(t, row, removed){
 }
 function liveRender(){
   try {
+    /* the wall is painted once the rows exist, and again only if the post rows changed */
+    try {
+      if (!window.__wallDone){ window.__wallDone = 1; wallArt(); }
+      else if (window.__boardArt) paintBoard(window.__boardArt);
+    } catch(e){}
     if ($('#convo').classList.contains('open')){ try { if (__awaitAt) awaitClear(); } catch(e){} convoRender(); }
     { const b = $('#cv-list-body'); if (b && !$('#cv-list').classList.contains('hide')) b.innerHTML = listBodyHTML(); }
     if ($('#drawer').classList.contains('open')) renderDrawer();
@@ -1445,9 +1453,9 @@ scene.fog = new THREE.Fog(0x0d2440, 70, 120);
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 200);
 
 /* ---------- lights ---------- */
-const hemi = new THREE.HemisphereLight(0xcfe2ff, 0x171d28, 0.30); scene.add(hemi);
-const amb = new THREE.AmbientLight(0x223044, 0.10); scene.add(amb);
-const sun = new THREE.DirectionalLight(0xfff1d8, 0.98);
+const hemi = new THREE.HemisphereLight(0xcfe2ff, 0x171d28, 0.42); scene.add(hemi);
+const amb = new THREE.AmbientLight(0x223044, 0.16); scene.add(amb);
+const sun = new THREE.DirectionalLight(0xfff1d8, 0.72);
 sun.position.set(11, 23, 14);
 sun.castShadow = true;
 const big = Math.min(window.innerWidth, 900) > 700;
@@ -1459,7 +1467,7 @@ sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.022;
 sun.shadow.radius = 2.2;
 scene.add(sun);
-const fill = new THREE.DirectionalLight(0x9ec2ff, 0.22);
+const fill = new THREE.DirectionalLight(0x9ec2ff, 0.30);
 fill.position.set(-11, 8, -9); scene.add(fill);
 const POINTS = [];
 [[6.9, 2.5, 4.8, 0xffd39a, 0.55, 11], [-6.8, 2.5, -5.0, 0xbcd6ff, 0.45, 10],
@@ -1544,7 +1552,11 @@ function mat(color, opt){
 }
 function glassMat(){
   if (!MAT.glass) MAT.glass = new THREE.MeshStandardMaterial({
-    color: 0xbcd8f2, transparent: true, opacity: 0.26, roughness: 0.06, metalness: 0.35,
+    /* A GLASS WALL IS NOT A GREY PANEL. At 0.26 opacity with 0.35 metalness and nothing to reflect, every
+       partition drew as the same milky flat slab, and from the standing camera the two biggest grey blocks in
+       his frame were two runs of glass with the room behind them invisible. Thinner, no metalness, a touch
+       rougher: the interior reads through it, which is the depth the frame was missing. */
+    color: 0x9dc2e6, transparent: true, opacity: 0.10, roughness: 0.12, metalness: 0.0,
     depthWrite: false, side: THREE.DoubleSide });
   return MAT.glass;
 }
@@ -2050,8 +2062,12 @@ function segs(a, b, gaps){
 const WALL_MESHES = [];
 const WALL_PALETTE = [0x8b98a6, 0x71818f];
 function wallRegister(m){ if (m && m.isMesh) WALL_MESHES.push(m); return m; }
+/* the floor plan, recorded as it is built: every run knows its own door gaps */
+const PLAN_RUNS = [];
+function planRecord(x1, z1, x2, z2, gaps){ PLAN_RUNS.push({ x1: x1, z1: z1, x2: x2, z2: z2, gaps: (gaps || []).slice() }); }
 function wallRun(x1, z1, x2, z2, opt){
   opt = opt || {};
+  try { planRecord(x1, z1, x2, z2, opt.gaps); } catch(e){}
   const h = opt.h || V6.H, col = opt.color || 0x8b98a6, horiz = Math.abs(z2 - z1) < 1e-6;
   const a = horiz ? Math.min(x1, x2) : Math.min(z1, z2);
   const b = horiz ? Math.max(x1, x2) : Math.max(z1, z2);
@@ -2069,8 +2085,12 @@ function wallRun(x1, z1, x2, z2, opt){
 }
 function glassRun(x1, z1, x2, z2, opt){
   opt = opt || {};
+  try { planRecord(x1, z1, x2, z2, opt.gaps); } catch(e){}
   const h = opt.h || 2.6, horiz = Math.abs(z2 - z1) < 1e-6;
-  const dado = opt.dado || 0, DADO_COL = opt.dadoColor || 0x6d7b89;
+  /* THE KICK PLATE WAS THE SECOND GREY BLOCK. 0x6d7b89 at 0.85-1.0 m tall is a long light-grey band along
+     every partition, and from above it is the widest flat surface in the room. Dark metal instead: it reads
+     as the foot of the wall it is, and the eye goes to the glass and the desks. */
+  const dado = opt.dado || 0, DADO_COL = opt.dadoColor || 0x33455c;
   const a = horiz ? Math.min(x1, x2) : Math.min(z1, z2);
   const b = horiz ? Math.max(x1, x2) : Math.max(z1, z2);
   const METAL = 0x1e2c3d;
@@ -2193,6 +2213,64 @@ function rugPatch(x1, z1, x2, z2, color){
   m.receiveShadow = true; scene.add(m); return m;
 }
 /* a wall sign: the room's name, so the plan reads in 3D too */
+/* EVERY WALL SIGN IS REGISTERED BY ITS OWN WORDS. A room that carries a sign on its wall does not also
+   need the floating plate over it: that is how «التطوير» appeared twice in one frame, once at the plate's
+   height in the middle of the room and once on the lab's wall. The plate is dropped for the frame in which
+   the wall sign is fully on screen and wide enough to read, and the sign, which is pinned to the wall it
+   names, is what names the room. */
+const SIGNS = [];
+function signBox(sg){
+  /* CLIP AT THE NEAR PLANE, THEN MEASURE AREA. Projecting a sign's four corners one by one and taking the
+     min/max of the results is wrong twice over: a corner behind the camera projects to a huge NDC value and
+     blew one sign up to 8665 px wide, and a sign rotated to face away from the lens collapses to a 2 px wide
+     box even though it is square on the screen. So: clip the sign's world rectangle against the camera's own
+     near plane first (a 2D rectangle in the sign's plane), project only what survives, and hand back the area
+     of the projected quad plus its on-screen intersection. A rule can then ask "is a readable part of this
+     sign on screen" with one number instead of guessing from a width. */
+  const c = sg.grp.position;
+  const ax = new THREE.Vector3(1, 0, 0).applyQuaternion(sg.grp.quaternion);
+  const ay = new THREE.Vector3(0, 1, 0).applyQuaternion(sg.grp.quaternion);
+  const hw = sg.w / 2, hh = sg.h / 2;
+  const W2 = window.innerWidth, H2 = window.innerHeight;
+  const cam = camera.position.clone();
+  const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
+  const near = Math.max(0.05, camera.near || 0.1) + 0.08;
+  /* the four corners in world space, each tested against the near plane along the view ray */
+  const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function(uv){
+    const w = c.clone().addScaledVector(ax, uv[0] * hw).addScaledVector(ay, uv[1] * hh);
+    const depth = w.clone().sub(cam).dot(fwd);
+    return { w: w, depth: depth };
+  });
+  if (pts.every(function(p){ return p.depth < near; })) return null;         /* entirely behind the lens */
+  const proj = [];
+  for (let i = 0; i < 4; i++){
+    const a = pts[i], b = pts[(i + 1) % 4];
+    const aIn = a.depth >= near, bIn = b.depth >= near;
+    if (aIn) proj.push(a.w);
+    if (aIn !== bIn){
+      const t = (near - a.depth) / (b.depth - a.depth);
+      proj.push(a.w.clone().lerp(b.w, t));
+    }
+  }
+  if (proj.length < 3) return null;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const scr = proj.map(function(w){
+    const q = w.clone().project(camera);
+    const sx = (q.x * 0.5 + 0.5) * W2, sy = (-q.y * 0.5 + 0.5) * H2;
+    x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+    return [sx, sy];
+  });
+  /* the area of the projected quad, so an edge-on sign measures small instead of measuring zero-width */
+  let area = 0;
+  for (let i = 0; i < scr.length; i++){
+    const a = scr[i], b = scr[(i + 1) % scr.length];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  area = Math.abs(area) / 2;
+  const vw = Math.max(0, Math.min(W2, x1) - Math.max(0, x0));
+  const vh = Math.max(0, Math.min(H2, y1) - Math.max(0, y0));
+  return { x0: x0, x1: x1, y0: y0, y1: y1, vw: vw, vh: vh, area: area, vis: vw * vh };
+}
 function sign(text, x, y, z, rot, w, sub){
   const lines = [{ text: text, size: 54, color: '#f3d79a', weight: 900, y: sub ? 52 : 72 }];
   if (sub) lines.push({ text: sub, size: 28, color: 'rgba(226,238,252,.78)', weight: 600, y: 104 });
@@ -2201,6 +2279,7 @@ function sign(text, x, y, z, rot, w, sub){
   const p = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 148 / 512), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
   p.position.z = 0.03; g.add(p);
   box(w + 0.06, w * 148 / 512 + 0.06, 0.05, 0x101d2c, 0, 0, 0, g);
+  try { SIGNS.push({ text: text, grp: g, w: w, h: w * 148 / 512 }); } catch(e){}
   return g;
 }
 const FLOOR_NAMES = false;   /* the switch for the floor lettering, see floorName() below */
@@ -2272,6 +2351,110 @@ function wallScreen(x, z, rot, w, h, dark){
     new THREE.MeshStandardMaterial({ color: dark ? 0x16283e : 0x2f6fb8, emissive: dark ? 0x0d1a2a : 0x1d4f8c, emissiveIntensity: 0.6, roughness: 0.35 }));
   m.position.z = 0.035; g.add(m);
   return g;
+}
+/* ===== THE WALLS DO SOMETHING =====
+   A plane on a wall with a canvas painted on it: the office board, the team's faces, and the mark. Everything is
+   drawn once at build time (emissive map, no extra light and no per-frame work), and the board repaints only when
+   the post rows change. */
+function artPlane(x, z, rot, w, h, y, cv, glow){
+  const tex = new THREE.CanvasTexture(cv);
+  try { tex.anisotropy = 4; } catch(e){}
+  const g = new THREE.Group(); g.position.set(wx(x), y, wz(z)); g.rotation.y = rot; scene.add(g);
+  box(w + 0.09, h + 0.09, 0.05, 0x0c1726, 0, 0, 0, g);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({
+    map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: glow == null ? 0.22 : glow, roughness: 0.62 }));
+  m.position.z = 0.032; g.add(m);
+  return { g: g, tex: tex, cv: cv };
+}
+function cv2d(w, h){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  return { c: c, x: c.getContext('2d') };
+}
+function rrect(g, x, y, w, h, r){
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+/* the board reads the same rows «النهاردة» and «التسليمات» read */
+function boardRows(){
+  try {
+    const out = [];
+    const cards = (DB && DB.cards) || [];
+    cards.slice(0, 3).forEach(function(c){
+      out.push({ t: String(c.title || c.name || 'بوست'), p: String(c.platform || c.chan || 'انستجرام'), s: String(c.status || '') });
+    });
+    if (!out.length){
+      const ps = (DB && DB.posts) || [];
+      ps.slice(0, 3).forEach(function(o){ out.push({ t: String(o.title || o.name || 'بوست'), p: String(o.platform || 'انستجرام'), s: '' }); });
+    }
+    return out;
+  } catch(e){ return []; }
+}
+function paintBoard(art){
+  const g = art.cv.getContext('2d'), W = art.cv.width, H = art.cv.height;
+  g.fillStyle = '#0b1420'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#d9ae69'; g.fillRect(0, 0, W, 8);
+  g.direction = 'rtl'; g.textAlign = 'right';
+  g.fillStyle = '#e8eef7'; g.font = '700 44px system-ui,-apple-system,sans-serif';
+  g.fillText('بوستات المكتب', W - 34, 70);
+  g.fillStyle = '#93a8c2'; g.font = '500 24px system-ui,-apple-system,sans-serif';
+  g.fillText('آخر اللي نزل من الشغل', W - 34, 108);
+  const rows = boardRows();
+  if (!rows.length){
+    g.fillStyle = '#5f7a94'; g.font = '500 30px system-ui,-apple-system,sans-serif';
+    g.fillText('مفيش بوستات النهاردة', W - 34, 200);
+  }
+  rows.forEach(function(r, i){
+    const y = 140 + i * 116;
+    g.fillStyle = '#122234'; rrect(g, 34, y, W - 68, 96, 14); g.fill();
+    g.fillStyle = '#1c3350'; rrect(g, W - 130, y + 16, 84, 64, 10); g.fill();   /* the picture plate */
+    g.fillStyle = '#d9ae69'; g.font = '700 22px system-ui,-apple-system,sans-serif';
+    g.fillText(r.p, W - 152, y + 34);
+    g.fillStyle = '#e8eef7'; g.font = '700 26px system-ui,-apple-system,sans-serif';
+    g.fillText(r.t.slice(0, 34), W - 152, y + 66);
+    g.fillStyle = '#7e93ad'; g.font = '500 20px system-ui,-apple-system,sans-serif';
+    if (r.s) g.fillText(r.s.slice(0, 26), W - 152, y + 88);
+  });
+  g.fillStyle = '#d9ae69'; g.fillRect(W - 34 - 120, H - 26, 120, 4);
+  art.tex.needsUpdate = true;
+}
+function wallArt(){
+  try {
+    if (!window.__boardArt){
+    const b = cv2d(1024, 512);
+    const art = artPlane(25.6, 0.07, 0, 4.6, 2.3, 2.05, b.c, 0.34);
+    paintBoard(art);
+    window.__boardArt = art;
+    /* the mark, next to it */
+    const lg = cv2d(512, 512);
+    const lx = lg.x;
+    lx.fillStyle = '#0b1420'; lx.fillRect(0, 0, 512, 512);
+    lx.strokeStyle = '#d9ae69'; lx.lineWidth = 10; lx.beginPath(); lx.arc(256, 236, 150, 0, Math.PI * 2); lx.stroke();
+    lx.fillStyle = '#d9ae69'; lx.textAlign = 'center'; lx.font = '800 120px system-ui,-apple-system,sans-serif';
+    lx.fillText('م', 256, 288);
+    lx.font = '700 46px system-ui,-apple-system,sans-serif'; lx.fillText('مجال', 256, 440);
+    artPlane(21.9, 0.07, 0, 1.7, 1.7, 2.05, lg.c, 0.5);
+    }
+    /* the team, framed under the board once the rows exist */
+    if (window.__wallFaces) return;
+    const ppl = (DB && DB.people) || [];
+    if (!ppl.length) return;
+    window.__wallFaces = 1;
+    ppl.slice(0, 6).forEach(function(p, i){
+      const cv = cv2d(256, 340), x2 = cv.x;
+      x2.fillStyle = '#0b1420'; x2.fillRect(0, 0, 256, 340);
+      x2.fillStyle = '#16243a'; x2.fillRect(14, 14, 228, 200);
+      const nm = String(p.name || '');
+      x2.fillStyle = '#2a4a6e'; x2.beginPath(); x2.arc(128, 112, 62, 0, Math.PI * 2); x2.fill();
+      x2.fillStyle = '#d9ae69'; x2.textAlign = 'center'; x2.font = '800 64px system-ui,-apple-system,sans-serif';
+      x2.fillText(nm.trim().charAt(0) || 'م', 128, 136);
+      x2.fillStyle = '#e8eef7'; x2.font = '700 24px system-ui,-apple-system,sans-serif';
+      x2.fillText(nm.slice(0, 16), 128, 250);
+      x2.fillStyle = '#93a8c2'; x2.font = '500 19px system-ui,-apple-system,sans-serif';
+      x2.fillText(String(p.role || p.title || '').slice(0, 18), 128, 282);
+      x2.fillStyle = '#d9ae69'; x2.fillRect(88, 300, 80, 3);
+      artPlane(22.9 + i * 0.78, 0.07, 0, 0.66, 0.88, 1.55, cv.c, 0.20);
+    });
+  } catch(e){ try { console.warn('[wall]', e && e.message); } catch(x){} }
 }
 function whiteboard(x, z, rot, w){
   const g = new THREE.Group(); g.position.set(wx(x), 1.55, wz(z)); g.rotation.y = rot; scene.add(g);
@@ -2412,9 +2595,9 @@ floorPatch(19, 0, 32, 6.5, 0x2c3b4e);                   /* meeting */
 floorPatch(0, 6.5, 10, 14.5, 0x6b4a33);                 /* production studio: timber */
 floorPatch(10, 6.5, 22, 14.5, 0x6f6a5c, 0.98);          /* courtyard: stone */
 floorPatch(22, 6.5, 32, 14.5, 0x2f3b4a);                /* dev lab */
-floorPatch(0, 14.5, 6.5, 22, 0x24272b);                 /* photo studio: dark */
+floorPatch(0, 14.5, 6.5, 22, 0x3b4048);                 /* photo studio: dark */
 floorPatch(6.5, 14.5, 12, 22, 0x3b4a45);                /* HR */
-floorPatch(12, 14.5, 20, 22, 0x3a2f28);                 /* manager */
+floorPatch(12, 14.5, 20, 22, 0x4a3d33);                 /* manager */
 floorPatch(20, 14.5, 25, 22, 0x2b3a33);                 /* accounts */
 floorPatch(25, 14.5, 32, 22, 0x333a42);                 /* archive */
 /* courtyard paving joints, so the stone reads as paving and not as carpet */
@@ -2456,6 +2639,15 @@ wallRun(0, 0, 0, 22, { color: 0x71818f });
   /* the band over the entrance: the same gold as the room's own signage, and no invented lettering */
   const band = box(6.0, 0.42, 0.06, BAND, 0.05, 2.50, 11.13);
   band.castShadow = false; band.receiveShadow = false;
+})();
+
+/* THE GROUND OUTSIDE THE BUILDING. The standing camera sees past the shell, and beyond it there was
+   nothing at all: in the walk frames the lower right of the floor was a black block that read as a hole.
+   A dark apron under and around the building, 4.5 cm below the floor so it never fights with it, casting
+   nothing. */
+(function ground(){
+  const m = box(64, 0.04, 52, 0x27313d, 0, -0.045, 0);
+  m.castShadow = false; m.receiveShadow = true;
 })();
 
 /* ---------- signs on the walls: the room says what it is, in the room's own hand ----------
@@ -2884,6 +3076,7 @@ function placeAll(){
   if (typeof window.__castAttach === 'function'){ try { window.__castAttach(); } catch(e){} }
   if (typeof window.__castNotice === 'function'){ try { window.__castNotice(); } catch(e){} }
   if (typeof MOTION !== 'undefined') MOTION.init();
+  try { wallArt(); } catch(e){}
 }
 
 /* ===== f4.js ===== */
@@ -3472,9 +3665,18 @@ function buildCharacter(person, desk){
      on their feet needs it above a standing crown, so a station gets 1.85 m. */
   /* A SEATED HEAD IS 1.45, A STANDING ONE IS HIGHER. The flat 1.45 was right for sixteen desks and put
      the tag inside the hair of anyone on their feet, which is the two counters. The seat knows. */
-  const tagY = (desk && desk.station) ? 2.05 : 1.75;
-  const label = lb.main; label.position.set(0, tagY / CHAR_K, 0); label.scale.multiplyScalar(0.86 / CHAR_K); g.add(label);
-  const label2 = lb.name; label2.position.set(0, tagY / CHAR_K, 0); label2.scale.multiplyScalar(0.86 / CHAR_K); label2.visible = false; g.add(label2);
+  /* THE TAG SITS ON THE MODEL'S OWN CROWN. 1.75 m was a guess at a standing head and it put the tag at a
+     walker's waist with a gap between it and him; 2.05 m for anyone off a desk station was the same guess
+     with a bigger number. Measure the finished body instead: the bounding box of everything added to the
+     group, in world units, plus one fixed clearance, and the tag is pinned to that height whatever the
+     build, the pose or the person's scale. */
+  let crown = 1.80;
+  try { const bb = new THREE.Box3().setFromObject(g); if (isFinite(bb.max.y) && bb.max.y > 0.5) crown = bb.max.y; } catch(e){}
+  const TAG_CLEAR = 0.30;
+  const gScale = Math.abs(g.scale.y) || 1;
+  const tagY = (crown + TAG_CLEAR) / gScale;
+  const label = lb.main; label.position.set(0, tagY, 0); label.scale.multiplyScalar(0.86 / CHAR_K); g.add(label);
+  const label2 = lb.name; label2.position.set(0, tagY, 0); label2.scale.multiplyScalar(0.86 / CHAR_K); label2.visible = false; g.add(label2);
 
   /* world seat transform, computed from the desk, not inherited from it. A counter has no chair to
      sit behind, so the person stands on the station point itself. */
@@ -3574,6 +3776,75 @@ const NAV = (function(){
       refs.garage.push(id);
     });
     refs.spine = spine;
+    try { validate(); } catch(e){}
+  }
+  let GAPN = [];
+  function pieces(){
+    const out = [];
+    PLAN_RUNS.forEach(function(r){
+      const horiz = Math.abs(r.z2 - r.z1) < 1e-6;
+      const a = horiz ? Math.min(r.x1, r.x2) : Math.min(r.z1, r.z2);
+      const b = horiz ? Math.max(r.x1, r.x2) : Math.max(r.z1, r.z2);
+      let cuts = [[a, b]];
+      (r.gaps || []).forEach(function(g){
+        const n = [];
+        cuts.forEach(function(c){
+          if (g[1] <= c[0] || g[0] >= c[1]){ n.push(c); return; }
+          if (g[0] > c[0]) n.push([c[0], g[0]]);
+          if (g[1] < c[1]) n.push([g[1], c[1]]);
+        });
+        cuts = n;
+      });
+      cuts.forEach(function(c){
+        if (c[1] - c[0] > 0.02) out.push({ h: horiz, at: horiz ? wz(r.z1) : wx(r.x1), a: (horiz ? wx(c[0]) : wz(c[0])), b: (horiz ? wx(c[1]) : wz(c[1])) });
+      });
+    });
+    return out;
+  }
+  function crosses(A, B, p){
+    const a = Math.min(p.a, p.b), b = Math.max(p.a, p.b);
+    if (p.h){
+      if ((A.z - p.at) * (B.z - p.at) > 0) return 0;
+      if (Math.abs(B.z - A.z) < 1e-9) return 0;
+      const x = A.x + (p.at - A.z) / (B.z - A.z) * (B.x - A.x);
+      return (x > a - 0.10 && x < b + 0.10) ? x : 0;
+    }
+    if ((A.x - p.at) * (B.x - p.at) > 0) return 0;
+    if (Math.abs(B.x - A.x) < 1e-9) return 0;
+    const z = A.z + (p.at - A.x) / (B.x - A.x) * (B.z - A.z);
+    return (z > a - 0.10 && z < b + 0.10) ? z : 0;
+  }
+  /* no route goes through a wall or a window: an edge that crosses is re-routed through the nearest door gap,
+     and an edge with no gap to use is dropped (he stays put rather than walking through glass) */
+  function validate(){
+    const P = pieces();
+    GAPN = [];
+    PLAN_RUNS.forEach(function(r){
+      const horiz = Math.abs(r.z2 - r.z1) < 1e-6;
+      (r.gaps || []).forEach(function(g){
+        GAPN.push(new THREE.Vector3(horiz ? wx((g[0] + g[1]) / 2) : wx(r.x1), 0, horiz ? wz(r.z1) : wz((g[0] + g[1]) / 2)));
+      });
+    });
+    const keep = [], added = [];
+    edges.forEach(function(e){
+      const A = nodes[e[0]], B = nodes[e[1]];
+      let hit = null, hitAt = 0;
+      for (let i = 0; i < P.length; i++){ const c = crosses(A, B, P[i]); if (c){ hit = P[i]; hitAt = c; break; } }
+      if (!hit){ keep.push(e); return; }
+      let best = -1, bd = 3.2;
+      GAPN.forEach(function(g, gi){
+        const d = hit.h ? Math.abs(g.x - hitAt) + Math.abs(g.z - hit.at) : Math.abs(g.z - hitAt) + Math.abs(g.x - hit.at);
+        if (d < bd){ bd = d; best = gi; }
+      });
+      if (best < 0) return;
+      let gid = -1;
+      for (let i = 0; i < nodes.length; i++){ const n = nodes[i]; if (n.x === GAPN[best].x && n.z === GAPN[best].z){ gid = i; break; } }
+      if (gid < 0){ nodes.push(GAPN[best].clone()); gid = nodes.length - 1; }
+      nodes[gid].pause = 0.35;
+      added.push([e[0], gid], [gid, e[1]]);
+    });
+    edges.length = 0;
+    keep.concat(added).forEach(function(e){ if (e[0] !== e[1]) edges.push(e); });
   }
   function path(a, b){
     if (a == null || b == null) return null;
@@ -3741,12 +4012,15 @@ const MOTION = {
         [c.armL, c.armR].forEach(a => a.children.forEach(m => { recolorTag(m, 'outer', w.outer); recolorTag(m, 'shirt', w.shirt); }));
       }
       if (c.state === 'walk' && c.path){
+        if (c.pauseT > 0){ c.pauseT -= dt; }
+        else {
         const target = c.path[c.pi];
         const dx = target.x - c.group.position.x, dz = target.z - c.group.position.z;
         const dist = Math.hypot(dx, dz);
         const speed = WALK_SPEED * dt;
         if (dist <= speed){
           c.group.position.x = target.x; c.group.position.z = target.z;
+          if (target.pause) c.pauseT = target.pause;
           c.pi++;
           if (c.pi >= c.path.length){
             c.path = null; this.movers = Math.max(0, this.movers - 1);
@@ -3766,6 +4040,7 @@ const MOTION = {
           c.heading = Math.atan2(-dx, -dz);   /* the model faces -z, so face the way we are going */
         }
         c.swing += dt * SWING_RATE;
+        }
       }
       /* --- errand: board, drive out, and come back when the task or the clock says so --- */
       if (c.veh >= 0 && (c.state === 'board' || c.state === 'away')){
@@ -4268,7 +4543,9 @@ const PRESETS = {
          the numbers of the frame I looked at before shipping it: pulled back, tilted higher, the departments
          and the desks both in shot. Same target, so «رجّع الكاميرا» still comes home. */
       ? { t: new THREE.Vector3(3.0, 1.0, -2.0), r: 19.0, th: 1.60, ph: 0.88 }
-      : { t: new THREE.Vector3(3.0, 1.0, -2.0), r: 13.7, th: 1.1006, ph: 1.5255 };
+      /* LANDSCAPE WAS NEARLY LEVEL, so the top of the frame was the dark above the partitions — «السقف باين في
+         النص». Tilted down and pulled back: desks, floor and the far walls in shot, no ceiling. */
+      : { t: new THREE.Vector3(3.0, 0.8, -2.0), r: 16.5, th: 1.1006, ph: 0.98 };
   },
   /* the same frame with no fly-in, for the first paint: nothing should be seen settling on load */
   jumpOverview(){
@@ -9531,23 +9808,30 @@ function mediaDL(m, path){
   return '<button class="cv-dl" data-act="fdown" data-msg="' + esc(m.id) + '" data-path="' + esc(path) +
     '" data-lbl="تحميل" aria-label="نزّل الملف على الموبايل">⤓ تحميل' + (nm ? ' <small>' + nm + '</small>' : '') + '</button>';
 }
-function mediaHTML(m, path, kind){
+function mediaHTML(m, path, kind, dl){
   const p = esc(path);
   const hit = MEDIA_CACHE[path];
   const fresh = hit && (Date.now() - hit.at) < MEDIA_TTL;
   if (kind === 'video'){
     return '<div class="cv-mwrap"><div class="cv-media" data-media-kind="video" data-media-path="' + p + '">' +
       (fresh ? '<video controls playsinline preload="metadata" src="' + esc(hit.url) + '"></video>'
-             : '<span class="ph">الفيديو بيتحمّل…</span>') + '</div>' + mediaDL(m, path) + '</div>';
+             : '<span class="ph">الفيديو بيتحمّل…</span>') + '</div>' + mediaDL(m, dl || path) + '</div>';
   }
   return '<div class="cv-mwrap"><div class="cv-media" data-media-kind="image" data-media-path="' + p + '" data-act="media" data-msg="' + esc(m.id) + '">' +
     (fresh ? '<img alt="' + esc(m.fileName || 'التصميم') + '" src="' + esc(hit.url) + '">'
-           : '<span class="ph">بتفتح…</span>') + '</div>' + mediaDL(m, path) + '</div>';
+           : '<span class="ph">بتفتح…</span>') + '</div>' + mediaDL(m, dl || path) + '</div>';
 }
 function filesStripHTML(m){
   const fs = (m.files || []).filter(f => f && f.path);
   if (!fs.length) return '';
-  if (fs.length === 1) return mediaHTML(m, fs[0].path, kindOfMime(fs[0].mime, fs[0].name));
+  if (fs.length === 1){
+    const k1 = kindOfMime(fs[0].mime, fs[0].name);
+    if (k1 !== 'image' && k1 !== 'video'){
+      const pv1 = String(m.previewPath || m.preview_path || (m.data && m.data.preview_path) || '');
+      return pv1 ? mediaHTML(m, pv1, 'image', fs[0].path) : fileCardHTML(m, fs[0].path, fs[0].name, fs[0].size, k1, false);
+    }
+    return mediaHTML(m, fs[0].path, k1);
+  }
   return '<div class="cv-strip-files" data-strip="' + esc(m.id) + '">' +
     fs.map((f, i) => '<div class="cv-slide" data-slide="' + i + '" data-media-path="' + esc(f.path) +
       '" data-media-kind="' + esc(kindOfMime(f.mime, f.name)) + '"><span class="ph">' + (i + 1) + '</span></div>').join('') +
@@ -16307,12 +16591,32 @@ function tick(){
     const box = { x0: cxP - hwPx, x1: cxP + hwPx, y0: cyP - hhPx, y1: cyP + hhPx };
     /* a sign cut by the edge of the phone is not drawn at all: half a room name is noise */
     if (box.x0 < 4 || box.x1 > W2 - 4 || box.y0 < 4 || box.y1 > H2 - 4){ pl.visible = false; continue; }
+    /* the room's own wall sign already says this name: do not say it twice in one frame */
+    let dupSign = false;
+    if (SIGNS.length){
+      const roomName = (ROOMS[__order[oi]] || {}).name;
+      for (let si = 0; si < SIGNS.length; si++){
+        if (SIGNS[si].text !== roomName) continue;
+        const sb = signBox(SIGNS[si]);
+        if (!sb) continue;
+        /* A PARTLY VISIBLE SIGN COUNTS. Requiring the whole sign inside the frame missed the case that
+           mattered: the lab's sign cut by the top edge with the plate still drawn beside it — «التطوير»
+           twice again in b281-after. Any readable part of the sign (30 px across, 15% of its box) names
+           the room, and the plate goes. Keyed by room name, so it covers all five signed rooms. */
+        /* AREA ON SCREEN, not width: a sign turned away from the lens still occupies pixels, and a sign
+           cut by the frame edge still occupies the part you can see. 1200 px^2 is about a 40x30 patch of
+           sign, which is more than enough to read a room name. */
+        if (sb.vis >= 1200){ dupSign = true; break; }
+      }
+    }
+    if (dupSign){ pl.visible = false; continue; }
     let clash = false;
     for (let k = 0; k < __kept.length; k++){
       const q = __kept[k];
       if (box.x0 < q.x1 + 4 && box.x1 > q.x0 - 4 && box.y0 < q.y1 + 4 && box.y1 > q.y0 - 4){ clash = true; break; }
     }
     pl.visible = !clash;
+    box.pl = pl;
     if (!clash) __kept.push(box);
   }
   const cand = [];
@@ -16349,7 +16653,9 @@ function tick(){
        made every comparison read k[0..3] off an object, which is undefined, so every test came out
        overlapping and every single name in the office was dropped as a clash. Mapped to the same shape
        the rest of the pass uses, which is the one line that turned twenty-five names back on. */
-    const kept = __kept.map(b => [b.x0, b.y0, b.x1, b.y1]);
+    /* the plate each box belongs to rides along, so a name that has to keep its place can take the plate
+       away instead of painting over it */
+    const kept = __kept.map(b => Object.assign([b.x0, b.y0, b.x1, b.y1], { pl: b.pl }));
     cand.sort((a, b) => a.d - b.d);
     let __nearestDone = false;
     cand.forEach(o => {
@@ -16361,7 +16667,17 @@ function tick(){
          a room plate. A sign is a nice-to-have, the person in front of the camera is not. */
       if (!__nearestDone && !(o.x - hw < 6 || o.x + hw > window.innerWidth - 6 || o.y - hh < 6 || o.y + hh > window.innerHeight - 6)){
         __nearestDone = true;
-        kept.push([o.x - hw, o.y - hh, o.x + hw, o.y + hh]); o.lbl.visible = true; return;
+        /* THE PERSON KEEPS THE NAME, THE ROOM PLATE GIVES WAY. This used to keep the tag and leave the plate
+           drawn under it, so the nearest person's name sat on top of «التطوير» — his screenshot. Now the box
+           it lands on is removed from the frame for this frame if it belongs to a plate, and the tag goes
+           into the free space. A name is pinned to the person; a plate is only a label on a room. */
+        const rr = [o.x - hw, o.y - hh, o.x + hw, o.y + hh];
+        for (let k = 0; k < kept.length; k++){
+          const kk = kept[k];
+          if (rr[2] < kk[0] || rr[0] > kk[2] || rr[3] < kk[1] || rr[1] > kk[3]) continue;
+          if (kk.pl){ kk.pl.visible = false; kept.splice(k, 1); k--; }
+        }
+        kept.push(rr); o.lbl.visible = true; return;
       }
       /* a tag cut by the edge of the phone is not drawn at all: half a name is noise */
       if (o.x - hw < 6 || o.x + hw > window.innerWidth - 6 || o.y - hh < 6 || o.y + hh > window.innerHeight - 6) return;
