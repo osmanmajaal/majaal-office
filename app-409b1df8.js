@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1940-v6cast191';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-2010-v6cast192';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5091,8 +5091,13 @@ function menuNow(){
    describing the download, not the office. `head: true` returns the count and ZERO rows: nothing to cap,
    nothing to wait for, so the number is right and it arrives immediately. */
 const SERVER_COUNTS = {};
+/* LEADS IS NOT COUNTED HERE ANY MORE. `count: 'exact'` on `leads` costs about ٢ ثانية on his line — one call,
+   `/rest/v1/leads?select=id`, measured by أحمد on a live session at 1,914 ms while the query itself is 20 ms —
+   and it was fired on every boot, in the same breath as everything else the office screen needs. The number
+   arrives free with `leads_page` (it returns `total_count` with the page), and the drawer asks for it once,
+   lazily, only when the menu is actually opened. The other four tables are small and stay. */
 async function loadServerCounts(){
-  const jobs = [['leads','leads'], ['clients','clients'], ['tasks','tasks'], ['team','employees'], ['posts','v_post_cards']];
+  const jobs = [['clients','clients'], ['tasks','tasks'], ['team','employees'], ['posts','v_post_cards']];
   await Promise.all(jobs.map(async function(j){
     try {
       const r = await SB.from(j[1]).select('id', { count: 'exact', head: true });
@@ -5100,7 +5105,24 @@ async function loadServerCounts(){
     } catch(e){ /* a table this account cannot read simply keeps the local number */ }
   }));
 }
+/* ONCE, WHEN THE DRAWER IS OPENED — never on boot, never on the way into a lead. The badge is the only thing
+   that reads it, and a missing badge for two seconds is better than two seconds added to every screen. */
+let LEADS_COUNT_ASKED = false;
+function leadsCountLazy(){
+  if (LEADS_COUNT_ASKED) return;
+  LEADS_COUNT_ASKED = true;
+  try {
+    SB.from('leads').select('id', { count: 'exact', head: true }).then(function(r){
+      if (r && !r.error && typeof r.count === 'number'){
+        SERVER_COUNTS.leads = r.count;
+        try { if (menuIsOpen('#drawer')) renderDrawer(); } catch(e){}
+        try { leadsRender(); } catch(e){}
+      }
+    }, function(){ LEADS_COUNT_ASKED = false; });
+  } catch(e){ LEADS_COUNT_ASKED = false; }
+}
 function menuCounts(){
+  try { leadsCountLazy(); } catch(e){}
   const c = {};
   try { c.tasks = (typeof SERVER_COUNTS.tasks === 'number') ? SERVER_COUNTS.tasks : scopedTasks().filter(isOpen).length; } catch(e){ c.tasks = 0; }
   try { c.deliv = (DB.deliveries || []).length; } catch(e){ c.deliv = 0; }
@@ -5111,7 +5133,10 @@ function menuCounts(){
     const ap = (DB.perm && DB.perm.approvals) || [];
     c.perms = ap.filter(function(a){ return a && a.status === 'pending'; }).length;
   } catch(e){ c.perms = 0; }
-  try { c.leads = (typeof SERVER_COUNTS.leads === 'number') ? SERVER_COUNTS.leads : (leadsState.rows || []).length; } catch(e){ c.leads = 0; }
+  /* A PAGE IS NOT THE TABLE. Before the server's total is known, the badge shows nothing: `rows.length` is the
+     thirty rows of one page, and a badge reading «٣٠» over a table of ٢٢٩٢ is a wrong number, not a loading
+     state. */
+  try { c.leads = (typeof SERVER_COUNTS.leads === 'number') ? SERVER_COUNTS.leads : null; } catch(e){ c.leads = null; }
   return c;
 }
 function viewMenu(){
@@ -10487,14 +10512,11 @@ async function loadLeads(){
     } catch(e){}
     LEADS_SERVER_FILTERS = true;
     if (!Array.isArray(payload) && typeof payload.total_count === 'number') SERVER_COUNTS.leads = payload.total_count;
-    /* «غير معيّن» IS COUNTED BY THE SERVER, NOT SUBTRACTED HERE. Every row this account can read is not every
-       row in the table (a staff account is narrowed by RLS), so «total minus assigned» would be a number about
-       a different set of rows. One head-only count, and null when the query fails so the chip can say it does
-       not know instead of showing a zero. */
-    try {
-      const u = await SB.from('leads').select('id', { count: 'exact', head: true }).is('assigned_to', null);
-      leadsState.unassigned = (u && !u.error && typeof u.count === 'number') ? u.count : null;
-    } catch(e){ leadsState.unassigned = null; }
+    /* «غير معيّن» IS STILL COUNTED BY THE SERVER — but it is counted ONCE, by `leads_facets`, which already
+       returns it (loadLeadsFacets reads `unassigned`/`unassigned_count` into leadsState.unassigned). This second
+       head-only count ran on every open of the screen and every minute after that, and it was awaited in front of
+       the cards: two requests, two answers, the same number — and the slower one decided when the list appeared.
+       The chip says «—» until the facets land, which is the truth: it does not know yet. */
     return true;
   } catch(e){ leadsState.rows = []; return false; }
 }
