@@ -1006,3 +1006,34 @@ body.v5-panel #cast-load{display:none !important}
 .qh{display:none!important}
 
 .ld2-stale{font-size:10px;color:#8aa0b8;margin-inline-start:4px}
+
+/* ===== «نزّله على الموبايل» =====
+   Beside the media, never on top of it: the picture and the video keep their own tap, and the button is a
+   separate target under the card, big enough for a thumb (36px) without pushing the thread around. */
+.cv-mwrap{margin-top:8px}
+.cv-dl{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:8px 12px;min-height:36px;
+  border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);
+  color:#dbe6f3;font-size:12px;font-weight:600;line-height:1}
+.cv-dl:active{background:rgba(255,255,255,.12)}
+.cv-dl.busy{opacity:.75}
+.cv-dl[disabled]{opacity:.75}
+.dv-mwrap{position:relative}
+.dv-dl{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:8px 12px;min-height:36px;
+  border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);
+  color:#dbe6f3;font-size:12px;font-weight:600;line-height:1}
+.dv-dl:active{background:rgba(255,255,255,.12)}
+.dv-dl.busy{opacity:.75}
+.dv-dl[disabled]{opacity:.75}
+
+/* ===== A MEDIA BOX HAS A HEIGHT BEFORE ITS BYTES ARRIVE =====
+   A video or an image with no height is a box that grows when it loads, and everything under it jumps — which is
+   half of «كل ما انزل تحت يطلع لي عند الفيديو». The ratio is reserved up front, and the thread is told not to do
+   its own scroll anchoring on top of ours. */
+/* A VIDEO IS A FIXED BOX. Its intrinsic size is whatever the file is — a 1080×1920 reel is 537px tall on a
+   302px-wide column — so the moment it loads, everything above it grows and everything below slides down, which
+   is the video «coming back up» while he is reading. 220px, the video letterboxed inside it, and the box never
+   changes size no matter what arrives. Images keep their own ratio and the browser's own scroll anchoring
+   (left ON on purpose) covers the small shifts they can still cause. */
+.cv-media[data-media-kind="video"]{height:220px;min-height:220px}
+.cv-media[data-media-kind="video"] video{width:100%;height:100%;object-fit:contain;background:#000}
+.cv-media[data-media-kind="image"]{min-height:150px}

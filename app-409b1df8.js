@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-2140-v6cast194';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-2230-v6cast195';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6255,32 +6255,37 @@ async function delivTextOf(path){
 }
 
 /* ---- media, minted per card after the list is in the DOM ---- */
+/* the card's own download button, beside the media and never on top of it */
+function dvWrap(inner, d){
+  return '<div class="dv-mwrap">' + inner +
+    '<button class="dv-dl" data-act="dv-down" data-dl="' + esc(d.id) + '" data-lbl="تحميل" aria-label="نزّل الملف على الموبايل">⤓ تحميل</button></div>';
+}
 function delivMediaHTML(d){
   const kind = delivFileKind(d.link || (d._file && d._file.path) || ''), path = delivPathOf(d.link, d._file && d._file.path);
   const hit = path ? DV_URL_CACHE.get(path) : null;
   if (kind === 'image' && path && hit && hit.exp - 60000 > Date.now()){
     /* already minted once this session: draw it now, synchronously. A drawer re-render used to
        replace the <img> with a fresh placeholder and the picture vanished until the next mint. */
-    return '<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
-      '<img src="' + esc(hit.url) + '" alt=""></button>';
+    return dvWrap('<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
+      '<img src="' + esc(hit.url) + '" alt=""></button>', d);
   }
   if (!String(d.link || '').trim()) return '<div class="dv-none">مفيش ملف لسه</div>';
   if (kind === 'image' && path)
-    return '<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
+    return dvWrap('<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
       '<span class="dv-loading">بيحمّل الصورة…</span>' +
-      '<img data-dvimg="' + esc(path) + '" alt="" style="display:none"></button>';
+      '<img data-dvimg="' + esc(path) + '" alt="" style="display:none"></button>', d);
   if (kind === 'video' && path)
-    return '<div class="dv-media"><span class="dv-loading">بيحمّل الفيديو…</span>' +
-      '<video data-dvvid="' + esc(path) + '" controls playsinline preload="metadata" style="display:none"></video></div>';
+    return dvWrap('<div class="dv-media"><span class="dv-loading">بيحمّل الفيديو…</span>' +
+      '<video data-dvvid="' + esc(path) + '" controls playsinline preload="metadata" style="display:none"></video></div>', d);
   if (kind === 'text' && path)
-    return '<div class="dv-paper"><span class="dv-tag">نص — مش تصميم</span>' +
+    return dvWrap('<div class="dv-paper"><span class="dv-tag">نص — مش تصميم</span>' +
       '<pre data-dvtext="' + esc(path) + '">…</pre>' +
-      '<button class="dv-open" data-act="dv-open" data-dl="' + esc(d.id) + '">افتح النص كامل</button></div>';
+      '<button class="dv-open" data-act="dv-open" data-dl="' + esc(d.id) + '">افتح النص كامل</button></div>', d);
   if (kind === 'pdf')
-    return '<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
-      '<span class="dv-loading">PDF · اضغط تفتحه</span></button>';
-  return '<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
-    '<span class="dv-loading">ملف · اضغط تفتحه</span></button>';
+    return dvWrap('<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
+      '<span class="dv-loading">PDF · اضغط تفتحه</span></button>', d);
+  return dvWrap('<button class="dv-media" data-act="dv-open" data-dl="' + esc(d.id) + '">' +
+    '<span class="dv-loading">ملف · اضغط تفتحه</span></button>', d);
 }
 
 function delivPrimaryHTML(d){
@@ -6823,6 +6828,17 @@ async function hydrateDelivMedia(){
   });
 }
 
+/* the download for a delivery row OR a plan part — the same lookup dvOpen does, because the library offers both */
+async function dvSave(id, btn){
+  let src = (DB.deliveries || []).find(function(x){ return x && x.id === id; }) || null;
+  if (!src){ (DB.accounts || []).forEach(function(a){ (a.plan || []).forEach(function(p){ if (p && p.id === id) src = p; }); }); }
+  if (!src){ toast('مش لاقي التسليم ده'); return; }
+  const path = delivPathOf(src.link, src._file && src._file.path);
+  if (!path){ toast('التسليم ده مالوش ملف محفوظ'); return; }
+  const nm = src.file_name || src.fileName || src.title || String(path).split('/').pop();
+  const mt = (src._file && src._file.mime) || '';
+  await saveMediaToPhone(path, nm, mt, btn);
+}
 async function dvOpen(id){
   /* The id can be a delivery row OR a plan part: the library offers both through this one button.
      It used to search DB.deliveries only and return silently for anything else, which is why
@@ -8421,6 +8437,7 @@ $('#dr-body').addEventListener('click', e => {
   if (act === 'dv-how'){ dvHow(b.dataset.item); return; }
   if (act === 'dv-share'){ dvShare(b.dataset.dl); return; }
   if (act === 'dv-open'){ dvOpen(b.dataset.dl); return; }
+  if (act === 'dv-down'){ dvSave(b.dataset.dl, b); return; }
   if (act === 'dv-more'){ const box = $('#dvm-' + b.dataset.dl); if (box) box.classList.toggle('hide'); return; }
   if (act === 'dv-acc'){ delivFilter.acc = b.dataset.id || ''; renderDrawer(); return; }
   if (act === 'lb-tab'){ LB.tab = b.dataset.id === 'deliv' ? 'deliv' : 'all'; renderDrawer(); const lbd0 = $('#dr-body'); if (lbd0) lbd0.scrollTop = 0; return; }
@@ -9090,7 +9107,8 @@ async function delivSendClient(id){
 }
 
 /* ===== the deliverable as itself ===== */
-const MEDIA_CACHE = {};    /* storage path -> { url, at }: a signed URL is minted once, not per repaint */
+const MEDIA_CACHE = {};
+const MEDIA_TTL = 50 * 60 * 1000;   /* under the hour the link lives: reused within a session, never re-minted early */
 function chatMediaPath(m, dv){
   const own = String((m && m.filePath) || '');
   if (own) return own;
@@ -9110,7 +9128,7 @@ function chatMediaKind(m, dv){
 function mediaHTML(m, path, kind){
   const p = esc(path);
   const hit = MEDIA_CACHE[path];
-  const fresh = hit && (Date.now() - hit.at) < 480000;
+  const fresh = hit && (Date.now() - hit.at) < MEDIA_TTL;
   if (kind === 'video'){
     return '<div class="cv-media" data-media-kind="video" data-media-path="' + p + '">' +
       (fresh ? '<video controls playsinline preload="metadata" src="' + esc(hit.url) + '"></video>'
@@ -9150,9 +9168,12 @@ function uploadHTML(m){
 }
 async function chatMediaUrl(path){
   const hit = MEDIA_CACHE[path];
-  if (hit && (Date.now() - hit.at) < 480000) return hit.url;
+  /* A LINK THAT IS MINted AGAIN IS A VIDEO THAT RELOADS. Every re-render asked for a fresh signed URL, the
+     <video> got a different src, and it went back to 0:00 with the layout shifting under his thumb. The life is
+     an hour and it is reused for fifty minutes, so a re-render within a session keeps the SAME url. */
+  if (hit && (Date.now() - hit.at) < MEDIA_TTL) return hit.url;
   let url = '';
-  try { url = await delivSignedUrl(path, 600); } catch(e){ url = ''; }
+  try { url = await delivSignedUrl(path, 3600); } catch(e){ url = ''; }
   if (!url) throw new Error('مفيش لينك موقّع للملف');
   MEDIA_CACHE[path] = { url: url, at: Date.now() };
   return url;
@@ -10367,8 +10388,11 @@ function convoThreadHTML(p){
     } else if (Array.isArray(m.files) && m.files.length){
       inner = inner + filesStripHTML(m);
     } else if (mpath && (mkind === 'image' || mkind === 'video')){
-      /* a design shows as the design and a reel as a reel: the deliverable is the thing itself, in the message */
-      inner = inner + mediaHTML(m, mpath, mkind);
+      /* a design shows as the design and a reel as a reel: the deliverable is the thing itself, in the message.
+         THE DOWNLOAD BUTTON SITS BESIDE THE CARD, NOT INSIDE IT: tapping the picture opens it and tapping the
+         video plays it, and a button laid over either would be a tap that does the wrong thing. */
+      inner = inner + '<div class="cv-mwrap">' + mediaHTML(m, mpath, mkind) +
+        '<button class="cv-dl" data-act="fdown" data-msg="' + esc(m.id) + '" data-lbl="تحميل" aria-label="نزّل الملف على الموبايل">⤓ تحميل</button></div>';
     } else if (m.filePath){
       /* THE CARD MUST NEVER BE A DEAD TAP.
          The signed link is minted when the thread paints (hydrateChat), not when he taps, so «افتح» opens
@@ -12836,11 +12860,39 @@ function convoRender(){
   if (av){ av.textContent = p ? (p.name || '؟').trim().charAt(0) : 'م'; const s1 = portraitOf(p); if (s1){ av.style.backgroundImage = 'url("' + s1 + '")'; av.style.backgroundSize = 'cover'; av.style.backgroundPosition = 'center 28%'; av.textContent = ''; } else av.style.backgroundImage = ''; }
   const th = $('#cv-thread');
   if (th){
-    const wasBottom = nearBottom(th), grew = th.scrollHeight;
-    th.innerHTML = hintLongPress() + convoThreadHTML(p) + awaitHTML();
-    try { hydrateChat(); } catch(e){}
-    if (wasBottom){ threadBottom(th); showNewPill(false); }
-    else if (th.scrollHeight > grew) showNewPill(true);
+    /* ===== THE THREAD IS NOT REBUILT FOR NOTHING =====
+       Every tick — a realtime row, the ٢-second fingerprint check, a read mark, a delivery update — came through
+       here and assigned the whole thread's innerHTML again. That is what threw him back up to the video every
+       time he scrolled down: a rebuilt list starts at the top, any <video> in it restarts at 0:00, and the media
+       that has not loaded yet has no height, so the content above it grew and pushed the rest under his thumb.
+       Three things follow from that, and all three are here: an identical render does not touch the DOM at all;
+       a real render puts the scroll back exactly where it was and keeps a playing video playing at the same
+       second; and the media boxes have a height before their bytes arrive (see the CSS). */
+    const wasBottom = nearBottom(th);
+    const beforeTop = th.scrollTop, beforeH = th.scrollHeight;
+    const anchor = wasBottom ? null : threadAnchor(th);
+    const html = hintLongPress() + convoThreadHTML(p) + awaitHTML();
+    const sig = String(cvPerson || '') + '|' + String(cvProj || '') + '|' + String(cvWS || '');
+    if (sig === THREAD_SIG.key && html === THREAD_SIG.html){
+      if (wasBottom) threadBottom(th);            /* nothing changed: only keep him at the bottom if he was */
+    } else {
+      const vids = captureVideos(th);
+      THREAD_SIG.key = sig; THREAD_SIG.html = html;
+      th.innerHTML = html;
+      if (wasBottom){ threadBottom(th); showNewPill(false); }
+      else {
+        /* put his message back where it was, not the scroll number: the content above it may have grown */
+        if (!restoreAnchor(th, anchor)) th.scrollTop = beforeTop;
+        if (th.scrollHeight > beforeH) showNewPill(true);
+      }
+      try { hydrateChat(); } catch(e){}
+      try { restoreVideos(th, vids); } catch(e){}
+      /* late layout (an image that lands after the paint) must not move him either */
+      if (!wasBottom){
+        try { requestAnimationFrame(function(){ try { restoreAnchor(th, anchor); } catch(e){} }); } catch(e){}
+        try { setTimeout(function(){ try { restoreAnchor(th, anchor); } catch(e){} }, 120); } catch(e){}
+      }
+    }
   }
   setStatus(threadStatus(convoList(p), p ? p.name : ''));
   try { markRead(convoList(p)); } catch(e){}
@@ -12857,6 +12909,67 @@ function convoRender(){
   /* the bell is repainted with the list it is supposed to agree with, not on a timer of its own */
   try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
   const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = false;
+}
+/* what the videos in the thread were doing before a rebuild, keyed by the file they are playing */
+const THREAD_SIG = { key: '', html: '' };
+/* ===== THE MESSAGE HE IS READING IS THE ANCHOR =====
+   Keeping scrollTop is not enough: if anything ABOVE him changes height — a video that finally has its real
+   size, an image that lands, a bubble that wraps differently — the same scrollTop puts different content on the
+   screen, and the thing he was reading slides down out of view while the video he passed comes back up. So the
+   first message visible at the top of the thread is remembered with its offset, and after the rebuild the scroll
+   is moved by however much that message moved. His place stays his place. */
+function threadAnchor(th){
+  try {
+    const box = th.getBoundingClientRect();
+    const list = th.querySelectorAll('.cv-msg[data-msg]');
+    for (let i = 0; i < list.length; i++){
+      const r = list[i].getBoundingClientRect();
+      if (r.bottom > box.top + 8){
+        return { id: String(list[i].getAttribute('data-msg') || ''), top: r.top - box.top };
+      }
+    }
+  } catch(e){}
+  return null;
+}
+function restoreAnchor(th, a){
+  if (!a || !a.id) return false;
+  try {
+    const box = th.getBoundingClientRect();
+    const esc2 = (window.CSS && CSS.escape) ? CSS.escape(a.id) : String(a.id).replace(/["\\]/g, '');
+    const el = th.querySelector('.cv-msg[data-msg="' + esc2 + '"]');
+    if (!el) return false;
+    const delta = (el.getBoundingClientRect().top - box.top) - a.top;
+    if (Math.abs(delta) > 1) th.scrollTop = th.scrollTop + delta;
+    return true;
+  } catch(e){ return false; }
+}
+function captureVideos(th){
+  const out = {};
+  try {
+    th.querySelectorAll('[data-media-path]').forEach(function(card){
+      const k = card.getAttribute('data-media-path') || '';
+      const v = card.querySelector('video');
+      if (!k || !v) return;
+      out[k] = { t: Number(v.currentTime) || 0, playing: !v.paused && !v.ended };
+    });
+  } catch(e){}
+  return out;
+}
+function restoreVideos(th, vids){
+  const keys = Object.keys(vids || {});
+  if (!keys.length) return;
+  try {
+    th.querySelectorAll('[data-media-path]').forEach(function(card){
+      const k = card.getAttribute('data-media-path') || '';
+      const st = vids[k]; if (!st) return;
+      const v = card.querySelector('video'); if (!v) return;
+      const apply = function(){
+        try { if (st.t > 0.3 && Math.abs((Number(v.currentTime) || 0) - st.t) > 0.4) v.currentTime = st.t; } catch(e){}
+        if (st.playing){ try { const pr = v.play(); if (pr && pr.catch) pr.catch(function(){}); } catch(e){} }
+      };
+      if (v.readyState >= 1) apply(); else { try { v.addEventListener('loadedmetadata', apply, { once: true }); } catch(e){} }
+    });
+  } catch(e){}
 }
 function openConvo(personId){
   cvPerson = personId || null;
@@ -13179,10 +13292,89 @@ function setFileUrl(el, url){
   }
   a.href = url;
 }
-async function openChatFile(id, download, cardEl){
+/* ===== «نزّله على الموبايل» =====
+   His words: «ما فيش زرار تحميل جوه نسخه الفيديو … عايز الصور والفيديوز اللي هتتعمل يكون في جنبها زرار تحميل».
+   `<a href="signedUrl" download>` DOES NOT WORK ON ANDROID CHROME. The link is cross-origin, the attribute is
+   ignored, and the file opens in a tab instead of landing in the phone's Downloads — which is exactly what the
+   old «تنزيل» button did. The only path that works is to take the bytes ourselves and hand the browser a blob
+   URL it owns: fetch → blob → objectURL → a[download] → click → revoke. The blob belongs to this origin, so the
+   attribute is honoured. */
+const DL_EXT = { 'video/mp4':'mp4', 'video/quicktime':'mov', 'video/webm':'webm', 'image/jpeg':'jpg', 'image/png':'png',
+  'image/webp':'webp', 'image/gif':'gif', 'application/pdf':'pdf', 'audio/mpeg':'mp3', 'audio/mp4':'m4a', 'text/plain':'txt' };
+function dlName(name, mime, path){
+  const raw = String(name || '').trim();
+  if (raw && /\.[a-z0-9]{2,5}$/i.test(raw)) return raw;
+  const fromPath = String(path || '').split('/').pop() || '';
+  const ext = DL_EXT[String(mime || '').toLowerCase()] || (fromPath.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || 'bin';
+  const base = raw || (String(mime || '').startsWith('video/') ? 'فيديو' : (String(mime || '').startsWith('image/') ? 'صورة' : 'ملف'));
+  const d = new Date();
+  const day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  return base + '-' + day + '.' + ext;
+}
+async function saveMediaToPhone(path, name, mime, btn){
+  if (!path){ toast('الملف مالوش مسار محفوظ'); return false; }
+  const idle = (btn && (btn.getAttribute('data-lbl') || btn.textContent)) || 'تحميل';
+  const say = function(txt, busy){
+    if (!btn) return;
+    try { btn.textContent = txt; btn.disabled = !!busy; btn.classList.toggle('busy', !!busy); } catch(e){}
+  };
+  say('بينزّل…', true);
+  let blob = null, why = '';
+  /* DOOR ONE: the storage client, which already carries the session token (the same call «شير» uses) */
+  try {
+    const r = await SB.storage.from(CHAT_BUCKET).download(path);
+    if (r && r.error) throw r.error;
+    blob = (r && r.data) || null;
+  } catch(e){ why = String((e && (e.message || e.error || e.statusCode)) || e || ''); }
+  /* DOOR TWO: the signed link, fetched directly. Same bytes, no SDK. */
+  if (!blob){
+    try {
+      const url = await chatMediaUrl(path);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      blob = await res.blob();
+    } catch(e){
+      const second = String((e && (e.message || e)) || '');
+      /* BOTH REASONS, NOT THE LAST ONE: the storage call's error is usually the real cause (a CORS or a policy
+         refusal) and the fetch that follows just says «Failed to fetch» */
+      why = why ? (why + ' / ' + second) : second;
+    }
+  }
+  if (!blob){
+    /* THE HONEST FAILURE. Not «مش قادر»: the reason, and the tab that at least lets him save it himself. */
+    say(idle, false);
+    toast('مش قادر أنزّل الملف (' + (why || 'الرابط رفض') + ') — فتحته في تاب، اعمل «حفظ» من هناك');
+    try { const u = await chatMediaUrl(path); window.open(u, '_blank', 'noopener'); } catch(e){}
+    return false;
+  }
+  const fn = dlName(name, mime || blob.type, path);
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = fn; a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){ try { URL.revokeObjectURL(url); } catch(e){} try { a.remove(); } catch(e){} }, 1500);
+    say('اتنزّل ✓', false);
+    toast('اتنزّل: ' + fn);
+    setTimeout(function(){ say(idle, false); }, 5000);
+    return true;
+  } catch(e){
+    say(idle, false);
+    toast('المتصفح رفض التنزيل — ' + String((e && e.message) || ''));
+    return false;
+  }
+}
+async function openChatFile(id, download, cardEl, btn){
   const hit = msgById(id);
   if (!hit || !hit.m.filePath){ toast('الملف مالوش مسار محفوظ — مش هينفع يتفتح'); return; }
   /* the cached link first: no await, so the tap's gesture is still alive when the tab is asked for */
+  /* the download never goes through <a download> on a signed link (see saveMediaToPhone) */
+  if (download){
+    const db = btn || (cardEl && cardEl.querySelector('[data-act="fdown"]')) || null;
+    saveMediaToPhone(hit.m.filePath, hit.m.fileName, hit.m.fileMime, db);
+    return;
+  }
   const c = MEDIA_CACHE[hit.m.filePath];
   if (!download && c && (Date.now() - c.at) < 480000){
     if (!window.open(c.url, '_blank', 'noopener')) toast('المتصفح منع التاب — استخدم «افتح في تاب» تحت الملف');
@@ -14956,7 +15148,7 @@ $('#cv-thread').addEventListener('click', e => {
   if (b.dataset.act === 'rx'){ const r0 = b.getBoundingClientRect(); rxMenuOpen(b, id, r0.left + r0.width / 2, r0.top); return; }
   if (b.dataset.act === 'fopen') openChatFile(id, false, b.closest('[data-file-path]'));
   if (b.dataset.act === 'fread') readChatFile(id);
-  if (b.dataset.act === 'fdown') openChatFile(id, true);
+  if (b.dataset.act === 'fdown') openChatFile(id, true, b.closest('[data-file-path]'), b);
   if (b.dataset.act === 'fshare') shareChatFile(id);
   if (b.dataset.act === 'dact') delivAction(id, b.dataset.do);
   if (b.dataset.act === 'drej') delivReject(id);
