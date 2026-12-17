@@ -1201,6 +1201,26 @@
       load();
     }
 
+    /* ===== THE CAMERA PAD NEVER SITS UNDER THE NUMBERS BAR =====
+       Its offset is measured from the bar itself after every render, so folding the bar or turning the phone
+       moves the pad with it instead of guessing a number that is wrong on some screen. */
+    let hudMin = false;
+    try { hudMin = localStorage.getItem('v5.hud.min') === '1'; } catch(e){}
+    function syncPad() {
+      try {
+        const strip = el.querySelector('.v5-strip');
+        const hud = el.querySelector('.v5-hud');
+        if (!strip || !hud || !hud.classList.contains('on')) return;
+        const r = strip.getBoundingClientRect();
+        if (!r.height) return;
+        /* distance from the bottom of the screen to the top of the bar, plus the grip's own height and a gap */
+        const gap = Math.round(window.innerHeight - r.top + 22);
+        document.documentElement.style.setProperty('--cam-pad-b', gap + 'px');
+      } catch(e){}
+    }
+    window.addEventListener('resize', () => setTimeout(syncPad, 60));
+    window.addEventListener('orientationchange', () => setTimeout(syncPad, 220));
+
     function render() {
       EXT.render = render;
       const tp = topFor(route);
@@ -1212,7 +1232,8 @@
           (onScene ? '<button class="v5-act" data-go="today">النهاردة ‹</button>' : '') +
         '</div>' +
         (onScene ? '' : '<div class="v5-scr">' + safeBody(route) + '</div>') +
-        '<div class="v5-hud' + (onScene ? ' on' : '') + '">' +
+        '<div class="v5-hud' + (onScene ? ' on' : '') + (hudMin ? ' min' : '') + '">' +
+          '<button class="v5-hudtog" data-hudtog="1" aria-label="' + (hudMin ? 'كبّر شريط الأرقام' : 'صغّر شريط الأرقام') + '">' + (hudMin ? '▴' : '▾') + '</button>' +
           '<div class="v5-strip">' + h.home.strip.map(s =>
             '<button data-go="' + (s.k === 'today' ? 'today' : s.k === 'wait' ? 'report:replies' : s.k === 'late' ? 'late' : 'report:posts') + '">' +
             '<b class="' + s.cls + (typeof s.v === 'number' ? '' : ' txt') + '">' +
@@ -1233,6 +1254,7 @@
         }).join('') + '</div>';
       el.hidden = false;
       el.querySelectorAll('[data-shot]').forEach(hydrateShot);
+      syncPad();
     }
 
     function doCopy(which) {
@@ -1295,6 +1317,13 @@
     }
 
     el.addEventListener('click', ev => {
+      const tg = ev.target.closest('[data-hudtog]');
+      if (tg){
+        hudMin = !hudMin;
+        try { localStorage.setItem('v5.hud.min', hudMin ? '1' : '0'); } catch(e){}
+        render();
+        return;
+      }
       const seg = ev.target.closest('[data-cap]');
       if (seg) { capPick = seg.getAttribute('data-cap'); capTouched = true; render(); return; }
       const ps = ev.target.closest('[data-person]');

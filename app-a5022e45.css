@@ -42,7 +42,9 @@
 .nav.gold{background:linear-gradient(150deg,var(--gold),var(--gold2));color:#1a1204;font-weight:800}
 .nav.gold span{color:#1a1204}
 /* ---------- camera reset ---------- */
-#cam-pad{position:fixed;left:11px;bottom:calc(env(safe-area-inset-bottom,0px) + 122px);z-index:19;display:grid;
+/* the pad sits ABOVE the numbers bar, and its offset is measured from that bar at run time (--cam-pad-b), so
+   it stays clear of it whether the bar is folded or open, on any screen size */
+#cam-pad{position:fixed;left:11px;bottom:calc(env(safe-area-inset-bottom,0px) + var(--cam-pad-b,206px));z-index:19;display:grid;
   grid-template-columns:repeat(3,36px);grid-template-rows:repeat(2,36px);gap:4px;opacity:.92}
 #cam-pad .cp-a{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;border:1px solid rgba(230,182,76,.45);
   background:rgba(9,22,40,.86);color:#e6b64c;font-size:13px;line-height:1;touch-action:none;user-select:none;-webkit-user-select:none}

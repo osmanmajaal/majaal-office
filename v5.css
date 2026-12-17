@@ -66,6 +66,18 @@ body.v5-on #bottomnav{display:none}
   /* clears #cam-reset (bottom 74 + 34 high) and #toast (76 + 35) which live in this band */
   bottom:calc(env(safe-area-inset-bottom,0px) + 118px)}
 .v5-hud.on{display:block}
+/* ===== THE NUMBERS BAR FOLDS AWAY =====
+   The grip is its own small button, not the strip itself: every number in the strip is a link to a report, so
+   making the whole bar a fold control would take those taps away. One tap folds it to a single line of numbers,
+   one tap brings the labels back, and the choice is remembered. */
+.v5-hudtog{position:absolute; right:6px; top:-13px; width:46px; height:22px; border-radius:11px;
+  background:rgba(11,20,32,.94); border:1px solid rgba(255,255,255,.14); color:var(--mut);
+  font-size:11px; line-height:1; display:grid; place-items:center; z-index:3}
+.v5-hud.min .v5-strip{min-height:34px}
+.v5-hud.min .v5-strip button{padding:2px 4px}
+.v5-hud.min .v5-strip b{font-size:15px}
+.v5-hud.min .v5-strip span{display:none}
+.v5-hud.min .v5-hudtog{top:-11px}
 .v5-strip{display:flex; align-items:stretch; min-height:70px; background:rgba(11,20,32,.82); backdrop-filter:blur(16px);
   border:1px solid rgba(255,255,255,.09); border-radius:var(--r); overflow:hidden;
   box-shadow:0 12px 30px rgba(0,0,0,.42)}

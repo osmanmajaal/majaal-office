@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-2330-v6cast201';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0022-v6cast202';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -4401,10 +4401,15 @@ canvas.addEventListener('pointerup', endPointer);
 /* the same three handlers on the document, in the capture phase. If anything is laid over the canvas
    in a signed-in session, the gesture still reaches the camera instead of being swallowed, and a
    finger on a sheet, a drawer, the bottom bar or a form control is left alone. */
-const CAM_UI = '#sheet,#drawer,#bottomnav,#posts,#convo,#leads,#notifs,#training,#pdfview,#lock,#loading,.modal,.cv-sheet,.cv-list,#cv-viewer,#cv-light,#cv-ws,button,input,textarea,select,a,label';
+const CAM_UI = '#sheet,#drawer,#bottomnav,#posts,#convo,#leads,#notifs,#training,#pdfview,#lock,#loading,.modal,.cv-sheet,.cv-list,#cv-viewer,#cv-light,#cv-ws,button,input,textarea,select,a,label,#v5 .v5-scr,#v5 .v5-top,#v5 .v5-nav,#v5 .v5-hud';
 function camUI(el){ try { return !!(el && el.closest && el.closest(CAM_UI)); } catch(e){ return false; } }
+/* ===== THE CAMERA ANSWERS THE CANVAS, NOT «ANYTHING THAT IS NOT A PANEL» =====
+   The old rule was «if the touch is not on one of my panels, it is the office». On the v5 screens the scroll
+   container was not on that list, so a finger in the gap between two sections panned the office instead of
+   scrolling the list. Now a drag turns the camera only when it starts on the canvas itself; everywhere else
+   the screen underneath owns the touch, which is what a finger expects. */
 document.addEventListener('pointerdown', e => {
-  if (e.target === canvas || camUI(e.target) || ptrs.size) return;
+  if (e.target !== canvas || ptrs.size) return;
   camDown(e);
 }, true);
 document.addEventListener('pointermove', e => { if (ptrs.has(e.pointerId) && e.target !== canvas) camMove(e); }, true);
