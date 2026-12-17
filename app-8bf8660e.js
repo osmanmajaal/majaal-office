@@ -123,8 +123,9 @@ const castLoad = (function(){
          people, which happens after sign-in. A «0 من 19» sitting on the login card would read as stuck. */
       const lk2 = document.getElementById('lock');
       const onLock = !!(lk2 && lk2.classList.contains('open'));
+      const why = (R && R.errors && R.errors.length) ? (' · ' + String(R.errors[0]).slice(0, 70)) : '';
       el.textContent = (msg === 'fail')
-        ? 'مش قادر أجهّز الناس دلوقتي — المكتب شغال من غيرهم.'
+        ? ('مش قادر أجهّز الناس دلوقتي — المكتب شغال من غيرهم.' + why)
         : (msg === 'slow')
           ? 'بنجهّز المكتب… لسه بيحمّل، النت بطيء شوية.'
           : (onLock ? 'بنجهّز المكتب…' : ('بنجهّز المكتب… ' + step));
@@ -175,14 +176,36 @@ setTimeout(function(){ castLoad.set('slow'); }, 30000);
     RIG.filesTotal = 4 + CAST.length + CAST.filter(c => c[3]).length;   /* clips + bodies + faces */
     RIG.filesDone = 0;
     const tick1 = (pr) => pr.then(v => { RIG.filesDone++; return v; });
+    /* THE CLIPS AND THE FACE MAPS WERE THE ONE PART WITH NO RETRY. Every body file retried three times and was
+       allowed to drop out, but these four clips and every face texture sat in a bare Promise.all: one hiccup on
+       one of them — a dropped request, a worker answering a first-time URL — threw the whole cast away and the
+       room said «مش قادر أجهّز الناس دلوقتي». Same three attempts, and a clip or a face that still fails is left
+       out instead of taking the other eighteen people with it. */
+    const loadRetry = async (what, fn) => {
+      for (let attempt = 1; attempt <= 3; attempt++){
+        try { return await fn(); }
+        catch(e){
+          if (attempt === 3){ try { RIG.errors.push(what + ': ' + String(e && e.message || e)); } catch(x){} return null; }
+          await new Promise(r => setTimeout(r, 350 * attempt));
+        }
+      }
+      return null;
+    };
+    const clip = (name) => loadRetry('clip ' + name, () => loader.loadAsync(AV('./assets/' + name)));
     const [walk, idle, sitM, sitF] = await Promise.all([
-      tick1(loader.loadAsync(AV('./assets/walk.glb'))),
-      tick1(loader.loadAsync(AV('./assets/idle.glb'))),
-      tick1(loader.loadAsync(AV('./assets/sit_m.glb'))),
-      tick1(loader.loadAsync(AV('./assets/sit_f.glb')))
+      tick1(clip('walk.glb')),
+      tick1(clip('idle.glb')),
+      tick1(clip('sit_m.glb')),
+      tick1(clip('sit_f.glb'))
     ]);
+    /* a clip that is still missing after three tries is a real 404, not a hiccup: name it, so the line on the
+       screen says which file instead of a sentence nobody can act on */
+    const miss = [['walk', walk], ['idle', idle], ['sit_m', sitM], ['sit_f', sitF]].filter(x => !x[1]).map(x => x[0]);
+    if (miss.length) throw new Error('clip ناقص: ' + miss.join(', '));
     const faces = {};
-    await Promise.all(CAST.filter(c => c[3]).map(([k]) => tick1(tex(AV('./assets/faces/' + k + '_head.webp')).then(t => { faces[k] = t; }))));
+    await Promise.all(CAST.filter(c => c[3]).map(([k]) => tick1(
+      loadRetry('face ' + k, () => tex(AV('./assets/faces/' + k + '_head.webp'))).then(t => { if (t) faces[k] = t; })
+    )));
 
     /* the app builds its people on boot; wait for them rather than assume */
     let chars = null;

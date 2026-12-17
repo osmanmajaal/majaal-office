@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1710-v6cast181';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1745-v6cast183';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -9617,8 +9617,6 @@ function lastTsOf(p){ const m = lastRealOf(p); return m ? (Number(m.ts) || Date.
 function listBodyHTML(){
   /* THE BOX AT THE TOP IS A SEARCH, because he went looking for a thread and the list gave him headings. It
      filters the projects at level one and the people and the تاسكات at level two — the same rows, narrowed. */
-  const Q = String(cvQ || '').trim().toLowerCase();
-  const hitQ = function(){ for (let i = 0; i < arguments.length; i++){ if (String(arguments[i] || '').toLowerCase().indexOf(Q) >= 0) return true; } return false; };
   const searchBox = function(){
     return '<div class="cv-q-w"><input id="cv-q" type="search" inputmode="search" autocomplete="off" placeholder="دوّر على حد أو تاسك…" value="' + esc(cvQ) + '">' +
       (cvQ ? '<button type="button" id="cv-q-clear" aria-label="امسح البحث">✕</button>' : '') + '</div>';
@@ -9640,7 +9638,7 @@ function listBodyHTML(){
     }
     /* TWO NAMES FOR THE SAME DOOR: data-goto-person is what the app's own handler reads, and data-act/data-pid
        are the stable pair anything outside the app can select on without knowing the internals. */
-    return '<button class="cv-list-r' + (on ? ' on' : '') + '" data-act="convo" data-pid="' + esc(p.id) + '" data-goto-person="' + esc(p.id) + '">' +
+    return '<button class="cv-list-r' + (on ? ' on' : '') + '" data-act="convo" data-pid="' + esc(p.id) + '" data-goto-person="' + esc(p.id) + '" data-q="' + esc(rowName(p) + ' ' + ((roleOf(p) || {}).label || '')) + '">' +
       '<span class="nm"><b>' + esc(rowName(p)) + '</b><i>' + esc(sub) + '</i></span>' +
       (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
   };
@@ -9671,13 +9669,13 @@ function listBodyHTML(){
   /* LEVEL ONE: the workspaces. He calls them مشاريع, so that is what the panel says. */
   if (listLevel === 1 || !cvWS){
     let h = searchBox() + '<div class="cv-list-g">المشاريع</div>';
-    const list = wsList().filter(function(a){ return !Q || hitQ(a && a.name); });
-    if (!list.length) h += '<div class="cv-list-e">' + (Q ? 'مفيش مشروع بالاسم ده' : 'مفيش مشاريع لسه') + '</div>';
+    const list = wsList();
+    if (!list.length) h += '<div class="cv-list-e">مفيش مشاريع لسه</div>';
     list.forEach(a => {
       const n = wsUnread(a.id);
       const tcount = (DB.tasks || []).filter(t => t && t.account === a.id).length;
       const isHome = !!(a.workspace && a.workspace.home) || !!(a.data && a.data.workspace && a.data.workspace.home);
-      h += '<button class="cv-list-r' + (isHome ? ' on' : '') + '" data-goto-ws="' + esc(a.id) + '">' +
+      h += '<button class="cv-list-r' + (isHome ? ' on' : '') + '" data-goto-ws="' + esc(a.id) + '" data-q="' + esc(a.name || '') + '">' +
         '<span class="nm"><b>' + esc(a.name || 'مشروع') + '</b><i>' + tcount + ' تاسك' + (isHome ? ' · مكتبك' : '') + '</i></span>' +
         (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
       if (!wsSet()) h += '<button class="cv-list-r sethome" data-set-home="' + esc(a.id) + '">خليها مكتبي</button>';
@@ -9755,7 +9753,6 @@ const _mePid = (function(){
   const _meName = (function(){ try { const c = ME(); return (c && c.name) ? String(c.name).trim() : ''; } catch(e){ return ''; } })();
   const _ppl = _allPpl.filter(function(p){
     if (!p) return false;
-    if (Q && !hitQ(p.name, rowName(p), (roleOf(p) || {}).label)) return false;
     /* the boss is not a conversation of his own; a staff member's own row IS his conversation, kept above */
     if (!_boss) return true;
     if (_mePid && p.id === _mePid) return false;
@@ -9875,10 +9872,9 @@ const _mePid = (function(){
   if (!ts.length) h += '<div class="cv-list-e">مفيش تاسكات في المشروع ده</div>';
   ts.forEach(t => {
     const p = P(t.person);
-    if (Q && !hitQ(t.title, p && p.name)) return;
     const n = unreadOf((p ? p.chat : []).filter(m => projOf(m) === String(t.id)));
     const on = String(cvProj) === String(t.id) && pid === t.person;
-    h += '<button class="cv-list-r' + (on ? ' on' : '') + '" data-act="convo" data-pid="' + esc(t.person || '') + '" data-goto-proj="' + esc(t.id) + '" data-goto-who="' + esc(t.person || '') + '">' +
+    h += '<button class="cv-list-r' + (on ? ' on' : '') + '" data-act="convo" data-pid="' + esc(t.person || '') + '" data-goto-proj="' + esc(t.id) + '" data-goto-who="' + esc(t.person || '') + '" data-q="' + esc(String(t.title || '') + ' ' + (p ? p.name : '')) + '">' +
       '<span class="nm"><b>' + esc(t.title || 'تاسك') + '</b><i>' + esc(p ? p.name : 'مفيش موظف') +
       (t.due ? ' · ' + esc(t.due) : '') + (t.status === 'done' ? ' · خلص' : '') + '</i></span>' +
       (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
@@ -9890,6 +9886,69 @@ const _mePid = (function(){
   h += '<button class="cv-list-r" data-open-training="1"><span class="nm"><b>مكتبة التدريب</b><i>مواد · تكليفات</i></span></button>';
   return h;
 }
+/* ===== THE SEARCH FILTERS THE ROWS THAT ARE ON SCREEN, IN PLACE =====
+   The first cut re-rendered the whole list body on every keystroke. On his phone that replaced the field he was
+   typing into, so the query never survived long enough to narrow anything: four rows whatever he typed. This
+   walks the rows already drawn, matches their own data-q, and never touches the panel. It is bound on document
+   and listens to input, keyup and change, so it works whichever path drew the list and however the phone
+   reports the keystroke. */
+/* THE WALK IS ITS OWN FUNCTION AND IT CHANGES NOTHING WHEN NOTHING CHANGED: classList.toggle with the value it
+   already has, and a message element that is only created or removed when its state actually differs. That is
+   what keeps the observer below from waking itself in a circle — the first cut appended the empty-message every
+   time, which is a mutation, which woke the observer, which ran the walk again, for ever. */
+function listHideRows(box, Q){
+  let group = null, shown = 0, anyRows = false;
+  Array.prototype.forEach.call(box.children, function(el){
+    if (!el || !el.classList) return;
+    if (el.classList.contains('cv-list-g')){
+      if (group) group.classList.toggle('qh', !!(Q && !shown));
+      group = el; shown = 0; return;
+    }
+    const q = el.getAttribute ? el.getAttribute('data-q') : null;
+    if (q == null) return;
+    anyRows = true;
+    const hit = !Q || q.toLowerCase().indexOf(Q) >= 0;
+    /* A CLASS, NOT THE hidden ATTRIBUTE. `.cv-list-r` is a display:flex rule and a class rule beats the UA
+       stylesheet's [hidden]{display:none}: the attribute was set, the DOM counted the row as hidden, and the row
+       stayed on the screen. The frame caught it — «زززز» in the box, «مفيش حد» at the bottom, and the person
+       still drawn above it. */
+    el.classList.toggle('qh', !hit);
+    if (hit) shown++;
+  });
+  if (group) group.classList.toggle('qh', !!(Q && !shown));
+  /* «NO RESULTS» IS THE BOX'S OWN PLACEHOLDER. It is set by this walk from the same state the row hiding uses,
+     so it cannot say «مفيش حد» under a list that has rows: a separate element drifted out of step with the last
+     paint twice, and a placeholder is owned by exactly one function. */
+  const inp = document.getElementById('cv-q');
+  if (inp) inp.setAttribute('placeholder', (Q && anyRows && shown === 0) ? 'مفيش حد أو تاسك بالاسم ده' : 'دوّر على حد أو تاسك…');
+  return { anyRows: anyRows, shown: shown };
+}
+function applyListQ(){
+  const box = $('#cv-list-body'); if (!box) return;
+  const Q = String(cvQ || '').trim().toLowerCase();
+  listHideRows(box, Q);
+}
+function listQTake(el){
+  if (!el || el.id !== 'cv-q') return false;
+  cvQ = el.value || '';
+  applyListQ();
+  return true;
+}
+/* SIX PLACES PAINT THE LIST — listOpen, the unread list, entering a project, the back button, the 2s tick — and
+   every one of them drops the hidden class, so the filter was being undone a second after it was applied. One
+   observer on the box re-applies it after ANY paint instead of six call sites that would drift apart. */
+try {
+  const boxW = $('#cv-list-body');
+  if (boxW && 'MutationObserver' in window){
+    new MutationObserver(function(){ try { if (cvQ) applyListQ(); } catch(e){} }).observe(boxW, { childList: true });
+  }
+} catch(e){}
+document.addEventListener('input', function(e){ listQTake(e.target); }, true);
+document.addEventListener('keyup', function(e){ listQTake(e.target); }, true);
+document.addEventListener('change', function(e){ listQTake(e.target); }, true);
+document.addEventListener('click', function(e){
+  if (e.target && e.target.id === 'cv-q-clear'){ cvQ = ''; const q = $('#cv-q'); if (q) q.value = ''; applyListQ(); }
+}, true);
 function listOpen(level){
   listLevel = level || 1;
   cvQ = '';                      /* a filter left over from last time would hide the very thing he opened the list for */
@@ -10304,8 +10363,24 @@ async function loadLeads(){
     const r = await SB.rpc('leads_page', args);
     if (r && r.error){ toast('مش قادر أجيب الليدز' + errNote(r.error, 'query')); leadsState.rows = []; return false; }
     const payload = (r && r.data) || {};
-    const rows = Array.isArray(payload) ? payload : (payload.rows || []);
+    /* THE PAGE ARRIVES UNDER `rows` — AND A SERVER THAT RENAMES THAT KEY TURNS THE WHOLE LIST SILENT.
+       `total_count` kept coming back as 2292 while the list drew nothing, which is what a renamed rows key
+       looks like from here: the count is read, the page is not. Every name the function has plausibly used is
+       accepted, and what actually arrived is kept on the window so the shape can be read off a live session
+       instead of guessed at. */
+    const rows = Array.isArray(payload) ? payload : (payload.rows || payload.data || payload.items || payload.results || []);
+    try { window.__leadsShape = { keys: Object.keys(payload || {}), rows: rows.length, total: (payload && payload.total_count) }; } catch(e){}
     leadsState.rows = rows;
+    /* ZERO ROWS WITH A NON-ZERO TOTAL IS NOT AN EMPTY SCREEN, IT IS A FAULT. Say it out loud, once. */
+    try {
+      const tot = (payload && typeof payload.total_count === 'number') ? payload.total_count : null;
+      if (!rows.length && tot){
+        if (!window.__leadsZeroSaid){
+          window.__leadsZeroSaid = true;
+          toast('الخادم رجّع ٠ من ' + tot + ' ليد — مفاتيح الرد: ' + Object.keys(payload || {}).join(', '));
+        }
+      } else { window.__leadsZeroSaid = false; }
+    } catch(e){}
     LEADS_SERVER_FILTERS = true;
     if (!Array.isArray(payload) && typeof payload.total_count === 'number') SERVER_COUNTS.leads = payload.total_count;
     /* «غير معيّن» IS COUNTED BY THE SERVER, NOT SUBTRACTED HERE. Every row this account can read is not every
@@ -12294,6 +12369,10 @@ function personStateLine(p){
   return line;
 }
 function convoRender(){
+  /* A LIST ROW SETS cvPerson AND CALLS convoRender DIRECTLY — it never goes through openConvo(), so the
+     attributes that name the open thread have to be set here, on the one path every way of opening a
+     conversation ends in. */
+  try { const cvEl = $('#convo'); if (cvEl){ cvEl.setAttribute('data-act', 'convo'); cvEl.setAttribute('data-pid', String(cvPerson || '')); } } catch(e){}
   /* navigation is the side panel alone: there is no department strip and no department thread */
   const nm = $('#cv-name'), rl = $('#cv-role'), av = $('#cv-av');
   const cp = $('#cv-composer');
@@ -14332,18 +14411,7 @@ $('#cv-send').addEventListener('click', convoSend);
 })();
 $('#cv-open-list').addEventListener('click', () => listOpen());
 $('#cv-list-x').addEventListener('click', () => listClose());
-/* THE SEARCH BOX: typing narrows the list in place, and the field keeps the caret so a second letter does not
-   throw him out of it. The ✕ clears it. Neither marks anything read. */
-$('#cv-list').addEventListener('input', e => {
-  if (!e.target || e.target.id !== 'cv-q') return;
-  cvQ = e.target.value || '';
-  const b = $('#cv-list-body'); if (!b) return;
-  b.innerHTML = listBodyHTML();
-  const q = $('#cv-q'); if (q){ try { q.focus(); const n = q.value.length; q.setSelectionRange(n, n); } catch(x){} }
-});
-$('#cv-list').addEventListener('click', e => {
-  if (e.target && e.target.id === 'cv-q-clear'){ cvQ = ''; const b = $('#cv-list-body'); if (b) b.innerHTML = listBodyHTML(); }
-});
+
 $('#cv-list').addEventListener('click', e => {
   if (e.target.id === 'cv-list'){ listClose(); return; }
   const sh = e.target.closest('[data-set-home]');
