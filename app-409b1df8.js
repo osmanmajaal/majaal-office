@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1630-v6cast179';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1640-v6cast180';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -10672,11 +10672,23 @@ function leadIsMine(l){
   return !!(k && leadHolderKey(l) === k);
 }
 function leadHolderName(l){
+  /* «مش مخصص لحد» ON A LEAD THAT IS ASSIGNED is worse than no line at all: he reads it as his assignments
+     being gone. `assigned_to` holds a PERSON id — the same ids the facets call names and the same id a chip
+     sends back as p_person — but the old lookup only asked PROFILES through assignKeyOf(), which is the
+     profile's own id or its personId depending on ASSIGN_KEY, and then DB.people. When neither matched, a
+     perfectly assigned lead printed «مش مخصص لحد». So: the server's people first, then the people table, then
+     the profiles under EITHER key. Each step can only add a name. */
   const k = leadHolderKey(l); if (!k) return '';
-  const p = (PROFILES || []).find(function(x){ return assignKeyOf(x) === k; });
-  if (p) return firstNameOf(p.name) || p.name;
+  const fp = facetsPeople();
+  if (Array.isArray(fp)){
+    const hit = fp.find(function(x){ return x && String(x.id) === k; });
+    if (hit){ const nm = String(hit.short || hit.name || ''); if (nm) return firstNameOf(nm) || nm; }
+  }
   const d = (DB.people || []).find(function(x){ return String(x.id) === k; });
-  return d ? (firstNameOf(d.name) || d.name) : '';
+  if (d && (d.name || d.short)){ const nm = String(d.name || d.short); return firstNameOf(nm) || nm; }
+  const p = (PROFILES || []).find(function(x){ return assignKeyOf(x) === k || String(x.id) === k || String(x.personId || '') === k; });
+  if (p) return firstNameOf(p.name) || p.name;
+  return '';
 }
 function assignablePeople(){
   return (PROFILES || []).filter(function(p){ return p && p.active !== false && assignKeyOf(p); });
@@ -10961,30 +10973,22 @@ function leadsChrome(all, rows){
        `leadsPeopleList` counted the owners among the loaded rows, so a manager looking at thirty rows saw a
        chip for whoever happened to own them — and often none at all. When `leads_facets` answers, its `people`
        array IS the strip: one chip per person, in its order, with its count. */
+    /* THE STRIP IS THE SERVER'S ANSWER, NOT A LOCAL CAPABILITY FLAG.
+       It used to be `Array.isArray(fpNow) && leadsSeeAll()`: on any account whose caps row came back without
+       `leads_all` — the manager — that fell straight through to counting owners among the thirty rows on screen,
+       which are not loaded, so he got «الكل» and «غير معيّن» and nothing else. The facets call already answers for
+       THIS account and is filtered on the server, so when it names people, they ARE the strip. leadsPeopleList
+       stays as the fallback for the day facets fails or answers empty, and nothing else. The second `fp` block
+       that used to merge counts here was dead: when facets answered, fpNow was an array so fp was null, and when
+       they did not, facetsPeople() was null again. Deleted, not left as a third path. */
     const fpNow = facetsPeople();
-    const list = (Array.isArray(fpNow) && leadsSeeAll())
-      ? fpNow.filter(function(x){ return x && x.id; }).map(function(x){
-          return { key: String(x.id), name: String(x.short || x.name || ''), n: facetNum(x.count) || 0 };
-        })
-      : leadsPeopleList(leadsSeeAll() ? all : rows);
-    /* a chip's number is the server's count for that person when the facets call has answered */
-    const fp = Array.isArray(fpNow) ? null : facetsPeople();
-    if (fp){
-      /* one chip per person the server named, in the server's order, with the server's count */
-      const byId = {};
-      fp.forEach(function(x){ if (x && x.id) byId[String(x.id)] = x; });
-      list.forEach(function(p){
-        const hit = byId[String(p.key)];
-        if (hit){ const n = facetNum(hit.count); if (n != null) p.n = n; if (hit.short) p.name = hit.short; }
-      });
-      list.sort(function(a, b){ return (facetNum(b.n) || 0) - (facetNum(a.n) || 0); });
-    } else if (fp){
-      list.forEach(function(p){
-        const v = fp[p.key] != null ? fp[p.key] : fp[String(p.key)];
-        const n = facetNum(v);
-        if (n != null) p.n = n;
-      });
-    }
+    const facetList = (Array.isArray(fpNow) ? fpNow : []).filter(function(x){ return x && x.id; }).map(function(x){
+      return { key: String(x.id), name: String(x.short || x.name || ''), n: facetNum(x.count) || 0 };
+    });
+    const list = facetList.length ? facetList : leadsPeopleList(leadsSeeAll() ? all : rows);
+    /* a single person chip under «الكل» adds nothing on an account whose only person is itself, so one chip is
+       only worth drawing when the account may see everyone — or when the server named more than one person */
+    const showPeople = leadsSeeAll() || list.length > 1;
     const chip = function(k, nm, n, on){
       const ini = k === '' ? '★' : String(nm || '?').trim().charAt(0);
       return '<button class="ld2-p' + (on ? ' on' : '') + '" data-lperson="' + esc(k) + '">' +
@@ -10996,21 +11000,24 @@ function leadsChrome(all, rows){
        broken. The number follows the same rule the list does: everyone for an account that may see everyone,
        its own rows otherwise. */
     const tot = facetsTotal();
-    const allN = leadsSeeAll() ? (tot != null ? tot : leadsTotalText()) : (rows || []).length;
+    /* the server's total when it answered, whatever the local flag says: a manager with an odd caps row was
+       reading «الكل» as the number of rows that happened to be loaded */
+    const allN = tot != null ? tot : (leadsSeeAll() ? leadsTotalText() : (rows || []).length);
     h += chip('', 'الكل', allN, !leadsState.person);
     /* «غير معيّن» sits next to «الكل», not at the end of the row: it is the pile he works from, and a pile that
        is a scroll away from the total is a pile nobody opens. It is an icon rather than an avatar because it is
        a filter and not a person — a face there would read as a colleague. */
     /* ONLY FOR AN ACCOUNT THAT MAY SEE EVERY LEAD. A sales account with leads_all=false reads its own rows and
        nothing else, so this tab would be a permanently empty room — he named that exact risk. */
-    if (leadsSeeAll() && capOn('leads_all')){
+    const unNow = leadsState.unassigned;
+    if (leadsSeeAll() || (unNow != null && Number(unNow) > 0)){
       const un = leadsState.unassigned;
       h += '<button class="ld2-p none' + (leadsState.person === '__none__' ? ' on' : '') + '" data-lperson="__none__">' +
         '<span class="av ico">؟</span><b>غير معيّن</b><i>' + (un == null ? '—' : String(un)) + '</i></button>';
     }
     /* the per-person chips are for an account that can see more than itself; a staff account's only person is
        itself, and a chip repeating «الكل» under a name adds nothing */
-    if (leadsSeeAll()) list.forEach(function(p){ h += chip(p.key, p.name, p.n, leadsState.person === p.key); });
+    if (showPeople) list.forEach(function(p){ h += chip(p.key, p.name, p.n, leadsState.person === p.key); });
     ppl.innerHTML = h;
   }
   const shown = $('#ld-shown');
@@ -13198,6 +13205,14 @@ async function shareChatFile(id){
     try { if (swReg && swReg.update) swReg.update(); } catch(e){}
     return swReg;
   }
+  /* THE WORKER IS NOT ONLY FOR PUSH. Its other half caches the cast — bodies, faces, the walk/idle/sit clips —
+     so the office opens without downloading 4MB of models again. It used to be registered only from the
+     notifications flow, so an account that never turned notifications on had no worker and the model cache
+     «never ran once». Registered quietly at boot, on idle, for everyone. */
+  try {
+    const bootSW = function(){ try { ensureSW(); } catch(e){} };
+    if ('requestIdleCallback' in window) requestIdleCallback(bootSW, { timeout: 8000 }); else setTimeout(bootSW, 4000);
+  } catch(e){}
   async function enable(){
     const st = pushState(); if (st.k !== 'ask') return;
     let perm = 'default';
