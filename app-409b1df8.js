@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1600-v6cast169';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1600-v6cast171';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -4862,6 +4862,16 @@ function requestText(t){
   if (ml.length){ L.push(''); L.push('طريقة تشغيل ' + (p ? p.name : 'الموظف') + ':'); ml.forEach(x => L.push(x)); }
   const bl = brandLines(a);
   if (bl.length){ L.push(''); L.push('براند كيت ' + (a ? a.name : 'العميل') + ':'); bl.forEach(x => L.push(x)); }
+  /* A design request has to name the office frame, or the model generates from imagination — the exact failure
+     Mohamed rejected. Numbers live in the caption; a list or before/after post does not ride the frame at all. */
+  if (t.type === 'design'){
+    L.push('');
+    L.push('تنفيذ التصميم — إلزامي:');
+    L.push('• التصميم بيطلع من قالب المكتب: post-frame.py اللي بينادي fill.py على frame.html. ممنوع توليد الصورة.');
+    L.push('• لو check.py رسب، الصورة ما تطلعش — تتصلح وتتعاد.');
+    L.push('• مفيش رقم ولا سعر على الفريم — الأرقام في الكابشن.');
+    L.push('• بوست رسالته ليستة أو أرقام أو قبل/بعد ما يتحطش على الفريم: يتحوّل لكابشن، أو يتمبلت تاني.');
+  }
   L.push('');
   L.push('كود التاسك: ' + t.id);
   return L.join('\n');
@@ -10957,67 +10967,49 @@ async function bulkAssign(ids, key){
   else toast('اتحول ' + done + ' من ' + list.length + ' لـ ' + nm + ' — الباقي مش بتاعك أو مش مربوط بحساب');
 }
 function leadCardHTML(l){
-  const conf = leadConf(l), tel = String(l.phone || '').replace(/[^0-9+]/g, '');
+  /* THE CARD FROM OUTSIDE IS SIX THINGS. His words: name, number, who holds it, the priority badge, the state,
+     and two buttons. Everything else — the analysis, the page links, the copy button, the follow-up line, the
+     lead path, the prepared message and the extra actions — lives inside the lead, one tap away. A card that
+     carries everything is a card nobody scans. */
+  const tel = String(l.phone || '').replace(/[^0-9+]/g, '');
   const pri = String(l.priority || '').toUpperCase();
-  const pg = leadPageURL(l), fbTxt = leadOutcomeText(l), fuLine = leadFuLine(l);
   const holder = leadHolderName(l), ini = String(l.name || '?').trim().charAt(0);
-  /* ONE WHATSAPP BUTTON ON THE CARD, AND THE GATE STILL HOLDS. The full block — the message and the
-     «موافق على الرسالة» tap — lives in the details; on the card a send link appears only when the message is
-     approved and the number is one wa.me can open. Otherwise the button is dead and says why underneath, which
-     is the honest shape of a gate: the alternative is a button that opens a chat with unapproved words. */
   const wnum = leadWaNumber(l && l.phone), wtxt = leadWaText(l);
   const wready = String((l && l.wa_state) || '').trim().toLowerCase() === 'ready';
   const wlink = (wnum.ok && wtxt && wready) ? ('https://wa.me/' + wnum.intl + '?text=' + encodeURIComponent(wtxt)) : '';
   const wa = wlink
-    ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">WhatsApp</a>'
-    : '<span class="ld2-b wa off">WhatsApp</span>';
-  const waWhy = wlink ? '' : (!wnum.ok ? wnum.why : (!wtxt ? 'مفيش رسالة على الليد' : 'الرسالة محتاجة موافقتك'));
-  const undo = leadContacted(l) ? '<button data-waundo="' + esc(l.id) + '" class="ld2-mini">ترجيع</button>' : '';
+    ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">واتساب</a>'
+    : '<span class="ld2-b wa off">واتساب</span>';
   const selOn = !!(leadsState.sel && leadsState.sel[l.id]);
   return '<div class="ld-card ld2-card' + (selOn ? ' sel' : '') + '" data-lead="' + esc(l.id) + '">' +
     '<div class="ld2-top">' +
       (capOn('leads_assign') ? '<label class="ld2-chk" data-lchkwrap="1"><input type="checkbox" data-lsel="' + esc(l.id) + '"' + (selOn ? ' checked' : '') + '></label>' : '') +
       '<span class="ld2-av">' + esc(ini) + '</span>' +
-      /* THE NAME IS THE DOOR. «مجرد ما اعطش على الاسم يفتح لي تفاصيل على طول» — the whole name block is a
-         button that opens the sheet, and it is a real <button> so a phone gets the tap target and the focus
-         ring. The phone number stays plain text inside it, and اتصال / واتساب / the tick box sit outside the
-         button and keep their own taps: a name that swallowed the call button would be worse than no door. */
+      /* THE NAME IS THE DOOR: the whole name block is a real <button> that opens the lead. */
       '<div class="ld2-nm"><button class="ld2-name" data-ld2x="' + esc(l.id) + '"><b>' + esc(l.name || '') + '</b></button>' +
         '<span class="ld2-ph">' + esc(String(l.phone || '').trim() || 'مفيش رقم') + '</span>' +
         '<i>' + (holder ? 'مخصص لـ: ' + esc(holder) : 'مش مخصص لحد') + '</i></div>' +
+      (pri ? '<span class="ld2-prib' + (pri === 'A' ? ' a' : '') + '">' + esc(pri) + '</span>' : '') +
       leadStateChip(l) + '</div>' +
     '<div class="ld2-acts">' +
       (tel ? '<a class="ld2-b" href="tel:' + esc(tel) + '">اتصال</a>' : '<span class="ld2-b off">اتصال</span>') +
       wa +
       '<button class="ld2-chev" data-ld2x="' + esc(l.id) + '" aria-label="تفاصيل">‹</button>' +
     '</div>' +
-    (waWhy ? '<div class="ld2-why">واتساب مقفول — ' + esc(waWhy) + '</div>' : '') +
-    /* «كل التفاصيل» IS A DOOR, NOT A DRAWER. He said the name opens the details, and the label that promises the
-       full details must land on the same screen; the card keeps only its own actions, one line below. */
-    '<button class="ld2-morebtn" data-ld2x="' + esc(l.id) + '">كل التفاصيل</button>' +
-    '<details class="ld2-more"><summary>خيارات</summary>' +
-      leadWhatsAppHTML(l) +
-      '<div class="ld-fu ' + esc(fuLine.cls) + '">' + esc(fuLine.text) + '</div>' +
-      (pri ? '<div class="ld2-pri">أولوية ' + esc(pri) + '</div>' : '') +
-      '<div class="ld-acts">' +
-        (tel ? '<button class="cp" data-cp="' + esc(l.id) + '">انسخ الرقم</button>' : '') +
-        (pg ? '<a class="ld-page" href="' + esc(pg) + '" target="_blank" rel="noopener">' + esc(leadPageLabel(pg)) + '</a>' : '<span class="ld-page">مفيش لينك صفحة</span>') +
-      '</div>' +
-      '<div class="ld-conf' + (conf.warn ? ' warn' : '') + '">' + esc(conf.text) + '</div>' +
-      ((l.page_strength || l.opportunity_note) ?
-        '<details class="ld-an"><summary>التحليل</summary>' +
-          (l.page_strength ? '<div>' + esc(l.page_strength) + '</div>' : '') +
-          (l.opportunity_note ? '<p class="ld-note">' + esc(l.opportunity_note) + '</p>' : '') + '</details>' : '') +
-      '<details class="ld-lh" data-lh="' + esc(l.id) + '"><summary>مسار الليد</summary><div class="lh-body"></div></details>' +
-      '<div class="ld-state"><span class="st">' + (leadContacted(l) ? 'اتصلنا' + (fbTxt ? ' · ' + esc(fbTxt) : '') : 'لسه متصلناش') + '</span>' + undo +
-        '<button class="ld-fb" data-lfb="' + esc(l.id) + '">' + (fbTxt ? 'عدّل الفيدباك' : 'فيدباك') + '</button>' +
-        (capOn('leads_assign') ? '<button class="ld-asg" data-lasg="' + esc(l.id) + '">' + (holder ? 'مسؤول: ' + esc(holder) : 'اسنده لحد') + '</button>' : '') +
-        '<button data-lm="called" data-id="' + esc(l.id) + '">كلّمت العميل</button>' +
-        (isOwner() ? '<button data-ldel="' + esc(l.id) + '">امسح</button>' : '') +
-      '</div>' +
-    '</details></div>';
+    '</div>';
 }
-
+/* everything the card used to carry, in one block the lead's own details tab shows */
+function leadActionsHTML(l){
+  const tel = String(l.phone || '').replace(/[^0-9+]/g, '');
+  const fbTxt = leadOutcomeText(l), holder = leadHolderName(l);
+  return '<div class="ld-state"><span class="st">' + (leadContacted(l) ? 'اتصلنا' + (fbTxt ? ' · ' + esc(fbTxt) : '') : 'لسه متصلناش') + '</span>' +
+    (leadContacted(l) ? '<button data-waundo="' + esc(l.id) + '" class="ld2-mini">ترجيع</button>' : '') +
+    '<button class="ld-fb" data-lfb="' + esc(l.id) + '">' + (fbTxt ? 'عدّل الفيدباك' : 'فيدباك') + '</button>' +
+    (capOn('leads_assign') ? '<button class="ld-asg" data-lasg="' + esc(l.id) + '">' + (holder ? 'مسؤول: ' + esc(holder) : 'اسنده لحد') + '</button>' : '') +
+    '<button data-lm="called" data-id="' + esc(l.id) + '">كلّمت العميل</button>' +
+    (isOwner() ? '<button data-ldel="' + esc(l.id) + '">امسح</button>' : '') +
+    '</div>';
+}
 /* a staff account never reads a total it cannot see, and both renderers read this one line so a repaint
    cannot put «N من M» back on a screen that must not show it */
 async function loadLeadsMore(){
@@ -11592,6 +11584,34 @@ function leadSheetRender(){
     }
     return;
   }
+  if (LS.tab === 'links'){
+    /* «اللينكات والتحليل» — the pages, the number, the brand analysis and the first message, in one place.
+       A field with nothing in it is not drawn at all: a dash beside «فيسبوك» reads as a page that failed. */
+    const fb = String(l.facebook_url || '').trim(), ig = String(l.instagram_url || '').trim();
+    const fbLast = String(l.fb_last_post || '').trim(), igLast = String(l.ig_last_post || '').trim();
+    const ana = String(l.analysis || '').trim(), first = String(l.wa_message || '').trim();
+    const ph = String(l.phone || '').trim();
+    let h = '<div class="ls-sec"><label>صفحات العميل</label>';
+    if (fb || ig){
+      h += '<div class="ls-rows">';
+      if (fb) h += '<div class="ls-row"><span class="k">فيسبوك</span><span class="v ltr"><a href="' + esc(fb) + '" target="_blank" rel="noopener">' + esc(String(fb).replace(/^https?:\/\//,'')) + '</a></span>' +
+        (fbLast ? '<span class="k" style="margin-top:4px">آخر بوست</span><span class="v">' + esc(fbLast) + '</span>' : '') + '</div>';
+      if (ig) h += '<div class="ls-row"><span class="k">إنستجرام</span><span class="v ltr"><a href="' + esc(ig) + '" target="_blank" rel="noopener">' + esc(String(ig).replace(/^https?:\/\//,'')) + '</a></span>' +
+        (igLast ? '<span class="k" style="margin-top:4px">آخر بوست</span><span class="v">' + esc(igLast) + '</span>' : '') + '</div>';
+      h += '</div>';
+    } else {
+      h += '<div class="ls-empty">مفيش صفحة</div>';
+    }
+    h += '</div>';
+    if (ph){
+      h += '<div class="ls-sec"><label>الرقم</label><div class="ls-rows"><div class="ls-row"><span class="v ltr">' + esc(phoneLtr(ph)) + '</span></div></div>' +
+        '<button class="btn ghost" data-lcopy="' + esc(ph.replace(/[^0-9+]/g, '')) + '" style="margin-top:8px">انسخ الرقم</button></div>';
+    }
+    if (ana) h += '<div class="ls-sec"><label>تحليل البراند</label><div class="ls-rows"><div class="ls-row"><span class="v" style="font-weight:400;line-height:1.75">' + esc(ana) + '</span></div></div></div>';
+    if (first) h += '<div class="ls-sec"><label>الرسالة الأولى</label><div class="ls-msg">' + esc(first) + '</div></div>';
+    body.innerHTML = h;
+    return;
+  }
   if (LS.tab === 'msg'){
     /* HIS ORDER: the prepared message first (it exists on ١٥ leads and is what he will read first), then any
        exchanged messages, and a sentence — not an empty box — when there are none. Office threads (th-…) are
@@ -11653,7 +11673,7 @@ function leadSheetRender(){
     '<div class="ls-row"><span class="k">المصدر</span><span class="v ltr">' + esc(String(l.source_url || '—')) + '</span></div>' +
     (l.notes ? '<div class="ls-row"><span class="k">ملاحظات</span><span class="v">' + esc(String(l.notes)) + '</span></div>' : '') +
     (l.instagram_url ? '<div class="ls-row"><span class="k">انستجرام</span><span class="v ltr"><a href="' + esc(l.instagram_url) + '" target="_blank" rel="noopener">' + esc(leadPageLabel(l.instagram_url)) + '</a></span></div>' : '') +
-    '</div>';
+    '</div>' + leadActionsHTML(l);
   body.innerHTML = h;
 }
 function leadMsgLine(m){
@@ -11682,6 +11702,14 @@ document.addEventListener('click', function(e){
   if (stb){ LS.tab = stb.getAttribute('data-lstab'); leadSheetRender(); if (LS.tab === 'msg' && LS.msgs === null) leadMsgsLoad(); return; }
   if (e.target.closest('#ls-close')){ leadSheetClose(); return; }
   if (e.target.closest('[data-lsmsg]')){ LS.tab = 'msg'; leadSheetRender(); if (LS.msgs === null) leadMsgsLoad(); return; }
+  const cp = e.target.closest('[data-lcopy]');
+  if (cp){
+    /* the number he taps to copy, on the links tab; the clipboard is the same one the card always used */
+    const v = cp.getAttribute('data-lcopy') || '';
+    try { navigator.clipboard.writeText(v).then(function(){ toast('اتنسخ'); }, function(){ toast('مش قادر أنسخ — علّم على الرقم وانسخه'); }); }
+    catch(e){ toast('مش قادر أنسخ — علّم على الرقم وانسخه'); }
+    return;
+  }
   const stg = e.target.closest('[data-lsstage]');
   if (stg){
     const v = stg.getAttribute('data-lsstage') || '';
