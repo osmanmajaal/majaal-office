@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-2320-v6cast196';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-2350-v6cast197';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -8187,6 +8187,13 @@ async function checkBuild(){
   } catch(e){}
 }
 try { buildResetOnce(); } catch(e){}
+/* THE v5 SCREENS ARRIVE AFTER THE FIRST PAINT (see index.html). When they land, mount them: v5Boot() returned
+   early the first time because V5UI was not there yet. */
+try {
+  document.addEventListener('majaal:late', function(){
+    try { if (typeof v5Boot === 'function') v5Boot(); } catch(e){}
+  });
+} catch(e){}
 try {
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) { try { checkBuild(); } catch(e){} } });
   /* the build is checked every minute and when he comes back; the screen's data refreshes on the same beat */
