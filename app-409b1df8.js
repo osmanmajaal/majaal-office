@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-2110-v6cast193';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-2140-v6cast194';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -9778,13 +9778,16 @@ function isOwnerAccount(){
   try {
     const me = ME(); if (!me) return false;
     const pid = String(myPersonId() || '');
-    const roleIs = function(r){ return String(r || '').toLowerCase() === 'owner' || String(r || '').toLowerCase() === 'super'; };
+    const roleIs = function(r){ return String(r || '').toLowerCase() === 'owner'; };
     /* THE SESSION FIRST, AND THE ARRAY LAST. `DB.people` is filled by a request that ran in the SAME Promise.all
        as the message read, so at the moment this was asked it was still empty and every answer was false. A rule
-       about who may read what can never come from an array that may not have arrived: the signed-in profile, the
-       caps and the owner's own person id are all in hand before any data is. */
+       about who may read what can never come from an array that may not have arrived: the signed-in profile and
+       the owner's own person id are in hand before any data is.
+       AND THIS IS «OWNER», NOT «MANAGER». `isSuper()` was in this list for one build to get past the ordering
+       fault, and it made a manager the owner: `threadVisibleToMe` then said yes to every thread while the table
+       still said no, so his list filled with threads that open on «مفيش رسائل». The ordering is fixed now, so the
+       definition goes back to what it says: the owner, and nobody else. */
     if (roleIs(me.role)) return true;
-    try { if (isSuper()) return true; } catch(e){}
     try { if (pid && pid === 'p-mj-owner') return true; } catch(e){}
     if (pid){
       const p = (DB.people || []).find(function(x){ return x && String(x.id) === pid; });
@@ -12438,7 +12441,9 @@ function closeLeads(){
 const WAQ = { rows: null, i: 0, busy: false, sent: 0, cap: 5, more: false, bucket: 'pend', pend: 0, ready: 0, loading: false };
 const WAQ_PAGE = 120;
 /* wa_message is deliberately absent: it is the longest column in the table and only the card on screen needs it */
-const WAQ_COLS = 'id,name,phone,wa_state,contacted_at,updated_at,contact_outcome,assigned_to';
+/* business_type and city are here because the card already draws them under the name and the old select never
+   fetched them, so that line was blank on every card. They are two short columns; the message is not. */
+const WAQ_COLS = 'id,name,phone,wa_state,contacted_at,updated_at,contact_outcome,assigned_to,business_type,city';
 
 function waqCairoDay(d){
   try { return new Date(d).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); }
