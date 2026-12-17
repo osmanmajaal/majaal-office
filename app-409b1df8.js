@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1910-v6cast190';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1940-v6cast191';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -582,7 +582,12 @@ function assemble(pe, cl, ta, de, ms, of){
   };
   const byId = {};
   out.people.forEach(p => { byId[p.id] = p; });
-  (ms || []).forEach(r => { const p = byId[r.person_id]; if (p) p.chat.push(mapMsg(r)); });
+  /* A ROW THAT CANNOT BE PLACED IS KEPT ASIDE, NOT DROPPED. Today every message row carries a person_id, so this
+     list is empty; if one ever arrives without it, the row is still on the window (__orphans) instead of vanishing
+     between the table and the screen, which is the failure this app has paid for twice. */
+  out.orphanMsgs = [];
+  (ms || []).forEach(r => { const p = byId[r.person_id]; if (p) p.chat.push(mapMsg(r)); else out.orphanMsgs.push(r); });
+  try { window.__orphans = out.orphanMsgs.map(function(r){ return { id:r.id, thread:r.thread_id || '', ts:r.ts || '', person:r.person_id || null, body:String(r.body || '').slice(0,60) }; }); } catch(e){}
   /* sort once, here: every screen that reads p.chat afterwards (this thread, the person sheet, the
      chats list, and every "who spoke last" check) then gets the real order without knowing about it */
   out.people.forEach(p => { p.chat = chatSort(p.chat); });
@@ -8041,7 +8046,14 @@ try {
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) { try { checkBuild(); } catch(e){} } });
   /* the build is checked every minute and when he comes back; the screen's data refreshes on the same beat */
   setInterval(function(){ if (!document.hidden) { try { checkBuild(); } catch(e){} } }, 60 * 1000);
-  setInterval(function(){ if (!document.hidden) { try { refreshLeadsQuiet(); } catch(e){} } }, 60 * 1000);
+  /* NOT WHILE A LEAD IS OPEN: the quiet refresh re-reads the page and the facets and redraws the list behind the
+     sheet — two requests and a repaint landing in the middle of the tap he is waiting on. It catches up on the
+     next minute, and opening a lead already reads its own row. */
+  setInterval(function(){ if (!document.hidden) { try {
+    const sh = document.getElementById('leadsheet');
+    if (sh && sh.classList.contains('open')) return;
+    refreshLeadsQuiet();
+  } catch(e){} } }, 60 * 1000);
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) { try { refreshLeadsQuiet(); } catch(e){} } });
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('controllerchange', function(){
     /* a new worker took control: its build is the server's build, so check — still without moving the page */
@@ -9380,6 +9392,10 @@ function wsOf(m){
   return cvWS || homeWS() || '';
 }
 function wsTasks(){ return (DB.tasks || []).filter(t => t && t.account === cvWS); }
+/* THIS COUNT STAYS SCOPED TO THE PROJECT, AND THAT IS NOT THE BUG ABOVE. It is drawn on a project row in the
+   projects list, where «how much of this project has not been read» is the only meaning the number can have; the
+   conversation itself is no longer scoped (see convoList), so a project row and a thread row answer two different
+   questions, each about its own screen. Removing the scope here would put the same total on every project. */
 function wsUnread(id){
   /* a count is a disclosure too: «4» on a project tells an account there are four things it cannot read.
      And «mine» is per viewer here as well — the stored `who` column was written from the owner's side, so on a
@@ -9436,18 +9452,36 @@ function projOf(m){
   return '';
 }
 function convoList(p){
-  const ws = cvWS || homeWS();
-  /* no workspace set: the messages are shown unscoped and the screen says the office workspace is not set,
-     rather than guessing which one they belong to */
-  let all = ws ? convoMsgList(p).filter(m => wsOf(m) === ws) : convoMsgList(p);
-  /* A MESSAGE WITH NO WORKSPACE IS NOT INVISIBLE: it belongs to the home workspace. When no row is
-     flagged home, unscoped rows are kept in the workspace he is standing in instead of dropping out of
-     every list. Showing his own words one place too many is a smaller wrong than losing them. */
-  if (ws && !homeWS()) all = convoMsgList(p);
-  all = chatSort(all);
-  if (!cvProj) return all;
-  if (cvProj === '__general') return all.filter(m => !projOf(m));
-  return all.filter(m => projOf(m) === cvProj);
+  /* ===== A CONVERSATION IS NOT SCOPED TO A WORKSPACE =====
+     This line filtered every message through `wsOf(m) === (cvWS || homeWS())` before drawing it. `threads` has no
+     workspace column at all (id, kind, title, owner_person_id, participants, created_at), so `wsOf` always ended up
+     answering with whichever workspace he happened to be standing in. Standing in a client project, every row
+     filed under the office workspace disappeared from its own thread — ١٦ rows in ياسمين's thread drew ٤ — while
+     the chip above them still said ١٦, because the chip counts `p.chat` directly. Two numbers about the same
+     thread, computed by two different rules.
+     WHO MAY READ A THREAD IS DECIDED BY THE THREAD: its owner, its participants, and the table's own rule. A
+     message inside a DM has no business carrying a project of its own, so the workspace axis does not apply here
+     at all. It stays where it belongs — the files, the deliveries and the project list. The project chip inside
+     the thread (cvProj) is a different axis and stays exactly as it was. */
+  const all = chatSort(convoMsgList(p));
+  let out = all;
+  if (cvProj === '__general') out = all.filter(m => !projOf(m));
+  else if (cvProj) out = all.filter(m => projOf(m) === cvProj);
+  /* A NUMBER HE CAN READ OFF THE SCREEN. If a thread ever draws fewer rows than it holds again, this says which
+     row went missing and what the filters were at that moment, instead of leaving it to guesswork. */
+  try {
+    const kept = {}; out.forEach(function(m){ kept[String(m.id)] = 1; });
+    const hid = all.find(function(m){ return !kept[String(m.id)]; }) || null;
+    window.__convoDebug = {
+      threadId: String((all[0] && all[0].threadId) || ''), personId: String((p && p.id) || ''),
+      totalInChat: convoMsgList(p).length, afterFilter: out.length,
+      cvWS: String(cvWS || ''), homeWS: String(homeWS() || ''), ws: String(cvWS || homeWS() || ''),
+      cvProj: String(cvProj || ''), at: new Date().toISOString(),
+      firstHidden: hid ? { id: hid.id, who: hid.who, senderPersonId: String(hid.senderPersonId || ''),
+        workspace: String(hid.workspace || '') } : null
+    };
+  } catch(e){}
+  return out;
 }
 function activeTask(){
   if (!cvProj || cvProj === '__general') return null;
@@ -9688,7 +9722,9 @@ function listBodyHTML(){
   const peer = convoPeer();
   const pid = peer ? peer.id : '';
   const personRow = (p) => {
-    const n = unreadOf((p.chat || []).filter(m => wsOf(m) === cvWS));
+    /* THE BADGE COUNTS THE LIST THE THREAD WILL DRAW. It used to filter by workspace while the thread itself
+       was filtered by a different rule, so a row could show «٣» and open on nothing. One rule, one list. */
+    const n = unreadOf(p.chat || []);
     const on = pid === p.id && !cvProj;
     /* THE ROW SAYS WHO WROTE, NOT ONLY WHOSE THREAD IT IS. «منة الله حامد · مختبر QA» is the thread's owner,
        which told a reader nothing about who had just written; a message he sends and a message she sends
@@ -9712,18 +9748,15 @@ function listBodyHTML(){
      which is what it did the first time and read as the button doing nothing.
      Nothing is marked read by drawing this: read_at is written when a conversation is OPENED. */
   if (cvUnreadOnly){
-    const uscope = cvWS || homeWS() || '';
+    /* THE SAME LIST, UNSCOPED: the row he taps here has to open on the messages this screen just counted, and
+       the thread no longer drops rows for belonging to another workspace. */
+    const isUnread = function(m){ return !!(m && m.who !== 'me' && !m.readAt && !rxMine(m)); };
+    const newestUnreadOf = function(p){ let t = 0; (p.chat || []).forEach(function(m){ if (!isUnread(m)) return; const at = Number(m.ts) || Date.parse(m.ts || '') || 0; if (at > t) t = at; }); return t; };
     const unreadRows = visiblePeople().filter(function(p){
       if (!p) return false;
       if (_mePidOf() && p.id === _mePidOf()) return false;
-      return (p.chat || []).some(function(m){
-        if (!m || m.who === 'me' || m.readAt || rxMine(m)) return false;
-        return !uscope || wsOf(m) === uscope;
-      });
-    }).sort(function(a, b){
-      const newest = function(p){ let t = 0; (p.chat || []).forEach(function(m){ if (!m || m.who === 'me' || m.readAt || rxMine(m)) return; if (uscope && wsOf(m) !== uscope) return; const at = Number(m.ts) || Date.parse(m.ts || '') || 0; if (at > t) t = at; }); return t; };
-      return newest(b) - newest(a);
-    });
+      return (p.chat || []).some(isUnread);
+    }).sort(function(a, b){ return newestUnreadOf(b) - newestUnreadOf(a); });
     let uh = searchBox() + '<button class="cv-list-r back" data-unread-all="1">‹ كل المحادثات</button>';
     uh += '<div class="cv-list-g">ما اتقرتش · ' + unreadRows.length + '</div>';
     if (!unreadRows.length) uh += '<div class="cv-list-e">مفيش رسالة ما اتقرتش — كل حاجة مفتوحة.</div>';
@@ -11529,7 +11562,15 @@ function leadById(id){
   for (let i = 0; i < rows.length; i++) if (String(rows[i].id) === String(id)) return rows[i];
   return null;
 }
+/* ===== WHERE THE SECONDS GO WHEN A LEAD IS OPENED =====
+   «لما باجي افتح الليد بتقعد حبه كثير على ما تحمل». The sheet paints from the row the list already carries, so
+   the tap itself is local; what takes time is the lead_detail call and the two timeline reads behind it. These
+   three numbers are written on the window by every open, so the wait can be measured on his own phone instead of
+   guessed at from here: paintMs (tap → sheet drawn), detailMs (the lead_detail call), eventsMs (the timeline). */
+function leadPerfSet(k, v){ try { if (!window.__leadPerf) window.__leadPerf = {}; window.__leadPerf[k] = v; } catch(e){} }
+function leadPerfReset(id){ try { window.__leadPerf = { id: String(id || ''), paintMs: null, detailMs: null, eventsMs: null, at: new Date().toISOString() }; } catch(e){} }
 async function leadDetailLoad(id){
+  const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
   try {
     const r = await SB.rpc('lead_detail', { p_lead_id: String(id) });
     if (r && r.error) return false;
@@ -11544,8 +11585,12 @@ async function leadDetailLoad(id){
     const i = rows.findIndex(function(x){ return x && String(x.id) === String(id); });
     if (i >= 0) rows[i] = Object.assign({}, rows[i], row);
     if (String(LS.id) === String(id)){ LS.row = (i >= 0 ? rows[i] : row); leadSheetRender(); }
+    leadPerfSet('detailMs', Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0));
     return true;
-  } catch(e){ return false; }
+  } catch(e){
+    leadPerfSet('detailMs', Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0));
+    return false;
+  }
 }
 function leadSheetOpen(id){
   /* «لما باجي أفتح الرقم بيدخلني على طول على السجل — أنا عايزه يفتح على التفاصيل». The sheet opens on the
@@ -11553,8 +11598,11 @@ function leadSheetOpen(id){
      points at a movement still lands on the timeline because openLeadFromUrl asks for it explicitly. */
   LS.id = String(id); LS.tab = 'info'; LS.row = leadById(id); LS.msgs = null; LS.msgErr = '';
   LS.events = null; LS.evErr = ''; LS.compose = ''; LS.draft = { body:'', due:'' };
+  leadPerfReset(id);
+  const tOpen = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
   const el = $('#leadsheet'); if (el) el.classList.add('open');
   leadSheetRender();
+  leadPerfSet('paintMs', Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - tOpen));
   /* THE HEAVY COLUMNS ARRIVE WHEN THE LEAD IS OPENED, NOT WITH THE LIST. One call for the row the sheet is
      showing; until it lands the sheet draws what the list already carried, then fills in. */
   try { leadDetailLoad(id); } catch(e){}
@@ -11568,20 +11616,38 @@ function leadSheetOpen(id){
    them would look like nothing happened before today. */
 async function leadEventsLoad(id){
   LS.evErr = '';
-  try {
-    const r = await SB.from('lead_events').select('*').eq('lead_id', String(id)).order('occurred_at', { ascending: false }).limit(100);
-    if (r && r.error) throw r.error;
-    LS.events = (r && r.data) || [];
-  } catch(e){ LS.events = []; LS.evErr = String((e && (e.message || e.details)) || e || ''); }
+  const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  /* THE TWO READS GO OUT TOGETHER. They were awaited one after the other — the timeline waited two round trips for
+     two tables that have nothing to do with each other, and both of them sat in front of the lead_detail call he is
+     actually waiting for. */
+  const pair = await Promise.all([
+    (async function(){
+      try {
+        const r = await SB.from('lead_events').select('*').eq('lead_id', String(id)).order('occurred_at', { ascending: false }).limit(100);
+        if (r && r.error) throw r.error;
+        return { rows: (r && r.data) || [], err: '' };
+      } catch(e){ return { rows: [], err: String((e && (e.message || e.details)) || e || '') }; }
+    })(),
+    (async function(){
+      try {
+        const h = await SB.from('lead_history').select('*').eq('lead_id', String(id)).order('at', { ascending:false }).limit(50);
+        if (h && h.error) return [];
+        return (h && h.data) || [];
+      } catch(e){ return []; }
+    })()
+  ]);
+  const ev = pair[0] || { rows: [], err: '' }, hist = pair[1] || [];
+  LS.events = ev.rows || [];
+  LS.evErr = ev.err || '';
   /* the transfers and stage changes that predate lead_events are still real movements */
   try {
-    const h = await SB.from('lead_history').select('*').eq('lead_id', String(id)).order('at', { ascending:false }).limit(50);
-    if (h && !h.error && (h.data || []).length){
-      const merged = (LS.events || []).concat((h.data || []).map(leFromHistory));
+    if (Array.isArray(hist) && hist.length){
+      const merged = (LS.events || []).concat(hist.map(leFromHistory));
       merged.sort(function(a, b){ return (Date.parse(String(b.occurred_at || '')) || 0) - (Date.parse(String(a.occurred_at || '')) || 0); });
       LS.events = merged;
     }
   } catch(e){}
+  leadPerfSet('eventsMs', Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0));
   if (LS.id === String(id) && LS.tab === 'log') leadSheetRender();
 }
 function leWhen(ts){
