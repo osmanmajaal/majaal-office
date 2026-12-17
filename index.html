@@ -2003,7 +2003,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1545-v6cast164b';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1545-v6cast165';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11684,9 +11684,25 @@ let leadsState = { rows: null, pri: '', city: '', contact: '', trade: '', tradeA
   /* WHICH CARDS ARE TICKED. Ids, not rows: the list is re-read from the server after a transfer, so a row
      object would be stale the moment it matters. Cleared when the screen closes. */
   sel: {} };
+/* THE REST API RETURNS AT MOST 1000 ROWS PER CALL, WHATEVER THE TABLE HOLDS.
+   A bare .select('*') on leads therefore stopped at 1000 and the screen reported that as the total:
+   «الليدز ١٠٠٠» while the table held 1913. Every full read goes through here so the number on the screen
+   is the number of rows, not the size of one page. Ordered by seq (unique) so paging is stable. */
+async function sbAllRows(table){
+  const out = []; const step = 1000;
+  for (let i = 0; i < 200; i++){
+    const from = i * step;
+    const r = await SB.from(table).select('*').order('seq', { ascending: true }).range(from, from + step - 1);
+    if (r.error) return { error: r.error, data: out };
+    const got = r.data || [];
+    for (const g of got) out.push(g);
+    if (got.length < step) break;
+  }
+  return { data: out };
+}
 async function loadLeads(){
   try {
-    const r = await SB.from('leads').select('*');
+    const r = await sbAllRows('leads');
     if (r.error){ toast('مش قادر أجيب الليدز' + errNote(r.error, 'query')); leadsState.rows = []; return false; }
     leadsState.rows = r.data || [];
     /* «غير معيّن» IS COUNTED BY THE SERVER, NOT SUBTRACTED HERE. Every row this account can read is not every
@@ -13104,7 +13120,7 @@ function leadSheetRender(){
     '<div class="ls-row"><span class="k">التليفون</span><span class="v ltr">' + esc(String(l.phone || '—')) + '</span></div>' +
     '<div class="ls-row"><span class="k">النوع</span><span class="v">' + esc(String(l.business_type || '—')) + '</span></div>' +
     '<div class="ls-row"><span class="k">المدينة</span><span class="v">' + esc(String(l.city || '—')) + '</span></div>' +
-    '<div class="ls-row"><span class="k">المصدر</span><span class="v ltr">' + esc(String(l.source_url || '—')) + '</span></div>' +
+    (l.source_url ? '<div class="ls-row"><span class="k">المصدر</span><span class="v ltr"><a href="' + esc(String(l.source_url)) + '" target="_blank" rel="noopener">' + esc(leadPageLabel(l.source_url)) + '</a></span></div>' : '') +
     (l.notes ? '<div class="ls-row"><span class="k">ملاحظات</span><span class="v">' + esc(String(l.notes)) + '</span></div>' : '') +
     (l.instagram_url ? '<div class="ls-row"><span class="k">انستجرام</span><span class="v ltr"><a href="' + esc(l.instagram_url) + '" target="_blank" rel="noopener">' + esc(leadPageLabel(l.instagram_url)) + '</a></span></div>' : '') +
     '</div>';
@@ -13263,7 +13279,7 @@ function waqCairoDay(d){
    rather than disappearing. */
 function waqIsReady(l){ return String((l && l.wa_state) || '').trim().toLowerCase() === 'ready'; }
 async function waqLoad(){
-  const r = await SB.from('leads').select('*');
+  const r = await sbAllRows('leads');
   if (r.error){ toast('مش قادر أجيب الليدز' + errNote(r.error, 'query')); return false; }
   const all = r.data || [];
   const today = waqCairoDay(Date.now());
