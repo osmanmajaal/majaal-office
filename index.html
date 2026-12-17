@@ -1257,6 +1257,7 @@ body.v5-panel #cast-load{display:none !important}
 <div class="modal" id="planbox">
   <div class="mcard">
     <div class="mhead"><b>بند في البلان</b><button class="ibtn sm" id="pb-close">✕</button></div>
+    <div id="pb-brief"></div>
     <div class="row"><div class="field"><label>التاريخ</label><input id="pb-date" type="date" dir="ltr" style="text-align:left"></div>
       <div class="field"><label>النوع</label><select id="pb-type"><option value="post">بوست</option><option value="reel">ريل</option><option value="story">ستوري</option></select></div></div>
     <div class="field"><label>البند</label><input id="pb-title" type="text" placeholder="عنوان البوست"></div>
@@ -1770,7 +1771,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1100-v6cast149b';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1100-v6cast151';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -8469,6 +8470,65 @@ function planSection(a){
 }
 
 /* ---------- item editor ---------- */
+/* ===== THE BRIEF, READ WHERE THE WORK HAPPENS =====
+   A plan item carries more than a title: the idea, the steps, the material, the format, the caption and its
+   hashtags, the day and the time. All of it was only in the PDF, so whoever executes the post had to open a
+   file to know what to make. This reads it from the item itself and, when the item is linked to a task, from
+   that task's own row, because the two have been written in both places over time. Nothing is invented: a key
+   that is not there is listed as missing, not guessed. */
+function briefLines(v){
+  if (v == null) return [];
+  if (Array.isArray(v)) return v.map(x => (x && typeof x === 'object') ? String(x.text || x.t || x.title || x.name || '') : String(x)).filter(Boolean);
+  let s = String(v).trim(); if (!s) return [];
+  let parts = s.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  if (parts.length === 1 && /[•·؛]/.test(s)) parts = s.split(/\s*[•·؛]\s*/).map(x => x.trim()).filter(Boolean);
+  if (parts.length === 1 && /(^|\s)\d+[.)-]\s/.test(s)) parts = s.split(/\s+(?=\d+[.)-]\s)/).map(x => x.trim()).filter(Boolean);
+  return parts.map(x => x.replace(/^\s*(?:[-*•]|\d+[.)-])\s*/, '').trim()).filter(Boolean);
+}
+function briefKey(it, t, k){
+  const has = v => v != null && v !== '' && !(Array.isArray(v) && !v.length);
+  if (has(it[k])) return it[k];
+  if (t && t.data && has(t.data[k])) return t.data[k];
+  if (t && has(t[k])) return t[k];
+  return null;
+}
+function briefHTML(it){
+  const t = it.taskId ? (T(it.taskId) || null) : null;
+  const idea = briefKey(it, t, 'idea'), exec = briefLines(briefKey(it, t, 'exec')),
+        mat = briefLines(briefKey(it, t, 'material')), fmt = briefLines(briefKey(it, t, 'format_spec')),
+        cap = briefKey(it, t, 'caption'), tags = briefLines(briefKey(it, t, 'hashtags')),
+        dayAr = briefKey(it, t, 'day_ar'), ptime = briefKey(it, t, 'publish_time');
+  const miss = [];
+  const text = (idea != null && String(idea).trim()) ? String(idea) : (it.note || '');
+  if (!text) miss.push('الفكرة');
+  if (!exec.length) miss.push('خطوات التنفيذ');
+  if (!mat.length) miss.push('الماتريال');
+  if (!fmt.length) miss.push('المواصفات');
+  if (!cap) miss.push('الكابشن');
+  if (!tags.length) miss.push('الهاشتاجات');
+  /* THE DATE IS THE ONE SOURCE FOR THE DAY. A stored day name that disagrees with the date is said out loud
+     instead of printed next to it: two day names on one line is a contradiction whoever reads it will trip on. */
+  const dayFromDate = it.date ? dayNameOf(it.date) : '';
+  const dayClash = !!(dayAr && dayFromDate && String(dayAr).trim() && String(dayAr).trim() !== dayFromDate);
+  let h = '<div class="pb-when">' + (it.date ? esc(fmtDay(it.date)) + ' · ' + esc(dayFromDate) : (dayAr ? esc(String(dayAr)) : 'مفيش تاريخ')) +
+          (ptime ? ' · ' + esc(String(ptime)) : '') + '</div>';
+  if (dayClash) h += '<div class="pb-miss">البند مكتوب إنه يوم ' + esc(String(dayAr)) + ' والتاريخ نفسه يوم ' + esc(dayFromDate) + '</div>';
+  if (text) h += '<div class="pb-sec"><b>الفكرة</b><p>' + esc(text) + '</p></div>';
+  if (exec.length) h += '<div class="pb-sec"><b>خطوات التنفيذ</b><ol>' + exec.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>';
+  if (mat.length) h += '<div class="pb-sec"><b>الماتريال</b><ul>' + mat.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+  /* A SIZE MUST NOT FLIP. In an RTL line «١٠٨٠×١٩٢٠» is laid out right to left and reads as 1920×1080, which
+     is the difference between portrait and landscape for whoever is making the thing. bdi keeps the token in
+     its own logical order inside the Arabic sentence. */
+  if (fmt.length) h += '<div class="pb-sec"><b>المواصفات</b>' + fmt.map(x => '<p>' + esc(x).replace(/([0-9٠-٩]+\s*[×xX*]\s*[0-9٠-٩]+)/g, '<bdi>$1</bdi>') + '</p>').join('') + '</div>';
+  if (cap || tags.length){
+    /* the same block the post card uses, so one thing looks the same in both places */
+    h += '<div class="pc-cap1"><div class="pc-cap1h"><b>الكابشن</b></div>' +
+         (cap ? '<p class="pc-cap1t">' + esc(String(cap)) + '</p>' : '') +
+         (tags.length ? '<div class="pc-ht">' + esc(tags.join(' ')) + '</div>' : '') + '</div>';
+  }
+  if (miss.length) h += '<div class="pb-miss">ناقص في البند: ' + esc(miss.join(' · ')) + '</div>';
+  return h;
+}
 function openPlanItem(id){
   const a = intakeDraft || A(curAcc);
   if (!a || !a.contentPlan) return;
@@ -8483,6 +8543,7 @@ function openPlanItem(id){
   sel.innerHTML = '<option value="">مش متوزع</option>' + DB.people.map(p =>
     '<option value="' + p.id + '"' + (p.id === it.personId ? ' selected' : '') + '>' + esc(p.name) + ' — ' + ((roleOf(p)).short || '') + '</option>').join('');
   $$('#pb-status .chip').forEach(b => b.classList.toggle('on', b.dataset.st === it.status));
+  const bb = $('#pb-brief'); if (bb) bb.innerHTML = briefHTML(it);
   $('#planbox').classList.add('open');
 }
 function planItemSave(){
@@ -15501,6 +15562,14 @@ window.__app = {
 .pc-pubbox{margin-top:8px;border:1px solid rgba(230,182,76,.35);border-radius:12px;padding:9px;background:rgba(230,182,76,.06)}
 .pc-pubin{width:100%;box-sizing:border-box;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.16);border-radius:10px;color:#fff;font-size:14px;padding:8px 10px;margin-bottom:7px;direction:ltr;text-align:left}
 .pc-pubbox small{display:block;margin-top:6px;font-size:11px;color:#93a8c4}
+#pb-brief{margin:0 0 10px}
+.pb-when{font-size:11.5px;color:#93a8c4;margin-bottom:8px}
+.pb-sec{margin-bottom:10px}
+.pb-sec > b{display:block;font-size:12px;color:#e6b64c;margin-bottom:4px}
+.pb-sec p{margin:0 0 4px;font-size:13.5px;line-height:1.8}
+.pb-sec ol,.pb-sec ul{margin:0;padding-inline-start:18px;font-size:13.5px;line-height:1.9}
+.pb-sec li{margin-bottom:3px}
+.pb-miss{margin:2px 0 8px;font-size:11.5px;color:#f0a23a}
 .pc-capn{margin-right:8px;font-size:11px;color:#e6b64c;border:1px solid rgba(230,182,76,.45);border-radius:9px;padding:1px 7px;font-weight:700}
 .pc-caps{margin:2px 0 8px}
 .pc-cap1{border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px 10px;margin-bottom:7px;background:rgba(255,255,255,.04)}
