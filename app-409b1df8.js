@@ -463,7 +463,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261217-1600-v6cast177';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261217-1620-v6cast178';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -10077,8 +10077,13 @@ function convoThreadHTML(p){
     const dv = delivForMsg(m);
     const isDeliv = !!dv;
     const work = workHTML(m);
+    /* A REPLY THE ENGINE FLAGGED AS INCOMPLETE IS NOT AN ANSWER. `data.needs_work` is written by the reply
+       engine; until now it was stored and the message read like any other. It now carries a visible mark so
+       nobody takes it as the final word. */
+    const needsWork = !!(m && m.data && (m.data.needs_work === true || m.data.needs_work === 'true'));
     h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + '" data-msg="' + esc(m.id) + '">' +
       (mine ? '' : '<span class="who">' + esc(nm || 'مرسل غير معروف') + '</span>') +
+      (needsWork ? '<div class="cv-nw">محتاج مراجعة — الرد مش نهائي</div>' : '') +
       (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner + uploadHTML(m) + work +
       rxHTML(m) +
       '<button class="cv-rxb" data-act="rx" data-msg="' + esc(m.id) + '" aria-label="تفاعل">♥</button>' +
