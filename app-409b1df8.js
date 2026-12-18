@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast341';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast342';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -13124,7 +13124,23 @@ function presenceAgeText(){
   } catch(e){ return ''; }
 }
 function presenceBarHTML(){
-  return '<button class="v5-presbar" data-presrefresh="1"><b>حدّث الحضور</b><i id="v5-presage">' + esc(presenceAgeText()) + '</i></button>';
+  /* A LINE THAT ONLY SAYS WHEN IT LAST READ IS A LINE ABOUT THE SCREEN, NOT ABOUT HIM. It now says whether HIS
+     OWN presence is being recorded — the one fact that decides whether anybody else can see him — and it prints
+     the database's own refusal instead of swallowing it. */
+  let mine = '';
+  try {
+    const me = myPersonId();
+    const p = me ? P(me) : null;
+    if (p){
+      const on = presenceOfPerson(p);
+      mine = on === true ? 'إنت ظاهر أونلاين' : (on === null ? 'حضورك مش متأكد' : 'حضورك مش مسجّل');
+    } else mine = 'مفيش ملف موظف مربوط بحسابك';
+  } catch(e){}
+  const bad = __presenceBeatErr
+    ? '<i style="color:#ffb4ad"> · حضورك مش بيتسجل: ' + esc(__presenceBeatErr) + '</i>'
+    : '';
+  return '<button class="v5-presbar" data-presrefresh="1"><b>حدّث الحضور</b><i id="v5-presage">' + esc(presenceAgeText()) + '</i>' +
+    (mine ? '<i style="opacity:.85"> · ' + esc(mine) + '</i>' : '') + bad + '</button>';
 }
 try { window.__presenceBar = presenceBarHTML; } catch(e){}
 window.__presenceRefresh = async function(){
@@ -19952,32 +19968,95 @@ window.__openUnread = function(){ try { openUnreadList(); } catch(e){ try { cons
    last beat is older than 100 s, which is two missed beats plus a grace second — a phone in a pocket is not a
    person leaving, and a body that blinks is the complaint he already made about the cars. A failed read never
    removes anybody: we only act on a read that actually came back. */
-const PRESENCE_BEAT_MS = 45000;
-const PRESENCE_STALE_MS = 100000;
+/* ===== A CLOSED OFFICE MUST LEAVE THE ROOM =====
+   The beat was every 45 s and a person stayed «here» for 100 s after it. Two numbers that were fine while everyone
+   sat at a desk, and wrong the moment a phone went into a pocket: Android throttles a backgrounded page's timers
+   to about one a minute, which is INSIDE that 100 s window, so a closed office kept announcing «I am here» and a
+   colleague watched him at his desk long after he left. Now the beat is 30 s, the window is 75 s, a hidden page
+   stops beating, and leaving writes an explicit «gone» into the same row everyone reads. */
+const PRESENCE_BEAT_MS = 30000;
+const PRESENCE_STALE_MS = 75000;
+/* the «gone» marker: epoch is a valid timestamptz, parses to 0, and every reader already treats 0 as «not here».
+   Nothing is invented about when he left — the row says he is out, and «آخر ظهور» says «خرج من المكتب». */
+const PRESENCE_AWAY_AT = '1970-01-01T00:00:00.000Z';
 let __presenceRows = {};        /* user_id -> ISO of the last beat */
+let __presenceBeatErr = '';     /* why the last beat failed, if it did — shown, never swallowed */
+let __presenceToken = '';       /* the access token, kept so the «I am leaving» write can go out without waiting */
+let __presenceUid = '';         /* my auth id, for the same reason */
 let __presenceReadAt = 0;       /* when a read last succeeded; 0 means we have never seen the table */
 let __presenceBeatAt = 0;
 
 async function presenceBeat(){
   try {
     if (!CURRENT) return false;
+    /* hidden means not here. The interval keeps running in a backgrounded page; the beat must not. */
+    if (typeof document !== 'undefined' && document.hidden) return false;
     const uid = await myUid();
-    if (!uid) return false;
+    if (!uid){ __presenceBeatErr = 'مفيش جلسة'; return false; }
+    __presenceUid = uid;
+    try {
+      const ss = await SB.auth.getSession();
+      const tk = ss && ss.data && ss.data.session && ss.data.session.access_token;
+      if (tk) __presenceToken = tk;
+    } catch(e){}
     const at = new Date().toISOString();
+    let ok = false, err = '';
     /* update first: one row per user is the shape, so an update that matches is the whole write. */
-    let up = null;
-    try { up = await SB.from('presence').update({ at: at }).eq('user_id', uid).select('user_id'); } catch(e){}
-    if (!up || up.error || !(up.data && up.data.length)){
-      const ins = await SB.from('presence').insert({ user_id: uid, at: at, device: (navigator.userAgent || '').slice(0, 60) });
-      if (ins && ins.error){
-        /* a unique row already existed but the update could not see it (a policy, not a shape): try once more */
-        try { await SB.from('presence').update({ at: at }).eq('user_id', uid); } catch(e){}
-      }
+    try {
+      const up = await SB.from('presence').update({ at: at }).eq('user_id', uid).select('user_id');
+      if (up && !up.error && up.data && up.data.length) ok = true;
+      else if (up && up.error) err = up.error.message || '';
+    } catch(e){ err = (e && e.message) || ''; }
+    if (!ok){
+      try {
+        const ins = await SB.from('presence').insert({ user_id: uid, at: at, device: (navigator.userAgent || '').slice(0, 60) });
+        if (ins && !ins.error) ok = true;
+        else if (ins && ins.error) err = ins.error.message || err;
+      } catch(e){ err = (e && e.message) || err; }
     }
-    __presenceRows[uid] = at; __presenceBeatAt = Date.now();
+    if (!ok){
+      /* a unique row already existed but the update could not see it (a policy, not a shape): try once more */
+      try {
+        const up2 = await SB.from('presence').update({ at: at }).eq('user_id', uid);
+        if (up2 && !up2.error) ok = true;
+      } catch(e){}
+    }
+    /* A REFUSED WRITE IS NOT A SILENT ONE. If the table will not take his beat, he is invisible to everyone and
+       the screen said nothing about it — which is how «منة فاتحة ومش ظاهرة» can be true with no error anywhere.
+       The reason is kept and printed on the presence line. */
+    __presenceBeatErr = ok ? '' : (err || 'الكتابة اترفضت');
+    if (ok){ __presenceRows[uid] = at; }
+    __presenceBeatAt = Date.now();
+    return ok;
+  } catch(e){ __presenceBeatErr = (e && e.message) || 'النبضة فشلت'; return false; }
+}
+/* ===== «قافل» IS WRITTEN, NOT WAITED FOR =====
+   On pagehide and on hidden: mark the row gone at once, so everybody else's next read (30 s) and next apply (5 s)
+   removes him. Two writes are sent because only one of them has to land — a keepalive fetch that survives the page
+   being torn down, and the ordinary update through the client. The local copy is marked too, so this screen agrees
+   with the others immediately. */
+function presenceAway(){
+  try {
+    const uid = __presenceUid;
+    if (!uid) return false;
+    __presenceRows[uid] = PRESENCE_AWAY_AT;
+    try { applyPresence(); } catch(e){}
+    try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+    try {
+      if (__presenceToken && typeof fetch === 'function'){
+        fetch(SB_URL + '/rest/v1/presence?user_id=eq.' + encodeURIComponent(uid), {
+          method: 'PATCH', keepalive: true,
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + __presenceToken,
+                     'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ at: PRESENCE_AWAY_AT })
+        }).catch(function(){});
+      }
+    } catch(e){}
+    try { SB.from('presence').update({ at: PRESENCE_AWAY_AT }).eq('user_id', uid).then(function(){}, function(){}); } catch(e){}
     return true;
   } catch(e){ return false; }
 }
+try { window.__presenceAway = presenceAway; } catch(e){}
 
 async function presencePull(){
   try {
@@ -20051,6 +20130,8 @@ function lastSeenOf(p){
     if (!isHumanPerson(p)) return 'متاح دايمًا';
     const uid = presenceUidOf(p.id);
     const at = uid ? __presenceRows[uid] : '';
+    /* «gone» is a state, not a timestamp: he left, and the app will not invent a time for it */
+    if (at === PRESENCE_AWAY_AT) return 'خرج من المكتب';
     const t = at ? (Date.parse(at) || 0) : 0;
     if (!t) return 'لسه ما دخلش';
     return lastSeenLabel(t);
@@ -20166,15 +20247,27 @@ function presenceStart(){
   __presenceTimers = 1;
   const loop = function(){
     if (!CURRENT) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
     presenceBeat();
   };
   setTimeout(loop, 1500);
   setInterval(loop, PRESENCE_BEAT_MS);
   /* the first read goes out at once: the room is waiting on it to know who is in */
   setTimeout(function(){ try { if (CURRENT) presencePull(); } catch(e){} }, 1200);
-  setInterval(function(){ if (CURRENT) presencePull(); }, 30000);
+  setInterval(function(){ if (CURRENT && !document.hidden) presencePull(); }, 30000);
   setInterval(applyPresence, 5000);
-  try { document.addEventListener('visibilitychange', function(){ if (!document.hidden) { presenceBeat(); presencePull(); } }); } catch(e){}
+  /* ===== LEAVING, IN EVERY WAY A PHONE CAN LEAVE =====
+     `visibilitychange` covers the app going to the background, `pagehide` covers the tab being closed or the PWA
+     being killed, and `pageshow` covers coming back (some browsers restore a page from the back-forward cache
+     without firing visibilitychange). One away write, one beat, one read — no polling and no guessing. */
+  try {
+    document.addEventListener('visibilitychange', function(){
+      if (document.hidden){ presenceAway(); }
+      else { presenceBeat(); presencePull(); }
+    });
+  } catch(e){}
+  try { window.addEventListener('pagehide', function(){ presenceAway(); }); } catch(e){}
+  try { window.addEventListener('pageshow', function(){ if (!document.hidden){ presenceBeat(); presencePull(); } }); } catch(e){}
 }
 try { presenceStart(); } catch(e){}
 
