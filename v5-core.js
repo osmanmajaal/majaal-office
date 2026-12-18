@@ -518,11 +518,14 @@
         lateFigure: lateFig,
         sent: c.deliveries.filter(d => d.status === 'sent' && dOnly(d.date) === c.today).length
       },
+      /* «متأخر» left the strip: it counted rows that are not finished, and a figure about work he cannot open is
+         not a figure he can act on. The strip says what today holds and what is waiting for him; what is late and
+         unfinished is named, row by row, in «ناقص». */
+      missingN: p.short || 0,
       strip: [
         { k: 'today',  v: p.today,        l: 'النهاردة',      cls: p.today ? 'g' : 'k' },
         { k: 'wait',   v: w.count,        l: 'مستني منك',     cls: w.count ? 'w' : 'k' },
-        { k: 'late',   v: lateFig.v, sub: lateFig.sub, l: 'متأخر', cls: lateFig.cls },
-        { k: 'short',  v: p.short,        l: 'بوست ناقص',    cls: p.short ? 'w' : 'k' }   /* the number counts post items, so the label says so */
+        { k: 'short',  v: p.short,        l: 'ناقص',         cls: p.short ? 'w' : 'k' }   /* the number counts post items, so the label says so */
       ]
     };
   }

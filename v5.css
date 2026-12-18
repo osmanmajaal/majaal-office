@@ -385,3 +385,7 @@ body.v5-on #bottomnav{display:none}
 .v5-row, .v5-ccard, .v5-ccard *, .v5-nav button, .v5-dl, .v5-crumb, .v5-cap, .v5-chip { touch-action: pan-x pan-y; }
 
 .v5-dot.unk{background:transparent; box-shadow:0 0 0 1.5px rgba(190,205,225,.55) inset; opacity:.75}
+
+/* the clock under the screen title: small, quiet, and never in the way */
+.v5-top .v5-clock{font-size:10.5px;color:#8ea4bb;margin-top:2px;font-weight:600;letter-spacing:.1px}
+.v5-top.on-scene .v5-clock{color:#b9c8da}

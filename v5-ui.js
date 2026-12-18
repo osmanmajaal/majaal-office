@@ -42,6 +42,31 @@
   }
 
   /* ---------- screen: today ---------- */
+  /* ===== الساعة في الهيدر =====
+     «الجمعة 18/12 · ٢:١٩ م» — Cairo time whatever the phone's clock is set to, and the minute is re-read by a
+     single interval that starts once and writes into whatever the current header element is. */
+  function clockText(){
+    try {
+      const now = new Date();
+      const wd = now.toLocaleDateString('ar-EG', { weekday: 'long', timeZone: 'Africa/Cairo' });
+      const dm = now.toLocaleDateString('ar-EG-u-nu-latn', { day: '2-digit', month: '2-digit', timeZone: 'Africa/Cairo' });
+      let hh = Number(now.toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Africa/Cairo' }));
+      const mm = now.toLocaleString('en-GB', { minute: '2-digit', timeZone: 'Africa/Cairo' });
+      const mer = hh >= 12 ? 'م' : 'ص';
+      let h12 = hh % 12; if (h12 === 0) h12 = 12;
+      const ar = function(x){ return String(x).replace(/[0-9]/g, function(d){ return '٠١٢٣٤٥٦٧٨٩'[Number(d)]; }); };
+      return wd + ' ' + dm + ' · ' + ar(h12) + ':' + ar(mm) + ' ' + mer;
+    } catch(e){ return ''; }
+  }
+  function clockTick(){
+    try {
+      const el = document.getElementById('v5-clock');
+      if (el) el.textContent = clockText();
+    } catch(e){}
+  }
+  if (!window.__v5ClockTimer){
+    window.__v5ClockTimer = setInterval(clockTick, 60000);
+  }
   function scrToday(c, h) {
     const p = h.posts, w = h.waiting, l = h.late;
     let out = '';
@@ -50,7 +75,9 @@
       kpi('عناصر خطة النهاردة', p.today, p.total ? 'من ' + p.total + ' في الشهر' : 'مفيش خطة منشورة') +
       kpi('تمام النهاردة', p.todayItems.filter(x => U.cardReady(x)).length, p.today ? 'من ' + p.today + ' عنصر' : '—') +
       kpi('مستني منك', w.count, w.scope) +
-      kpi('متأخر', h.home.lateFigure.v, h.home.lateFigure.sub) +
+      /* «متأخر» is gone from the daily figures: it counted work that is not finished, and a number about rows he
+         cannot open is not a number he can act on. What is late and unfinished is listed in «ناقص», by name. */
+      kpi('ناقص', h.home.missingN || 0, h.home.missingN ? 'في قسم ناقص' : 'مفيش حاجة ناقصة') +
       '</div>';
 
     /* today's plan */
@@ -1500,7 +1527,9 @@
              had a colon, so a post went to «التقارير» and a department went to «التقارير» too. It now asks the
              route's parent. */
           (onScene ? '' : '<button class="v5-back" data-v5back="1" aria-label="رجوع">›</button>') +
-          '<div class="grow"><h1>' + esc(tp.t) + '</h1>' + (tp.sub ? '<div class="sub">' + esc(tp.sub) + '</div>' : '') + '</div>' +
+          '<div class="grow"><h1>' + esc(tp.t) + '</h1>' + (tp.sub ? '<div class="sub">' + esc(tp.sub) + '</div>' : '') +
+            /* the day, the date and the time, in Cairo, refreshed every minute by the one timer below */
+            '<div class="v5-clock" id="v5-clock">' + clockText() + '</div></div>' +
           (onScene ? '<button class="v5-act" data-go="today">النهاردة ‹</button>' : '') +
         '</div>' +
         (onScene ? '' : '<div class="v5-scr">' + safeBody(route) + '</div>') +
