@@ -154,18 +154,22 @@
         const a = first && first.a;
         const list = x.entries || [];
         const waiting = list.filter(function(e){ return e.state === 'waiting' || e.state === 'changes'; }).length;
-        return { id: (a && a.id) || '', name: (a && a.name) || 'بدون اسم', n: list.length, waiting: waiting };
+        return { id: (a && a.id) || '', name: (a && a.name) || 'بدون اسم', n: list.length, waiting: waiting,
+                 logo: (a && a.brand && (a.brand.logoImg || a.brand.logo)) || (a && a.logo) || '' };
       }).filter(function(t){ return t.id; });
       if (!tiles.length){
         return '<div class="v5-big-empty"><div class="ic">▤</div><div class="t">المكتبة فاضية</div>' +
           '<div class="s">مفيش حاجة اتسلّمت لبراند لسه. أول ما يتسلّم شغل، بيدخل هنا.</div></div>';
       }
       let g = '<div class="v5-sec">العملاء<span class="ln"></span><span class="n">' + num(tiles.length) + '</span></div>';
-      g += '<div class="v5-rows">' + tiles.map(function(t){
-        return '<button class="v5-row" data-lbclient="' + esc(t.id) + '"><span class="main">' +
-          '<span class="t">' + esc(t.name) + '</span>' +
-          '<span class="s">' + num(t.n) + ' شغل' + (t.waiting ? ' · ' + num(t.waiting) + ' مستني كلمتك' : '') + '</span>' +
-          '</span><span class="arw" aria-hidden="true"></span></button>';
+      /* A CLIENT IS A CARD, NOT A LINE OF DATA. The logo is the thing he recognises first, so it is the biggest
+         thing on the card; the name and what is inside it sit beside it. */
+      g += '<div class="v5-ccards">' + tiles.map(function(t){
+        const logo = t.logo ? '<span class="v5-clogo" style="background-image:url(\'' + esc(t.logo) + '\')"></span>'
+                            : '<span class="v5-clogo t">' + esc(String(t.name || '?').trim().charAt(0)) + '</span>';
+        return '<button class="v5-ccard" data-lbclient="' + esc(t.id) + '">' + logo +
+          '<span class="v5-cbody"><b>' + esc(t.name) + '</b>' +
+          '<i>' + num(t.n) + ' شغل' + (t.waiting ? ' · ' + num(t.waiting) + ' مستني كلمتك' : '') + '</i></span></button>';
       }).join('') + '</div>';
       return g;
     }
@@ -932,13 +936,25 @@
   /* the conversation panel belongs to the app: hand it the person and let it open their thread */
   /* the face the app already has for this person, or their initial when it has none.
      A placeholder face is worse than a letter: it says the app knows somebody it does not. */
+  /* ===== WHO IS IN THE ROOM, ON THE FACE ITSELF =====
+     The office knows: a heartbeat every 45 s, and a person is out of the room after two missed beats. That answer
+     is asked for here, at the one place every face in v5 is drawn, so a blue dot means the same thing on the chat
+     list, the team screen and a client card. A person the app cannot judge (no auth row, no read yet) gets no dot
+     at all: a grey dot on someone who is actually there is a lie, and silence is not. */
+  function dotHTML(p){
+    let on = null;
+    try { if (EXT.presenceOf && p && p.id) on = EXT.presenceOf(p.id); } catch(e){ on = null; }
+    if (on === null || on === undefined) return '';
+    return '<i class="v5-dot ' + (on ? 'on' : 'off') + '" aria-label="' + (on ? 'متصل' : 'مش متصل') + '"></i>';
+  }
   function avatarHTML(p){
     let src = '';
     try { if (EXT.portraitOf && p) src = EXT.portraitOf(p) || ''; } catch (e) {}
     if (!src && p) src = p.portrait || p.photo || '';
-    if (src) return '<span class="av" style="background-image:url(\'' + esc(src) + '\');background-size:cover;' +
-      'background-position:center 28%;background-repeat:no-repeat"></span>';
-    return '<span class="av">' + esc(((p && p.name) || '?').trim().charAt(0)) + '</span>';
+    const inner = src
+      ? '<span class="av" style="background-image:url(\'' + esc(src) + '\');background-size:cover;background-position:center 28%;background-repeat:no-repeat"></span>'
+      : '<span class="av">' + esc(((p && p.name) || '?').trim().charAt(0)) + '</span>';
+    return '<span class="v5-avw">' + inner + dotHTML(p) + '</span>';
   }
   /* A person row opens their conversation through the app's own opener, handed in at mount.
      The opener used to be looked for on window, where it is not: the app keeps it inside its own

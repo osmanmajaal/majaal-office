@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1945-v6cast242';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-2000-v6cast243';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -689,6 +689,8 @@ async function v5Boot(){
       portraitOf: portraitOf,
       /* the conversation opener lives in this script's scope, not on window: hand it over like the rest */
       openPerson: openConvo,
+      /* the room's own answer about who is here, asked from the screens: true, false, or null when it cannot tell */
+      presenceOf: function(pid){ try { const p = P(pid); return presenceOfPerson(p); } catch(e){ return null; } },
       /* the third box on the conversations screen opens the unread list, both kinds in one list */
       openUnread: openUnreadList,
       roleOf: roleOf,
@@ -16044,8 +16046,30 @@ async function shareChatFile(id){
      carry one — the card row itself names `design_id` and `content_id`, so those are asked for by id first, and
      `item_id` stays as the fallback. That is why the button was missing on a card that had both an item and a
      person: the lookup was reading the wrong key. */
+  /* THE AUTHORS ARE READ FROM THE TABLE, NOT ASSUMED TO BE IN MEMORY. `DB.deliveries` is filled by the deliveries
+     screen; when the posts panel opened first it was empty, so every card looked authorless and the button was
+     never drawn. One query for the cards on screen fills this map, and the panel repaints once. */
+  const PC_AUTHORS = {};
+  let pcAuthorsBusy = false;
+  async function pcLoadAuthors(items){
+    if (pcAuthorsBusy) return false;
+    const want = (items || []).map(function(x){ return x && x.item_id; }).filter(function(x){ return x && !PC_AUTHORS[x]; });
+    if (!want.length) return false;
+    pcAuthorsBusy = true;
+    try {
+      const r = await SB.from('deliveries').select('id,item_id,person_id').in('item_id', want.slice(0, 40));
+      if (r && !r.error && Array.isArray(r.data)){
+        r.data.forEach(function(d){
+          if (d && d.item_id && d.person_id && !PC_AUTHORS[d.item_id]) PC_AUTHORS[d.item_id] = String(d.person_id);
+        });
+      }
+      return true;
+    } catch(e){ return false; }
+    finally { pcAuthorsBusy = false; }
+  }
   function pcAuthorOf(card){
     try {
+      if (card && typeof card === 'object' && card.item_id && PC_AUTHORS[card.item_id]) return PC_AUTHORS[card.item_id];
       const rows = DB.deliveries || [];
       const ids = [];
       if (card && typeof card === 'object'){
@@ -16445,6 +16469,10 @@ async function shareChatFile(id){
     body.querySelectorAll('.pc-cap').forEach(t => { const k = t.getAttribute('data-cap'); if (caps[k] != null && caps[k] !== t.value){ t.value = caps[k]; capDirty(t); } });
     body.scrollTop = keepScroll;
     hydrate();
+    /* the authors for these cards, then one repaint so «تعديل» can appear where it belongs */
+    if (!pcAuthorsBusy){
+      pcLoadAuthors(g.shown).then(function(got){ if (got){ try { render(); } catch(e){} } });
+    }
     /* a card counts as seen once more than half of it has been on screen for a moment */
     try {
       if (window.IntersectionObserver && root().classList.contains('open')){
