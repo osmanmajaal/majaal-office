@@ -366,7 +366,7 @@ body.v5-on #bottomnav{display:none}
 
 /* ===== THE ONLINE DOT, LIKE THE ONE HE KNOWS ===== */
 .v5-avw{position:relative; display:inline-flex; flex:0 0 auto}
-.v5-dot{position:absolute; bottom:-2px; inset-inline-start:-2px; width:13px; height:13px; border-radius:50%;
+.v5-dot{position:absolute; bottom:-2px; inset-inline-start:-2px; width:14px; height:14px; border-radius:50%;
   border:2.5px solid #0b1420; box-sizing:content-box}
-.v5-dot.on{background:#2f8cff; box-shadow:0 0 0 1px rgba(47,140,255,.35)}
+.v5-dot.on{background:#25d366; box-shadow:0 0 0 1px rgba(37,211,102,.4)}
 .v5-dot.off{background:#5f7a94}
