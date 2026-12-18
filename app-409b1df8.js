@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0720-v6cast218';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0745-v6cast219';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -15942,6 +15942,24 @@ async function shareChatFile(id){
     }
     delete S.busy[id];
     if (!failed.length){ delete S.panel[id]; S.confirm = ''; }
+    /* THE APPROVAL GOES INTO THE CLIENT'S OWN FILE, WITH ITS DATE. The decision was written to the delivery row
+       and nowhere else, so the client's page could not answer «what did we actually hand them, and when». This
+       appends one line to the client's own log (the same log the client card already prints) and saves it. It is
+       a note ABOUT the approval, never a second approval: the approval itself has already succeeded above, so a
+       failure here is caught and never rolls anything back. */
+    if (!failed.length && decision === 'approved'){
+      try {
+        const prev = S.last[id] && S.last[id].prev;
+        if (prev !== 'approved'){
+          const acc = A(r.client_id || r.client || r.account_id || '');
+          if (acc){
+            const day = r.publish_date ? fmtDay(r.publish_date) : '';
+            cpLogAdd(acc, 'اتسلّم «' + (r.title || id) + '»' + (day ? ' — ' + day : ''));
+            await flush();
+          }
+        }
+      } catch(e){}
+    }
     toast(failed.length ? ('اتبعت جزء بس — ' + failed.join(' | ')) : (decision === 'approved' ? 'اتعتمد' : decision === 'changes' ? 'التعديل اتبعت' : 'الرفض اتسجل'));
     try { await load(); } catch(e){}
   }

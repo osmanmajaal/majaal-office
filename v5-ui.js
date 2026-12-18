@@ -203,14 +203,14 @@
     const dl = x => '<button class="v5-dl" data-v5dl="' + esc(x.card.item_id) + '" data-lbl="تحميل" ' +
       'aria-label="نزّل التصميم">تحميل</button>';
     const line = x => {
-      const miss = (x.missing || []).length ? 'ناقص: ' + x.missing.join(' و ') : 'جاهز';
+      const miss = (x.missing || []).length ? 'ناقص: ' + x.missing.join(' و ') : 'تمام';
       return '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + miss, 'post:' + x.card.item_id,
-        (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? x.missing.length + ' ناقص' : 'جاهز') + dl(x) + '</div>';
+        (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? x.missing.length + ' ناقص' : 'تمام') + dl(x) + '</div>';
     };
     /* THE DAY NAME IS NOT A DATE. «باقي الأسبوع» listed rows as «السبت» and «الأحد» with no number, so he
        could not tell which week or which day, and a row three days out read the same as tomorrow's. */
     const dayLine = x => '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name + ' ' + U.fmtDay(x.date), 'post:' + x.card.item_id,
-      (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? 'ناقص' : 'جاهز') + dl(x) + '</div>';
+      (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? 'ناقص' : 'تمام') + dl(x) + '</div>';
 
     let out = '';
     if (!flat.length) {
@@ -222,7 +222,7 @@
     out += '<div class="v5-card gold">' +
       '<div style="font-size:11.5px;color:var(--mut)">ناقص النهاردة</div>' +
       '<div style="font-size:34px;font-weight:800;line-height:1.15">' + num(missToday.length) + '</div>' +
-      '<div class="why">' + num(okToday.length) + ' من ' + num(today.length) + ' جاهزين النهاردة · ' +
+      '<div class="why">' + num(okToday.length) + ' من ' + num(today.length) + ' تمامين النهاردة · ' +
       num(d.weekReady) + ' من ' + num(d.weekCards) + ' في الأسبوع كله</div></div>';
 
     if (missToday.length) {
@@ -233,7 +233,7 @@
         '<div class="v5-note">مفيش حاجة ناقصة النهاردة.</div>';
     }
     if (okToday.length) {
-      out += '<div class="v5-sec">النهاردة — جاهز<span class="ln"></span><span class="n">' + okToday.length + '</span></div>';
+      out += '<div class="v5-sec">النهاردة — تمام<span class="ln"></span><span class="n">' + okToday.length + '</span></div>';
       out += '<div class="v5-rows">' + okToday.map(line).join('') + '</div>';
     }
     if (latePast.length) {
