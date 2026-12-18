@@ -1072,8 +1072,14 @@ body.sheet-open #sheet-back{display:block}
 #bottomnav .nav-n{top:2px;inset-inline-end:10px;background:#12263f;color:#e9f1fa;border:1px solid rgba(230,182,76,.45);
   font-size:9px;min-width:15px;height:15px;border-radius:8px}
 
-/* the scroll starts on the thing the thumb is on, not only in the gaps between cards */
-#bottomnav .nav, button, .card, .mrow, .ld-card, .pc-card, a[href] { touch-action: pan-y; }
+/* ===== THE BROWSER SCROLLS; NOTHING HERE BLOCKS IT =====
+   `pan-y` on a button also took away the sideways drag, which is why the filter row could only be scrolled from the
+   gaps between the chips. Everything now allows both directions, and the one element that must keep a gesture to
+   itself is the 3D canvas. */
+* { touch-action: pan-x pan-y; }
+#scene { touch-action: none; }
+#ld-filters, .lf-row, .chips { touch-action: pan-x; -webkit-overflow-scrolling: touch; }
+#ld-filters .lf, .lf-row .lf { touch-action: pan-x; }
 
 /* ===== THE CHANNEL BUTTONS ===== */
 .ld2-acts{gap:6px}

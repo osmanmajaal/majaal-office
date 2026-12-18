@@ -381,7 +381,7 @@ body.v5-on #bottomnav{display:none}
 .v5-nav button.on::after{display:none}
 .v5-nav button .dot{background:#12263f;color:#e9f1fa;border:1px solid rgba(230,182,76,.45);font-size:9px}
 
-/* same rule inside the v5 screens: a drag that starts on a row still scrolls the list */
-.v5-row, .v5-ccard, .v5-ccard *, .v5-nav button, .v5-dl, .v5-crumb, .v5-cap { touch-action: pan-y; }
+/* same rule inside the v5 screens: both directions, so a sideways filter row works too */
+.v5-row, .v5-ccard, .v5-ccard *, .v5-nav button, .v5-dl, .v5-crumb, .v5-cap, .v5-chip { touch-action: pan-x pan-y; }
 
 .v5-dot.unk{background:transparent; box-shadow:0 0 0 1.5px rgba(190,205,225,.55) inset; opacity:.75}

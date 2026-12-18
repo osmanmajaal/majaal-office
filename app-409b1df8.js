@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1530-v6cast279';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1600-v6cast280';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -4972,20 +4972,16 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('pointermove', e => { if (ptrs.has(e.pointerId) && e.target !== canvas) camMove(e); }, true);
 document.addEventListener('pointerup', e => { if (ptrs.has(e.pointerId) && e.target !== canvas) endPointer(e); }, true);
 document.addEventListener('pointercancel', e => { if (ptrs.has(e.pointerId) && e.target !== canvas){ ptrs.delete(e.pointerId); centroid = null; pinchStart = 0; } }, true);
-/* a touch that starts on the office must not scroll, bounce or pull-to-refresh the page under it */
-document.addEventListener('touchstart', e => {
-  const t = e.target;
-  if (e.cancelable && (t === canvas || !camUI(t))) { try { e.preventDefault(); } catch(err){} }
-}, { passive: false });
-document.addEventListener('touchmove', e => {
-  const t = e.target;
-  /* ===== THE CAMERA ONLY TAKES THE GESTURE THAT STARTED ON IT =====
-     This used to cancel every touchmove in the document while any pointer was being tracked: one touch that began
-     on the office canvas and never got a clean touchend left `ptrs.size` above zero, and from then on no list
-     anywhere would scroll until the page was reloaded — «مش قادر أطلع فوق إلا لما أدور على حاجة في الشاشة ورا
-     الكارت». A drag that begins on the canvas is the camera's; everything else belongs to whatever is scrolling. */
-  if (e.cancelable && t === canvas) { try { e.preventDefault(); } catch(err){} }
-}, { passive: false });
+/* ===== THERE IS NO DOCUMENT-LEVEL TOUCH HANDLER ANY MORE =====
+   The camera used to take the page's touches: a `touchstart`/`touchmove` pair on `document` that called
+   `preventDefault`. That is what stopped lists from scrolling from on top of a card, and no amount of tuning it
+   made a real thumb behave — a synthetic event always looks fine, a real finger does not. The camera now listens
+   with pointer events on the canvas itself and captures the pointer (see below), and no `touchmove` anywhere in
+   this app calls `preventDefault`. The browser scrolls; the canvas takes only the drags that begin on it. */
+canvas.addEventListener('pointerdown', e => {
+  if (!canvas.setPointerCapture) return;
+  try { canvas.setPointerCapture(e.pointerId); } catch(err){}
+});
 canvas.addEventListener('click', e => {
   if (performance.now() - lastTapAt < 500) return;
   if (dragMoved > 12) return;
@@ -5734,25 +5730,9 @@ window.addEventListener('popstate', function(){
    `touch-action: pan-y` on the interactive elements (in the stylesheet) lets the browser scroll from anywhere,
    and a tap only counts when the finger barely moved — more than 8 px is a scroll, and the click it would have
    fired is dropped. Nothing here changes what a tap does; it only stops a drag from becoming one. */
-(function(){
-  var sx = 0, sy = 0, moved = false, armed = false;
-  document.addEventListener('touchstart', function(e){
-    var t = e.touches && e.touches[0]; if (!t) return;
-    sx = t.clientX; sy = t.clientY; moved = false; armed = true;
-  }, { passive: true, capture: true });
-  document.addEventListener('touchmove', function(e){
-    if (!armed) return;
-    var t = e.touches && e.touches[0]; if (!t) return;
-    if (Math.abs(t.clientX - sx) > 8 || Math.abs(t.clientY - sy) > 8) moved = true;
-  }, { passive: true, capture: true });
-  document.addEventListener('touchend', function(){ armed = false; }, { passive: true, capture: true });
-  document.addEventListener('click', function(e){
-    if (!moved) return;
-    moved = false;
-    e.stopPropagation();
-    e.preventDefault();
-  }, true);
-})();
+/* the tap-versus-swipe threshold that used to live here is gone: a browser does not fire a click for a touch that
+   turned into a scroll, so the threshold was solving a problem the platform already solves — and it cost a
+   document-level touch listener, which is exactly what must not exist. */
 
 /* ---------- drawer ---------- */
 function openDrawer(t){
