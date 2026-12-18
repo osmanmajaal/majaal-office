@@ -987,7 +987,10 @@
   /* The app's own storage helpers live in a closure inside index.html, so nothing here may
      reach for them as globals: they are handed in at mount. A missing hook is a loud, named
      failure, not a silent one. */
-  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, roleOf: null, profiles: null, saveMedia: null };
+  /* `presenceOf` was missing from this list, so `dotHTML` asked a key that did not exist, got null for everyone and
+     every face in the app wore the same «unk» dot while the presence table was answering perfectly. The list is the
+     contract: a helper the screens ask for has to be named here or it is never handed over. */
+  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, roleOf: null, profiles: null, saveMedia: null, presenceOf: null };
   function safeDB() { try { if (EXT.db) return EXT.db(); return DB; } catch (e) { return null; } }
   function safeSB() { try { return SB; } catch (e) { return null; } }
 
@@ -1446,6 +1449,7 @@
     EXT.roleOf = typeof o.roleOf === 'function' ? o.roleOf : null;
     EXT.profiles = typeof o.profiles === 'function' ? o.profiles : null;
     EXT.saveMedia = typeof o.saveMedia === 'function' ? o.saveMedia : null;
+    EXT.presenceOf = typeof o.presenceOf === 'function' ? o.presenceOf : null;
     EXT.render = null;
     /* the app replaces its DB object on every load, so the data comes through getters */
     const getDB = typeof o.DB === 'function' ? o.DB : function () { return o.DB; };

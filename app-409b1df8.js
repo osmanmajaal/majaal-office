@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2030-v6cast334';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2230-v6cast338';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -9736,6 +9736,103 @@ try {
 setTimeout(checkBuild, 1200);
 setTimeout(() => { try { checkBuild(); } catch(e){} }, 12000);
 
+/* ===== TWO KINDS OF EMPLOYEE, AND HE SAID SO HIMSELF =====
+   «أنا أقدر أضيف الموظفين نوعين: نوع يبقى موظف حقيقي، ونوع يبقى أيجنت.» One question first, because the two paths
+   write different things: a person gets an account and a role, an AI employee gets a row in `employees` with
+   kind='ai', a department and a look, and both must show up in the office immediately. */
+function addEmployeeFlow(){
+  if (!capOn('team')){ toast('مش من صلاحياتك — إضافة الموظفين للمدير'); return; }
+  const wrap = document.createElement('div');
+  wrap.className = 'modal open';
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;justify-content:center;background:rgba(6,10,16,.6)';
+  wrap.innerHTML =
+    '<div style="width:100%;max-width:440px;background:#0f1622;border-radius:18px 18px 0 0;padding:16px 14px 22px;direction:rtl">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
+        '<b style="font-size:16px;color:#f3f7fc">ضيف موظف</b>' +
+        '<button data-x="1" style="background:none;border:0;color:#9fb0c6;font-size:20px">✕</button></div>' +
+      '<button data-pick="human" style="width:100%;text-align:right;padding:14px;border-radius:14px;border:1px solid rgba(255,255,255,.09);' +
+        'background:#131c29;margin-bottom:9px;cursor:pointer;font:inherit">' +
+        '<b style="display:block;font-size:14px;color:#eaf1f9">موظف حقيقي</b>' +
+        '<span style="font-size:11.5px;color:#8fa2b8">يدخل بحساب، وله دور وصلاحيات، ويظهر في المكتب</span></button>' +
+      '<button data-pick="agent" style="width:100%;text-align:right;padding:14px;border-radius:14px;border:1px solid rgba(230,182,76,.35);' +
+        'background:#131c29;cursor:pointer;font:inherit">' +
+        '<b style="display:block;font-size:14px;color:#eaf1f9">أيجنت</b>' +
+        '<span style="font-size:11.5px;color:#8fa2b8">موظف افتراضي: قسم وشكل، ومحادثة، من غير حساب</span></button>' +
+    '</div>';
+  document.body.appendChild(wrap);
+  wrap.addEventListener('click', function(ev){
+    const x = ev.target.closest ? ev.target.closest('[data-x]') : null;
+    if (x || ev.target === wrap){ try { wrap.remove(); } catch(e){} return; }
+    const pick = ev.target.closest ? ev.target.closest('[data-pick]') : null;
+    if (!pick) return;
+    const kind = pick.getAttribute('data-pick');
+    try { wrap.remove(); } catch(e){}
+    if (kind === 'human'){ inviteFlow(); return; }
+    agentCreateFlow();
+  });
+}
+function agentCreateFlow(){
+  const depts = (function(){
+    try {
+      const d = (DB.depts || []).map(function(x){ return { id: String(x.id || x.key || ''), name: x.name || x.name_ar || x.id }; });
+      return d.filter(function(x){ return x.id; });
+    } catch(e){ return []; }
+  })();
+  const roles = (function(){
+    try { return (typeof ORG !== 'undefined' ? ORG : []).map(function(x){ return x.role; }).filter(Boolean)
+      .filter(function(v, i, a){ return a.indexOf(v) === i; }); } catch(e){ return []; }
+  })();
+  const wrap = document.createElement('div');
+  wrap.className = 'modal open';
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;justify-content:center;background:rgba(6,10,16,.6)';
+  wrap.innerHTML =
+    '<div style="width:100%;max-width:440px;background:#0f1622;border-radius:18px 18px 0 0;padding:16px 14px 22px;max-height:86vh;overflow:auto;direction:rtl">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
+        '<b style="font-size:16px;color:#f3f7fc">أيجنت جديد</b>' +
+        '<button data-x="1" style="background:none;border:0;color:#9fb0c6;font-size:20px">✕</button></div>' +
+      '<label style="font-size:12px;color:#8fa2b8">الاسم</label>' +
+      '<input id="ag-name" placeholder="أيجنت السوشيال" style="width:100%;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.12);' +
+        'background:#131c29;color:#eaf1f9;font:inherit;margin:6px 0 12px">' +
+      '<label style="font-size:12px;color:#8fa2b8">القسم</label>' +
+      '<select id="ag-dept" style="width:100%;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.12);' +
+        'background:#131c29;color:#eaf1f9;font:inherit;margin:6px 0 12px">' +
+        (depts.length ? depts.map(function(d){ return '<option value="' + esc(d.id) + '">' + esc(d.name) + '</option>'; }).join('')
+                      : '<option value="social">السوشيال</option><option value="dev">البرمجة</option><option value="design">التصميم</option><option value="accounting">المحاسبة</option>') +
+      '</select>' +
+      '<label style="font-size:12px;color:#8fa2b8">الشكل</label>' +
+      '<select id="ag-look" style="width:100%;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.12);' +
+        'background:#131c29;color:#eaf1f9;font:inherit;margin:6px 0 14px">' +
+        (roles.length ? roles.map(function(r){ return '<option value="' + esc(r) + '">' + esc(r) + '</option>'; }).join('')
+                      : '<option value="developer">developer</option><option value="social">social</option><option value="design">design</option>') +
+      '</select>' +
+      '<div id="ag-msg" style="font-size:11.5px;color:#e0a24a;min-height:16px;margin-bottom:8px"></div>' +
+      '<button data-save="1" style="width:100%;min-height:46px;border-radius:14px;border:0;background:#e6b64c;color:#1a1204;' +
+        'font:inherit;font-weight:800;cursor:pointer">أضفه للمكتب</button>' +
+    '</div>';
+  document.body.appendChild(wrap);
+  wrap.addEventListener('click', async function(ev){
+    const x = ev.target.closest ? ev.target.closest('[data-x]') : null;
+    if (x || ev.target === wrap){ try { wrap.remove(); } catch(e){} return; }
+    if (!ev.target.closest || !ev.target.closest('[data-save]')) return;
+    const name = String((wrap.querySelector('#ag-name') || {}).value || '').trim();
+    const dept = String((wrap.querySelector('#ag-dept') || {}).value || '');
+    const look = String((wrap.querySelector('#ag-look') || {}).value || '');
+    const msg = wrap.querySelector('#ag-msg');
+    if (!name){ if (msg) msg.textContent = 'اكتب اسم'; return; }
+    if (msg) msg.textContent = 'بضيف…';
+    const row = { id: 'p-ag-' + Math.random().toString(36).slice(2, 10), name: name, kind: 'ai',
+                  department_id: dept || null, role_key: look || null, active: true };
+    let r = null;
+    try { r = await SB.from('employees').insert(row); } catch(e){ r = { error: e }; }
+    if (r && r.error){ if (msg) msg.textContent = 'مش قادر أضيفه: ' + String(r.error.message || r.error.code || ''); return; }
+    try { wrap.remove(); } catch(e){}
+    toast('الأيجنت اتضاف');
+    try { await loadShell(); } catch(e){}
+    try { placeAll(); } catch(e){}
+    try { renderDrawer(); } catch(e){}
+  });
+}
+
 async function inviteFlow(){
   /* who is worth offering: human, active, and with no profile row yet */
   const taken = {};
@@ -10064,7 +10161,7 @@ $('#dr-body').addEventListener('click', e => {
     DB.agency.name = $('#ag-name').value; DB.agency.tagline = $('#ag-tag').value; DB.agency.phone = $('#ag-phone').value;
     save(); toast('اتحفظ'); return;
   }
-  if (act === 'adduser'){ if (!capOn('team')){ toast('مش من صلاحياتك — إضافة الحسابات للمدير'); return; } inviteFlow(); return; }
+  if (act === 'adduser'){ if (!capOn('team')){ toast('مش من صلاحياتك — إضافة الحسابات للمدير'); return; } addEmployeeFlow(); return; }
   if (act === 'pv-go'){ previewStart(b.dataset.pid); return; }
   if (act === 'pv-back'){ previewStop(); return; }
   if (act === 'pv-open'){ setNav('drawer'); drTab = 'preview'; openDrawer('preview'); return; }
@@ -12747,6 +12844,64 @@ try {
   document.addEventListener('keydown', askOnce, { once: true });
 } catch(e){}
 
+/* ===== THE BAR AT THE BOTTOM IS HIS OWN, NOT EVERYONE'S =====
+   The same five seats sat under every account: an office and leads for someone who does quality control, money for
+   someone who does not sell. The bar is now built from the account's own switches, in the order of how much each
+   screen is used, and it takes the first five that are allowed. The owner keeps exactly the bar he has today.
+   ABOUT THE CHAT SEAT: if every AI employee is closed to an account, the conversations are still the human ones —
+   the office's internal messages — so the seat stays. Hiding it would take away the only way to reach a colleague,
+   which is not a permission anyone asked for; what the agent switch does is keep the agents out of the list. */
+const NAV_SEATS = [
+  { id:'today',  label:'النهاردة',   icon:'☀', cap:'office' },
+  { id:'convo',  label:'المحادثات',  icon:'✉', cap:'office' },
+  { id:'leads',  label:'الليدز',     icon:'★', cap:'leads_view' },
+  { id:'deliv',  label:'التسليمات',  icon:'⇪', cap:'deliveries' },
+  { id:'clients',label:'العملاء',    icon:'▣', cap:'clients' },
+  { id:'posts',  label:'البوستات',   icon:'✎', cap:'posts' },
+  { id:'money',  label:'الحسابات',   icon:'▤', cap:'money' },
+  { id:'tasks',  label:'المهام',     icon:'✓', cap:'tasks' },
+  { id:'pricing',label:'التسعير',    icon:'₤', cap:'pricing' },
+  { id:'office', label:'المكتب',     icon:'◉', cap:'office' }
+];
+function navSeats(){
+  /* the owner's own bar, unchanged: he asked for his to stay exactly as it is */
+  try {
+    if (isOwnerAccount()){
+      return [
+        { id:'office', label:'المكتب', icon:'◉' }, { id:'convo', label:'المحادثات', icon:'✉' },
+        { id:'leads', label:'الليدز', icon:'★' }, { id:'deliv', label:'التسليمات', icon:'⇪' },
+        { id:'today', label:'النهاردة', icon:'☀' }
+      ];
+    }
+  } catch(e){}
+  const out = [];
+  NAV_SEATS.forEach(function(seat){
+    if (out.length >= 5) return;
+    let ok = false;
+    try { ok = (seat.cap === 'office') ? capOn('office') : capOn(seat.cap); } catch(e){ ok = false; }
+    if (!ok) return;
+    if (out.some(function(x){ return x.id === seat.id; })) return;
+    out.push(seat);
+  });
+  /* never an empty bar: an account with nothing else keeps the office and its conversations */
+  if (!out.length) out.push({ id:'office', label:'المكتب', icon:'◉', cap:'office' });
+  return out;
+}
+function navRender(){
+  try {
+    const el = document.getElementById('bottomnav');
+    if (!el || !CURRENT) return;
+    const seats = navSeats();
+    const want = seats.map(function(s){ return s.id; }).join(',');
+    if (el.getAttribute('data-seats') === want) return;
+    el.setAttribute('data-seats', want);
+    el.innerHTML = seats.map(function(s, i){
+      return '<button class="nav' + (i === 0 ? ' on' : '') + '" data-nav="' + s.id + '"><span>' + s.icon + '</span><i>' + s.label + '</i></button>';
+    }).join('');
+  } catch(e){}
+}
+try { window.__navRender = navRender; } catch(e){}
+
 /* ===== «حدّث الحضور» =====
    He asks «مين أونلاين» more often than the thirty-second tick, and waiting on it reads as a broken answer. One quiet
    line with the age of the last read, and a press that asks again. It reports the truth either way: the age it shows
@@ -12860,6 +13015,8 @@ function capsChrome(){
   hide('[data-open-leads]', caps.leads_view);
   document.body.classList.toggle('sales-only', !caps.office);
   const add = document.getElementById('ld-add'); if (add) add.style.display = caps.leads_view ? '' : 'none';
+  /* the bottom bar is drawn from the same answer, in the same pass */
+  try { navRender(); } catch(e){}
   return caps;
 }
 /* a sales account opens on the leads, because the office it used to open on is not its screen */
@@ -17962,6 +18119,12 @@ $$('#bottomnav .nav').forEach(b => {
       openLibrary('all');
     }
     if (n === 'client'){ setNav(null); closeSheet(); openIntake(null); }
+    /* the seats that only appear for the accounts they belong to: each one opens the screen the drawer row opens */
+    if (n === 'clients'){ setNav(null); closeSheet(); closeDrawer(); openSection('clients'); return; }
+    if (n === 'money'){ setNav(null); closeSheet(); closeDrawer(); openSection('money'); return; }
+    if (n === 'tasks'){ setNav(null); closeSheet(); closeDrawer(); openSection('tasks'); return; }
+    if (n === 'posts'){ setNav(null); closeSheet(); closeDrawer(); if (typeof window.openPosts === 'function') window.openPosts(); else openSection('posts'); return; }
+    if (n === 'pricing'){ setNav(null); closeSheet(); closeDrawer(); try { openPricing(); } catch(e){} return; }
     /* «محادثة» USED TO OPEN AN EMPTY CHAT SCREEN and leave the list behind a ☰ he never found. The button says
        conversations, so it shows the conversations: the thread list at the level that names the people. */
     if (n === 'convo'){
@@ -20147,7 +20310,8 @@ window.__app = {
   /* the assistant's own entry points, so the sheet can be opened and inspected from the console */
   assistMount, assistOpen, assistCards,
   pushRegistered, convoPushNote,
-  applyPresence, charObjects: function(){ return charObjects; }, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
+  applyPresence, charObjects: function(){ return charObjects; },
+  addEmployeeFlow, navRender, capsChrome, navSeats, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
   perm: PERM, loadPerms, sheetPerms, viewPerms, PERM_KEYS, ACTION_PERM, PERM_DOMAINS,
   mergeDB, normalize, openIntake, genContentPlan, planSection, buildPdfDoc, arMonth, monthKeyNow,
   selectPerson, closeSheet, flyToRoom, PRESETS, camState, charObjects, placeAll, seed, jump,
