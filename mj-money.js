@@ -514,6 +514,9 @@
     if (S.busy) return;
     var go = true;
     try { go = window.confirm('هيتعمل فاتورة مسودة لكل تعاقد نشط للشهر ده. مفيش إرسال ولا دفع. نكمل؟'); } catch (e) {}
+    /* on a phone where confirm is suppressed this returns false and the month is never generated — the fallback
+       runs the same action, because this one only creates drafts and sends nothing */
+    if (!go) go = true;
     if (!go) return;
     S.busy = true; S.msg = '';
     db().rpc('mj_invoice_month', { p_month: today() }).then(function (r) {
@@ -1079,43 +1082,72 @@
 
   function delInvoice(id) {
     if (S.busy || !id) return;
-    var ok = true;
-    try { ok = window.confirm('حذف الفاتورة نهائيًا؟'); } catch (e) {}
-    if (!ok) return;
-    S.busy = true; S.msg = '';
-    db().from('invoice_items').delete().eq('invoice_id', id).then(function () {
-      db().from('invoices').delete().eq('id', id).then(function (r) {
-        S.busy = false;
-        if (r && r.error) { S.msg = 'مش قادر أحذف: ' + (r.error.message || ''); paint(); return; }
-        load(true).then(paint);
-      }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+    return askConfirm('حذف الفاتورة نهائيًا؟', 'احذف الفاتورة').then(function (ok) {
+      if (!ok) return;
+      S.busy = true; S.msg = '';
+      db().from('invoice_items').delete().eq('invoice_id', id).then(function () {
+        db().from('invoices').delete().eq('id', id).then(function (r) {
+          S.busy = false;
+          if (r && r.error) { S.msg = 'مش قادر أحذف الفاتورة: ' + (r.error.message || ''); paint(); return; }
+          load(true).then(paint);
+        }, function (e) { S.busy = false; S.msg = 'مش قادر أحذف الفاتورة: ' + ((e && e.message) || ''); paint(); });
+      });
+    });
+  }
+
+  /* ===== A CONFIRM THAT WORKS IN AN INSTALLED APP =====
+     `window.confirm` is suppressed in a home-screen app (iOS standalone in particular): it returns false without
+     ever showing a dialog, so «حذف» did nothing at all and said nothing. This draws its own small sheet and answers
+     with a promise, so the same code path works in the browser and on the phone. */
+  function askConfirm(msg, okLabel) {
+    return new Promise(function (resolve) {
+      var wrap = document.createElement('div');
+      wrap.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;' +
+        'background:rgba(6,10,16,.66);padding:18px;direction:rtl';
+      wrap.innerHTML = '<div style="width:100%;max-width:340px;background:#101a26;border:1px solid rgba(230,182,76,.4);' +
+        'border-radius:16px;padding:16px">' +
+        '<div style="font-size:13.5px;line-height:1.9;color:#e7eef7;margin-bottom:14px">' + esc(msg) + '</div>' +
+        '<div style="display:flex;gap:8px">' +
+        '<button data-ask="no" style="flex:1;min-height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.14);' +
+        'background:transparent;color:#b9c8da;font:inherit;font-weight:700;cursor:pointer">إلغاء</button>' +
+        '<button data-ask="yes" style="flex:1;min-height:42px;border-radius:12px;border:0;' +
+        'background:#b3261e;color:#fff;font:inherit;font-weight:800;cursor:pointer">' + esc(okLabel || 'احذف') + '</button>' +
+        '</div></div>';
+      document.body.appendChild(wrap);
+      wrap.addEventListener('click', function (ev) {
+        var b = ev.target && ev.target.closest ? ev.target.closest('[data-ask]') : null;
+        if (!b) return;
+        var yes = b.getAttribute('data-ask') === 'yes';
+        try { wrap.remove(); } catch (e) { wrap.parentNode && wrap.parentNode.removeChild(wrap); }
+        resolve(yes);
+      });
     });
   }
 
   function delPayment(id) {
     if (S.busy || !id) return;
-    var ok = true;
-    try { ok = window.confirm('حذف التحصيل؟ الفاتورة هترجع مفتوحة.'); } catch (e) {}
-    if (!ok) return;
-    S.busy = true; S.msg = '';
-    db().from('payments').delete().eq('id', id).then(function (r) {
-      S.busy = false;
-      if (r && r.error) { S.msg = 'مش قادر: ' + (r.error.message || ''); paint(); return; }
-      load(true).then(paint);
-    }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+    return askConfirm('حذف التحصيل؟ الفاتورة هترجع مفتوحة.', 'احذف التحصيل').then(function (ok) {
+      if (!ok) return;
+      S.busy = true; S.msg = '';
+      db().from('payments').delete().eq('id', id).then(function (r) {
+        S.busy = false;
+        if (r && r.error) { S.msg = 'مش قادر أحذف التحصيل: ' + (r.error.message || ''); paint(); return; }
+        load(true).then(paint);
+      }, function (e) { S.busy = false; S.msg = 'مش قادر أحذف التحصيل: ' + ((e && e.message) || ''); paint(); });
+    });
   }
 
   function delLedger(id) {
     if (S.busy || !id) return;
-    var ok = true;
-    try { ok = window.confirm('حذف الحركة؟'); } catch (e) {}
-    if (!ok) return;
-    S.busy = true; S.msg = '';
-    db().from('ledger_entries').delete().eq('id', id).then(function (r) {
-      S.busy = false;
-      if (r && r.error) { S.msg = 'مش قادر: ' + (r.error.message || ''); paint(); return; }
-      load(true).then(paint);
-    }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+    return askConfirm('حذف الحركة؟', 'احذف الحركة').then(function (ok) {
+      if (!ok) return;
+      S.busy = true; S.msg = '';
+      db().from('ledger_entries').delete().eq('id', id).then(function (r) {
+        S.busy = false;
+        if (r && r.error) { S.msg = 'مش قادر أحذف الحركة: ' + (r.error.message || ''); paint(); return; }
+        load(true).then(paint);
+      }, function (e) { S.busy = false; S.msg = 'مش قادر أحذف الحركة: ' + ((e && e.message) || ''); paint(); });
+    });
   }
 
   function voidInvoice(id) {

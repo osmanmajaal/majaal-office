@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0130-v6cast298';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0300-v6cast300';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5730,6 +5730,123 @@ window.addEventListener('popstate', function(){
    `touch-action: pan-y` on the interactive elements (in the stylesheet) lets the browser scroll from anywhere,
    and a tap only counts when the finger barely moved — more than 8 px is a scroll, and the click it would have
    fired is dropped. Nothing here changes what a tap does; it only stops a drag from becoming one. */
+/* ===== المساعد =====
+   A small assistant, not a dashboard: at most five cards, one idea each, chosen from what the account can already
+   see and from its own work — the follow-ups that are due, what it closed this week, what is waiting on it. Nothing
+   here invents a statistic: every sentence is a count of rows the person could open, and a card that cannot be
+   built from those rows is not drawn at all. The same card does not come back twice in one day. */
+const ASSIST_MAX = 5;
+function assistDayKey(){ const d = new Date(); return 'mj_assist_' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function assistShown(){ try { return JSON.parse(localStorage.getItem(assistDayKey()) || '[]'); } catch(e){ return []; } }
+function assistMarkShown(keys){ try { localStorage.setItem(assistDayKey(), JSON.stringify(Array.from(new Set(assistShown().concat(keys))))); } catch(e){} }
+function assistCards(){
+  const out = [];
+  const now = Date.now();
+  const day = 86400000;
+  const canLeads = (function(){ try { return capOn('leads_view') || isOwnerAccount(); } catch(e){ return false; } })();
+  const canTasks = (function(){ try { return capOn('delivery') || capOn('deliveries') || capOn('team') || isOwnerAccount(); } catch(e){ return false; } })();
+  if (canLeads){
+    try {
+      const rows = (leadsState && leadsState.rows) || [];
+      const due = rows.filter(function(l){ return leadFuUi(l).k === 'due'; });
+      if (due.length){
+        const first = due.slice().sort(function(a, b){ return (Date.parse(a.next_follow_up) || 0) - (Date.parse(b.next_follow_up) || 0); })[0];
+        const age = first && first.contacted_at ? Math.floor((now - Date.parse(first.contacted_at)) / day) : 0;
+        out.push({ k: 'remind', key: 'leads-due',
+          text: 'عندك ' + arDigits(due.length) + ' متابعة النهاردة. أولها ' + (first.name || 'ليد') +
+                (age > 0 ? ' — مستني ردك من ' + arDigits(age) + ' أيام.' : '.') });
+      }
+      const thisWeek = rows.filter(function(l){ return l.contacted_at && Date.parse(l.contacted_at) >= now - 7 * day; }).length;
+      const lastWeek = rows.filter(function(l){ const t = Date.parse(l.contacted_at); return t && t >= now - 14 * day && t < now - 7 * day; }).length;
+      if (thisWeek){
+        out.push({ k: 'win', key: 'leads-week',
+          text: thisWeek > lastWeek
+            ? 'كلّمت ' + arDigits(thisWeek) + ' ليد الأسبوع ده — أكتر من الأسبوع اللي فات (' + arDigits(lastWeek) + ').'
+            : 'كلّمت ' + arDigits(thisWeek) + ' ليد الأسبوع ده.' });
+      }
+      const fresh = rows.filter(function(l){ return !l.contacted_at; }).length;
+      if (fresh >= 3) out.push({ k: 'tip', key: 'leads-fresh', text: 'فيه ' + arDigits(fresh) + ' ليد لسه ما اتكلمش. ابدأ بواحد بس — الأول أسهل من العشرة.' });
+    } catch(e){}
+  }
+  if (canTasks){
+    try {
+      const mine = (typeof scopedTasks === 'function' ? scopedTasks() : []);
+      const open = mine.filter(isOpen);
+      if (open.length){
+        const iso = new Date().toISOString().slice(0, 10);
+        const today = open.filter(function(t){ return t.date && String(t.date).slice(0, 10) === iso; }).length;
+        out.push({ k: 'remind', key: 'tasks-open',
+          text: today
+            ? 'عندك ' + arDigits(today) + ' مهمة ميعادها النهاردة، و' + arDigits(open.length) + ' مفتوحة.'
+            : 'عندك ' + arDigits(open.length) + ' مهمة مفتوحة — أقربها ' + ((open[0] && open[0].title) || '') + '.' });
+      }
+    } catch(e){}
+  }
+  try {
+    let sentToday = 0;
+    const from = new Date(); from.setHours(0,0,0,0);
+    (DB.people || []).forEach(function(p){
+      (p.chat || []).forEach(function(m){
+        const t = Number(m.ts) || Date.parse(m.ts || '') || 0;
+        if (m && m.who === 'me' && t >= from.getTime()) sentToday++;
+      });
+    });
+    if (sentToday >= 5) out.push({ k: 'cheer', key: 'msgs-today', text: arDigits(sentToday) + ' رسالة النهاردة. ده يوم شغل حقيقي.' });
+  } catch(e){}
+  try {
+    if (capOn('money')){
+      const inv = (typeof INV !== 'undefined' && INV && INV.rows) || [];
+      const late = inv.filter(function(r){ return r && r.status !== 'paid' && r.due_date && Date.parse(r.due_date) < now; }).length;
+      if (late) out.push({ k: 'remind', key: 'inv-late', text: 'فيه ' + arDigits(late) + ' فاتورة فات ميعادها. واحدة منهم تكفي النهاردة.' });
+    }
+  } catch(e){}
+  const shown = assistShown();
+  const order = { remind: 0, win: 1, tip: 2, cheer: 3, push: 4 };
+  return out
+    .filter(function(c){ return shown.indexOf(c.key) < 0; })
+    .sort(function(a, b){ return (order[a.k] || 9) - (order[b.k] || 9); })
+    .slice(0, ASSIST_MAX);
+}
+function assistBadge(){
+  try {
+    const n = assistCards().length;
+    const b = document.getElementById('assist-badge');
+    if (b){ b.textContent = n ? arDigits(n) : ''; b.style.display = n ? 'grid' : 'none'; }
+  } catch(e){}
+}
+function assistOpen(){
+  const cards = assistCards();
+  let el = document.getElementById('assist');
+  if (!el){
+    el = document.createElement('div');
+    el.id = 'assist';
+    el.innerHTML = '<div class="as-wrap"><div class="as-head"><b>المساعد</b>' +
+      '<button class="as-x" aria-label="قفل">✕</button></div><div class="as-body" id="as-body"></div></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', function(ev){
+      if (ev.target === el || (ev.target.closest && ev.target.closest('.as-x'))){ el.classList.remove('open'); }
+    });
+  }
+  const body = el.querySelector('#as-body');
+  body.innerHTML = cards.length
+    ? cards.map(function(c){ return '<div class="as-card ' + c.k + '">' + esc(c.text) + '</div>'; }).join('')
+    : '<div class="as-empty">مفيش حاجة تتقال دلوقتي. الشغل ماشي.</div>';
+  el.classList.add('open');
+  assistMarkShown(cards.map(function(c){ return c.key; }));
+  setTimeout(assistBadge, 50);
+}
+function assistMount(){
+  if (document.getElementById('assist-btn')) return;
+  const b = document.createElement('button');
+  b.id = 'assist-btn';
+  b.setAttribute('aria-label', 'المساعد');
+  b.innerHTML = '<span class="as-ic">✦</span><b id="assist-badge"></b>';
+  b.addEventListener('click', assistOpen);
+  document.body.appendChild(b);
+  setTimeout(assistBadge, 900);
+  setInterval(assistBadge, 60000);
+}
+
 /* the tap-versus-swipe threshold that used to live here is gone: a browser does not fire a click for a touch that
    turned into a scroll, so the threshold was solving a problem the platform already solves — and it cost a
    document-level touch listener, which is exactly what must not exist. */
@@ -9237,6 +9354,7 @@ try {
 
 function afterLogin(){
   try { liveStart(); } catch(e){}
+  try { assistMount(); } catch(e){}
   try { buildSelfCheck(); } catch(e){}
   /* the bar comes back with the page: the preview is remembered for the tab, and a reload must not look like the
      owner's own screens with somebody else's permissions quietly gone */
