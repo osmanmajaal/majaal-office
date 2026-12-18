@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1800-v6cast283';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1830-v6cast284';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -13395,9 +13395,10 @@ function leadCardHTML(l){
   const wlink = wnum.ok ? waLinkFor(l.phone, leadWaText(l) || leadWaComposeFor(l)) : '';
   /* a WhatsApp button is drawn only when it can actually open a chat; the reason it cannot lives in the lead's
      details, not on the card as a dead button */
-  const wa = wlink
-    ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener"><i class="ico-wa" aria-hidden="true"></i>واتساب</a>'
-    : '';
+  /* every WhatsApp button on the card is the same four-state button, and it carries data-wa so a tap on the card
+     actually reaches leadMarkWhatsApp — the tap that used to be swallowed because the anchor had no data-wa. */
+  const wa = leadWaButton(l, wlink);
+  const fuNow = leadFuUi(l);
   const selOn = !!(leadsState.sel && leadsState.sel[l.id]);
   return '<div class="ld-card ld2-card' + (selOn ? ' sel' : '') + '" data-lead="' + esc(l.id) + '">' +
     '<div class="ld2-top">' +
@@ -13419,7 +13420,8 @@ function leadCardHTML(l){
         (leadNoData(l) ? '<span class="ld2-tag">مفيش بيانات لسه</span>' : '') +
         '<i>' + (holder ? 'مخصص لـ: ' + esc(holder) : 'مش مخصص لحد') + '</i></div>' +
       (pri ? '<span class="ld2-prib' + (pri === 'A' ? ' a' : '') + '">' + esc(pri) + '</span>' : '') +
-      leadStateChip(l) + '</div>' +
+      leadStateChip(l) +
+      (fuNow.k === 'due' ? '<span class="ld-fu due">متابعة النهاردة</span>' : '') + '</div>' +
     '<div class="ld2-acts">' + leadChannels(l, wa) +
       '<button class="ld2-chev" data-ld2x="' + esc(l.id) + '" aria-label="تفاصيل">‹</button>' +
     '</div>' +
@@ -13430,6 +13432,52 @@ function leadCardHTML(l){
    one without. Each channel now has its own button: Facebook blue, WhatsApp green, Instagram's gradient, and the
    call button in the agency's gold. A channel with no address is not drawn at all — an empty button is a promise
    the row cannot keep. */
+/* ===== THE WHATSAPP BUTTON HAS FOUR STATES, NOT ONE =====
+   From the follow-up spec: a lead nobody has written to is «new», one whose follow-up is today is «due», one that
+   is waiting for its date is «waiting», and one that has finished its three steps is «done». Only the first two are
+   a live button; the other two are a plain grey line that says when it comes back. One function answers for every
+   button in the app — the card, the sheet, the actions row — so they can never disagree. */
+function leadFuUi(l){
+  const now = Date.now();
+  const snooze = l && l.fu_snooze_until ? Date.parse(l.fu_snooze_until) : 0;
+  const due = l && l.next_follow_up ? Date.parse(l.next_follow_up) : 0;
+  const step = Number((l && l.fu_step) || 0);
+  if (snooze && snooze > now) return { k: 'waiting', until: snooze, step: step };
+  if (step >= 3 && !due) return { k: 'done', step: step };
+  if (due && due > now) return { k: 'waiting', until: due, step: step };
+  if (due) return { k: 'due', until: due, step: step };
+  if (!(l && l.contacted_at) && !step) return { k: 'new', until: 0, step: 0 };
+  return { k: 'waiting', until: due || 0, step: step };
+}
+/* a date as a thumb reads it: «٣ يناير» or «النهاردة ١٠:٠٠» */
+function fuWhen(ts){
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (isNaN(d)) return '';
+  const today = new Date(); today.setHours(0,0,0,0);
+  const day = new Date(d); day.setHours(0,0,0,0);
+  const diff = Math.round((day - today) / 86400000);
+  const hm = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  if (diff === 0) return 'النهاردة ' + hm;
+  if (diff === 1) return 'بكرة';
+  const MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  return String(d.getDate()) + ' ' + MON[d.getMonth()];
+}
+function leadWaButton(l, wlink){
+  if (!wlink) return '';
+  const fu = leadFuUi(l);
+  if (fu.k === 'waiting'){
+    const when = fu.until ? ('متابعة · ' + fuWhen(fu.until)) : 'متابعة';
+    return '<span class="ld2-b wa off" title="' + esc(when) + '"><i class="ico-wa" aria-hidden="true"></i>' + esc(when) + '</span>';
+  }
+  if (fu.k === 'done'){
+    return '<span class="ld2-b wa off done"><i class="ico-wa" aria-hidden="true"></i>خلصت السلسلة</span>';
+  }
+  const label = fu.k === 'due' ? 'متابعة النهاردة' : 'واتساب';
+  return '<a class="ld2-b wa' + (fu.k === 'due' ? ' due' : '') + '" data-wa="' + esc(String(l.id)) + '" href="' + esc(wlink) +
+    '" target="_blank" rel="noopener">' + (fu.k === 'due' ? '<b class="ld-wa-dot" aria-hidden="true"></b>' : '') +
+    '<i class="ico-wa" aria-hidden="true"></i>' + label + '</a>';
+}
 function leadChannels(l, waHTML){
   const tel = String((l && l.phone) || '').replace(/[^0-9+]/g, '');
   const fb = String((l && (l.facebook_url || l.page_url)) || '').trim();
