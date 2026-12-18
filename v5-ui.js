@@ -201,7 +201,9 @@
       return row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + miss, 'post:' + x.card.item_id,
         (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? x.missing.length + ' ناقص' : 'جاهز');
     };
-    const dayLine = x => row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name, 'post:' + x.card.item_id,
+    /* THE DAY NAME IS NOT A DATE. «باقي الأسبوع» listed rows as «السبت» and «الأحد» with no number, so he
+       could not tell which week or which day, and a row three days out read the same as tomorrow's. */
+    const dayLine = x => row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name + ' ' + U.fmtDay(x.date), 'post:' + x.card.item_id,
       (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? 'ناقص' : 'جاهز');
 
     let out = '';
@@ -503,6 +505,26 @@
   }
 
   /* ---------- screen: reports index ---------- */
+  /* ---------- what each report would print right now ----------
+     Every figure comes from the same aggregate the report's own screen reads, so a row and the screen it opens
+     cannot disagree. A report with no source returns null and the row says what it is missing. */
+  function reportFigure(id, c, h) {
+    try {
+      if (id === 'posts')  return { n: h.posts.total + ' عنصر', p: U.fmtMonth(h.posts.month) };
+      if (id === 'deliv')  return { n: h.deliveries.weekCards + ' تسليم', p: 'الأسبوع ده' };
+      if (id === 'late')   return { n: h.late.lateTasks.length + ' متأخر', p: 'النهاردة' };
+      if (id === 'devwork'){
+        const dev = c.tasks.filter(t => {
+          const p = c.people.find(x => x.id === t.person);
+          return p && (p.department_id || '') === 'dev';
+        }).filter(t => t.due && t.due < c.today && t.status !== 'done' && t.status !== 'canceled');
+        return { n: dev.length + ' متأخر', p: 'قسم التطوير' };
+      }
+      if (id === 'money')  return { n: num(h.money.total) + ' جنيه', p: 'المتعاقد عليه' };
+      return null;
+    } catch (e) { return null; }
+  }
+
   function scrReports(c, h) {
     let out = '';
     h.departments.forEach(d => {
@@ -518,10 +540,17 @@
       const readyN = reps.filter(r => r.state === 'ready').length;
       out += '<div class="v5-sec">' + esc(d.name) + '<span class="ln"></span><span class="n">' +
         readyN + ' من ' + reps.length + ' جاهز</span></div>';
-      out += '<div class="v5-rows">' + reps.map(r =>
-        '<button class="v5-row" data-go="report:' + esc(r.id) + '"><span class="main">' +
-        '<span class="t">' + esc(r.name) + '</span><span class="s">' + esc(r.sub) + '</span>' +
-        pill(r.st) + '</span></button>').join('') + '</div>';
+      out += '<div class="v5-rows">' + reps.map(r => {
+        /* A ROW THAT SAYS SOMETHING. The catalogue listed a name and a promise — «بيشتغل» — and nothing else:
+           no figure, no period, no idea what it would show. Each row now carries the number the report would
+           print, the period it covers, and when it was counted. For a report that has no data, the row says
+           what is missing by name instead of «محتاج بيانات» on its own. */
+        const f = reportFigure(r.id, c, h);
+        const sub = f ? (f.n + ' · ' + f.p) : ('محتاج: ' + r.sub.replace(/^محتاج\s*/, ''));
+        return '<button class="v5-row" data-go="report:' + esc(r.id) + '"><span class="main">' +
+          '<span class="t">' + esc(r.name) + '</span><span class="s">' + esc(sub) + '</span>' +
+          pill(r.st) + '</span></button>';
+      }).join('') + '</div>';
     });
     out += '<div class="v5-note">«بيشتغل» يعني أرقامه بتتحسب من صفوف موجودة النهاردة. «محتاج بيانات» يعني العمود مش موجود.</div>';
     return out;
