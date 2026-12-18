@@ -62,6 +62,14 @@
         if (P[i] && String(P[i].id) === String(authId)) return P[i].personId || null;
       }
     } catch (e) {}
+    /* the employee row carries the same link, and it is the one that is actually filled */
+    try {
+      var rows = (window.__app && window.__app.DB && window.__app.DB.people) || [];
+      for (var j = 0; j < rows.length; j++) {
+        var u = rows[j] && (rows[j]._userId || rows[j].user_id || rows[j].userId);
+        if (u && String(u) === String(authId)) return rows[j].id || null;
+      }
+    } catch (e) {}
     return null;
   }
   /* ===== THE PROFILE LIST IS NOT READY WHEN THE FIRST SESSION OPENS =====
@@ -74,7 +82,16 @@
     var tick = function () {
       var eid = employeeIdOf(authId);
       if (eid){
-        if (rowId) { try { rest('attendance?id=eq.' + rowId, { method: 'PATCH', body: { employee_id: eid } }); } catch (e) {} }
+        if (rowId) {
+          try {
+            rest('attendance?id=eq.' + rowId, { method: 'PATCH', body: { employee_id: eid } }).then(function (r) {
+              /* a refused patch has to be visible: without this the id is silently still null and every dot in the
+                 office stays grey with nothing to point at */
+              try { window.__attendanceLink = { row: rowId, employee: eid, ok: !(r && r.error), err: (r && r.error && (r.error.message || r.error.code)) || '' }; } catch (e) {}
+            }, function (e) {
+              try { window.__attendanceLink = { row: rowId, employee: eid, ok: false, err: (e && (e.message || e.name)) || 'request failed' }; } catch (e2) {}
+            });
+          } catch (e) {} }
         return;
       }
       if (++tries > 12) return;
@@ -93,6 +110,15 @@
     /* the id is filled in as soon as the profile list is readable, on the row this call just created */
     var p = rest('attendance', { method: 'POST', body: body });
     try {
+      p.then(function (r) {
+        try { window.__attendanceBeat = { at: new Date().toISOString(), stage: (r && r.ok) ? 'inserted' : 'insert-refused',
+          status: r && r.status, err: (r && r.error && (r.error.message || r.error.code)) || '',
+          row: (r && r.data && r.data[0] && r.data[0].id) || '' }; } catch (e) {}
+      }, function (e) {
+        try { window.__attendanceBeat = { at: new Date().toISOString(), stage: 'insert-threw', err: (e && (e.message || e.name)) || '' }; } catch (e2) {}
+      });
+    } catch (e) {}
+    try {
       if (!body[0].employee_id){
         p.then(function (r) {
           var row = Array.isArray(r) ? r[0] : (r && r[0]) || null;
@@ -107,9 +133,16 @@
     if (window.__REP_NO_RECORD) return Promise.resolve();
     var u = uid(); if (!u || beating) return Promise.resolve();
     beating = true;
+    /* WHAT THE WRITE ACTUALLY SAID. The attendance rows were empty for everyone but two accounts and nothing on
+       the page said why: a refused insert and a missing session look exactly the same from outside. The last
+       attempt is kept where it can be read from the console (`window.__attendanceBeat`) instead of guessed at. */
+    var trace = function (stage, extra) {
+      try { window.__attendanceBeat = Object.assign({ at: new Date().toISOString(), stage: stage }, extra || {}); } catch (e) {}
+    };
+    trace('read', { uid: u });
     return rest('attendance?select=id,created_at,last_seen_at&user_id=eq.' + u + '&closed_at=is.null')
       .then(function (r) {
-        if (!r.ok) return;                    /* الجدول مش موجود؟ نسكت ونحاول تاني بعد دقيقة */
+        if (!r.ok) { trace('read-failed', { status: r && r.status, err: (r && r.error && (r.error.message || r.error.code)) || '' }); return; }
         var rows = r.data || [];
         if (rows.length > 1) {                /* أنضف الزيادة لو حصلت */
           for (var i = 1; i < rows.length; i++) {
@@ -117,7 +150,7 @@
           }
         }
         var o = rows[0];
-        if (!o) return openNew();
+        if (!o) { trace('insert'); return openNew(); }
         var age = Date.now() - Date.parse(o.last_seen_at || o.created_at);
         if (age > STALE_MS) {                 /* جلسة قديمة مفتوحة: تتقفل عند آخر نبض وتتفتح واحدة جديدة */
           return rest('attendance?id=eq.' + o.id, { method: 'PATCH', body: { closed_at: o.last_seen_at || o.created_at, end_reason: 'timeout' } }).then(openNew);

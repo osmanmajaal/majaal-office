@@ -1084,3 +1084,16 @@ body.sheet-open #sheet-back{display:block}
 .ld2-b.ch-ig{background:linear-gradient(45deg,#f9ce34,#ee2a7b 55%,#6228d7);color:#fff}
 .ld2-b.ch-tel{background:linear-gradient(150deg,#e6b64c,#b98c2c);color:#1a1204}
 .ld2-b.off{opacity:.4}
+
+/* ===== THE CHANNELS HAVE THEIR OWN MARKS =====
+   The WhatsApp button carried a telephone handset and so did the call button, so the two looked alike at a
+   glance. WhatsApp gets its own speech bubble with the handset inside it, drawn here so no image is fetched. */
+.ld2-b .ico-wa{width:14px;height:14px;border-radius:50%;background:#06251a;position:relative;display:inline-block}
+.ld2-b .ico-wa::after{content:'';position:absolute;left:4px;top:3px;width:6px;height:6px;border:1.6px solid #25D366;
+  border-radius:50%;border-right-color:transparent;border-bottom-color:transparent;transform:rotate(-35deg)}
+.ld2-b .ico-wa::before{content:'';position:absolute;left:2px;bottom:0;width:4px;height:4px;background:#06251a;
+  clip-path:polygon(0 100%,100% 0,100% 100%)}
+.ld2-b.ch-tel i{font-size:14px}
+/* the pages block inside a lead: same buttons as the card */
+.ls-pages{display:flex;flex-wrap:wrap;gap:6px}
+.ls-pages .ld2-b{flex:0 1 auto}

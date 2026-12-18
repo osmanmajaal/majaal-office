@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0830-v6cast265';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1000-v6cast268';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -498,6 +498,7 @@ const mapEmployee = r => {
   /* the department is read but kept off the object, for the same reason the delivery file
      columns are: the sync writer turns unknown keys into data jsonb */
   try { Object.defineProperty(o, '_dept', { enumerable:false, configurable:true, value: r.department_id || '' }); } catch(e){}
+  try { Object.defineProperty(o, '_userId', { enumerable:false, configurable:true, value: r.user_id || r.auth_user_id || '' }); } catch(e){}
   /* WHO IS A REAL PERSON. employees.kind is 'human' for him, his partner and the staff he added, and
      'virtual' for the AI employees. Kept off the object for the same reason as _dept: the sync writer
      turns unknown enumerable keys into data jsonb, and this must never be written back. */
@@ -4971,7 +4972,12 @@ document.addEventListener('touchstart', e => {
 }, { passive: false });
 document.addEventListener('touchmove', e => {
   const t = e.target;
-  if (e.cancelable && (t === canvas || (ptrs.size && !camUI(t)))) { try { e.preventDefault(); } catch(err){} }
+  /* ===== THE CAMERA ONLY TAKES THE GESTURE THAT STARTED ON IT =====
+     This used to cancel every touchmove in the document while any pointer was being tracked: one touch that began
+     on the office canvas and never got a clean touchend left `ptrs.size` above zero, and from then on no list
+     anywhere would scroll until the page was reloaded — «مش قادر أطلع فوق إلا لما أدور على حاجة في الشاشة ورا
+     الكارت». A drag that begins on the canvas is the camera's; everything else belongs to whatever is scrolling. */
+  if (e.cancelable && t === canvas) { try { e.preventDefault(); } catch(err){} }
 }, { passive: false });
 canvas.addEventListener('click', e => {
   if (performance.now() - lastTapAt < 500) return;
@@ -13179,7 +13185,7 @@ function leadCardHTML(l){
   /* a WhatsApp button is drawn only when it can actually open a chat; the reason it cannot lives in the lead's
      details, not on the card as a dead button */
   const wa = wlink
-    ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener"><i>✆</i>واتساب</a>'
+    ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener"><i class="ico-wa" aria-hidden="true"></i>واتساب</a>'
     : '';
   const selOn = !!(leadsState.sel && leadsState.sel[l.id]);
   return '<div class="ld-card ld2-card' + (selOn ? ' sel' : '') + '" data-lead="' + esc(l.id) + '">' +
@@ -13222,7 +13228,7 @@ function leadChannels(l, waHTML){
   if (fb){ const u = safe(fb); if (u) h += '<a class="ld2-b ch-fb" href="' + esc(u) + '" target="_blank" rel="noopener"><i>f</i>فيسبوك</a>'; }
   h += waHTML || '';
   if (ig){ const u = safe(ig); if (u) h += '<a class="ld2-b ch-ig" href="' + esc(u) + '" target="_blank" rel="noopener"><i>◎</i>إنستجرام</a>'; }
-  if (tel) h += '<a class="ld2-b ch-tel" href="tel:' + esc(tel) + '"><i>✆</i>اتصال</a>';
+  if (tel) h += '<a class="ld2-b ch-tel" href="tel:' + esc(tel) + '"><i aria-hidden="true">☎</i>اتصال</a>';
   return h;
 }
 /* everything the card used to carry, in one block the lead's own details tab shows */
@@ -13975,7 +13981,7 @@ function leadSheetRender(){
     const wlink = wnum.ok ? waLinkFor(l.phone, leadWaText(l) || leadWaComposeFor(l)) : '';
     acts.innerHTML =
       leadChannels(l, '') +
-      (wlink ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">WhatsApp</a>'
+      (wlink ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener"><i class="ico-wa" aria-hidden="true"></i>واتساب</a>'
              : '<span class="ld2-b wa off">WhatsApp</span>') +
       '<button class="ld2-b" data-lsmsg="1">الرسايل</button>';
   }
@@ -14067,9 +14073,14 @@ function leadSheetPaint(l, body){
       '</div>';
     let h = '<div class="ls-sec"><label>صفحات العميل</label>';
     if (urls.length){
+      /* a page is a channel, so it looks like one: Facebook blue with the white f, Instagram's gradient, the
+         site in the app's own gold. It used to be a white rectangle with the word «فيسبوك» written on it. */
       h += '<div class="ls-pages">' + urls.map(function(u){
-        const lbl = /instagram/i.test(u) ? 'إنستجرام' : (/facebook|fb\.com/i.test(u) ? 'فيسبوك' : 'الموقع');
-        return '<a class="ls-pg" href="' + esc(u) + '" target="_blank" rel="noopener">' + lbl + '<i>' + esc(leadPageLabel(u)) + '</i></a>';
+        const isIg = /instagram/i.test(u), isFb = /facebook|fb\.com/i.test(u);
+        const lbl = isIg ? 'إنستجرام' : (isFb ? 'فيسبوك' : 'الموقع');
+        const cls = isIg ? ' ch-ig' : (isFb ? ' ch-fb' : ' ch-tel');
+        const ico = isIg ? '◎' : (isFb ? 'f' : '↗');
+        return '<a class="ld2-b' + cls + '" href="' + esc(u) + '" target="_blank" rel="noopener"><i>' + ico + '</i>' + lbl + '</a>';
       }).join('') + '</div>';
       if (!ver) h += '<div style="margin-top:10px">' + findHTML + '</div>';
     } else {
@@ -17109,6 +17120,13 @@ $('#leads').addEventListener('click', e => {
      The dedicated lead screen replaces this, and until it exists the tap must do something real. */
   const ch = e.target.closest('[data-ld2x]');
   if (ch){ leadSheetOpen(ch.getAttribute('data-ld2x')); return; }
+  /* THE WHOLE CARD IS THE DOOR, NOT THE TWO WORDS IN THE MIDDLE OF IT. He taps a card and nothing happens unless
+     he lands on the name. A tap anywhere on the card opens the lead; a tap on a button or a link inside it does
+     that button's job, because those are excluded here. */
+  const cardEl = e.target.closest('[data-lead]');
+  if (cardEl && !e.target.closest('a,button,input,select,textarea,label,[data-lsel],[data-lbulk],[data-lchk]')){
+    leadSheetOpen(cardEl.getAttribute('data-lead')); return;
+  }
   if (e.target.closest('[data-nbx]')){
     /* THE DISMISS IS THE READ. seen_at is stamped on the tap, not on render, so a notification he never
        looked at is still waiting for him next time. The write is fired and not awaited: hiding the bar must
@@ -18566,6 +18584,16 @@ function presenceUidOf(personId){
     const r = rows[i];
     if (r && String(r.personId || '') === String(personId)) return String(r.id || '');
   }
+  /* ===== AND WHEN THE PROFILE ROW DOES NOT CARRY THE LINK =====
+     The map above reads `profiles.employee_id`, and that column has been null on every row — which is why every
+     dot in the office was grey while a person was plainly online. The employee row itself carries the auth user,
+     so the link is taken from there when the profile cannot give it: `employees.user_id → profiles.id`. No new
+     column, no extra write, and it works for every session that already exists. */
+  try {
+    const p = (DB.people || []).find(function(x){ return x && String(x.id) === String(personId); });
+    const u = p && (p._userId || p.user_id || p.userId);
+    if (u) return String(u);
+  } catch(e){}
   return '';
 }
 
