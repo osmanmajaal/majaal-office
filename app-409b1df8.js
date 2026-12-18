@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast347';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast350';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -827,6 +827,12 @@ async function v5Boot(){
       openPerson: openConvo,
       /* the roster is where a NEW conversation starts: the list can only show threads that exist */
       startConversation: startConvoPicker,
+      /* the staff tab asks for work; the row is a real message in that employee's thread */
+      askWork: askWorkSheet,
+      /* the staff tab shows only this account's own AI employees (department ∩ caps) */
+      staffIds: function(){ try { return staffVisibleToMe().map(function(x){ return String(x.id); }); } catch(e){ return []; } },
+      myDepts: function(){ try { return myDeptIds(); } catch(e){ return []; } },
+      workPending: function(){ try { return Object.keys(__workPending).filter(function(k){ return k.indexOf(':') < 0; }).map(function(k){ return { pid: k, at: __workPending[k] }; }); } catch(e){ return []; } },
       /* the v5 bar has a leads tab now, and the leads screen lives in this script */
       openLeads: function(){ try { openLeads(); } catch(e){} },
       /* the room's own answer about who is here, asked from the screens: true, false, or null when it cannot tell */
@@ -3137,6 +3143,41 @@ mountArt(texReels,  1.30, 1.70, wx(32) - 0.10, 1.80, wz(4.4), -Math.PI / 2);
 mountArt(texAds,    1.30, 1.70, wx(32) - 0.10, 1.80, wz(12.6), -Math.PI / 2);
 
 
+/* ===== «مش هنا» ON THE DESK =====
+   The body leaves the room when somebody is not here, and an empty desk then reads as «no one works here» instead
+   of «وليد مش هنا». This plate stays where the person sits: the name, dimmed, with the state under it. It is built
+   once per desk and attached to the DESK, not to the body, so hiding the body cannot take it with it. */
+function awayPlateFor(d, p){
+  try {
+    const o = deskObjects[d.id]; if (!o || !o.group || !p) return null;
+    if (o.away && o.awayFor === String(p.id)) return o.away;
+    if (o.away && o.away.parent) o.away.parent.remove(o.away);
+    const tex = textTexture([
+      { text: String(p.name || ''), size: 54, color: 'rgba(232,240,250,.60)', weight: 800, y: 52, stroke: 'rgba(6,16,30,.65)', strokeW: 9 },
+      { text: 'مش هنا', size: 40, color: 'rgba(230,182,76,.78)', weight: 800, y: 106 }
+    ], { w: 512, h: 140, bg: 'rgba(9,22,40,0.30)', border: 'rgba(230,182,76,0.26)', lw: 4, r: 26 });
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, opacity: 0.9 }));
+    /* bigger than a room sign: it has to be readable from the default camera on a phone */
+    /* drawn ABOVE the room signs: at 18 the studio's own sign painted over the name and only «مش هنا» survived */
+    sp.scale.set(3.30, 0.92, 1); sp.renderOrder = 26;
+    /* above the room signs: at desk height the studio's own sign crossed the name (his words: «هيخلي المكتب يبان مكركب») */
+    sp.position.set(0, 2.55, 0.72);
+    sp.visible = false;
+    o.group.add(sp); o.away = sp; o.awayFor = String(p.id);
+    return sp;
+  } catch(e){ return null; }
+}
+function applyAwayPlates(){
+  try {
+    Object.keys(deskObjects).forEach(function(k){
+      const o = deskObjects[k];
+      if (!o || !o.away || !o.awayFor) return;
+      const p = P(o.awayFor);
+      let here = null; try { here = presenceOfPerson(p); } catch(e){ here = null; }
+      o.away.visible = (here === false);
+    });
+  } catch(e){}
+}
 function slotLabel(roleKey){
   const r = ROLES[roleKey] || { short: 'مكتب فاضي' };
   const tex = textTexture([
@@ -3255,7 +3296,7 @@ function placeAll(){
        body is furniture now: built for every person on the roster, once, and presence only decides whether it is
        VISIBLE. Nothing here deletes a body — hiding is `visible=false`, so coming back online is a frame, not a
        page reload. */
-    if (p){ buildCharacter(p, d); }
+    if (p){ buildCharacter(p, d); try { awayPlateFor(d, p); } catch(e){} }
     else if (o.empty){ o.empty.label.visible = true; o.empty.plus.visible = true; }
   });
   /* ---------- everyone the app loads is in the office ----------
@@ -3336,10 +3377,13 @@ function placeAll(){
     buildCharacter(p, seat);
     const c = charObjects[p.id];
     if (c && seat.station){ c.sit.visible = true; c.stand.visible = false; c.station = true; c.state = 'station'; c.working = true; }
+    /* everybody the overflow pass seats gets the same «مش هنا» plate as a plan desk */
+    try { awayPlateFor(seat, p); } catch(e){}
   });
   /* a rebuild replaces every character group, so the cast is told to put its bodies on the new ones */
   /* the bodies exist; who is on the floor is presence's answer, applied once the cast is complete */
   try { applyPresence(true); } catch(e){}
+  try { applyAwayPlates(); } catch(e){}
   if (typeof window.__castAttach === 'function'){ try { window.__castAttach(); } catch(e){} }
   if (typeof window.__castNotice === 'function'){ try { window.__castNotice(); } catch(e){} }
   if (typeof MOTION !== 'undefined') MOTION.init();
@@ -10551,8 +10595,8 @@ function convoIsMine(m){
      not a guess: the stored `who` column was written from the owner's side and inverted on every staff account. */
   const sp = String((m && m.senderPersonId) || '').trim();
   if (sp){ try { const me = myPersonId(); if (me) return sp === String(me); } catch(e){} }
-  const u = ME();
-  if (m.author) return !!(u && m.author === u.username);
+  /* `author` is written by the sending client from whatever account it had, and the agent rows all share one — so
+     it is not asked. sender_person_id answered above; `who` is the legacy column and the last resort. */
   return m.who === 'me';
 }
 /* a typing line that is tied to real state: it shows only while the last thing said in this
@@ -11350,6 +11394,25 @@ function setStatus(txt){
   el.textContent = txt || '';
   el.className = txt ? 'on' : '';
 }
+/* ===== «بيشتغل» =====
+   A request he just sent to an AI employee has no answer yet, and an empty screen under it reads as «nothing
+   happened». This is the indicator that says the request is in the employee's hands: three dots and the stage he
+   asked for, for five minutes at most. It is NOT a claim that work is happening — after the window it says the
+   request is on record and no answer has come, because the reply path is the server's and this screen will not
+   pretend otherwise. */
+let __workPending = {};
+function workPendingSince(pid){ const t = __workPending[String(pid)] || 0; return t; }
+function workLoaderHTML(p, last){
+  const t = workPendingSince(p && p.id);
+  if (!t) return '';
+  const age = Date.now() - t;
+  if (age > 5 * 60 * 1000) return '';
+  if (last && !convoIsMine(last)) return '';             /* an answer already landed */
+  const kind = String((__workPending[String(p.id) + ':type']) || '');
+  return '<div class="cv-msg them cv-working" data-working="1"><span class="who">' + esc(p.name || '') + '</span>' +
+    '<span class="wline"><span class="wdots"><i></i><i></i><i></i></span>' +
+    'شغال على الطلب' + (kind ? ' · ' + esc(kind) : '') + '…</span></div>';
+}
 function typingHTML(name){
   return '<div class="cv-msg them cv-typing" data-typing="1"><span class="who">' + esc(name || '') + '</span>' +
     '<span class="dots"><i></i><i></i><i></i></span> بيكتب…</div>';
@@ -11737,9 +11800,8 @@ function threadVisibleToMe(p){
         if (threadPartnersOf(mine[i]).indexOf(String(p.id)) >= 0) return true;
       }
     } catch(e){}
-    const uid = String(me.id || '');
-    if (!uid) return false;
-    return (p.chat || []).some(function(m){ return m && String(m.senderId || '') === uid; });
+    const myp = String(myPid || '');
+    return (p.chat || []).some(function(m){ return m && myp && String(m.senderPersonId || '') === myp; });
   } catch(e){ return false; }
 }
 /* ===== WHO HE MAY TALK TO IS A PERMISSION, AND IT IS SEPARATE FROM WHO HE MAY SEE =====
@@ -11885,6 +11947,83 @@ async function startThreadWith(pid){
   return { ok: true, id: id, created: true };
 }
 /* the picker: the roster, humans and AI employees apart, and a tap starts (or opens) the DM */
+/* ===== «اطلب شغل» =====
+   A conversation with an AI employee is not small talk: every message in it should be able to become work. The
+   button asks what kind of work and what exactly, then sends that as a REAL message in that employee's thread —
+   the same insert path every other message takes, so the answering loop on the server sees a normal request and
+   nothing here invents a second store. Nothing is claimed as done: the row goes in, the employee answers. */
+const ASK_TYPES = ['تصميم', 'ريل', 'بوست', 'تقرير', 'خطة', 'بحث'];
+function askWorkSheet(pid){
+  const p = P(pid); if (!p){ toast('الموظف مش موجود'); return 'no person'; }
+  let el = document.getElementById('askwork');
+  if (!el){
+    el = document.createElement('div');
+    el.id = 'askwork';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,12,22,.74);display:none;align-items:flex-end';
+    document.body.appendChild(el);
+    el.addEventListener('click', function(ev){
+      if (ev.target === el){ el.style.display = 'none'; return; }
+      if (ev.target.closest && ev.target.closest('[data-ask-close]')){ el.style.display = 'none'; return; }
+      const t = ev.target.closest && ev.target.closest('[data-ask-type]');
+      if (t){
+        Array.prototype.forEach.call(el.querySelectorAll('[data-ask-type]'), function(b){ b.style.borderColor = 'rgba(255,255,255,.14)'; b.style.background = 'rgba(255,255,255,.04)'; });
+        t.style.borderColor = '#e6b64c'; t.style.background = 'rgba(230,182,76,.16)';
+        el.setAttribute('data-type', t.getAttribute('data-ask-type'));
+        return;
+      }
+      const go = ev.target.closest && ev.target.closest('[data-ask-send]');
+      if (go){
+        const type = el.getAttribute('data-type') || '';
+        const note = String((document.getElementById('ask-note') || {}).value || '').trim();
+        if (!type){ toast('اختار نوع الشغل الأول'); return; }
+        if (go.disabled) return;
+        go.disabled = true; go.textContent = 'بيتبعت…';
+        askWorkSend(pid, type, note).then(function(r){
+          go.disabled = false; go.textContent = 'ابعت الطلب';
+          if (!r || !r.ok){ toast((r && r.err) || 'الطلب مابعتش'); return; }
+          el.style.display = 'none';
+          try { openConvo(pid); } catch(e){}
+        }, function(){ go.disabled = false; go.textContent = 'ابعت الطلب'; toast('الطلب مابعتش'); });
+      }
+    });
+  }
+  const b = function(t){
+    return '<button data-ask-type="' + esc(t) + '" style="flex:1;min-width:31%;min-height:44px;margin:3px 0;' +
+      'border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#eef4fc;' +
+      'font-family:inherit;font-size:13px;font-weight:700">' + esc(t) + '</button>';
+  };
+  el.innerHTML = '<div style="width:100%;max-height:82vh;overflow:auto;background:#0b1f3a;border-radius:18px 18px 0 0;' +
+    'padding:14px 12px 18px;box-sizing:border-box;font-family:inherit">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">' +
+    '<b style="color:#eef4fc;font-size:14px">اطلب شغل من ' + esc(p.name || '') + '</b>' +
+    '<button data-ask-close="1" style="background:none;border:0;color:#9fb2c9;font-size:18px;font-family:inherit">✕</button></div>' +
+    '<div style="color:#93a8c2;font-size:11px;margin:4px 0 6px">نوع الشغل</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px">' + ASK_TYPES.map(b).join('') + '</div>' +
+    '<div style="color:#93a8c2;font-size:11px;margin:12px 0 6px">التفاصيل (اختياري)</div>' +
+    '<textarea id="ask-note" rows="3" placeholder="اكتب اللي محتاجه بالظبط" style="width:100%;box-sizing:border-box;' +
+    'background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.13);border-radius:12px;color:#eef4fc;' +
+    'font-family:inherit;font-size:13px;padding:10px;resize:vertical"></textarea>' +
+    '<button data-ask-send="1" style="width:100%;margin-top:10px;min-height:46px;border-radius:12px;border:0;' +
+    'background:#e6b64c;color:#0b1f3a;font-weight:800;font-size:14px;font-family:inherit">ابعت الطلب</button>' +
+    '<div style="color:#8fa4bf;font-size:10.5px;margin-top:8px;line-height:1.6">الطلب بيتبعت كرسالة في ثريد الموظف، ' +
+    'والرد بيوصلك هنا. مفيش وعد بتنفيذ قبل ما يرد.</div></div>';
+  el.setAttribute('data-type', '');
+  el.style.display = 'flex';
+  return 'open';
+}
+async function askWorkSend(pid, type, note){
+  const p = P(pid); if (!p) return { ok: false, err: 'الموظف مش موجود' };
+  const txt = 'اطلب شغل — ' + type + (note ? ': ' + note : '');
+  try {
+    if (typeof insertMessage !== 'function') return { ok: false, err: 'مسار الإرسال مش موجود في النسخة دي' };
+    await insertMessage(p, { text: txt });
+    /* the thread now shows «شغال على الطلب» until the employee answers, for five minutes at most */
+    try { __workPending[String(p.id)] = Date.now(); __workPending[String(p.id) + ':type'] = String(type || ''); } catch(e){}
+    try { if (typeof convoRender === 'function') convoRender(); } catch(e){}
+    return { ok: true, text: txt };
+  } catch(e){ return { ok: false, err: String((e && e.message) || e) }; }
+}
+try { window.__askWorkSheet = askWorkSheet; } catch(e){}
 function startConvoPicker(){
   let el = document.getElementById('newchat');
   const myPid = String(myPersonId() || '');
@@ -11952,12 +12091,44 @@ function inMyChats(p){
     for (let i = 0; i < threads.length; i++){
       if (threadPartnersOf(threads[i]).indexOf(String(p.id)) >= 0) return true;
     }
-    const myUid = String((ME() || {}).id || '');
+    /* ===== sender_id IS NOT A SENDER =====
+       167 rows in this table carry ONE service account's auth id (أحمد فتحي) while sender_person_id names the real
+       employee, so «did I write in this thread» answered from sender_id says yes for the wrong account. The person
+       id on the row is the only evidence used here. */
     return (p.chat || []).some(function(m){
-      return m && ((myUid && String(m.senderId || '') === myUid) ||
-                   (myPid && String(m.senderPersonId || '') === myPid));
+      return m && myPid && String(m.senderPersonId || '') === myPid;
     });
   } catch(e){ return false; }
+}
+/* ===== WHO EACH PERSON'S AI EMPLOYEES ARE =====
+   An AI employee belongs to a department (employees.department_id), and a person belongs to one too. The staff tab
+   is that intersection on top of the account's own caps — it can only narrow what the caps already allow, never
+   widen it, so a salesperson is not handed the operations employees. A person with NO department gets no invented
+   rule: they see exactly what their caps allow, and that case is reported rather than guessed at. */
+function myDeptIds(){
+  try {
+    const p = P(myPersonId()); if (!p) return [];
+    const d = String(p._dept || p.department_id || '');
+    return d ? [d] : [];
+  } catch(e){ return []; }
+}
+function staffVisibleToMe(){
+  const mine = myDeptIds();
+  return (DB.people || []).filter(function(p){
+    if (!p || !isAiPerson(p)) return false;
+    /* ===== CAPS, NOT THREADS =====
+       mayChatWith() answers «may this thread be opened», and with no caps row it answers «only people you already
+       have a thread with» — which would empty the staff tab of exactly the employees it exists to offer. The gate
+       here is the account's caps and the employee's own switch; the department is the second cut. */
+    /* WITH A CAPS RULE, THE RULE IS THE RULE. Without one, the DEPARTMENT decides — that is the mapping he asked
+       for (departments + employees.department_id), and asking the per-employee switch as well left the tab empty
+       for an account that has no switch rows yet. */
+    let rule = null; try { rule = chatRule(); } catch(e){ rule = null; }
+    if (rule){ try { if (!mayChatWith(p)) return false; } catch(e){ return false; } }
+    if (!mine.length) return true;                       /* no department on this account: caps decide alone */
+    const d = String(p._dept || p.department_id || '');
+    return !d || mine.indexOf(d) >= 0;
+  });
 }
 function visiblePeople(){
   /* an AI employee shows on an account's list only when that account is allowed it — the switch lives in the
@@ -12128,13 +12299,15 @@ const _mePid = (function(){
       const profs = PROFILES || [];
       const rows = (p.chat || []);
       for (let i = 0; i < rows.length; i++){
-        const sid = String((rows[i] && rows[i].senderId) || '');
-        if (!sid || sid === uid) continue;
-        const pr = profs.find(function(x){ return x && String(x.id) === sid; });
-        if (pr && pr.personId){
-          const q = (DB.people || []).find(function(x){ return x && String(x.id) === String(pr.personId); });
-          if (q && q.name) return q.name;
-        }
+        /* THE ROW NAMES ITS SENDER. This used to go sender_id -> profiles -> person, and every agent reply in the
+           table carries the same service account's auth id, so the name it found was whichever person that account
+           belonged to. sender_person_id is the answer, straight off the row. */
+        const sp = String((rows[i] && rows[i].senderPersonId) || '');
+        if (!sp || sp === String(myPersonId() || '')) continue;
+        const q = (DB.people || []).find(function(x){ return x && String(x.id) === sp; });
+        if (q && q.name) return q.name;
+        const pr = profs.find(function(x){ return x && String(x.personId || '') === sp; });
+        if (pr && pr.name) return pr.name;
       }
       return '';
     } catch(e){ return ''; }
@@ -12388,8 +12561,24 @@ async function markRead(list){
   /* ONLY HIS OWN ROWS. One row per message for this person id; the table's own rule refuses anybody else's, so a
      mistake here fails loudly instead of silently marking someone else's messages read. messages.read_at is not
      written any more — it was the shared column that made this impossible to get right. */
-  const ids = (list || []).filter(m => m && !convoIsMine(m) && !isReadByMe(m)).map(m => m.id);
-  if (!ids.length){ __markSkip = 'nothing unread (' + ((list || []).length) + ' rows)'; return; }
+  /* ===== A ROW WITH NO SENDER PERSON IS NOT «MINE» =====
+     The filter asked convoIsMine(), which falls back to the legacy `who` column when the row carries no
+     sender_person_id — and `who` was written from the owner's side, so on somebody else's account every row read as
+     «mine», the list came out empty, and nothing was ever marked read. The side is now taken from the column, and a
+     row that does not have it is COUNTED AND NAMED in the diag instead of being quietly filed under me. */
+  const side = function(m){
+    const sp = String((m && m.senderPersonId) || '').trim();
+    if (!sp) return '';
+    return sp === String(pid) ? 'mine' : 'theirs';
+  };
+  const _all = (list || []).filter(Boolean);
+  const _unknown = _all.filter(m => side(m) === '').length;
+  const ids = _all.filter(m => side(m) === 'theirs' && !isReadByMe(m)).map(m => m.id);
+  if (!ids.length){
+    __markSkip = 'nothing unread (' + _all.length + ' rows' + (_unknown ? ', ' + _unknown + ' with no sender_person_id' : '') + ')';
+    __readsLast = { pid: pid, wanted: 0, ok: false, err: '', unknown: _unknown, at: new Date().toISOString() };
+    return;
+  }
   __markSkip = '';
   __markBusy = true;
   const rows = ids.map(function(id){ return { message_id: id, person_id: pid, read_at: new Date().toISOString() }; });
@@ -12499,23 +12688,22 @@ function senderNameOf(m, p){
     if (m && (m.senderPersonId === '' || m.senderPersonId === null) && m.hasOwnProperty && m.hasOwnProperty('senderPersonId')) return '';
     const nm = String((m && m.authorName) || '').trim();
     if (nm) return nm;
-    const sid = String((m && m.senderId) || '');
-    if (sid){
-      const profs = PROFILES || [];
-      const pr = profs.find(function(x){ return x && String(x.id) === sid; });
-      if (pr && pr.personId){
-        const q = (DB.people || []).find(function(x){ return x && String(x.id) === String(pr.personId); });
-        if (q && q.name) return q.name;
-      }
-      if (pr && pr.name) return pr.name;
-    }
-    return (p && p.name) || '';
+    /* ===== NO sender_id, AND NO GUESSING =====
+       The old tail resolved sender_id through profiles and then fell back to the THREAD OWNER's name — which is how
+       every bubble in a thread came to wear the other person's name. sender_id is a shared service account on the
+       agent rows, so it is not evidence of anything here; `who` is the last fallback, and when even that says
+       nothing the caller prints «مرسل غير معروف» rather than a name it does not know. */
+    const w = String((m && m.who) || '').trim();
+    if (w && w !== 'me' && w !== 'them' && w !== 'sys') return w;
+    return '';
   } catch(e){ return (p && p.name) || ''; }
 }
 function convoThreadHTML(p){
   const list = convoList(p);
-  if (!list.length) return convoEmptyHTML(p);
+  /* a request in a brand-new thread still has to show that it is being worked on */
+  if (!list.length) return convoEmptyHTML(p) + ((p && isAiPerson(p)) ? workLoaderHTML(p, null) : '');
   let h = '', day = '';
+  const _lastForLoader = list[list.length - 1];
   list.forEach(m => {
     const d = dayLabel(m.ts);
     if (d !== day){ day = d; h += '<div class="cv-day">' + esc(d) + '</div>'; }
@@ -12587,6 +12775,8 @@ function convoThreadHTML(p){
       apprHTML(m, dv) +
       '</div>';
   });
+  /* the employee's work is not invisible: the request he just sent says so, until an answer lands */
+  if (p && isAiPerson(p)) h += workLoaderHTML(p, _lastForLoader);
   return h;
 }
 function dayLabel(ts){
@@ -17619,8 +17809,8 @@ async function shareChatFile(id){
       SEEN[row.id] = 1;
       if (!mjCurrent()) return;
       if (row.who === 'me') return;                                     /* never his own message */
-      const me = ME();
-      if (row.sender_id && me && row.sender_id === me.id) return;
+      /* the row's sender person is the test; sender_id belongs to a shared service account on most agent rows */
+      try { const myp = myPersonId(); if (myp && row.sender_person_id && String(row.sender_person_id) === String(myp)) return; } catch(e){}
       const created = Date.parse(row.created_at || row.ts || '') || 0;
       if (created && created < (window.__ntStart || 0) - 2000) return;  /* history, not news */
       const p = P(row.person_id); const who = p ? p.name : '';
@@ -20615,6 +20805,7 @@ function applyPresence(instant){
         fadeBody(c, 0.001, function(){ try { c.group.visible = false; c.group.scale.setScalar(1); } catch(e){} });
       }
     });
+    try { applyAwayPlates(); } catch(e){}
     /* ===== ANYBODY WHO WALKED IN AFTER THE ROOM WAS BUILT GETS A BODY =====
        This was an `if` with an empty body: the comment said «only builds what is missing» and nothing was ever
        built. The room is drawn once, so everyone whose presence arrived later had no character object at all and
@@ -20872,7 +21063,21 @@ function agentAllowed(p, agentIdOrAgent){
   const c = capsAgentsOf(p);
   const key = String(agent ? agent.id : agentIdOrAgent);
   if (c && typeof c[key] === 'boolean') return c[key];   /* an explicit switch wins, in both directions */
-  return agentAllowedByDefault(p, agent);
+  if (agentAllowedByDefault(p, agent)) return true;
+  /* ===== THE DEPARTMENT IS THE MAPPING =====
+     «كل واحد بيشوف الموظفين اللي في شغله بس — حسب صلاحياته وقسمه». With no switch row for this pair, the answer is
+     the department both of them sit in: the salesperson gets the sales employees, operations gets operations. It
+     can only ever match an employee in the SAME department, and an explicit switch still overrules it in both
+     directions — the server's own rule stays the authority on what may actually be read. */
+  try {
+    /* `p` is the ACCOUNT on some calls (CURRENT: caps + personId) and a person row on others — the department
+       lives on the person, so resolve the person id when that is what came in */
+    const me = (p && p.personId) ? (P(p.personId) || p) : p;
+    const mine = String((me && (me._dept || me.department_id)) || '');
+    const theirs = String((agent && (agent._dept || agent.department_id)) || '');
+    if (mine && theirs && mine === theirs) return true;
+  } catch(e){}
+  return false;
 }
 function capsAgentsMatrixHTML(){
   const agents = agentList();

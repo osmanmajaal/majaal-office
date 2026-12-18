@@ -627,9 +627,20 @@
        person and the DM opens (created if it is not there yet). */
     const canStart = (typeof EXT.startConversation === 'function');
     const startBtn = canStart ? '<button class="v5-newchat" data-v5newchat="1">+ محادثة جديدة</button>' : '';
+    /* THE TWO TABS. Team is a messenger: people only. Staff is the work surface: AI employees only, and every row
+       can become a work request. The unread section belongs to the team tab — an employee does not «wait for a
+       reply» in the way a colleague does, it is asked for work. */
+    const _isBotRow = (r) => {
+      const k = String((r && r.kind) || '').trim().toLowerCase();
+      if (k) return k !== 'human';
+      try { return !!(window.__aiIds && window.__aiIds.length && window.__aiIds.indexOf(r.personId) >= 0); } catch(e){ return false; }
+    };
+    const tabsHTML = '<div class="v5-chattabs">' +
+      '<button class="v5-chattab' + (chatsTab === 'team' ? ' on' : '') + '" data-v5chattab="team">الفريق</button>' +
+      '<button class="v5-chattab' + (chatsTab === 'staff' ? ' on' : '') + '" data-v5chattab="staff">الموظفين</button></div>';
     const humansN = ch.rows.filter(r => String(r.kind || '') === 'human').length;
     const officeN = ch.total - humansN;
-    let out = pushBanner() + presenceBar() + startBtn + '<div class="v5-kpis">' +
+    let out = pushBanner() + presenceBar() + tabsHTML + startBtn + '<div class="v5-kpis">' +
       /* two numbers, each with its own name: «24 · حقيقي 6 · مكتب 18» read as one confused total, and he asked
          for the real people and the AI employees to be separate everywhere they are counted */
       kpi('الفريق', humansN, humansN ? 'ناس حقيقيين' : 'مفيش حد') +
@@ -645,7 +656,16 @@
        and that array is only a tiebreak for a row that carries no kind at all.
        IF NO ROW CARRIES A KIND the split is not drawn and the single list stays: a broken kind column
        must not be able to put his whole team under «موظفين المكتب». */
-    const _rows = ch.rows || [];
+    const _allRows = ch.rows || [];
+    /* ===== THE STAFF TAB IS PER PERSON =====
+       An AI employee belongs to a department, and so does the person looking. The app hands in the ids this account
+       may see (department ∩ caps), and this tab uses them — it narrows, never widens. With no list handed in, the
+       kind alone decides, which is the behaviour before this. */
+    let _staffOk = null;
+    try { if (typeof EXT.staffIds === 'function'){ const ids = EXT.staffIds(); if (Array.isArray(ids)) _staffOk = {}; if (Array.isArray(ids)) ids.forEach(function(x){ _staffOk[String(x)] = 1; }); } } catch(e){ _staffOk = null; }
+    const _rows = _allRows.filter(r => (chatsTab === 'staff')
+      ? (_isBotRow(r) && (!_staffOk || _staffOk[String(r.personId)]))
+      : !_isBotRow(r));
     /* THREE-WAY, AND THE FALLBACK IS CHOSEN RATHER THAN LEFT TO CHANCE.
        'human' is a real person and ANY other kind is an AI employee. The rule is written that way on
        purpose: the column's values are not a closed set I can see from here, the live data says human|ai
@@ -709,6 +729,18 @@
         '<span class="go" aria-hidden="true"></span>';
       return seatHTML(r.personId, inner);
     };
+    const askBtn = (r) => (typeof EXT.askWork === 'function')
+      ? '<button class="v5-askwork" data-v5askwork="' + esc(r.personId) + '">اطلب شغل</button>' : '';
+    if (chatsTab === 'staff'){
+      /* one row per employee, and the row carries its own «اطلب شغل» — the button is not inside the row button,
+         because a button inside a button is not a tap that works on every phone */
+      out += _rows.length
+        ? '<div class="v5-stafflist">' + _rows.map(r => '<div class="v5-staffrow">' + seatHTML(r.personId, avatarHTML({ id: r.personId, name: r.name }) +
+            '<span class="nm"><b>' + esc(r.name) + (r.roleAr ? ' · ' + esc(r.roleAr) : '') + '</b>' + aiTag(r.personId) +
+            '<span>' + (r.text ? esc(r.text) : 'مفيش رسائل — اطلب شغل وابدأ') + '</span></span>') + askBtn(r) + '</div>').join('') + '</div>'
+        : '<div class="v5-note">مفيش موظف افتراضي متاح للحساب ده.</div>';
+      return out;
+    }
     if (_fresh.length){
       out += '<div class="v5-sec fresh">وارد جديد<span class="ln"></span><span class="n">' + _fresh.length + '</span></div>';
       out += '<div class="v5-rows fresh">' + _fresh.map(rowHTML).join('') + '</div>';
@@ -1009,7 +1041,11 @@
   /* `presenceOf` was missing from this list, so `dotHTML` asked a key that did not exist, got null for everyone and
      every face in the app wore the same «unk» dot while the presence table was answering perfectly. The list is the
      contract: a helper the screens ask for has to be named here or it is never handed over. */
-  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, startConversation: null, roleOf: null, profiles: null, saveMedia: null, presenceOf: null, isAi: null };
+  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, startConversation: null, askWork: null, roleOf: null, profiles: null, saveMedia: null, presenceOf: null, isAi: null };
+  /* ===== TWO KINDS OF CONVERSATION, TWO TABS =====
+     Talking to a colleague and asking an AI employee for work are different jobs. One screen with one list put them
+     in the same rows, so «the employee is working» and «the employee is chatting» looked the same. */
+  let chatsTab = 'team';
   function safeDB() { try { if (EXT.db) return EXT.db(); return DB; } catch (e) { return null; } }
   function safeSB() { try { return SB; } catch (e) { return null; } }
 
@@ -1500,6 +1536,7 @@
     EXT.portraitOf = typeof o.portraitOf === 'function' ? o.portraitOf : null;
     EXT.openPerson = typeof o.openPerson === 'function' ? o.openPerson : null;
     EXT.startConversation = typeof o.startConversation === 'function' ? o.startConversation : null;
+    EXT.askWork = typeof o.askWork === 'function' ? o.askWork : null;
     EXT.roleOf = typeof o.roleOf === 'function' ? o.roleOf : null;
     EXT.profiles = typeof o.profiles === 'function' ? o.profiles : null;
     EXT.saveMedia = typeof o.saveMedia === 'function' ? o.saveMedia : null;
@@ -1770,6 +1807,10 @@
       if (seg) { capPick = seg.getAttribute('data-cap'); capTouched = true; render(); return; }
       const ps = ev.target.closest('[data-person]');
       if (ps) { openPerson(ps.getAttribute('data-person')); return; }
+      const tb = ev.target.closest('[data-v5chattab]');
+      if (tb){ const v = tb.getAttribute('data-v5chattab'); if (v && v !== chatsTab){ chatsTab = v; try { render(); } catch(e){} } return; }
+      const aw = ev.target.closest('[data-v5askwork]');
+      if (aw){ try { if (EXT.askWork) EXT.askWork(aw.getAttribute('data-v5askwork')); } catch(e){} return; }
       const nc = ev.target.closest('[data-v5newchat]');
       if (nc){ try { if (EXT.startConversation) EXT.startConversation(); } catch(e){} return; }
       const bk = ev.target.closest('[data-v5back]');
