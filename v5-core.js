@@ -29,7 +29,7 @@
 
   /* ---------------- enums copied from the app, not invented ---------------- */
   const TASK_ST = { new: 'جديد', doing: 'شغال', review: 'مراجعة', done: 'خلص' };
-  const DELIV_ST = { draft: 'مسودة', review: 'مراجعة', approved: 'معتمد', ready: 'جاهز', rejected: 'مرفوض', sent: 'اتبعت' };
+  const DELIV_ST = { draft: 'مسودة', review: 'مراجعة', approved: 'معتمد', ready: 'تمام', rejected: 'مرفوض', sent: 'اتبعت' };
   const POST_TYPES = { post: 'بوست', story: 'ستوري', reel: 'ريل', report: 'تقرير' };
 
   /* the five steps he named. The first three have a column behind them today;
@@ -37,7 +37,7 @@
      declared with has:false and render as بيتسجل instead of as an empty tick. */
   const STEPS = [
     { k: 'made',  l: 'اتعمل',  has: true,  from: 'card.design_status / card.content_status' },
-    { k: 'ready', l: 'جاهز',   has: true,  from: 'card.design_status=ready + content_status=ready' },
+    { k: 'ready', l: 'تمام',   has: true,  from: 'card.design_status=ready + content_status=ready' },
     { k: 'sent',  l: 'اتبعت',  has: true,  from: 'deliveries.status=sent' },
     { k: 'ack',   l: 'استلمت', has: false, from: 'needs deliveries.ack_at — not in the schema' },
     { k: 'pub',   l: 'اتنشر',  has: false, from: 'needs deliveries.published_at — not in the schema' }
@@ -163,8 +163,8 @@
       worst,
       /* coverage: a type with nothing ready is the sentence he needs */
       headline: !list.length ? 'مفيش خطة منشورة للشهر ده'
-        : worst ? ('كل اللي مستني في ' + worst.label + ' — ' + worst.total + ' عنصر ومفيش واحد جاهز')
-        : (list.filter(cardReady).length + ' من ' + list.length + ' جاهز')
+        : worst ? ('كل اللي مستني في ' + worst.label + ' — ' + worst.total + ' عنصر ومفيش واحد تمام')
+        : (list.filter(cardReady).length + ' من ' + list.length + ' تمام')
     };
   }
 
@@ -443,7 +443,7 @@
 
   /* ---------------- departments ---------------- */
   const DEPT_REPORTS = [
-    { id: 'posts',   dept: 'ops',      name: 'تقرير البوستات',      sub: 'الجاهز والناقص في خطة الشهر',      state: 'ready' },
+    { id: 'posts',   dept: 'ops',      name: 'تقرير البوستات',      sub: 'التمام والناقص في خطة الشهر',      state: 'ready' },
     { id: 'deliv',   dept: 'ops',      name: 'تقرير التسليمات',      sub: 'إيه اللي اتبعت وإيه اللي لسه',     state: 'ready' },
     { id: 'late',    dept: 'ops',      name: 'تقرير الشغل المتأخر',  sub: 'تاسكات عدّت ميعادها',              state: 'ready' },
     { id: 'replies', dept: 'ops',      name: 'تقرير ردودي',          sub: 'وقت ردك على أسئلة الفريق',         state: 'new' },

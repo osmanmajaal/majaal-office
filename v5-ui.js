@@ -47,7 +47,7 @@
 
     out += '<div class="v5-kpis">' +
       kpi('عناصر خطة النهاردة', p.today, p.total ? 'من ' + p.total + ' في الشهر' : 'مفيش خطة منشورة') +
-      kpi('جاهز للنهاردة', p.todayItems.filter(x => U.cardReady(x)).length, p.today ? 'من ' + p.today + ' عنصر' : '—') +
+      kpi('تمام النهاردة', p.todayItems.filter(x => U.cardReady(x)).length, p.today ? 'من ' + p.today + ' عنصر' : '—') +
       kpi('مستني منك', w.count, w.scope) +
       kpi('متأخر', h.home.lateFigure.v, h.home.lateFigure.sub) +
       '</div>';
@@ -64,7 +64,7 @@
           '<span class="main"><span class="t">' + esc(x.title || 'بدون عنوان') + '</span>' +
           '<span class="s">' + esc(root.V5.POST_TYPES[x.item_type] || x.item_type || '') +
           ' · ' + esc(acct(c, x.client_id)) + (U.cardReady(x) ? '' : ' · ناقص: ' + esc(U.cardMissing(x).join(' و '))) + '</span>' +
-          (U.cardReady(x) ? '<span class="v5-pill ok">جاهز</span>' : '<span class="v5-pill warn">ناقص</span>') +
+          (U.cardReady(x) ? '<span class="v5-pill ok">تمام</span>' : '<span class="v5-pill warn">ناقص</span>') +
           '</span></button>';
       }).join('') + '</div>';
     }
@@ -92,10 +92,10 @@
     /* what needs him, with the way in */
     out += '<div class="v5-sec">تفتح إيه<span class="ln"></span></div>';
     out += '<div class="v5-rows">' +
-      row(p.short ? p.short + ' عنصر ناقص في ' + U.fmtMonth(p.month) : 'كل عناصر الشهر جاهزة',
+      row(p.short ? p.short + ' عنصر ناقص في ' + U.fmtMonth(p.month) : 'كل عناصر الشهر تمام',
           p.worst ? 'متأخر: ' + p.worst.label + ' ' + num(p.worst.total) : 'التوزيع متوازن',
           'report:posts', p.short ? 'warn' : 'ok', 'ناقص') +
-      row('التسليمات', h.deliveries.weekReady + ' جاهز من ' + h.deliveries.weekCards + ' الأسبوع ده', 'deliv', '', '') +
+      row('التسليمات', h.deliveries.weekReady + ' تمام من ' + h.deliveries.weekCards + ' الأسبوع ده', 'deliv', '', '') +
       row(l.trustworthy ? (l.lateCount + ' تاسك متأخر') : 'المتأخرات بيتسجل',
           l.trustworthy ? 'أقدم واحد ' + (l.lateTasks[0] ? l.lateTasks[0].days + ' يوم' : '—') : l.coverageLine,
           'late', l.lateCount ? 'bad' : 'grey', '') +
@@ -130,7 +130,7 @@
     let data = null;
     try { data = (typeof root.__lbAll === 'function') ? root.__lbAll() : null; } catch (e) { data = null; }
     if (!data){
-      return '<div class="v5-big-empty"><div class="ic">▤</div><div class="t">المكتبة مش جاهزة</div>' +
+      return '<div class="v5-big-empty"><div class="ic">▤</div><div class="t">المكتبة مش مظبوطة</div>' +
         '<div class="s">مفيش داتا وصلت. جرّب تاني بعد لحظة.</div></div>';
     }
     const all = [];
@@ -593,7 +593,7 @@
          figure to print. Two counters for one idea is the defect, not the fix. */
       const readyN = reps.filter(r => !!reportFigure(r.id, c, h)).length;
       out += '<div class="v5-sec">' + esc(d.name) + '<span class="ln"></span><span class="n">' +
-        readyN + ' من ' + reps.length + ' جاهز</span></div>';
+        readyN + ' من ' + reps.length + ' تمام</span></div>';
       out += '<div class="v5-rows">' + reps.map(r => {
         /* A ROW THAT SAYS SOMETHING. The catalogue listed a name and a promise — «بيشتغل» — and nothing else:
            no figure, no period, no idea what it would show. Each row now carries the number the report would
@@ -620,7 +620,7 @@
     if (id === 'posts') {
       let out = '<div class="v5-kpis">' +
         kpi('عناصر ' + U.fmtMonth(p.month), p.total, 'من خطة الشهر') +
-        kpi('جاهز', p.ready, 'تصميم وكابشن') +
+        kpi('تمام', p.ready, 'تصميم وكابشن') +
         kpi('ناقص', p.short, '') +
         kpi('النهاردة', p.today, U.dayName(c.today)) +
         '</div>';
@@ -628,7 +628,7 @@
       out += '<div class="v5-card"><div class="v5-bars">' + p.types.map(t => {
         const pct = t.total ? Math.round(t.ready / t.total * 100) : 0;
         return '<div class="v5-bar"><div class="hd"><span class="n">' + esc(t.label) + '</span>' +
-          '<span class="v">' + t.ready + ' جاهز من ' + t.total + '</span></div>' +
+          '<span class="v">' + t.ready + ' تمام من ' + t.total + '</span></div>' +
           '<div class="tr"><i class="ok" style="width:' + pct + '%"></i></div></div>';
       }).join('') + '</div></div>';
       out += '<div class="v5-sec">اللي جاي<span class="ln"></span></div>';
@@ -636,7 +636,7 @@
         '<button class="v5-row" data-go="post:' + esc(x.item_id) + '"><span class="main">' +
         '<span class="t">' + esc(x.title) + '</span><span class="s">' + esc(U.fmtDay(x.publish_date)) + ' · ' +
         esc(root.V5.POST_TYPES[x.item_type] || '') + '</span>' +
-        (U.cardReady(x) ? '<span class="v5-pill ok">جاهز</span>' : '<span class="v5-pill warn">ناقص</span>') + '</span></button>').join('') + '</div>';
+        (U.cardReady(x) ? '<span class="v5-pill ok">تمام</span>' : '<span class="v5-pill warn">ناقص</span>') + '</span></button>').join('') + '</div>';
       out += srcNote('v_post_cards', 'publish_date, item_type, design_status, content_status, title, client_id');
       return out;
     }
@@ -1119,7 +1119,7 @@
         'والنسخ مقفول لحد ما التصميم يتعمل.</div></div>';
     }
     {
-      const st = card.design_status === 'ready' ? '<span class="v5-pill ok">جاهز</span>'
+      const st = card.design_status === 'ready' ? '<span class="v5-pill ok">تمام</span>'
         : card.design_status ? '<span class="v5-pill warn">' + esc(card.design_status) + '</span>'
         : '<span class="v5-pill grey">مسودة</span>';
       out += '<div class="v5-card"><div class="v5-sec" style="margin:0 0 9px">التصميم<span class="ln"></span>' + st + '</div>' +

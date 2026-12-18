@@ -194,7 +194,7 @@ const DELIV = [
   { k:'draft',    l:'مسودة',  c:'#8fa3bc', hex:0x8fa3bc },
   { k:'review',   l:'مراجعة', c:'#7b6cf6', hex:0x7b6cf6 },
   { k:'approved', l:'معتمد',  c:'#2fbf71', hex:0x2fbf71 },
-  { k:'ready',    l:'جاهز',   c:'#2fbf71', hex:0x2fbf71 },   /* what the bridge writes today */
+  { k:'ready',    l:'تمام',   c:'#2fbf71', hex:0x2fbf71 },   /* what the bridge writes today */
   { k:'rejected', l:'مرفوض',  c:'#ff6b6b', hex:0xff6b6b },   /* he rejected it: never sendable */
   { k:'sent',     l:'اتبعت',  c:'#e6b64c', hex:0xe6b64c }
 ];
@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0745-v6cast219';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0800-v6cast220';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5858,7 +5858,7 @@ function viewReports(){
     return { a:a, cp:a.contentPlan, c:c, done:done, n:all.length, gaps:gaps, reps:rl };
   });
   let h = '<div class="dv-top"><b>' + items + ' بند في بلانات الشهر</b><span>· ' + landed + ' اتسلّم · ' +
-    reps + ' تقرير' + (reps ? ' (' + repsOk + ' جاهز)' : '') + '</span></div>';
+    reps + ' تقرير' + (reps ? ' (' + repsOk + ' تمام)' : '') + '</span></div>';
   cards.forEach(function(r){
     h += '<div class="card" data-act="rep-open" data-id="' + esc(r.a.id) + '"><div class="hd"><b>' + esc(r.a.name) + '</b>' +
       '<i>' + (r.cp && r.cp.month ? esc(arMonth(r.cp.month)) : 'مفيش بلان') + '</i></div>' +
@@ -5870,7 +5870,7 @@ function viewReports(){
       (r.gaps.length ? '<div class="rp-line">' + r.gaps.map(function(g){ return '<span class="gap">' + esc(g) + '</span>'; }).join('') + '</div>' : '') +
       r.reps.map(function(x){
         return '<div class="rp-rep"><span>' + esc(x.t) + '</span>' +
-          '<span class="st' + (x.ok ? ' ok' : '') + '">' + (x.ok ? 'جاهز' : 'لسه') + '</span></div>';
+          '<span class="st' + (x.ok ? ' ok' : '') + '">' + (x.ok ? 'تمام' : 'لسه') + '</span></div>';
       }).join('') +
       '</div>';
   });
@@ -7154,13 +7154,13 @@ function viewDeliv(){
   const unfinishedCount = build.incomplete;
   const onScreen = build.total;
   let h = '<div class="dv-top"><b>' + onScreen + ' في الشاشة</b>' +
-    '<span>· ' + finishedCount + ' جاهز · ' + unfinishedCount + ' لسه مش جاهزين</span></div>';
+    '<span>· ' + finishedCount + ' تمام · ' + unfinishedCount + ' لسه مش تمام</span></div>';
   h += '<div class="dv-search"><input id="dv-q" value="' + esc(dvQ) + '" placeholder="دوّر: اسم عميل، «بوست 3»، PDF…" autocomplete="off"></div>';
   h += '<div class="dv-search-note">البحث بيدوّر في اسم العميل، ورقم العنصر وعنوانه، وعنوان الجزء وملاحظته واسم الملف. مش بيدوّر جوه نص الكابشن — الكابشن ملف في التخزين ومش مفهرس.</div>';
   h += '<div class="dv-chips">' + ['', 'image', 'video', 'text', 'pdf'].map(k =>
     '<button class="dv-chip' + (dvKind === k ? ' on' : '') + '" data-act="dv-kind" data-id="' + k + '">' +
     (k ? DV_KIND_LABEL[k] : 'الكل') + '<i>' + (k === '' ? build.total : build.kinds[k]) + '</i></button>').join('') +
-    '<button class="dv-chip' + (dvState === 'ready' ? ' on' : '') + '" data-act="dv-state" data-id="ready">جاهز<i>' + finishedCount + '</i></button>' +
+    '<button class="dv-chip' + (dvState === 'ready' ? ' on' : '') + '" data-act="dv-state" data-id="ready">تمام<i>' + finishedCount + '</i></button>' +
     '<button class="dv-chip' + (dvState === 'incomplete' ? ' on' : '') + '" data-act="dv-state" data-id="incomplete">ناقص<i>' + unfinishedCount + '</i></button></div>';
   h += '<div class="dv-chips">' +
     '<button class="dv-chip' + (acc ? '' : ' on') + '" data-act="dv-acc" data-id="">كل العملاء<i>' + build.total + '</i></button>' +
@@ -7174,7 +7174,7 @@ function viewDeliv(){
     const kindMax = dvKind ? 0 : Math.max(build.kinds.image, build.kinds.video, build.kinds.text, build.kinds.pdf);
     const bad = [];
     if (kindMax > build.total) bad.push('نوع ' + kindMax + ' > الكل ' + build.total);
-    if (build.ready + build.incomplete !== build.inScope) bad.push('جاهز ' + build.ready + ' + ناقص ' + build.incomplete + ' ≠ ' + build.inScope);
+    if (build.ready + build.incomplete !== build.inScope) bad.push('تمام ' + build.ready + ' + ناقص ' + build.incomplete + ' ≠ ' + build.inScope);
     if (bad.length){
       console.error('[dv] count mismatch', bad);
       h = '<div class="dv-bad">عدّادات مش متطابقة — ' + esc(bad.join(' · ')) + '</div>' + h;
@@ -13426,7 +13426,7 @@ function leadSheetPaint(l, body){
     const gen = prepared || leadWaCompose(l);
     const num = waStateFor(l && l.phone);
     const link = (gen && num.ok) ? waLinkFor(l.phone, gen) : '';
-    let h = '<div class="ls-sec"><label>' + (prepared ? 'الرسالة المجهزة على الليد' : 'رسالة جاهزة من بيانات الليد') + '</label>' +
+    let h = '<div class="ls-sec"><label>' + (prepared ? 'الرسالة المجهزة على الليد' : 'رسالة مظبوطة من بيانات الليد') + '</label>' +
       '<div class="ls-msg" id="ls-gen">' + esc(gen) + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
       '<button class="btn" data-lmscopy="1">انسخ الرسالة</button>' +
@@ -13436,7 +13436,7 @@ function leadSheetPaint(l, body){
     const mrows = Array.isArray(LS.msgs) ? LS.msgs : [];
     let mh;
     if (LS.msgs === null) mh = '<div class="ls-empty">بجيب الرسايل…</div>';
-    else if (!mrows.length) mh = '<div class="ls-empty">مفيش رسايل متبادلة متسجلة على الليد ده لسه — الرسالة اللي فوق جاهزة تبعتها من واتساب.</div>';
+    else if (!mrows.length) mh = '<div class="ls-empty">مفيش رسايل متبادلة متسجلة على الليد ده لسه — الرسالة اللي فوق مظبوطة تبعتها من واتساب.</div>';
     else mh = mrows.map(leadMsgLine).join('');
     h += '<div class="ls-sec"><label>رسايل متبادلة</label><div id="ls-msgs">' + mh + '</div></div>';
     body.innerHTML = h;
@@ -13847,7 +13847,7 @@ function waqRender(){
     const can = num.ok && !!text;
     const href = can ? waLinkFor(l.phone, text) : '';
     const note = can ? '' : '<div style="font-size:12px;opacity:.8;margin-top:8px">' +
-      esc(num.ok ? 'مفيش رسالة جاهزة على الليد ده' : num.why) + '</div>';
+      esc(num.ok ? 'مفيش رسالة مظبوطة على الليد ده' : num.why) + '</div>';
     h += '<div style="border:1px solid #2b4260;border-radius:12px;padding:14px">' +
       '<div style="font-size:12px;opacity:.7;margin-bottom:6px">' + (WAQ.i + 1) + ' من ' +
         (WAQ.more ? (WAQ.rows.length + '+') : WAQ.rows.length) +
@@ -14681,7 +14681,7 @@ async function openChatFile(id, download, cardEl, btn){
     if (download){ const a = document.createElement('a'); a.href = url; a.download = hit.m.fileName || ''; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove(); }
     else {
       setFileUrl(cardEl, url);
-      if (!window.open(url, '_blank', 'noopener')) toast(cardEl ? 'الملف جاهز — اضغط «افتح في تاب» تحت الملف' : 'المتصفح منع التاب');
+      if (!window.open(url, '_blank', 'noopener')) toast(cardEl ? 'الملف مظبوط — اضغط «افتح في تاب» تحت الملف' : 'المتصفح منع التاب');
     }
   } catch(e){ toast('مش قادر أفتح الملف'); }
 }
@@ -14874,7 +14874,7 @@ async function shareChatFile(id){
     vpPoll = setInterval(() => {
       if (!$('#cv-voice').classList.contains('open')){ clearInterval(vpPoll); return; }
       const n = arVoices().all.length;
-      if (n !== seen){ seen = n; panel(); if (n) toast('لقيت صوت عربي على الجهاز — جاهز'); }
+      if (n !== seen){ seen = n; panel(); if (n) toast('لقيت صوت عربي على الجهاز — تمام'); }
     }, 2500);
   }
   function onPanel(e){
@@ -15403,7 +15403,7 @@ async function shareChatFile(id){
      Every ten minutes while the app is open (and right after sign-in, and when he comes back to it) it re-reads the
      post view and raises ONE notification per kind of trouble, not one per post. The same set is not raised twice;
      a late set is repeated after six hours if it is still there. */
-  const AL = { late: ['فات ميعاد الاعتماد', 'بوست'], risk: ['في خطر يتأخر', 'لسه ناقص'], due: ['ميعاد الاعتماد قرب', 'مستني اعتمادك'], unsent: ['اتعتمد ولسه ماراح للعميل', ''], unseen: ['جاهز ومحدش شافه', ''] };
+  const AL = { late: ['فات ميعاد الاعتماد', 'بوست'], risk: ['في خطر يتأخر', 'لسه ناقص'], due: ['ميعاد الاعتماد قرب', 'مستني اعتمادك'], unsent: ['اتعتمد ولسه ماراح للعميل', ''], unseen: ['تمام ومحدش شافه', ''] };
   let alertMem = {}; try { alertMem = JSON.parse(localStorage.getItem('mj_alert_mem') || '{}') || {}; } catch(e){ alertMem = {}; }
   async function watch(){
     try {
@@ -15856,7 +15856,7 @@ async function shareChatFile(id){
      what reads as one idea is the same defect the library had. They are different sets (this one is due
      soon and still missing pieces, that one is already past its date), so the fix is the word, not the
      number: this one no longer says «تتأخر» at all. */
-  const al = alerts(), ALB = { risk: 'ناقصة وميعادها قرب', due: 'ميعاد اعتمادها قرب', unsent: 'اتعتمدت ولسه ماراحتش للعميل', unseen: 'جاهزة ومشفتهاش' };
+  const al = alerts(), ALB = { risk: 'ناقصة وميعادها قرب', due: 'ميعاد اعتمادها قرب', unsent: 'اتعتمدت ولسه ماراحتش للعميل', unseen: 'تمام ومشفتهاش' };
     const act = Object.keys(ALB).filter(k => al[k].length);
     const strip = $p('#pc-alerts');
     if (strip) strip.innerHTML = (act.length ? '<div class="pc-al-h">محتاجة منك حاجة</div>' + act.map(k => '<button class="pc-al ' + k + '" data-act="pc-only" data-kind="' + k + '">' + ALB[k] + '<i>' + al[k].length + '</i></button>').join('') : '') +
