@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0445-v6cast258';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0515-v6cast259';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5739,7 +5739,7 @@ const MENU = [
     /* three rows that all sounded like «permissions». Each one now says what it does in the first words:
        who is on the team, what is waiting for a decision, and who can see what. */
     { k:'team',     l:'الموظفين',   s:'الفريق ومكاتبهم · ضيف موظف جديد',           go:'section', ic:'☰', n:'team' },
-    { k:'perms',    l:'طلبات الفريق', s:'موافقات مستنية قرارك',                     go:'section', ic:'⚑', n:'perms' },
+    { k:'perms',    l:'الصلاحيات',  s:'مين يوافق على إيه',                          go:'section', ic:'⚑', n:'perms' },
     { k:'caps',     l:'صلاحيات الحسابات', s:'مين يشوف إيه: أكونت · دور · مفاتيح',   go:'page',    ic:'⚿', cap:'team' },
     { k:'staffrep', l:'الحضور والتقارير', s:'بصمة الفريق · ساعات الشغل · شغل الأجنتس', go:'page', ic:'⏱', cap:'attendance' },
     { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧' },
@@ -5799,13 +5799,18 @@ let LEADS_COUNT_ASKED = false;
 function leadsCountLazy(){
   if (LEADS_COUNT_ASKED) return;
   LEADS_COUNT_ASKED = true;
+  /* THE BADGE AND THE SCREEN COUNT THE SAME ROWS. This used to be `select count(*) from leads`, which counts every
+     row in the table — 4196 — while the screen shows the rows the list actually serves, 4163, and the 33 the list
+     leaves out made the two numbers disagree on two screens he looks at side by side. The count now comes from the
+     same function the list calls, with a page of one: one number, one source. */
   try {
-    SB.from('leads').select('id', { count: 'exact', head: true }).then(function(r){
-      if (r && !r.error && typeof r.count === 'number'){
-        SERVER_COUNTS.leads = r.count;
+    SB.rpc('leads_boot_slim', leadsBootArgs({ p_limit: 1 })).then(function(r){
+      const payload = (r && r.data) || {};
+      if (r && !r.error && typeof payload.total_count === 'number'){
+        SERVER_COUNTS.leads = payload.total_count;
         try { if (menuIsOpen('#drawer')) renderDrawer(); } catch(e){}
         try { leadsRender(); } catch(e){}
-      }
+      } else { LEADS_COUNT_ASKED = false; }
     }, function(){ LEADS_COUNT_ASKED = false; });
   } catch(e){ LEADS_COUNT_ASKED = false; }
 }
@@ -13169,9 +13174,11 @@ function leadCardHTML(l){
      a flag was never written. A refused number says why in the button itself: he is on a phone, and a tooltip he
      can never hover is not an answer. */
   const wlink = wnum.ok ? waLinkFor(l.phone, leadWaText(l) || leadWaComposeFor(l)) : '';
+  /* a WhatsApp button is drawn only when it can actually open a chat; the reason it cannot lives in the lead's
+     details, not on the card as a dead button */
   const wa = wlink
-    ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">واتساب</a>'
-    : '<span class="ld2-b wa off" title="' + esc(wnum.why) + '">واتساب · ' + esc(wnum.why) + '</span>';
+    ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener"><i>✆</i>واتساب</a>'
+    : '';
   const selOn = !!(leadsState.sel && leadsState.sel[l.id]);
   return '<div class="ld-card ld2-card' + (selOn ? ' sel' : '') + '" data-lead="' + esc(l.id) + '">' +
     '<div class="ld2-top">' +
@@ -13194,12 +13201,27 @@ function leadCardHTML(l){
         '<i>' + (holder ? 'مخصص لـ: ' + esc(holder) : 'مش مخصص لحد') + '</i></div>' +
       (pri ? '<span class="ld2-prib' + (pri === 'A' ? ' a' : '') + '">' + esc(pri) + '</span>' : '') +
       leadStateChip(l) + '</div>' +
-    '<div class="ld2-acts">' +
-      (tel ? '<a class="ld2-b" href="tel:' + esc(tel) + '">اتصال</a>' : '<span class="ld2-b off">اتصال</span>') +
-      wa +
+    '<div class="ld2-acts">' + leadChannels(l, wa) +
       '<button class="ld2-chev" data-ld2x="' + esc(l.id) + '" aria-label="تفاصيل">‹</button>' +
     '</div>' +
     '</div>';
+}
+/* ===== A CHANNEL IS A BUTTON IN ITS OWN COLOUR =====
+   The card carried «اتصال» and «واتساب» as thin grey outlines, so a lead with a Facebook page looked exactly like
+   one without. Each channel now has its own button: Facebook blue, WhatsApp green, Instagram's gradient, and the
+   call button in the agency's gold. A channel with no address is not drawn at all — an empty button is a promise
+   the row cannot keep. */
+function leadChannels(l, waHTML){
+  const tel = String((l && l.phone) || '').replace(/[^0-9+]/g, '');
+  const fb = String((l && (l.facebook_url || l.page_url)) || '').trim();
+  const ig = String((l && l.instagram_url) || '').trim();
+  const safe = function(u){ try { const x = new URL(u, location.href); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch(e){ return ''; } };
+  let h = '';
+  if (fb){ const u = safe(fb); if (u) h += '<a class="ld2-b ch-fb" href="' + esc(u) + '" target="_blank" rel="noopener"><i>f</i>فيسبوك</a>'; }
+  h += waHTML || '';
+  if (ig){ const u = safe(ig); if (u) h += '<a class="ld2-b ch-ig" href="' + esc(u) + '" target="_blank" rel="noopener"><i>◎</i>إنستجرام</a>'; }
+  if (tel) h += '<a class="ld2-b ch-tel" href="tel:' + esc(tel) + '"><i>✆</i>اتصال</a>';
+  return h;
 }
 /* everything the card used to carry, in one block the lead's own details tab shows */
 function leadActionsHTML(l){
@@ -13950,7 +13972,7 @@ function leadSheetRender(){
     const wnum = waStateFor(l.phone);
     const wlink = wnum.ok ? waLinkFor(l.phone, leadWaText(l) || leadWaComposeFor(l)) : '';
     acts.innerHTML =
-      (tel ? '<a class="ld2-b" href="tel:' + esc(tel) + '">اتصال</a>' : '<span class="ld2-b off">اتصال</span>') +
+      leadChannels(l, '') +
       (wlink ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">WhatsApp</a>'
              : '<span class="ld2-b wa off">WhatsApp</span>') +
       '<button class="ld2-b" data-lsmsg="1">الرسايل</button>';

@@ -1074,3 +1074,13 @@ body.sheet-open #sheet-back{display:block}
 
 /* the scroll starts on the thing the thumb is on, not only in the gaps between cards */
 #bottomnav .nav, button, .card, .mrow, .ld-card, .pc-card, a[href] { touch-action: pan-y; }
+
+/* ===== THE CHANNEL BUTTONS ===== */
+.ld2-acts{gap:6px}
+.ld2-b{min-height:40px;border-radius:12px;font-size:12.5px;font-weight:700;border:0;padding:0 12px}
+.ld2-b i{font-style:normal;font-weight:800;font-size:13px;line-height:1}
+.ld2-b.ch-fb{background:#1877F2;color:#fff}
+.ld2-b.ch-wa,.ld2-b.wa{background:#25D366;color:#06251a;border:0}
+.ld2-b.ch-ig{background:linear-gradient(45deg,#f9ce34,#ee2a7b 55%,#6228d7);color:#fff}
+.ld2-b.ch-tel{background:linear-gradient(150deg,#e6b64c,#b98c2c);color:#1a1204}
+.ld2-b.off{opacity:.4}

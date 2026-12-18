@@ -64,14 +64,43 @@
     } catch (e) {}
     return null;
   }
+  /* ===== THE PROFILE LIST IS NOT READY WHEN THE FIRST SESSION OPENS =====
+     This script runs on load; the app's profile list arrives after the session does. The first attempt therefore
+     resolved nothing and wrote employee_id = null — which is exactly the twelve rows in the table. It now waits
+     for the list (up to six seconds) and patches the row it just opened, so the id lands on the session that is
+     already running rather than only on the next one. */
+  function employeeIdSoon(authId, rowId) {
+    var tries = 0;
+    var tick = function () {
+      var eid = employeeIdOf(authId);
+      if (eid){
+        if (rowId) { try { rest('attendance?id=eq.' + rowId, { method: 'PATCH', body: { employee_id: eid } }); } catch (e) {} }
+        return;
+      }
+      if (++tries > 12) return;
+      setTimeout(tick, 500);
+    };
+    tick();
+  }
 
   function openNew() {
     var s = sess(); if (!s || !s.user) return Promise.resolve();
-    return rest('attendance', { method: 'POST', body: [{
+    var body = [{
       user_id: s.user.id, employee_id: employeeIdOf(s.user.id),
       created_at: nowIso(), last_seen_at: nowIso(),
       device: (navigator.userAgent || '').slice(0, 120)
-    }] });
+    }];
+    /* the id is filled in as soon as the profile list is readable, on the row this call just created */
+    var p = rest('attendance', { method: 'POST', body: body });
+    try {
+      if (!body[0].employee_id){
+        p.then(function (r) {
+          var row = Array.isArray(r) ? r[0] : (r && r[0]) || null;
+          if (row && row.id) employeeIdSoon(s.user.id, row.id);
+        }, function () {});
+      }
+    } catch (e) {}
+    return p;
   }
 
   function beat() {
