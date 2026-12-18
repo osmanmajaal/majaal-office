@@ -1720,7 +1720,7 @@
             (s.sub ? '<span class="sub">' + esc(s.sub) + '</span>' : '') + '</button>').join('') +
           '</div>' +
         '</div>' +
-        '<div class="v5-nav">' + SEATS.map(s => {
+        '<div class="v5-nav" id="v5-nav">' + SEATS.map(s => {
           const on = route === s.k || (s.k === 'depts' && route.indexOf('dept:') === 0) ||
             (s.k === 'reports' && (route.indexOf('report:') === 0 || route.indexOf('post:') === 0)) ||
             (s.k === 'deliv' && route === 'late');

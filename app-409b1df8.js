@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast356';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast358';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -13010,6 +13010,37 @@ function senderNameOf(m, p){
     return '';
   } catch(e){ return (p && p.name) || ''; }
 }
+/* ===== ✓✓ WITHOUT READING ANYBODY'S ROWS =====
+   A tick that says «read» needs one fact: how many people other than the sender have a read row for that message.
+   The client cannot count that from message_reads (it may only see its own rows, and that is the privacy rule), so
+   the count comes from one SECURITY DEFINER function that returns a number per message and nothing else. No rows, no
+   names, no timestamps of other people. With no function in place the bubble keeps its single tick — it never claims
+   a read it cannot prove. */
+let __readState = {};       /* threadId -> { messageId: count } */
+let __readStateAt = 0;
+async function readStateLoad(threadId){
+  try {
+    if (!threadId || !SB || typeof SB.rpc !== 'function') return;
+    const r = await SB.rpc('thread_read_state', { p_thread: String(threadId) });
+    if (!r || r.error || !Array.isArray(r.data)) return;
+    const m = {};
+    r.data.forEach(function(row){
+      const id = String((row && (row.message_id || row.id)) || '');
+      const n = Number((row && (row.readers || row.read_count || row.n)) || 0);
+      if (id) m[id] = n;
+    });
+    __readState[String(threadId)] = m;
+    __readStateAt = Date.now();
+  } catch(e){}
+}
+function readCountOf(m){
+  try {
+    if (!m) return 0;
+    const key = String(m.threadId || '');
+    const map = __readState[key] || __readState[Object.keys(__readState)[0]] || {};
+    return Number(map[String(m.id)] || 0);
+  } catch(e){ return 0; }
+}
 function convoThreadHTML(p){
   const list = convoList(p);
   /* a request in a brand-new thread still has to show that it is being worked on */
@@ -13077,7 +13108,8 @@ function convoThreadHTML(p){
        engine; until now it was stored and the message read like any other. It now carries a visible mark so
        nobody takes it as the final word. */
     const needsWork = !!(m && m.data && (m.data.needs_work === true || m.data.needs_work === 'true'));
-    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + '" data-msg="' + esc(m.id) + '">' +
+    const _read = mine ? readCountOf(m) : 0;
+    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + (_read > 0 ? ' is-read' : '') + '" data-msg="' + esc(m.id) + '">' +
       (mine ? '' : '<span class="who">' + esc(nm || 'مرسل غير معروف') + '</span>') +
       (needsWork ? '<div class="cv-nw">محتاج مراجعة — الرد مش نهائي</div>' : '') +
       (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner + uploadHTML(m) + work +
@@ -17018,6 +17050,10 @@ function openConvo(personId){
      set — and the read was never written, with nothing on screen to say so. Opening a thread IS the fact; it is
      recorded first, then the screen is built. */
   try { const _pp = P(personId); if (_pp) markRead(convoList(_pp)); } catch(e){}
+  try {
+    const _tid = (function(){ const t = threadWithPerson(personId); return t ? String(t.id) : ''; })();
+    if (_tid){ readStateLoad(_tid).then(function(){ try { if (typeof convoRender === 'function') convoRender(); } catch(e){} }); }
+  } catch(e){}
   if (!cvWS) cvWS = homeWS();   /* '' when the office workspace is not set: the screen says so */
   layerOpen($('#convo'), 'convo');
   try { vvSync(); } catch(e){}

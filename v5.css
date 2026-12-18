@@ -572,3 +572,11 @@ body.convo-open .v5-nav{display:none}
 /* the app's own back bar sat on top of the conversation header («محادثة» over the employee's name) and its chips
    showed clipped above it. A full-screen conversation carries its own way back (#cv-close). */
 body.convo-open #backbar{display:none}
+
+/* ===== THE WHOLE TAB IS THE TAP TARGET =====
+   The label under the icon did not open the screen — only the icon did. The children are now transparent to the
+   pointer, so every pixel of the tab (icon, word, the gap between them) delivers the tap to the BUTTON itself, which
+   is the element that carries data-go. 44 px minimum, and no 300 ms delay on a phone. */
+.v5-nav button{min-height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.v5-nav button > span{pointer-events:none}
+.v5-nav button .ic{pointer-events:none}

@@ -1288,6 +1288,8 @@ body.pv-on .topbar, body.pv-on #top { top: 44px; }
 /* the tick: sent is one, read is not available to the sender from this screen, so it is never drawn as two */
 #convo.mode-human .cv-msg.me::after{content:"✓";position:absolute;bottom:3px;inset-inline-end:6px;font-size:10px;
   color:rgba(233,237,239,.65)}
+/* a proven read: the second tick only appears when the server counted somebody else's read row */
+#convo.mode-human .cv-msg.me.is-read::after{content:"✓✓";color:#53bdeb}
 #convo.mode-human .cv-msg.me{padding-bottom:14px}
 
 /* the work-type strip is the AI room's, not the messenger's: a colleague is not asked for «تصميم · ريل · تقرير» */
