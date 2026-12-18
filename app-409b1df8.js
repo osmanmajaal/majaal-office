@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2000-v6cast333';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2030-v6cast334';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -9117,7 +9117,23 @@ async function refreshProfiles(){
 }
 
 const ROLE_LBL = { owner:'المالك', super:'سوبر أدمن', manager:'مدير', sales:'مبيعات', staff:'موظف' };
-function myPersonId(){ const u = ME(); return u ? (u.personId || '') : ''; }
+function myPersonId(){
+  const u = ME();
+  if (!u) return '';
+  if (u.personId) return String(u.personId);
+  /* ===== A MISSING LINK NARROWED EVERY READ TO «MY OWN SENDS» =====
+     `profiles.employee_id` is the normal link. When it is empty on an account, this returned '', the message scope
+     became `sender_id = me OR person_id is null`, and that account's conversations looked empty while the thread had
+     everything in it. The roster carries the auth user on the employee row, so the link is taken from there. */
+  try {
+    const uid = String(u.id || '');
+    if (uid){
+      const row = (DB.people || []).find(function(x){ return x && String(x._userId || x.user_id || x.userId || '') === uid; });
+      if (row && row.id) return String(row.id);
+    }
+  } catch(e){}
+  return '';
+}
 /* ---------- a person's name comes from the row, never from the page ----------
    Two strings used to carry «محمد» hardcoded: the voice preview greeted whoever tapped it by the owner's
    name, and the approval line told an employee they were waiting on «محمد». Both now read the row.
@@ -12731,11 +12747,39 @@ try {
   document.addEventListener('keydown', askOnce, { once: true });
 } catch(e){}
 
+/* ===== «حدّث الحضور» =====
+   He asks «مين أونلاين» more often than the thirty-second tick, and waiting on it reads as a broken answer. One quiet
+   line with the age of the last read, and a press that asks again. It reports the truth either way: the age it shows
+   is the age of the last successful read, not of the last press. */
+function presenceAgeText(){
+  try {
+    if (!__presenceReadAt) return 'لسه ماقرأتش';
+    const sec = Math.max(0, Math.round((Date.now() - __presenceReadAt) / 1000));
+    if (sec < 60) return 'آخر تحديث قبل ' + arDigits(sec) + ' ثانية';
+    const min = Math.round(sec / 60);
+    return 'آخر تحديث قبل ' + arDigits(min) + ' دقيقة';
+  } catch(e){ return ''; }
+}
+function presenceBarHTML(){
+  return '<button class="v5-presbar" data-presrefresh="1"><b>حدّث الحضور</b><i id="v5-presage">' + esc(presenceAgeText()) + '</i></button>';
+}
+try { window.__presenceBar = presenceBarHTML; } catch(e){}
+window.__presenceRefresh = async function(){
+  try { await presencePull(); } catch(e){}
+  try { applyPresence(); } catch(e){}
+  try { const el = document.getElementById('v5-presage'); if (el) el.textContent = presenceAgeText(); } catch(e){}
+  try { if (window.__V5) window.__V5.refresh(); } catch(e){}
+  return presenceAgeText();
+};
+setInterval(function(){ try { const el = document.getElementById('v5-presage'); if (el) el.textContent = presenceAgeText(); } catch(e){} }, 10000);
+
 /* ===== «شغّلها» =====
    One tap asks the browser for permission and registers the subscription. The screen is redrawn from the answer, so
    the line either disappears (it worked) or says that the phone's own settings are the thing standing in the way. */
 document.addEventListener('click', async function(e){
   try {
+    const pr = e.target && e.target.closest ? e.target.closest('[data-presrefresh]') : null;
+    if (pr){ e.preventDefault(); pr.disabled = true; try { await window.__presenceRefresh(); } catch(err){} pr.disabled = false; return; }
     const how = e.target && e.target.closest ? e.target.closest('[data-notif-how]') : null;
     if (how){ e.preventDefault(); if (window.__notifHowSheet) window.__notifHowSheet(); return; }
     const retry = e.target && e.target.closest ? e.target.closest('[data-notif-retry]') : null;

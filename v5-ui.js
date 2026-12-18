@@ -594,6 +594,11 @@
     el.classList.add('open');
   }
   try { window.__notifHowSheet = notifHowSheet; } catch(e){}
+  /* the quiet line under the conversations: who is here, how fresh the answer is, and one press to ask again */
+  function presenceBar(){
+    try { if (typeof window.__presenceBar === 'function') return window.__presenceBar(); } catch(e){}
+    return '';
+  }
   function scrChats(c, h) {
     const ch = h.chats;
     /* THE THIRD BOX, ALWAYS THERE. He asked for a box in the same row as the other two, not a section
@@ -605,7 +610,7 @@
        made of instead of leaving him to guess why it is bigger than the real staff list under it. */
     const humansN = ch.rows.filter(r => String(r.kind || '') === 'human').length;
     const officeN = ch.total - humansN;
-    let out = pushBanner() + '<div class="v5-kpis">' +
+    let out = pushBanner() + presenceBar() + '<div class="v5-kpis">' +
       /* two numbers, each with its own name: «24 · حقيقي 6 · مكتب 18» read as one confused total, and he asked
          for the real people and the AI employees to be separate everywhere they are counted */
       kpi('الفريق', humansN, humansN ? 'ناس حقيقيين' : 'مفيش حد') +
