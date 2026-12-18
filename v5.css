@@ -326,3 +326,7 @@ body.v5-on #bottomnav{display:none}
 .v5-row2>.v5-dl:active{background:rgba(255,255,255,.14)}
 /* the divider lives between rows, so it has to follow them into their wrapper */
 .v5-row2+.v5-row2>.v5-row{border-top:1px solid rgba(255,255,255,.09)}
+
+/* the state chips wrap onto a second line instead of being clipped: «لسه بي» was a chip cut in half */
+.v5-sec{overflow:visible}
+.v5-sec .v5-pill{flex:0 0 auto;white-space:nowrap}

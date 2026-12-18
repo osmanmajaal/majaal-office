@@ -126,6 +126,11 @@
   const LB_LABEL = { changes:'مطلوب تعديل', waiting:'مستني رأيك', rejected:'مرفوض', approved:'اتعتمد', wip:'لسه بيتعمل' };
   const LB_CLASS = { changes:'gold', waiting:'purple', rejected:'red', approved:'green', wip:'blue' };
   const LB_ORDER = ['waiting','changes','rejected','approved','wip'];
+  /* WHICH CLIENT, THEN WHAT WAS DONE. The library opened on one flat list of every piece for every brand, so the
+     question he actually asks — «إيه اللي عملناه لمجال؟» — had to be answered by scrolling past Zahra and Dream.
+     The data was already per client (`lbAll().per`); only the screen flattened it. Now it opens on the clients,
+     and a client opens on his own work. */
+  let lbClient = '';
   function scrLibrary(c, h) {
     let data = null;
     try { data = (typeof root.__lbAll === 'function') ? root.__lbAll() : null; } catch (e) { data = null; }
@@ -142,12 +147,39 @@
        of that same array (every row has exactly one bucket, and a row with no state gets its own bucket). The
        drawer version carried three different totals on one screen: 72 in the head, 42 on «الكل», and 61 if you
        added the state chips. That cannot happen here by construction. */
+    /* the client grid: one tile per brand, with what is inside it */
+    if (!lbClient){
+      const tiles = (data.per || []).map(function (x){
+        const first = (x.entries || [])[0];
+        const a = first && first.a;
+        const list = x.entries || [];
+        const waiting = list.filter(function(e){ return e.state === 'waiting' || e.state === 'changes'; }).length;
+        return { id: (a && a.id) || '', name: (a && a.name) || 'بدون اسم', n: list.length, waiting: waiting };
+      }).filter(function(t){ return t.id; });
+      if (!tiles.length){
+        return '<div class="v5-big-empty"><div class="ic">▤</div><div class="t">المكتبة فاضية</div>' +
+          '<div class="s">مفيش حاجة اتسلّمت لبراند لسه. أول ما يتسلّم شغل، بيدخل هنا.</div></div>';
+      }
+      let g = '<div class="v5-sec">العملاء<span class="ln"></span><span class="n">' + num(tiles.length) + '</span></div>';
+      g += '<div class="v5-rows">' + tiles.map(function(t){
+        return '<button class="v5-row" data-lbclient="' + esc(t.id) + '"><span class="main">' +
+          '<span class="t">' + esc(t.name) + '</span>' +
+          '<span class="s">' + num(t.n) + ' شغل' + (t.waiting ? ' · ' + num(t.waiting) + ' مستني كلمتك' : '') + '</span>' +
+          '</span><span class="arw" aria-hidden="true"></span></button>';
+      }).join('') + '</div>';
+      return g;
+    }
+    const mine = all.filter(function(e){ return e.a && e.a.id === lbClient; });
+    all.length = 0; Array.prototype.push.apply(all, mine);
+    const whoName = (mine[0] && mine[0].a && mine[0].a.name) || '';
     const n = k => all.filter(function (e) { return (e.state || '') === k; }).length;
     const brands = {};
     all.forEach(function (e) { const nm = (e.a && e.a.name) || ''; if (nm) brands[nm] = 1; });
     const brandN = Object.keys(brands).length;
+    const backBar = '<button class="v5-back" data-lbclient="" style="margin:2px 0 8px">› كل العملاء</button>' +
+      (whoName ? '<div class="v5-sec">' + esc(whoName) + '<span class="ln"></span><span class="n">' + num(all.length) + ' شغل</span></div>' : '');
     const noState = all.filter(function (e) { return !e.state; }).length;
-    let out = '<div class="v5-kpis">' +
+    let out = backBar + '<div class="v5-kpis">' +
       kpi('في المكتبة', all.length, brandN + ' براند') +
       kpi('اتعمد', n('approved'), 'قراره اتاخد') +
       kpi('مستني كلمتك', n('waiting'), 'محتاج رأيك') +
@@ -1478,6 +1510,8 @@
       if (seg) { capPick = seg.getAttribute('data-cap'); capTouched = true; render(); return; }
       const ps = ev.target.closest('[data-person]');
       if (ps) { openPerson(ps.getAttribute('data-person')); return; }
+      const lbc = ev.target.closest('[data-lbclient]');
+      if (lbc){ lbClient = lbc.getAttribute('data-lbclient') || ''; try { render(); } catch(e){} return; }
       const dl = ev.target.closest('[data-v5dl]');
       if (dl) { v5Download(dl.getAttribute('data-v5dl'), dl); return; }
       const sd = ev.target.closest('[data-send]');
