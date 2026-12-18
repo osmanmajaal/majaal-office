@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast351';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast352';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -16631,6 +16631,31 @@ function restoreVideos(th, vids){
     });
   } catch(e){}
 }
+/* ===== THE KEYBOARD IS THE THING THAT BREAKS CHATS ON A PHONE =====
+   `100vh` includes the area the keyboard covers, so the composer ends up under it and the last message is pushed out
+   of sight. The visual viewport is what is actually visible: its height goes into `--vvh`, the conversation layer
+   takes that height, and the thread is scrolled to its newest message whenever the box gains focus or the viewport
+   changes. Nothing here reads a pixel ratio or guesses a keyboard height. */
+function vvSync(){
+  try {
+    const vv = window.visualViewport;
+    const h = vv ? Math.round(vv.height) : window.innerHeight;
+    document.documentElement.style.setProperty('--vvh', h + 'px');
+    const el = document.getElementById('convo');
+    if (el && el.classList.contains('open')) threadBottom(document.getElementById('cv-thread'));
+  } catch(e){}
+}
+try {
+  if (window.visualViewport){
+    window.visualViewport.addEventListener('resize', vvSync);
+    window.visualViewport.addEventListener('scroll', vvSync);
+  }
+  window.addEventListener('resize', vvSync);
+  window.addEventListener('orientationchange', function(){ setTimeout(vvSync, 120); });
+  document.addEventListener('focusin', function(ev){
+    try { if (ev && ev.target && ev.target.id === 'cv-in'){ setTimeout(function(){ threadBottom(document.getElementById('cv-thread')); vvSync(); }, 260); } } catch(e){}
+  });
+} catch(e){}
 function openConvo(personId){
   try { document.body.classList.add('convo-open'); } catch(e){}
   /* the door is locked here too, not only in the list: a call from the sheet, a card or the office all pass through
@@ -16664,7 +16689,9 @@ function openConvo(personId){
   try { const _pp = P(personId); if (_pp) markRead(convoList(_pp)); } catch(e){}
   if (!cvWS) cvWS = homeWS();   /* '' when the office workspace is not set: the screen says so */
   layerOpen($('#convo'), 'convo');
+  try { vvSync(); } catch(e){}
   convoRender();
+  try { threadBottom($('#cv-thread')); } catch(e){}
   saveScreenState();
   if (!DB.depts || !DB.depts.length) loadShell().then(() => convoRender());
   paintPortraits();

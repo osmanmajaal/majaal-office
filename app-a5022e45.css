@@ -1211,3 +1211,13 @@ body.pv-on .topbar, body.pv-on #top { top: 44px; }
 #convo.mode-ai #cv-in{min-height:52px;max-height:150px;border-radius:16px;padding:14px 14px;font-size:14px;line-height:1.6}
 #convo.mode-ai #cv-top{background:#0b1626}
 #convo.mode-ai #cv-top .av{border-radius:12px}
+
+/* ===== THE COMPOSER NEVER GOES UNDER THE KEYBOARD =====
+   --vvh is set from visualViewport (the part of the page actually visible). 100dvh is the fallback for a browser
+   without it. Nothing is positioned against the keyboard: the layer simply stops where the visible area stops. */
+#convo{height:var(--vvh,100dvh)}
+/* 44 px is a thumb, not a decoration */
+#cv-composer button{min-width:44px;min-height:44px}
+#cv-in{min-height:44px}
+.cv-kind button{min-height:44px;display:flex;align-items:center}
+#cv-top .ibtn{min-width:44px;min-height:44px}
