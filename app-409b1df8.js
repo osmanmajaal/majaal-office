@@ -466,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0345-v6cast210';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0355-v6cast210';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12285,6 +12285,34 @@ function leadsPeopleList(rows){
   out.sort(function(a, b){ return b.n - a.n; });
   return out;
 }
+/* ===== سطر الأدوات بيترسم من مكان واحد =====
+   كان جوه `leadsChrome`، و`leadsChrome` بتتنادى من أكتر من مكان — واحد منهم بيرسم قبل ما الصفوف المفلترة
+   توصل، فالسطر كان يفضل «عرض ٣٠ من ٤١٦٣» على شاشة فيها صف واحد. دلوقتي بيترسم من `leadsRender` بالصفوف
+   اللي الكروت اترسمت بيها، ومن `leadsAppendMore` بنفس الصفوف. مكانين، ونفس القيمة اللي على الشاشة. */
+function leadsShownPaint(rows){
+  const shown = $('#ld-shown');
+  if (shown && !leadsState.loaded && !(rows || []).length){
+    /* NO NUMBER BEFORE THERE IS DATA. «عرض ٠ من ٢٢٩٢» sat on the screen for six seconds while the page was
+       still in flight, and he read it as every lead being gone. A zero is a fact about a response, not about
+       the state of a request. */
+    shown.innerHTML = 'بجيب الليدز…';
+  } else if (shown){
+    /* نفس الرقم اللي فوق ونفس اللي على الشاشة: عدد الصفوف المفلترة، والإجمالي من السطر اللي فوق.
+       كان بياخد `rows` اللي جاية من نداء قديم، ففي وضع البحث كان يقول «٣٠ من ٤١٦٣» والنتيجة صف واحد. */
+    const n = (rows || []).length;
+    const total = (leadsTotalNum() != null) ? leadsTotalNum() : (leadsSeeAll() ? leadsTotalText() : n);
+    const page = Math.min(n, leadsState.shown || LEAD_PAGE);
+    /* «٦ من ٦ عميل» is not Arabic. One is «عميل واحد», two is «عميلين», three to ten take «عملاء», and eleven
+       and up go back to «عميل». */
+    shown.innerHTML = (leadsSeeAll()
+      ? 'عرض <b>' + page + '</b> من <b>' + total + '</b> ' + (typeof total === 'number' ? leadWord(total) : '')
+      : '<b>' + n + '</b> ' + leadWord(n) + ' ليك') +
+      ((n && capOn('leads_assign')) ? ' <button class="ld2-selall" data-lbulk="all">تحديد الكل</button>' : '') +
+      ' <button class="ld2-selall" data-lexp="csv">إكسل</button>' +
+      ' <button class="ld2-selall" data-lexp="pdf">PDF</button>' +
+      (leadsState.stale ? ' <span class="ld2-stale">· بيتحدّث…</span>' : '');
+  }
+}
 function leadsChrome(all, rows){
   const sel = $('#ld-stage');
   if (sel){
@@ -12365,28 +12393,6 @@ function leadsChrome(all, rows){
     if (String(leadsState.q || '').trim()){ ppl.innerHTML = ''; ppl.style.display = 'none'; return; }
     ppl.style.display = '';
     ppl.innerHTML = h;
-  }
-  const shown = $('#ld-shown');
-  if (shown && !leadsState.loaded && !(rows || []).length){
-    /* NO NUMBER BEFORE THERE IS DATA. «عرض ٠ من ٢٢٩٢» sat on the screen for six seconds while the page was
-       still in flight, and he read it as every lead being gone. A zero is a fact about a response, not about
-       the state of a request. */
-    shown.innerHTML = 'بجيب الليدز…';
-  } else if (shown){
-    /* نفس الرقم اللي فوق ونفس اللي على الشاشة: عدد الصفوف المفلترة، والإجمالي من السطر اللي فوق.
-       كان بياخد `rows` اللي جاية من نداء قديم، ففي وضع البحث كان يقول «٣٠ من ٤١٦٣» والنتيجة صف واحد. */
-    const n = leadsFiltered().length;
-    const total = (leadsTotalNum() != null) ? leadsTotalNum() : (leadsSeeAll() ? leadsTotalText() : n);
-    const page = Math.min(n, leadsState.shown || LEAD_PAGE);
-    /* «٦ من ٦ عميل» is not Arabic. One is «عميل واحد», two is «عميلين», three to ten take «عملاء», and eleven
-       and up go back to «عميل». */
-    shown.innerHTML = (leadsSeeAll()
-      ? 'عرض <b>' + page + '</b> من <b>' + total + '</b> ' + (typeof total === 'number' ? leadWord(total) : '')
-      : '<b>' + n + '</b> ' + leadWord(n) + ' ليك') +
-      ((n && capOn('leads_assign')) ? ' <button class="ld2-selall" data-lbulk="all">تحديد الكل</button>' : '') +
-      ' <button class="ld2-selall" data-lexp="csv">إكسل</button>' +
-      ' <button class="ld2-selall" data-lexp="pdf">PDF</button>' +
-      (leadsState.stale ? ' <span class="ld2-stale">· بيتحدّث…</span>' : '');
   }
 }
 /* the card in the CRM's shape: stage badge, name, number, who it is assigned to, and the two actions. Every
@@ -12614,6 +12620,7 @@ function leadsAppendMore(){
     list.insertAdjacentHTML('beforeend', leadsTailHTML(left));
   }
   leadsChrome(leadsState.rows || [], rows);
+  leadsShownPaint(rows);
   return true;
 }
 /* ===== THE LIST CONTINUES AS HE SCROLLS =====
@@ -12685,6 +12692,7 @@ function leadsRender(){
   leadsCssOnce();
   leadsFabsSync();
   leadsChrome(all, rows);
+  leadsShownPaint(rows);
   if (!leadsState.rows) { list.innerHTML = '<div class="empty"><b>بجيب الليدز…</b></div>'; return; }
   /* AN EMPTY SCREEN HAS TO SAY WHY IT IS EMPTY. An unassigned lead is invisible to everyone but him and أنس,
      so a staff account with nothing handed to it yet is the normal state of a fresh account, not a fault —
