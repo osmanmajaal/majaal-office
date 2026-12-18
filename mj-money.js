@@ -65,7 +65,8 @@
 
   var S = {
     at: 0, loading: false, err: '', tab: 'over', busy: false, msg: '',
-    pnl: [], cm: [], aging: [], due: [], clients: [], exp: [], con: []
+    pnl: [], cm: [], aging: [], due: [], clients: [], exp: [], con: [], emp: [],
+    items: [], em: [], emk: [], inst: [], wal: [], cash: [], tax: []
   };
 
   function load(force) {
@@ -75,11 +76,12 @@
     S.loading = true; S.err = '';
     var c;
     try { c = db(); } catch (e) { S.loading = false; S.err = (e && e.message) || ''; return Promise.resolve(false); }
-    /* ===== NO SCREEN SPINS FOREVER =====
-       Seven reads go out together and the screen waits for all of them. If one never answers — a view that was
-       redefined and now takes forever, or a request the network swallowed — the promise never settles, `S.at`
-       stays 0, and the screen says «بجهّز الحسابات…» for good. That is worse than an error: nothing to read and
-       nothing to act on. Each read now has its own 6-second ceiling and names itself when it misses it. */
+    /* ===== FIFTEEN READS, AND EVERY ONE OF THEM HAS TO BE HEARD =====
+       Two things were wrong with one line here. The error scan only looked at indexes 0..6, so a failure in any of
+       the eight newer reads — the wallet, the expense views, the cashbook, the tax view — was swallowed and its
+       tab simply showed nothing, which reads as «مفيش حركات» instead of «مش قادر أقرا». And one read that never
+       answers holds the whole promise open, leaving the screen on «بجهّز الحسابات…» with no error and nothing to
+       act on. Each read now names itself and has a six-second ceiling, and the scan covers all of them. */
     var SLOW_MS = 6000;
     function guard(q, label) {
       return Promise.race([
@@ -96,10 +98,18 @@
       guard(c.from('v_contracts_due').select('*'), 'v_contracts_due'),
       guard(c.from('clients').select('id,name'), 'clients'),
       guard(c.from('expenses').select('*').order('spent_on', { ascending: false }).limit(120), 'expenses'),
-      guard(c.from('client_contracts').select('*').order('starts_on', { ascending: false }).limit(60), 'client_contracts')
+      guard(c.from('client_contracts').select('*').order('starts_on', { ascending: false }).limit(60), 'client_contracts'),
+      guard(c.from('employees').select('id,name,kind,active').eq('active', true).order('name'), 'employees'),
+      guard(c.from('expense_items').select('*').order('name'), 'expense_items'),
+      guard(c.from('v_expense_month').select('*'), 'v_expense_month'),
+      guard(c.from('v_expense_month_kind').select('*'), 'v_expense_month_kind'),
+      guard(c.from('expense_instances').select('id,item_id,period,seq,amount,status,paid_on').order('period', { ascending: false }).limit(300), 'expense_instances'),
+      guard(c.from('v_client_wallet').select('*'), 'v_client_wallet'),
+      guard(c.from('v_cashbook').select('*').order('on_date', { ascending: false }).limit(120), 'v_cashbook'),
+      guard(c.from('v_tax_liability').select('*'), 'v_tax_liability')
     ]).then(function (r) {
       var e1 = null;
-      ['0', '1', '2', '3', '4', '5', '6'].forEach(function (i) { if (r[i] && r[i].error && !e1) e1 = r[i].error; });
+      (r || []).forEach(function (x) { if (x && x.error && !e1) e1 = x.error; });
       if (e1) { S.err = e1.message || 'مش قادر أقرا الحسابات'; S.loading = false; return false; }
       S.pnl = r[0].data || [];
       S.cm = r[1].data || [];
@@ -108,6 +118,15 @@
       S.clients = r[4].data || [];
       S.exp = r[5].data || [];
       S.con = r[6].data || [];
+      S.emp = (r[7] && !r[7].error && r[7].data) || [];
+      /* الجداول الجديدة اختيارية: لو السكربت لسه ما اتنفذش، الشاشة القديمة تفضل شغالة */
+      S.items = (r[8] && !r[8].error && r[8].data) || [];
+      S.em    = (r[9] && !r[9].error && r[9].data) || [];
+      S.emk   = (r[10] && !r[10].error && r[10].data) || [];
+      S.inst  = (r[11] && !r[11].error && r[11].data) || [];
+      S.wal   = (r[12] && !r[12].error && r[12].data) || [];
+      S.cash  = (r[13] && !r[13].error && r[13].data) || [];
+      S.tax   = (r[14] && !r[14].error && r[14].data) || [];
       S.at = Date.now(); S.loading = false; return true;
     }, function (e) { S.err = (e && e.message) || 'مش قادر أقرا'; S.loading = false; return false; });
   }
@@ -128,6 +147,11 @@
   }
   function activeCon() { return S.con.filter(function (c) { return c.status === 'active'; }); }
   function conOf(id) { return activeCon().filter(function (c) { return c.client_id === id; })[0] || null; }
+  function empName(id) { var e = S.emp.filter(function (x) { return x.id === id; })[0]; return (e && e.name) || ''; }
+  function commissionOf(c) {
+    if (!c) return 0;
+    return Math.round(Number(c.monthly_fee || 0) * (Number(c.ops_pct || 0) + Number(c.sales_pct || 0))) / 100;
+  }
 
   function empty(t, s) { return '<div class="empty"><b>' + esc(t) + '</b>' + esc(s || '') + '</div>'; }
   function secRow(b, s) { return '<div class="sec"><b>' + esc(b) + '</b><span>' + esc(s || '') + '</span></div>'; }
@@ -148,13 +172,16 @@
     var h = backRow();
     h += tabs();
     if (S.msg) h += '<div style="margin:0 0 8px;font-size:11.5px;color:#e2564a">' + esc(S.msg) + '</div>';
+    if (S.tab === 'wallet') return h + walletView();
+    if (S.tab === 'ledger') return h + ledgerView();
+    if (S.tab === 'rec') return h + recView();
     if (S.tab === 'exp') return h + expensesView();
     if (S.tab === 'con') return h + contractsView();
     return h + overviewView();
   }
 
   function tabs() {
-    var t = [['over', 'نظرة عامة'], ['exp', 'المصروفات'], ['con', 'التعاقدات']];
+    var t = [['over', 'نظرة'], ['ledger', 'الدفتر'], ['wallet', 'المحفظة'], ['rec', 'المتكرر'], ['exp', 'مصروفات'], ['con', 'تعاقدات']];
     return '<div style="display:flex;gap:6px;margin:0 0 10px">' + t.map(function (x) {
       var on = S.tab === x[0];
       return '<button data-mm="tab" data-id="' + x[0] + '" style="flex:1;padding:8px 6px;border-radius:10px;font:inherit;font-size:12px;cursor:pointer;border:1px solid ' +
@@ -174,7 +201,8 @@
     var h = '<div class="card" style="margin:0 0 10px">' +
       '<div style="font-size:11.5px;color:#93a8c2">صافي ' + esc(mon(monthStart())) + '</div>' +
       '<div style="font-size:30px;font-weight:800;line-height:1.2;color:' + (net < 0 ? '#e2564a' : '#eef4fc') + '">' + egp(net) + '</div>' +
-      '<div style="font-size:11px;color:#93a8c2;margin-top:4px">اتحصّل ' + egp(collected) + ' · مصروف ' + egp(spent) + '</div>' +
+      '<div style="font-size:11px;color:#93a8c2;margin-top:4px">اتحصّل ' + egp(collected) + ' · مصروف ' + egp(spent) +
+      (m && Number(m.commission || 0) ? ' · عمولات ' + egp(m.commission) : '') + '</div>' +
       (open ? '<div style="font-size:11px;color:#93a8c2;margin-top:2px">مستحق ' + egp(open) + (late ? ' · منهم متأخر ' + egp(late) : '') + '</div>' : '') +
       '</div>';
 
@@ -198,6 +226,8 @@
       var rows = S.cm.filter(function (r) { return r.client_id === c.id && String(r.month).slice(0, 10) === monthStart(); });
       var col = rows.reduce(function (n, r) { return n + Number(r.collected || 0); }, 0);
       var fee = con ? Number(con.monthly_fee || 0) : 0;
+      /* العمولة من الـview لو موجودة، وإلا من التعاقد — الرقم واحد في الحالتين */
+      var comm = rows.length ? Number(rows[0].commission || 0) : commissionOf(con);
       var od = S.aging.filter(function (r) { return r.client_id === c.id && r.bucket !== 'closed' && Number(r.rest || 0) > 0; })
         .reduce(function (n, r) { return n + Number(r.rest || 0); }, 0);
       return '<div class="card" style="margin:0 0 8px">' +
@@ -205,6 +235,7 @@
         '<div style="flex:1;min-width:0"><b style="font-size:13.5px">' + esc(c.name) + '</b>' +
         '<div style="font-size:11px;color:#93a8c2;margin-top:2px">' +
         (fee ? 'إدارة ' + egp(fee) + '/شهر' : 'مفيش إدارة مسجلة') +
+        (comm ? ' · كوميشن ' + egp(comm) : '') +
         (od > 0 ? ' · متأخر ' + egp(od) : '') + '</div></div>' +
         '<div style="text-align:left"><b style="font-size:12.5px;color:' + (col > 0 ? '#2fbf71' : '#93a8c2') + '">' + egp(col) + '</b>' +
         '<div style="font-size:10.5px;color:#93a8c2">اتحصّل</div></div></div></div>';
@@ -304,6 +335,9 @@
     h += S.con.map(function (c) {
       return '<div class="card" style="margin:0 0 6px"><div style="display:flex;align-items:center;gap:8px">' +
         '<div style="flex:1;min-width:0"><b style="font-size:12.5px">' + esc(clientName(c.client_id)) + '</b>' +
+        '<div style="font-size:11px;color:#93a8c2">' +
+        num(c.ops_pct) + '% أوبريشن · ' + num(c.sales_pct) + '% سيلز · كوميشن ' + egp(commissionOf(c)) +
+        (c.sales_person_id ? ' · ' + esc(empName(c.sales_person_id)) : '') + '</div>' +
         '<div style="font-size:11px;color:#93a8c2">من ' + esc(day(c.starts_on)) +
         (c.ends_on ? ' لحد ' + esc(day(c.ends_on)) : ' · مفتوح') +
         ' · تحصيل يوم ' + esc(c.billing_day) + '</div></div>' +
@@ -320,6 +354,13 @@
       '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">العميل</div>' +
       '<select data-f="client_id" style="' + SELST + ';margin-bottom:8px">' + clients + '</select>' +
       field('number', 'monthly_fee', 'الإدارة الشهرية') +
+      field('number', 'ops_pct', 'أوبريشن %', '10') +
+      field('number', 'sales_pct', 'سيلز %', '10') +
+      '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">مين جاب العميل (بياخد عمولة السيلز)</div>' +
+      '<select data-f="sales_person_id" style="' + SELST + ';margin-bottom:8px"><option value="">—</option>' +
+      S.emp.map(function (e) { return '<option value="' + esc(e.id) + '">' + esc(e.name) + (e.kind === 'ai' ? ' (AI)' : '') + '</option>'; }).join('') +
+      '</select>' +
+      '<div style="font-size:10.5px;color:#93a8c2;margin:-2px 0 8px">السقف المسجل للتعاقد (افتراضي ٣٠٪) قيد في الداتابيز، مش نسبة حساب.</div>' +
       field('number', 'billing_day', 'يوم التحصيل في الشهر (1-28)', '1') +
       field('date', 'starts_on', 'بيبدأ من', today()) +
       field('date', 'ends_on', 'بينتهي (سيبه فاضي لو مفتوح)') +
@@ -353,14 +394,23 @@
     if (!cid) { S.msg = 'اختار العميل'; paint(); return; }
     if (!(fee >= 0)) { S.msg = 'اكتب الإدارة الشهرية'; paint(); return; }
     S.busy = true; S.msg = '';
-    var row = { client_id: cid, monthly_fee: fee, status: 'active' };
+    var op = Number(val(root, 'ops_pct')); if (!isFinite(op)) op = 10;
+    var sp = Number(val(root, 'sales_pct')); if (!isFinite(sp)) sp = 10;
+    if (op < 0 || sp < 0) { S.msg = 'النسبة مينفعش تبقى سالبة'; paint(); return; }
+    var row = { client_id: cid, monthly_fee: fee, status: 'active', ops_pct: op, sales_pct: sp };
+    var spid = val(root, 'sales_person_id'); if (spid) row.sales_person_id = spid;
     var bd = Number(val(root, 'billing_day')); if (bd >= 1 && bd <= 28) row.billing_day = bd;
     var st = val(root, 'starts_on'); if (st) row.starts_on = st;
     var en = val(root, 'ends_on'); if (en) row.ends_on = en;
     var nd = Number(val(root, 'notice_days')); if (nd > 0) row.notice_days = nd;
     db().from('client_contracts').insert(row).then(function (r) {
       S.busy = false;
-      if (r && r.error) { S.msg = 'مش قادر أحفظ: ' + (r.error.message || ''); paint(); return; }
+      if (r && r.error) {
+        S.msg = (r.error.code === '23514')
+          ? 'السيرفر رفض النسب: إجمالي العمولة أكتر من السقف المسجل للتعاقد.'
+          : 'مش قادر أحفظ: ' + (r.error.message || '');
+        paint(); return;
+      }
       S.form = ''; load(true).then(paint);
     }, function (e) { S.busy = false; S.msg = 'مش قادر أحفظ: ' + ((e && e.message) || ''); paint(); });
   }
@@ -381,6 +431,362 @@
     }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
   }
 
+
+  /* ---------- المصروف المتكرر: اشتراكات ومرتبات وتاني ---------- */
+  var KN = { subscription: 'اشتراكات', salary: 'مرتبات', other: 'تاني' };
+  var CYC = { monthly: 'شهري', yearly: 'سنوي', quarterly: 'ربع سنوي', weekly: 'أسبوعي' };
+
+  function monthsBetween(a, b) {
+    var d1 = new Date(a), d2 = new Date(b);
+    return (d2.getFullYear() - d1.getFullYear()) * 12 + (d2.getMonth() - d1.getMonth());
+  }
+  function itemOf(id) { return S.items.filter(function (x) { return x.id === id; })[0] || null; }
+  function openInst() {
+    return S.inst.filter(function (x) { return x.status === 'due'; })
+      .sort(function (a, b) { return String(a.period) < String(b.period) ? -1 : 1; });
+  }
+  function paidThisMonth() {
+    var k = monthStart().slice(0, 7);
+    return S.inst.filter(function (x) { return x.status === 'paid' && String(x.paid_on || '').slice(0, 7) === k; });
+  }
+
+  function recView() {
+    var m = monthStart();
+    var row = S.em.filter(function (x) { return String(x.month).slice(0, 10) === m; })[0] || null;
+    var newDue = row ? Number(row.new_due || 0) : 0;
+    var paid = row ? Number(row.paid_from_month || 0) : 0;
+    var carried = row ? Number(row.carried_in || 0) : 0;
+    var total = row ? Number(row.total_due || 0) : 0;
+    var cash = row ? Number(row.cash_out || 0) : 0;
+
+    var h = '<div class="card" style="margin:0 0 10px">' +
+      '<div style="font-size:11.5px;color:#93a8c2">إجمالي مستحق ' + esc(mon(m)) + '</div>' +
+      '<div style="font-size:26px;font-weight:800">' + egp(total) + '</div>' +
+      '<div style="font-size:11px;color:#93a8c2;margin-top:4px">جديد ' + egp(newDue) +
+      ' · اتدفع من الشهر ' + egp(paid) + ' · مرحّل ' + egp(carried) + '</div>' +
+      '<div style="font-size:11px;color:#93a8c2;margin-top:2px">كاش خارج الشهر ده ' + egp(cash) + '</div>' +
+      '<button class="btn" data-mm="gen" style="margin-top:10px;width:100%;background:rgba(255,255,255,.06);color:#dfe9f6;border:1px solid rgba(255,255,255,.14)">ولّد صفوف الشهر</button>' +
+      '</div>';
+
+    var kinds = {};
+    S.emk.forEach(function (k) { if (String(k.month).slice(0, 10) === m) kinds[k.kind] = k; });
+    var kRows = Object.keys(kinds);
+    if (kRows.length) {
+      h += secRow('بالنوع', 'جديد · مرحّل · اتدفع');
+      h += kRows.map(function (k) {
+        var r = kinds[k];
+        return '<div class="card" style="margin:0 0 6px"><div style="display:flex;align-items:center;gap:8px">' +
+          '<div style="flex:1"><b style="font-size:12.5px">' + esc(KN[k] || k) + '</b></div>' +
+          '<div style="font-size:11.5px;color:#93a8c2">' + num(r.new_due) + ' · ' + num(r.carried_in) + ' · ' + num(r.paid) + '</div></div></div>';
+      }).join('');
+    }
+
+    var open = openInst();
+    h += secRow('مستحق', open.length ? open.length + ' بند' : '');
+    if (!open.length) {
+      h += '<div style="font-size:11.5px;color:#93a8c2;margin:0 2px 8px">مفيش حاجة مستحقة. لو دي أول مرة، اضغط «ولّد صفوف الشهر».</div>';
+    } else {
+      h += open.map(function (x) {
+        var it = itemOf(x.item_id) || {};
+        var late = monthsBetween(x.period, m);
+        return '<div class="card" style="margin:0 0 6px"><div style="display:flex;align-items:center;gap:8px">' +
+          '<div style="flex:1;min-width:0"><b style="font-size:12.5px">' + esc(it.name || 'بند') + '</b>' +
+          '<div style="font-size:11px;color:#93a8c2">' + esc(mon(x.period)) +
+          (late > 0 ? ' · مرحّل ' + num(late) + ' شهر' : '') +
+          (x.due_on ? ' · استحقاق ' + esc(day(x.due_on)) : '') + '</div></div>' +
+          '<b style="font-size:12.5px">' + egp(x.amount) + '</b>' +
+          '<button data-mm="pay" data-id="' + esc(x.id) + '" style="border:1px solid rgba(47,191,113,.5);background:rgba(47,191,113,.14);color:#2fbf71;border-radius:9px;padding:6px 10px;font:inherit;font-size:11.5px;cursor:pointer">اتدفع</button>' +
+          '</div></div>';
+      }).join('');
+    }
+
+    var paidRows = paidThisMonth();
+    if (paidRows.length) {
+      h += secRow('اتدفع الشهر ده', paidRows.length + '');
+      h += paidRows.map(function (x) {
+        var it = itemOf(x.item_id) || {};
+        return '<div class="card" style="margin:0 0 6px"><div style="display:flex;align-items:center;gap:8px">' +
+          '<div style="flex:1;min-width:0"><b style="font-size:12.5px">' + esc(it.name || 'بند') + '</b>' +
+          '<div style="font-size:11px;color:#93a8c2">' + esc(mon(x.period)) + ' · اتدفع ' + esc(day(x.paid_on)) + '</div></div>' +
+          '<b style="font-size:12.5px;color:#2fbf71">' + egp(x.amount) + '</b>' +
+          '<button data-mm="unpay" data-id="' + esc(x.id) + '" style="border:0;background:none;color:#93a8c2;font:inherit;font-size:11px;cursor:pointer">رجّع</button>' +
+          '</div></div>';
+      }).join('');
+    }
+
+    h += secRow('البنود المتكررة', S.items.length ? S.items.length + '' : '');
+    h += '<button class="btn" data-mm="form" data-id="rec" style="width:100%;margin:0 0 8px">' +
+      (S.form === 'rec' ? 'إلغاء' : '＋ بند متكرر جديد') + '</button>';
+    if (S.form === 'rec') h += itemForm();
+    if (!S.items.length) {
+      h += '<div style="font-size:11.5px;color:#93a8c2;margin:0 2px">مفيش بنود. الاشتراكات والمرتبات بتتسجل هنا مرة واحدة، والشهر بيتولد لوحده.</div>';
+    } else {
+      h += S.items.map(function (x) {
+        return '<div class="card" style="margin:0 0 6px"><div style="display:flex;align-items:center;gap:8px">' +
+          '<div style="flex:1;min-width:0"><b style="font-size:12.5px">' + esc(x.name) + '</b>' +
+          '<div style="font-size:11px;color:#93a8c2">' + esc(KN[x.kind] || x.kind) + ' · ' + esc(CYC[x.cycle] || x.cycle) +
+          ' · يوم ' + esc(x.due_day || 1) + (x.active ? '' : ' · موقوف') + '</div></div>' +
+          '<b style="font-size:12.5px">' + egp(x.amount) + '</b>' +
+          '<button data-mm="toggle-item" data-id="' + esc(x.id) + '" style="border:0;background:none;color:#93a8c2;font:inherit;font-size:11px;cursor:pointer">' + (x.active ? 'وقّف' : 'رجّع') + '</button>' +
+          '</div></div>';
+      }).join('');
+    }
+    return h;
+  }
+
+  function itemForm() {
+    var kinds = '<option value="subscription">اشتراك</option><option value="salary">مرتب</option><option value="other">تاني</option>';
+    var cyc = '<option value="monthly">شهري</option><option value="yearly">سنوي</option><option value="quarterly">ربع سنوي</option><option value="weekly">أسبوعي</option>';
+    var humans = S.emp.filter(function (e) { return e.kind === 'human'; }).map(function (e) {
+      return '<option value="' + esc(e.id) + '">' + esc(e.name) + '</option>';
+    }).join('');
+    return '<div class="card" style="margin:0 0 10px">' +
+      field('text', 'name', 'الاسم') +
+      field('number', 'amount', 'المبلغ') +
+      '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">النوع</div>' +
+      '<select data-f="kind" style="' + SELST + ';margin-bottom:8px">' + kinds + '</select>' +
+      '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">الدورية</div>' +
+      '<select data-f="cycle" style="' + SELST + ';margin-bottom:8px">' + cyc + '</select>' +
+      field('number', 'due_day', 'يوم الاستحقاق (شهري 1-28 · أسبوعي 1-7)', '1') +
+      field('date', 'starts_on', 'بيبدأ من', today()) +
+      field('date', 'ends_on', 'بينتهي (سيبه فاضي لو مفتوح)') +
+      '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">الموظف (للمرتب بس)</div>' +
+      '<select data-f="employee_id" style="' + SELST + ';margin-bottom:8px"><option value="">—</option>' + humans + '</select>' +
+      '<button class="btn" data-mm="save-item" style="width:100%">حفظ البند</button></div>';
+  }
+
+  function saveItem(root) {
+    if (S.busy) return;
+    var name = val(root, 'name');
+    var amount = Number(val(root, 'amount'));
+    if (!name) { S.msg = 'اكتب اسم البند'; paint(); return; }
+    if (!(amount > 0)) { S.msg = 'اكتب مبلغ أكبر من صفر'; paint(); return; }
+    S.busy = true; S.msg = '';
+    var row = { name: name, amount: amount, kind: val(root, 'kind') || 'other', cycle: val(root, 'cycle') || 'monthly' };
+    var dd = Number(val(root, 'due_day')); if (dd > 0) row.due_day = dd;
+    var st = val(root, 'starts_on'); if (st) row.starts_on = st;
+    var en = val(root, 'ends_on'); if (en) row.ends_on = en;
+    var emp = val(root, 'employee_id'); if (emp) row.employee_id = emp;
+    db().from('expense_items').insert(row).then(function (r) {
+      S.busy = false;
+      if (r && r.error) { S.msg = 'مش قادر أحفظ: ' + (r.error.message || ''); paint(); return; }
+      S.form = ''; load(true).then(paint);
+    }, function (e) { S.busy = false; S.msg = 'مش قادر أحفظ: ' + ((e && e.message) || ''); paint(); });
+  }
+
+  function markPaid(id, paid) {
+    if (S.busy || !id) return;
+    S.busy = true; S.msg = '';
+    var patch = paid ? { status: 'paid', paid_on: today() } : { status: 'due' };
+    db().from('expense_instances').update(patch).eq('id', id).then(function (r) {
+      S.busy = false;
+      if (r && r.error) { S.msg = 'مش قادر: ' + (r.error.message || ''); paint(); return; }
+      load(true).then(paint);
+    }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+  }
+
+  function toggleItem(id) {
+    var it = itemOf(id); if (!it || S.busy) return;
+    S.busy = true;
+    db().from('expense_items').update({ active: !it.active }).eq('id', id).then(function (r) {
+      S.busy = false;
+      if (r && r.error) { S.msg = 'مش قادر: ' + (r.error.message || ''); paint(); return; }
+      load(true).then(paint);
+    }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+  }
+
+  function genMonth() {
+    if (S.busy) return;
+    S.busy = true; S.msg = '';
+    db().rpc('mj_expense_month', { p_month: today() }).then(function (r) {
+      S.busy = false;
+      if (r && r.error) { S.msg = 'مش قادر أولّد: ' + (r.error.message || ''); paint(); return; }
+      var n = (r && typeof r.data === 'number') ? r.data : 0;
+      if (window.toast) { try { toast(n === 0 ? 'الصفوف موجودة بالفعل' : 'اتولد ' + n + ' صف'); } catch (e) {} }
+      load(true).then(paint);
+    }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+  }
+
+
+  /* ---------- المحفظة: فلوس العملاء اللي بتعدي = أمانة، مش إيراد ---------- */
+  var CATAR = { revenue:'إيراد', subscription:'اشتراك', salary:'مرتب', sales_commission:'عمولة سيلز',
+                ops_commission:'عمولة أوبريشن', company_ads:'إعلانات الشركة', client_ads:'إعلانات عميل',
+                daily:'يومية', misc:'نثريات', tax:'ضريبة', other:'تاني' };
+
+  function walletView() {
+    var h = '';
+    var totalBal = S.wal.reduce(function (n, w) { return n + Number(w.balance || 0); }, 0);
+    var totalTax = S.wal.reduce(function (n, w) { return n + (Number(w.tax_withheld || 0) - Number(w.tax_remitted || 0)); }, 0);
+
+    h += '<div class="card" style="margin:0 0 10px">' +
+      '<div style="font-size:11.5px;color:#93a8c2">أرصدة العملاء (فلوسهم، مش فلوسنا)</div>' +
+      '<div style="font-size:26px;font-weight:800">' + egp(totalBal) + '</div>' +
+      '<div style="font-size:11px;color:#93a8c2;margin-top:4px">ضريبة مستحقة علينا: ' + egp(totalTax) + '</div></div>';
+
+    h += '<div class="card" style="margin:0 0 10px">' +
+      '<div style="font-size:11.5px;color:#93a8c2;margin-bottom:6px">إيداع ميزانية إعلان</div>' +
+      '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">العميل</div>' +
+      '<select data-f="dep_client" style="' + SELST + ';margin-bottom:8px">' + S.clients.map(function (c) {
+        return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
+      }).join('') + '</select>' +
+      field('number', 'dep_amount', 'المبلغ اللي العميل دفعه') +
+      field('date', 'dep_on', 'التاريخ', today()) +
+      '<button class="btn" data-mm="do-deposit" style="width:100%">إيداع — والنظام يحسب الباقي</button>' +
+      '<div style="font-size:10.5px;color:#93a8c2;margin-top:6px">الرسوم والضريبة بيتحسبوا في الداتابيز، والشاشة ما بتحسبش فلوس.</div></div>';
+
+    if (!S.wal.length) {
+      h += '<div style="font-size:11.5px;color:#93a8c2;margin:0 2px">مفيش محافظ لسه. أول إيداع بيعمل المحفظة.</div>';
+    } else {
+      h += secRow('المحافظ', S.wal.length + '');
+      h += S.wal.map(function (w) {
+        var tmode = w.tax_mode ? (w.tax_mode === 'inside' ? 'ضريبة من المبلغ' : w.tax_mode === 'on_top' ? 'ضريبة فوق المبلغ' : 'مفيش ضريبة') : 'الضريبة مش متحددة';
+        return '<div class="card" style="margin:0 0 8px">' +
+          '<div style="display:flex;align-items:center;gap:8px">' +
+          '<div style="flex:1;min-width:0"><b style="font-size:13px">' + esc(w.client_name) + '</b>' +
+          '<div style="font-size:11px;color:#93a8c2;margin-top:2px">' + esc(tmode) +
+          ' · رسوم ' + num(w.admin_pct) + '٪ · ضريبة ' + num(w.tax_pct) + '٪</div></div>' +
+          '<div style="text-align:left"><b style="font-size:13px;color:' + (Number(w.balance) > 0 ? '#e6b64c' : '#93a8c2') + '">' + egp(w.balance) + '</b>' +
+          '<div style="font-size:10.5px;color:#93a8c2">الرصيد</div></div></div>' +
+          '<div style="display:flex;gap:10px;margin-top:8px;font-size:11px;color:#93a8c2">' +
+          '<span>دخل ' + num(w.deposits) + '</span><span>رسوم ' + num(w.admin_fees) + '</span>' +
+          '<span>ضريبة ' + num(w.tax_withheld) + '</span><span>اتصرف ' + num(w.ad_spend) + '</span></div>' +
+          '</div>';
+      }).join('');
+    }
+
+    h += secRow('إعداد المحفظة', 'النسبة لكل عميل');
+    h += '<button class="btn" data-mm="form" data-id="walset" style="width:100%;margin:0 0 8px">' +
+      (S.form === 'walset' ? 'إلغاء' : '⚙ إعداد نسب عميل') + '</button>';
+    if (S.form === 'walset') {
+      h += '<div class="card" style="margin:0 0 10px">' +
+        '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">العميل</div>' +
+        '<select data-f="ws_client" style="' + SELST + ';margin-bottom:8px">' + S.clients.map(function (c) {
+          return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
+        }).join('') + '</select>' +
+        field('number', 'ws_admin', 'رسوم إدارية ٪', '6') +
+        field('number', 'ws_tax', 'ضريبة ٪', '14') +
+        '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">طريقة الضريبة</div>' +
+        '<select data-f="ws_mode" style="' + SELST + ';margin-bottom:8px">' +
+        '<option value="inside">من المبلغ (بتتخصم)</option><option value="none">مفيش ضريبة</option></select>' +
+        '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">أساس الضريبة</div>' +
+        '<select data-f="ws_base" style="' + SELST + ';margin-bottom:8px">' +
+        '<option value="after_admin">بعد خصم الرسوم</option><option value="gross">المبلغ الأصلي</option></select>' +
+        '<button class="btn" data-mm="save-walset" style="width:100%">حفظ الإعداد</button></div>';
+    }
+    return h;
+  }
+
+  /* ---------- الدفتر: كل حركة مالية ---------- */
+  function ledgerView() {
+    var h = '';
+    var m = monthStart();
+    var mk = m.slice(0, 7);
+    var taxRow = S.tax.filter(function (t) { return String(t.month).slice(0, 10) === m; })[0] || null;
+    var cashIn = S.cash.filter(function (x) { return x.direction === 'in' && String(x.on_date).slice(0, 7) === mk; })
+      .reduce(function (n, x) { return n + Number(x.amount || 0); }, 0);
+    var cashOut = S.cash.filter(function (x) { return x.direction === 'out' && !x.pass_through && String(x.on_date).slice(0, 7) === mk; })
+      .reduce(function (n, x) { return n + Number(x.amount || 0); }, 0);
+
+    h += '<div class="card" style="margin:0 0 10px">' +
+      '<div style="font-size:11.5px;color:#93a8c2">كاش ' + esc(mon(m)) + '</div>' +
+      '<div style="display:flex;gap:14px;margin-top:6px">' +
+      '<div><div style="font-size:10px;color:#93a8c2">داخل</div><b style="font-size:14px;color:#2fbf71">' + egp(cashIn) + '</b></div>' +
+      '<div><div style="font-size:10px;color:#93a8c2">خارج</div><b style="font-size:14px;color:#e2564a">' + egp(cashOut) + '</b></div>' +
+      '</div></div>';
+
+    h += '<div class="card" style="margin:0 0 10px;border-color:rgba(230,182,76,.35)">' +
+      '<div style="font-size:11.5px;color:#e6b64c;font-weight:700">أمانات وضرايب — مش أرباح</div>' +
+      '<div style="font-size:11.5px;color:#93a8c2;margin-top:4px">ضريبة اتجمعت ' + egp(taxRow ? taxRow.withheld : 0) +
+      ' · اتوردت ' + egp(taxRow ? taxRow.remitted : 0) + '</div>' +
+      '<div style="font-size:13px;font-weight:700;margin-top:4px">مستحق توريده: ' + egp(taxRow ? taxRow.due : 0) + '</div></div>';
+
+    h += '<button class="btn" data-mm="form" data-id="led" style="width:100%;margin:0 0 8px">' +
+      (S.form === 'led' ? 'إلغاء' : '＋ حركة جديدة') + '</button>';
+    if (S.form === 'led') h += ledgerForm();
+
+    if (!S.cash.length) return h + '<div style="font-size:11.5px;color:#93a8c2;margin:0 2px">مفيش حركات مسجلة.</div>';
+    h += secRow('آخر الحركات', S.cash.length + '');
+    h += S.cash.slice(0, 40).map(function (x) {
+      var isIn = x.direction === 'in';
+      return '<div class="card" style="margin:0 0 6px"><div style="display:flex;align-items:center;gap:8px">' +
+        '<div style="flex:1;min-width:0"><b style="font-size:12.5px">' + esc(CATAR[x.category] || x.category) +
+        (x.pass_through ? ' · <span style="color:#e6b64c;font-size:10.5px">أمانة</span>' : '') + '</b>' +
+        '<div style="font-size:11px;color:#93a8c2;margin-top:2px">' + esc(day(x.on_date)) +
+        (x.client_id ? ' · ' + esc(clientName(x.client_id)) : '') +
+        (x.note ? ' · ' + esc(x.note) : '') + '</div></div>' +
+        '<b style="font-size:12.5px;color:' + (isIn ? '#2fbf71' : '#e2564a') + '">' + (isIn ? '+' : '−') + egp(x.amount) + '</b>' +
+        '</div></div>';
+    }).join('');
+    return h;
+  }
+
+  function ledgerForm() {
+    var cats = Object.keys(CATAR).filter(function (k) { return k !== 'tax' && k !== 'client_ads'; })
+      .map(function (k) { return '<option value="' + k + '">' + CATAR[k] + '</option>'; }).join('');
+    return '<div class="card" style="margin:0 0 10px">' +
+      '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">الاتجاه</div>' +
+      '<select data-f="l_dir" style="' + SELST + ';margin-bottom:8px">' +
+      '<option value="out">خارج (مصروف)</option><option value="in">داخل (إيراد)</option></select>' +
+      '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">التصنيف</div>' +
+      '<select data-f="l_cat" style="' + SELST + ';margin-bottom:8px">' + cats + '</select>' +
+      field('number', 'l_amount', 'المبلغ') +
+      field('date', 'l_on', 'التاريخ', today()) +
+      '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">العميل (لو الحركة بتاعته)</div>' +
+      '<select data-f="l_client" style="' + SELST + ';margin-bottom:8px"><option value="">—</option>' +
+      S.clients.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>'; }).join('') + '</select>' +
+      field('text', 'l_note', 'ملاحظة') +
+      '<button class="btn" data-mm="save-ledger" style="width:100%">حفظ الحركة</button></div>';
+  }
+
+  function doDeposit(root) {
+    if (S.busy) return;
+    var cid = val(root, 'dep_client');
+    var amt = Number(val(root, 'dep_amount'));
+    if (!cid) { S.msg = 'اختار العميل'; paint(); return; }
+    if (!(amt > 0)) { S.msg = 'اكتب مبلغ أكبر من صفر'; paint(); return; }
+    S.busy = true; S.msg = '';
+    db().rpc('mj_wallet_deposit', { p_client: cid, p_amount: amt, p_on: val(root, 'dep_on') || today() }).then(function (r) {
+      S.busy = false;
+      if (r && r.error) { S.msg = 'مش قادر: ' + (r.error.message || ''); paint(); return; }
+      var d = (r && r.data) || {};
+      if (window.toast) { try { toast('اتسجل: رسوم ' + num(d.admin) + ' · ضريبة ' + num(d.tax) + ' · رصيد العميل ' + num(d.client_balance)); } catch (e) {} }
+      load(true).then(paint);
+    }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+  }
+
+  function saveWalSet(root) {
+    if (S.busy) return;
+    var cid = val(root, 'ws_client');
+    if (!cid) { S.msg = 'اختار العميل'; paint(); return; }
+    S.busy = true; S.msg = '';
+    var row = { client_id: cid,
+                admin_pct: Number(val(root, 'ws_admin') || 6),
+                tax_pct: Number(val(root, 'ws_tax') || 14),
+                tax_mode: val(root, 'ws_mode') || 'inside',
+                tax_base: val(root, 'ws_base') || 'after_admin' };
+    db().from('client_wallets').upsert(row, { onConflict: 'client_id' }).then(function (r) {
+      S.busy = false;
+      if (r && r.error) { S.msg = 'مش قادر أحفظ: ' + (r.error.message || ''); paint(); return; }
+      S.form = ''; load(true).then(paint);
+    }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+  }
+
+  function saveLedger(root) {
+    if (S.busy) return;
+    var amt = Number(val(root, 'l_amount'));
+    if (!(amt > 0)) { S.msg = 'اكتب مبلغ أكبر من صفر'; paint(); return; }
+    S.busy = true; S.msg = '';
+    var row = { direction: val(root, 'l_dir') || 'out', category: val(root, 'l_cat') || 'other',
+                amount: amt, occurred_on: val(root, 'l_on') || today() };
+    var cid = val(root, 'l_client'); if (cid) row.client_id = cid;
+    var nt = val(root, 'l_note'); if (nt) row.note = nt;
+    db().from('ledger_entries').insert(row).then(function (r) {
+      S.busy = false;
+      if (r && r.error) { S.msg = 'مش قادر أحفظ: ' + (r.error.message || ''); paint(); return; }
+      S.form = ''; load(true).then(paint);
+    }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+  }
+
   /* ---------- التوصيل ---------- */
   function body() { return document.getElementById('dr-body'); }
   function paint() {
@@ -397,6 +803,14 @@
     if (a === 'back') { S.tab = 'over'; S.form = ''; S.msg = ''; paint(); return; }
     if (a === 'tab') { S.tab = id; S.form = ''; S.msg = ''; paint(); return; }
     if (a === 'form') { S.form = (S.form === id) ? '' : id; S.msg = ''; paint(); return; }
+    if (a === 'do-deposit') { doDeposit(root); return; }
+    if (a === 'save-walset') { saveWalSet(root); return; }
+    if (a === 'save-ledger') { saveLedger(root); return; }
+    if (a === 'gen') { genMonth(); return; }
+    if (a === 'pay') { markPaid(id, true); return; }
+    if (a === 'unpay') { markPaid(id, false); return; }
+    if (a === 'save-item') { saveItem(root); return; }
+    if (a === 'toggle-item') { toggleItem(id); return; }
     if (a === 'save-exp') { saveExpense(root); return; }
     if (a === 'save-con') { saveContract(root); return; }
     if (a === 'invoice-month') { invoiceMonth(); return; }
