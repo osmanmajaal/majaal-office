@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0300-v6cast300';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0600-v6cast306';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5752,20 +5752,24 @@ function assistCards(){
       if (due.length){
         const first = due.slice().sort(function(a, b){ return (Date.parse(a.next_follow_up) || 0) - (Date.parse(b.next_follow_up) || 0); })[0];
         const age = first && first.contacted_at ? Math.floor((now - Date.parse(first.contacted_at)) / day) : 0;
-        out.push({ k: 'remind', key: 'leads-due',
+        out.push({ k: 'remind', key: 'leads-due', title: 'متابعة مستحقة',
           text: 'عندك ' + arDigits(due.length) + ' متابعة النهاردة. أولها ' + (first.name || 'ليد') +
                 (age > 0 ? ' — مستني ردك من ' + arDigits(age) + ' أيام.' : '.') });
       }
       const thisWeek = rows.filter(function(l){ return l.contacted_at && Date.parse(l.contacted_at) >= now - 7 * day; }).length;
       const lastWeek = rows.filter(function(l){ const t = Date.parse(l.contacted_at); return t && t >= now - 14 * day && t < now - 7 * day; }).length;
       if (thisWeek){
-        out.push({ k: 'win', key: 'leads-week',
-          text: thisWeek > lastWeek
-            ? 'كلّمت ' + arDigits(thisWeek) + ' ليد الأسبوع ده — أكتر من الأسبوع اللي فات (' + arDigits(lastWeek) + ').'
-            : 'كلّمت ' + arDigits(thisWeek) + ' ليد الأسبوع ده.' });
+        /* A COMPARISON NEEDS SOMETHING TO COMPARE WITH. «أكتر من الأسبوع اللي فات (٠)» reads as mockery, not as
+           progress, so the comparison only happens when last week had a number. Otherwise the card just says what
+           happened. */
+        let say;
+        if (lastWeek > 0 && thisWeek > lastWeek) say = 'كلّمت ' + arDigits(thisWeek) + ' عميل الأسبوع ده — أكتر من الأسبوع اللي فات (' + arDigits(lastWeek) + ').';
+        else if (lastWeek === 0) say = 'أول ' + arDigits(thisWeek) + ' مكالمات في الأسبوع ده.';
+        else say = 'كلّمت ' + arDigits(thisWeek) + ' عميل الأسبوع ده.';
+        out.push({ k: 'win', key: 'leads-week', title: 'إنجاز الأسبوع', text: say });
       }
       const fresh = rows.filter(function(l){ return !l.contacted_at; }).length;
-      if (fresh >= 3) out.push({ k: 'tip', key: 'leads-fresh', text: 'فيه ' + arDigits(fresh) + ' ليد لسه ما اتكلمش. ابدأ بواحد بس — الأول أسهل من العشرة.' });
+      if (fresh >= 3) out.push({ k: 'tip', key: 'leads-fresh', title: 'نصيحة', text: 'فيه ' + arDigits(fresh) + ' ليد لسه ما اتكلمش. ابدأ بواحد بس — الأول أسهل من العشرة.' });
     } catch(e){}
   }
   if (canTasks){
@@ -5775,7 +5779,7 @@ function assistCards(){
       if (open.length){
         const iso = new Date().toISOString().slice(0, 10);
         const today = open.filter(function(t){ return t.date && String(t.date).slice(0, 10) === iso; }).length;
-        out.push({ k: 'remind', key: 'tasks-open',
+        out.push({ k: 'remind', key: 'tasks-open', title: 'مهامك',
           text: today
             ? 'عندك ' + arDigits(today) + ' مهمة ميعادها النهاردة، و' + arDigits(open.length) + ' مفتوحة.'
             : 'عندك ' + arDigits(open.length) + ' مهمة مفتوحة — أقربها ' + ((open[0] && open[0].title) || '') + '.' });
@@ -5791,20 +5795,25 @@ function assistCards(){
         if (m && m.who === 'me' && t >= from.getTime()) sentToday++;
       });
     });
-    if (sentToday >= 5) out.push({ k: 'cheer', key: 'msgs-today', text: arDigits(sentToday) + ' رسالة النهاردة. ده يوم شغل حقيقي.' });
+    if (sentToday >= 5) out.push({ k: 'cheer', key: 'msgs-today', title: 'شغل النهاردة', text: arDigits(sentToday) + ' رسالة النهاردة. ده يوم شغل حقيقي.' });
   } catch(e){}
   try {
     if (capOn('money')){
       const inv = (typeof INV !== 'undefined' && INV && INV.rows) || [];
       const late = inv.filter(function(r){ return r && r.status !== 'paid' && r.due_date && Date.parse(r.due_date) < now; }).length;
-      if (late) out.push({ k: 'remind', key: 'inv-late', text: 'فيه ' + arDigits(late) + ' فاتورة فات ميعادها. واحدة منهم تكفي النهاردة.' });
+      if (late) out.push({ k: 'remind', key: 'inv-late', title: 'فلوس مستحقة', text: 'فيه ' + arDigits(late) + ' فاتورة فات ميعادها. واحدة منهم تكفي النهاردة.' });
     }
   } catch(e){}
   const shown = assistShown();
-  const order = { remind: 0, win: 1, tip: 2, cheer: 3, push: 4 };
+  /* what is waiting on him comes first, then advice, then what he already did, then a word of encouragement */
+  const order = { remind: 0, tip: 1, win: 2, cheer: 3, push: 4 };
   return out
     .filter(function(c){ return shown.indexOf(c.key) < 0; })
-    .sort(function(a, b){ return (order[a.k] || 9) - (order[b.k] || 9); })
+    /* `order[k] || 9` put «remind» last: its rank is 0, and 0 is falsy. The rank is looked up, not defaulted. */
+    .sort(function(a, b){
+      const r = function(k){ return (k in order) ? order[k] : 9; };
+      return r(a.k) - r(b.k);
+    })
     .slice(0, ASSIST_MAX);
 }
 function assistBadge(){
@@ -5820,16 +5829,24 @@ function assistOpen(){
   if (!el){
     el = document.createElement('div');
     el.id = 'assist';
-    el.innerHTML = '<div class="as-wrap"><div class="as-head"><b>المساعد</b>' +
-      '<button class="as-x" aria-label="قفل">✕</button></div><div class="as-body" id="as-body"></div></div>';
+    el.innerHTML = '<div class="as-wrap"><div class="as-handle" aria-hidden="true"></div>' +
+      '<div class="as-head"><b>المساعد</b><button class="as-x" aria-label="قفل">✕</button></div>' +
+      '<div class="as-body" id="as-body"></div></div>';
     document.body.appendChild(el);
     el.addEventListener('click', function(ev){
-      if (ev.target === el || (ev.target.closest && ev.target.closest('.as-x'))){ el.classList.remove('open'); }
+      if (ev.target === el || (ev.target.closest && ev.target.closest('.as-x, [data-as-done]'))){ el.classList.remove('open'); }
     });
   }
   const body = el.querySelector('#as-body');
+  /* glyphs the phone's own font always has — an emoji that the device cannot draw is a box, and a box in the
+     middle of a card is worse than no icon at all */
+  const ICON = { remind: '!', win: '✓', tip: '✦', cheer: '♥', push: '◎' };
   body.innerHTML = cards.length
-    ? cards.map(function(c){ return '<div class="as-card ' + c.k + '">' + esc(c.text) + '</div>'; }).join('')
+    ? cards.map(function(c){
+        return '<div class="as-card ' + c.k + '">' +
+          '<span class="as-ico" aria-hidden="true">' + (ICON[c.k] || '•') + '</span>' +
+          '<span class="as-tx"><b>' + esc(c.title || '') + '</b><span>' + esc(c.text) + '</span></span></div>';
+      }).join('') + '<button class="as-done" data-as-done="1">تمام</button>'
     : '<div class="as-empty">مفيش حاجة تتقال دلوقتي. الشغل ماشي.</div>';
   el.classList.add('open');
   assistMarkShown(cards.map(function(c){ return c.key; }));
@@ -15241,6 +15258,24 @@ async function leadPatch(id, patch){
    card that waited would make him tap again; the write is checked afterwards and a failure puts the row
    back exactly as it was and says why on the card. */
 const LEAD_WA_BUSY = {};
+/* ===== THE ANGLE A LEAD IS WRITTEN FROM =====
+   From the follow-up spec: the page's own state decides the angle, and when the row carries one already that wins.
+   `ads_running` and `posts_regular` are not columns yet, so they are only read if they exist; otherwise a stable
+   hash of the lead's id picks the same angle every time for the same lead. */
+function angleOf(l){
+  try {
+    if (!l) return 'dead';
+    if (l.fu_angle) return String(l.fu_angle);
+    const st = String(l.page_status || '').toLowerCase();
+    if (st === 'unavailable' || st === 'no_social') return 'dead';
+    if (l.ads_running === true) return 'no_follow';
+    if (l.posts_regular === true) return 'no_ads';
+    let n = 0;
+    const id = String(l.id || l.phone || 'x');
+    for (let i = 0; i < id.length; i++) n = (n + id.charCodeAt(i) * (i + 1)) % 1000003;
+    return ['dead','irregular','no_ads','no_follow','wrong_place'][n % 5];
+  } catch(e){ return 'dead'; }
+}
 async function leadMarkWhatsApp(id, opts){
   const undo = !!(opts && opts.undo);
   const l = (leadsState.rows || []).find(function(x){ return x && x.id === id; });
@@ -15260,8 +15295,41 @@ async function leadMarkWhatsApp(id, opts){
   Object.assign(l, patch);
   leadsRepaintCard(l);
   let r = null;
-  try { r = await SB.from('leads').update(patch).eq('id', id); }
-  catch(e){ r = { error: e }; }
+  if (!undo){
+    /* ===== ONE CALL, AND THE DATABASE OWNS THE REST =====
+       lead_wa_sent writes contacted_at, contact_outcome, wa_state, fu_step, next_follow_up, a row in lead_wa_log and
+       a movement in lead_events — in one transaction — and answers with the new state, so the card is drawn from
+       the server's answer instead of from a client guess. If the function is not there yet, the old update still
+       runs and the card says which path it took. */
+    const angle = (function(){ try { return angleOf(l); } catch(e){ return ''; } })();
+    const body = leadWaText(l) || leadWaComposeFor(l) || '';
+    try { r = await SB.rpc('lead_wa_sent', { p_lead_id: id, p_body: body, p_angle: angle }); }
+    catch(e){ r = { error: e }; }
+    if (r && r.error){
+      const msg = String((r.error && (r.error.message || r.error.code)) || '');
+      if (!/PGRST202|not find the function|does not exist/i.test(msg)){
+        delete LEAD_WA_BUSY[id];
+        Object.assign(l, before);
+        leadsRepaintCard(l);
+        leadsCardNote(id, 'مش قادر أسجل الإرسال: ' + (errText(r.error) || msg || 'مفيش اتصال'));
+        return false;
+      }
+      r = null;   /* the function is not deployed yet: fall through to the plain update */
+    } else if (r && r.data){
+      /* the server's answer is the truth about the card: step, state and the next date */
+      const st = Array.isArray(r.data) ? r.data[0] : r.data;
+      if (st && typeof st === 'object'){
+        if (st.fu_step != null) l.fu_step = st.fu_step;
+        if (st.next_follow_up != null) l.next_follow_up = st.next_follow_up;
+        if (st.wa_state != null) l.wa_state = st.wa_state;
+        if (st.contacted_at != null) l.contacted_at = st.contacted_at;
+      }
+    }
+  }
+  if (!r){
+    try { r = await SB.from('leads').update(patch).eq('id', id); }
+    catch(e){ r = { error: e }; }
+  }
   delete LEAD_WA_BUSY[id];
   if (!r || r.error){
     Object.assign(l, before);
@@ -17595,8 +17663,12 @@ $('#leads').addEventListener('click', e => {
   /* THE TAP ON «ابعت على واتساب» IS THE RECORD. The link opens WhatsApp by itself; this only starts the
      write, and it is deliberately NOT awaited, because the navigation must not wait on the network or he
      will tap twice. If the write fails the row goes back and the card says so. */
-  const wa = e.target.closest('a.ld-wa[data-wa]');
-  if (wa){ leadMarkWhatsApp(wa.dataset.wa); return; }
+  /* ===== EVERY WHATSAPP BUTTON RECORDS THE SEND =====
+     The card's button is `a.ld2-b.wa[data-wa]` and the sheet's is `a.ld-wa[data-wa]`; only the second was matched
+     here, so a tap on the card opened WhatsApp and wrote nothing at all. The match is on the attribute now, and
+     there is no preventDefault: the browser still opens the link while the send is recorded. */
+  const wa = e.target.closest('a[data-wa]');
+  if (wa){ leadMarkWhatsApp(wa.getAttribute('data-wa')); return; }
   /* past the cap: the second button. It opens the same link and records the same way — the only difference is
      that it took a deliberate tap to get here. */
   const wf = e.target.closest('[data-waforce]');
@@ -19527,7 +19599,9 @@ window.__app = {
   get LIVE(){ return LIVE; },
   get workState(){ return typeof workState === 'function' ? workState : null; },
   get opsManager(){ return typeof opsManager === 'function' ? opsManager : null; },
-  get CURRENT(){ return CURRENT; }, get PROFILES(){ return PROFILES; }, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
+  get CURRENT(){ return CURRENT; }, get PROFILES(){ return PROFILES; },
+  /* the assistant's own entry points, so the sheet can be opened and inspected from the console */
+  assistMount, assistOpen, assistCards, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
   perm: PERM, loadPerms, sheetPerms, viewPerms, PERM_KEYS, ACTION_PERM, PERM_DOMAINS,
   mergeDB, normalize, openIntake, genContentPlan, planSection, buildPdfDoc, arMonth, monthKeyNow,
   selectPerson, closeSheet, flyToRoom, PRESETS, camState, charObjects, placeAll, seed, jump,

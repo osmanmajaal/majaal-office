@@ -1149,22 +1149,38 @@ body.pv-on .topbar, body.pv-on #top { top: 44px; }
 
 /* ===== المساعد ===== */
 #assist-btn{position:fixed;inset-inline-start:14px;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:40;
-  width:46px;height:46px;border-radius:50%;border:1px solid rgba(230,182,76,.55);background:rgba(9,22,40,.94);
-  color:#e6b64c;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer}
-#assist-btn .as-ic{font-size:19px;line-height:1}
-#assist-badge{position:absolute;top:-3px;inset-inline-end:-3px;min-width:17px;height:17px;border-radius:9px;
+  width:48px;height:48px;border-radius:50%;border:1px solid rgba(230,182,76,.55);background:rgba(9,22,40,.95);
+  color:#e6b64c;display:grid;place-items:center;box-shadow:0 8px 22px rgba(0,0,0,.4);cursor:pointer}
+#assist-btn .as-ic{font-size:20px;line-height:1}
+#assist-badge{position:absolute;top:-3px;inset-inline-end:-3px;min-width:18px;height:18px;border-radius:9px;
   background:#b3261e;color:#fff;font-size:10px;font-weight:800;display:none;place-items:center;padding:0 4px}
-#assist{position:fixed;inset:0;z-index:9997;display:none;background:rgba(6,10,16,.55)}
+#assist{position:fixed;inset:0;z-index:9997;display:none;background:rgba(6,10,16,.58)}
 #assist.open{display:flex;align-items:flex-end}
-.as-wrap{width:100%;max-height:72vh;background:#101a26;border-radius:18px 18px 0 0;border-top:1px solid rgba(230,182,76,.35);
-  padding:14px 14px calc(16px + env(safe-area-inset-bottom,0px));overflow:auto;direction:rtl}
-.as-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.as-head b{font-size:15px;color:#f3f7fc}
-.as-x{background:transparent;border:0;color:#93a8c2;font-size:16px;padding:6px;cursor:pointer}
-.as-card{background:#16222f;border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:12px 13px;margin-bottom:9px;
-  font-size:13px;line-height:1.8;color:#e7eef7}
+.as-wrap{width:100%;max-height:78vh;background:#0e1823;border-radius:22px 22px 0 0;
+  border-top:1px solid rgba(230,182,76,.35);padding:0 16px calc(16px + env(safe-area-inset-bottom,0px));
+  overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;direction:rtl;
+  box-shadow:0 -12px 40px rgba(0,0,0,.5)}
+.as-handle{width:44px;height:4px;border-radius:2px;background:rgba(255,255,255,.22);margin:9px auto 4px}
+.as-head{display:flex;align-items:center;justify-content:space-between;padding:10px 0 16px}
+.as-head b{font-size:16px;color:#f3f7fc;font-weight:800}
+.as-x{background:transparent;border:0;color:#93a8c2;font-size:16px;padding:8px;cursor:pointer;line-height:1}
+.as-body{display:flex;flex-direction:column;gap:16px;padding-bottom:4px}
+.as-card{display:flex;gap:11px;align-items:flex-start;background:#15212e;border:1px solid rgba(255,255,255,.07);
+  border-radius:16px;padding:14px 14px 14px 12px;min-height:62px}
+.as-ico{flex:0 0 auto;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+  font-size:15px;font-weight:800;background:rgba(255,255,255,.06);color:#e6b64c;line-height:1}
+.as-card.win .as-ico{color:#5fd39a;background:rgba(47,158,107,.14)}
+.as-card.tip .as-ico{color:#7db6ef;background:rgba(74,144,217,.14)}
+.as-card.cheer .as-ico{color:#c99ae2;background:rgba(176,111,208,.14)}
+.as-card.push .as-ico{color:#e9a24a;background:rgba(217,119,6,.14)}
+.as-tx{display:flex;flex-direction:column;gap:5px;min-width:0}
+.as-tx b{font-size:13px;font-weight:800;color:#fff;line-height:1.4}
+.as-tx span{font-size:12.5px;line-height:1.85;color:#cdd9e6;word-break:break-word}
 .as-card.remind{border-inline-start:3px solid #e6b64c}
 .as-card.win{border-inline-start:3px solid #2f9e6b}
 .as-card.tip{border-inline-start:3px solid #4a90d9}
 .as-card.cheer{border-inline-start:3px solid #b06fd0}
-.as-empty{color:#93a8c2;font-size:12.5px;padding:12px 4px}
+.as-card.push{border-inline-start:3px solid #d97706}
+.as-done{width:100%;min-height:46px;margin-top:2px;border-radius:14px;border:1px solid rgba(230,182,76,.5);
+  background:rgba(230,182,76,.12);color:#e6b64c;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer}
+.as-empty{color:#93a8c2;font-size:12.5px;padding:14px 4px 4px}
