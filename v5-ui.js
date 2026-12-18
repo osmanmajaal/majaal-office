@@ -565,8 +565,12 @@
          In standalone the permission belongs to the home-screen app, so the browser's own refusal says nothing about
          it. The banner steps out of the way and offers a plain retry instead of an explanation about Chrome. */
       if (standalone){
-        return '<div class="v5-notif"><b>الإشعارات مش مظبوطة على التطبيق.</b>' +
-          '<button data-notif-retry="1">جرّب تاني</button></div>';
+        /* «مش مظبوطة… جرّب تاني» was two dead ends in one line: it named no cause and offered a retry that could not
+           change anything, because in the installed app the permission lives in the phone's settings, not the page.
+           Say where the switch is, and put the steps one tap away. */
+        return '<div class="v5-notif"><b>الإشعارات مقفولة للتطبيق ده.</b>' +
+          '<span class="v5-notif-why">المكتب شغال عادي، بس التنبيه مش هيوصل. الإذن بيتفتح من إعدادات الموبايل: التطبيقات ← مجال ← الإشعارات ← سماح.</span>' +
+          '<button data-notif-how="1">الخطوات بالتفصيل</button></div>';
       }
       /* Chrome stops asking once the question has been dismissed twice. Asking again does nothing — so in `denied`
          the button explains instead of re-asking. */

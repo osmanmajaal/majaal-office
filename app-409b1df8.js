@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast344';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast345';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -3246,7 +3246,7 @@ function placeAll(){
        built the moment the roster landed and presence arrived a moment later and took the absent ones away. A
        person is drawn only when the answer is «here». Unknown is not here: an empty chair for a second is honest,
        a colleague who shows up and then disappears is not. AI staff have no phone and are always in. */
-    if (p && presenceOfPerson(p) === true){ buildCharacter(p, d); }
+    if (p && presenceOfPerson(p) !== false){ buildCharacter(p, d); }
     else if (o.empty){ o.empty.label.visible = true; o.empty.plus.visible = true; }
   });
   /* ---------- everyone the app loads is in the office ----------
@@ -3322,7 +3322,7 @@ function placeAll(){
        `hidePrimParts`, so the presence loop turned it back on five seconds later and the body appeared — and the
        next real presence read took it away again. That is the «they show up and then vanish» he watched. A body
        is built only for someone presence says is here, and nothing hides what was just built. */
-    if (presenceOfPerson(p) !== true) return;
+    if (presenceOfPerson(p) === false) return;
     const o = deskObjects[seat.id];
     if (o && o.empty){ o.empty.label.visible = false; o.empty.plus.visible = false; }
     buildCharacter(p, seat);
@@ -12219,15 +12219,23 @@ function openUnreadList(){
 /* what he has looked at is a server fact, not a browser one: read_at on the message rows. One update for
    the whole visible list, and if it is refused the marks stay — nothing is claimed as read. */
 let __markBusy = false;
+/* ===== WHY A READ DID NOT LAND, ANSWERED FROM THE RUNNING PAGE =====
+   «__readsDiag is undefined» on the live build was itself the answer: the diag was written at the END of a function
+   that was never entered, so its absence could not tell us which of the three early exits fired. These counters
+   are written at every door, and `window.__readsDiag()` is a FUNCTION that reports the live state — a snapshot
+   object cannot answer a question asked after the fact. */
+let __markCalls = 0, __markSkip = '', __readsLast = null, __convoOpens = 0;
 async function markRead(list){
-  if (__markBusy) return;
+  __markCalls++;
+  if (__markBusy){ __markSkip = 'busy'; return; }
   const pid = myPidNow();
-  if (!pid) return;
+  if (!pid){ __markSkip = 'no person id'; return; }
   /* ONLY HIS OWN ROWS. One row per message for this person id; the table's own rule refuses anybody else's, so a
      mistake here fails loudly instead of silently marking someone else's messages read. messages.read_at is not
      written any more — it was the shared column that made this impossible to get right. */
   const ids = (list || []).filter(m => m && !convoIsMine(m) && !isReadByMe(m)).map(m => m.id);
-  if (!ids.length) return;
+  if (!ids.length){ __markSkip = 'nothing unread (' + ((list || []).length) + ' rows)'; return; }
+  __markSkip = '';
   __markBusy = true;
   const rows = ids.map(function(id){ return { message_id: id, person_id: pid, read_at: new Date().toISOString() }; });
   ids.forEach(function(id){ READS[String(id)] = 1; });
@@ -12249,10 +12257,8 @@ async function markRead(list){
   /* ===== WHAT HAPPENED IS RECORDED, NOT ASSUMED =====
      «منة عندها صفر صف في message_reads» was invisible from the app: the write retried once, gave up, and said
      nothing. The last attempt, its row count and the database's own words are kept here so one line settles it. */
-  try {
-    window.__readsDiag = { pid: pid, wanted: ids.length, ok: !!ok,
-      err: lastErr ? String(lastErr.message || lastErr) : '', at: new Date().toISOString() };
-  } catch(e){}
+  __readsLast = { pid: pid, wanted: ids.length, ok: !!ok,
+    err: lastErr ? String(lastErr.message || lastErr) : '', at: new Date().toISOString() };
   if (ok){
     try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
     /* «وارد جديد» is drawn from these rows, so the list has to be rebuilt on the mark itself — not on the next
@@ -12326,6 +12332,13 @@ function senderNameOf(m, p){
     if (sp){
       const q = (DB.people || []).find(function(x){ return x && String(x.id) === sp; });
       if (q && q.name) return q.name;
+      /* ===== THE ROSTER IS NOT ALWAYS THE WHOLE OFFICE =====
+         An account whose `employees` read is narrower than the sender's has no row to name, and this returned ''
+         — so the bubble printed nothing (or, before the side was read from sender_person_id, the wrong name).
+         The profile list carries the same link (profiles.employee_id) and a display name, so it answers when the
+         roster cannot. */
+      const pr = (PROFILES || []).find(function(x){ return x && String(x.personId || '') === sp; });
+      if (pr && pr.name) return pr.name;
       return '';
     }
     if (m && (m.senderPersonId === '' || m.senderPersonId === null) && m.hasOwnProperty && m.hasOwnProperty('senderPersonId')) return '';
@@ -16284,13 +16297,15 @@ function openConvo(personId){
   cvPerson = personId || null;
   try { const cv = $('#convo'); if (cv){ cv.setAttribute('data-act', 'convo'); cv.setAttribute('data-pid', String(personId || '')); } } catch(e){}
   cvProj = ''; cvNewProj = false;
+  __convoOpens++;
+  /* ===== THE MARK IS WRITTEN BEFORE ANYTHING IS DRAWN =====
+     It used to sit after `convoRender()`: one throw inside the renderer — a missing element, a workspace that is not
+     set — and the read was never written, with nothing on screen to say so. Opening a thread IS the fact; it is
+     recorded first, then the screen is built. */
+  try { const _pp = P(personId); if (_pp) markRead(convoList(_pp)); } catch(e){}
   if (!cvWS) cvWS = homeWS();   /* '' when the office workspace is not set: the screen says so */
   layerOpen($('#convo'), 'convo');
   convoRender();
-  /* THE MARK IS WRITTEN BY OPENING, NOT BY THE RENDERER. `convoRender` marks the thread read, but it is one of the
-     many things that can bail early (no workspace, a missing element); a read that depends on the drawing finishing
-     is a read that silently never happens. One call here, on the door every path goes through. */
-  try { const _pp = P(personId); if (_pp) markRead(convoList(_pp)); } catch(e){}
   saveScreenState();
   if (!DB.depts || !DB.depts.length) loadShell().then(() => convoRender());
   paintPortraits();
@@ -20213,11 +20228,15 @@ async function attendanceBeat(uid){
    it actually changed rather than claiming the table is clean. */
 async function attendanceBackfill(){
   try {
-    if (__attBackfillDone) return null;
+    if (__attBackfillDone) return (window.__attBackfill || { rows: 0, fixed: 0, missed: 0, note: 'اتنفذ قبل كده في الجلسة دي' });
     __attBackfillDone = true;
-    if (!isOwnerAccount()) return null;
+    if (!isOwnerAccount()) return { rows: 0, fixed: 0, missed: 0, note: 'للمالك بس' };
     const r = await SB.from('attendance').select('id,user_id,employee_id').is('employee_id', null).limit(500);
-    if (!r || r.error){ try { window.__attBackfill = { err: (r && r.error && (r.error.message || '')) || 'read failed' }; } catch(e){} return null; }
+    if (!r || r.error){
+      const bad = { rows: 0, fixed: 0, missed: 0, err: (r && r.error && (r.error.message || '')) || 'read failed' };
+      try { window.__attBackfill = bad; } catch(e){}
+      return bad;
+    }
     const map = {};
     (PROFILES || []).forEach(function(p){ if (p && p.id && p.personId) map[String(p.id)] = String(p.personId); });
     let fixed = 0, missed = 0;
@@ -20235,6 +20254,31 @@ async function attendanceBackfill(){
   } catch(e){ try { window.__attBackfill = { err: (e && e.message) || '' }; } catch(e2){} return null; }
 }
 try { window.__attendanceBackfill = attendanceBackfill; } catch(e){}
+/* one call answers the whole question: is the person id known, was markRead entered, why not, and what did the
+   database say the last time it tried. */
+try {
+  window.__readsDiag = function(){
+    let cur = null;
+    try { cur = CURRENT ? { id: CURRENT.id, personId: CURRENT.personId || '' } : null; } catch(e){}
+    return { current: cur, myPersonId: myPidNow(), convoOpens: __convoOpens,
+             calls: __markCalls, busy: __markBusy, skipped: __markSkip, last: __readsLast };
+  };
+} catch(e){}
+/* what the open thread's rows actually carry, row by row: the raw sender person id, the side the screen decided,
+   and the name it printed. «كل الرسايل ظاهرة منة» is answered by this list, not by a theory. */
+try {
+  window.__threadDiag = function(){
+    try {
+      const p = cvPerson ? P(cvPerson) : null;
+      const list = p ? convoList(p) : [];
+      return { person: p ? p.name : '(none)', rows: list.length, messages: list.map(function(m){
+        return { id: m.id, who: m.who, senderPersonId: m.senderPersonId || '',
+                 senderId: m.senderId || '', personId: m.personId || '',
+                 mine: !!convoIsMine(m), label: convoIsMine(m) ? ((ME() && ME().name) || 'أنا') : senderNameOf(m, p) };
+      }) };
+    } catch(e){ return { err: String(e && e.message || e) }; }
+  };
+} catch(e){}
 
 
 async function presencePull(){
@@ -20332,7 +20376,11 @@ function presenceOfPerson(p){
      was a pale «I cannot tell» ring, and a screen where every colleague wore one read as a feature that does
      not work — he said it plainly. Grey is the honest answer for somebody who cannot sign in: they are not
      online. Unknown is kept for the one case that really is unknown, a presence table that was never read. */
-  if (!uid) return false;
+  /* ===== NO LINK IS «مش عارف», NOT «مش هنا» =====
+     A person with no auth row cannot be judged from a table that never mentions them. The old answer here was
+     `false`, so the moment PROFILES was still empty every colleague came back «not here» and the room emptied.
+     Unknown keeps a body on the floor with a grey dot; only a real «not here» takes it away. */
+  if (!uid) return null;
   const at = __presenceRows[uid];
   if (!at) return false;                              /* they have never beaten: not in the room */
   const t = Date.parse(at) || 0;
@@ -20390,11 +20438,13 @@ function applyPresence(){
          This used to `return` on null — so a body built while somebody was online stayed on the floor for ever if
          the beat stopped or the read started failing, and a colleague watched him sitting at his desk long after he
          had gone. Unknown is its own state and it is drawn as «not vouched for»: the body leaves the room. */
-      if (here === true){
+      if (here !== false){
         if (!c.group.visible){ c.group.visible = true; fadeBody(c, 1); }
         else fadeBody(c, 1);
       } else if (c.group.visible){
-        /* false and null take the same road: only a confirmed «here» keeps a body in the room */
+        /* ONLY A CONFIRMED «not here» TAKES THE BODY AWAY. `null` is «the app does not know yet» — a read that has
+           not happened or has failed — and «مش عارف» is not «مش هنا»: the body stays, the dot beside the name is grey,
+           so the room never empties because a read was slow. */
         fadeBody(c, 0.001, function(){ try { c.group.visible = false; c.group.scale.setScalar(1); } catch(e){} });
       }
     });
@@ -20406,7 +20456,7 @@ function applyPresence(){
        present has no body, at most once every five seconds, so a beat cannot put the room through it. */
     try {
       const missing = (DB.people || []).some(function(p){
-        return p && !charObjects[p.id] && presenceOfPerson(p) === true;
+        return p && !charObjects[p.id] && presenceOfPerson(p) !== false;
       });
       const nowMs = Date.now();
       if (missing && nowMs - __placeMissAt > 5000){

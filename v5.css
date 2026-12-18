@@ -368,7 +368,7 @@ body.v5-on #bottomnav{display:none}
 .v5-avw{position:relative; display:inline-flex; flex:0 0 auto}
 .v5-dot{position:absolute; bottom:-2px; inset-inline-start:-2px; width:19px; height:19px; border-radius:50%;
   border:2.5px solid #0b1420; box-sizing:content-box}
-.v5-dot.on{background:#1877f2; box-shadow:0 0 0 2px rgba(8,18,32,.9), 0 0 0 3px rgba(24,119,242,.45)}
+.v5-dot.on{background:#22c55e; box-shadow:0 0 0 2px rgba(8,18,32,.9), 0 0 0 3px rgba(34,197,94,.45)}
 .v5-dot.off{background:#8a99ab; box-shadow:0 0 0 2px rgba(8,18,32,.9)}
 
 /* ===== THE v5 BAR, SAME FIVE SEATS, SAME RAISED-DISC LOOK ===== */
@@ -485,12 +485,12 @@ body.has-backbar{padding-top:46px}
 .ac-go{flex:0 0 auto;color:#5d6b7d;font-size:18px}
 
 /* ===== the presence dot beside a person's name =====
-   Same 19 px and same two colours as the conversations screen: blue #1877f2 when the room says he is here,
+   Same 19 px and same two colours as the conversations screen: green #22c55e when the room says he is here,
    grey #8a99ab when it says he is not, a pale ring when the app cannot tell. On a face it sits on the corner
    of the photo; written before a name in a line of text it sits inline. */
 .pdot{display:inline-block; width:19px; height:19px; border-radius:50%; flex:0 0 auto;
   vertical-align:-4px; margin-inline-end:6px; box-shadow:0 0 0 2px rgba(8,18,32,.9)}
-.pdot.on{background:#1877f2; box-shadow:0 0 0 2px rgba(8,18,32,.9), 0 0 0 3px rgba(24,119,242,.45)}
+.pdot.on{background:#22c55e; box-shadow:0 0 0 2px rgba(8,18,32,.9), 0 0 0 3px rgba(34,197,94,.45)}
 .pdot.off{background:#8a99ab}
 .pdot.unk{background:transparent; box-shadow:0 0 0 1.5px rgba(190,205,225,.55) inset; opacity:.75}
 .avw{position:relative; display:inline-flex; flex:0 0 auto}
