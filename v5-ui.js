@@ -527,8 +527,50 @@
         return { n: dev.length + ' متأخر', p: 'قسم التطوير' };
       }
       if (id === 'money')  return { n: num(h.money.total) + ' جنيه', p: 'المتعاقد عليه' };
+      if (id === 'replies'){
+        const r = replyStats(c);
+        return r ? { n: 'متوسط الرد ' + durAr(r.avg), p: 'وسيط ' + durAr(r.med) + ' · من ' + r.n + ' سؤال' } : null;
+      }
       return null;
     } catch (e) { return null; }
+  }
+
+  /* ---------- «تقرير ردودي»: measured, or nothing ----------
+     The report said «محتاج بيانات» because nobody had ever computed it. The data it needs is already in the app:
+     every message in every thread, with its sender and its timestamp. A pair is a question the team asked (a
+     message that is not the owner's and carries «?» or «؟») followed by the owner's first answer after it, in the
+     same thread. No pair means no number: the row keeps saying «محتاج بيانات» rather than printing a zero, because
+     a zero would read as «he answers instantly», which is the opposite of having no data. */
+  function replyPairs(c) {
+    const out = [];
+    (c.people || []).forEach(p => {
+      const chat = (p.chat || []).slice().sort((a, b) => a.ts - b.ts);
+      for (let i = 0; i < chat.length; i++) {
+        const q = chat[i];
+        if (!q || c.isMine(q)) continue;
+        const txt = String(q.text || q.body || q.msg || q.caption || '');
+        if (txt.indexOf('?') < 0 && txt.indexOf('؟') < 0) continue;
+        for (let j = i + 1; j < chat.length; j++) {
+          if (c.isMine(chat[j]) && chat[j].ts >= q.ts) { out.push((chat[j].ts - q.ts) / 60000); break; }
+        }
+      }
+    });
+    return out;
+  }
+  function durAr(mins) {
+    if (!isFinite(mins)) return '—';
+    if (mins < 1) return 'أقل من دقيقة';
+    if (mins < 90) return Math.round(mins) + ' دقيقة';
+    const h = mins / 60;
+    return (h < 10 ? Math.round(h * 10) / 10 : Math.round(h)) + ' ساعة';
+  }
+  function replyStats(c) {
+    const pairs = replyPairs(c);
+    if (!pairs.length) return null;
+    pairs.sort((a, b) => a - b);
+    const avg = pairs.reduce((n, x) => n + x, 0) / pairs.length;
+    const med = pairs.length % 2 ? pairs[(pairs.length - 1) / 2] : (pairs[pairs.length / 2 - 1] + pairs[pairs.length / 2]) / 2;
+    return { n: pairs.length, avg, med };
   }
 
   function reportState(f) {
