@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2130-v6cast290';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2230-v6cast292';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11343,7 +11343,10 @@ function listBodyHTML(){
     /* TWO NAMES FOR THE SAME DOOR: data-goto-person is what the app's own handler reads, and data-act/data-pid
        are the stable pair anything outside the app can select on without knowing the internals. */
     return '<button class="cv-list-r' + (on ? ' on' : '') + '" data-act="convo" data-pid="' + esc(p.id) + '" data-goto-person="' + esc(p.id) + '" data-q="' + esc(rowName(p) + ' ' + ((roleOf(p) || {}).label || '')) + '">' +
-      '<span class="nm"><b>' + esc(rowName(p)) + '</b><i>' + esc(sub) + '</i></span>' +
+      /* the second line carries the last time he was seen, on every row, with no exception: a row without it is a
+         row he has to guess about */
+      '<span class="nm"><b>' + esc(rowName(p)) + '</b><i>' + esc(sub) + '</i>' +
+      '<i class="seen">' + esc(lastSeenOf(p)) + '</i></span>' +
       (n ? '<span class="bd">' + n + '</span>' : '') + '</button>';
   };
   /* THE LIST BEHIND THE THIRD BOX, and it comes before everything else because the box is a door of its
@@ -18994,6 +18997,40 @@ function presenceUidOf(personId){
 }
 
 /* true = in the room, false = not, null = cannot judge (so nobody is hidden on a guess) */
+/* ===== «آخر مرة كان أونلاين امتى» =====
+   A relative line under every person in the chat list, in his own words, from the same presence rows the room uses.
+   An AI employee is always there; a person whose row does not exist yet says so instead of leaving a blank line. */
+function arDigits(x){ return String(x).replace(/[0-9]/g, function(d){ return '٠١٢٣٤٥٦٧٨٩'[Number(d)]; }); }
+function lastSeenLabel(ts){
+  const t = Number(ts) || 0;
+  if (!t) return '';
+  const mins = Math.floor((Date.now() - t) / 60000);
+  if (mins < 1) return 'أونلاين دلوقتي';
+  if (mins < 60) return 'آخر ظهور قبل ' + arDigits(mins) + ' دقيقة';
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24){
+    if (hrs === 1) return 'آخر ظهور قبل ساعة';
+    if (hrs === 2) return 'آخر ظهور قبل ساعتين';
+    return 'آخر ظهور قبل ' + arDigits(hrs) + ' ساعات';
+  }
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return 'آخر ظهور أمبارح';
+  if (days < 7) return 'آخر ظهور قبل ' + arDigits(days) + ' أيام';
+  const d = new Date(t);
+  const MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  return 'آخر ظهور ' + arDigits(d.getDate()) + ' ' + MON[d.getMonth()];
+}
+function lastSeenOf(p){
+  try {
+    if (!p) return '';
+    if (!isHumanPerson(p)) return 'متاح دايمًا';
+    const uid = presenceUidOf(p.id);
+    const at = uid ? __presenceRows[uid] : '';
+    const t = at ? (Date.parse(at) || 0) : 0;
+    if (!t) return 'لسه ما دخلش';
+    return lastSeenLabel(t);
+  } catch(e){ return ''; }
+}
 function presenceOfPerson(p){
   if (!p) return null;
   if (!isHumanPerson(p)) return true;                 /* an AI employee is always there, it has no phone */

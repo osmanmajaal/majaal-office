@@ -1137,3 +1137,7 @@ body.sheet-open #sheet-back{display:block}
 /* the preview bar sits above everything, so the header moves down instead of disappearing under it */
 body.pv-on #app, body.pv-on .hdr, body.pv-on #hdr, body.pv-on #scene { padding-top: 44px; }
 body.pv-on .topbar, body.pv-on #top { top: 44px; }
+
+/* the last-seen line: quieter than the role line, and never absent */
+.cv-list-r .nm i.seen{font-size:10px;color:#6f849e;margin-top:1px}
+.cv-list-r .nm i.seen:empty{display:none}
