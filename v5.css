@@ -535,3 +535,9 @@ body.has-backbar{padding-top:46px}
 /* the notification banner's second line: the sentence and the action were one run-on line */
 .v5-notif .v5-notif-why{display:block; margin-top:4px; font-size:11.5px; opacity:.85; line-height:1.6}
 .v5-notif button{margin-top:8px}
+
+/* ===== the roster door on the conversations screen ===== */
+.v5-newchat{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;box-sizing:border-box;
+  margin:8px 0 4px;min-height:40px;border-radius:12px;border:1px solid rgba(230,182,76,.45);
+  background:rgba(230,182,76,.12);color:var(--gold);font-family:inherit;font-size:13px;font-weight:800}
+.v5-newchat:active{background:rgba(230,182,76,.22)}

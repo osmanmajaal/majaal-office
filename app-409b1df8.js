@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast345';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast346';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -825,6 +825,8 @@ async function v5Boot(){
       portraitOf: portraitOf,
       /* the conversation opener lives in this script's scope, not on window: hand it over like the rest */
       openPerson: openConvo,
+      /* the roster is where a NEW conversation starts: the list can only show threads that exist */
+      startConversation: startConvoPicker,
       /* the v5 bar has a leads tab now, and the leads screen lives in this script */
       openLeads: function(){ try { openLeads(); } catch(e){} },
       /* the room's own answer about who is here, asked from the screens: true, false, or null when it cannot tell */
@@ -3246,7 +3248,14 @@ function placeAll(){
        built the moment the roster landed and presence arrived a moment later and took the absent ones away. A
        person is drawn only when the answer is «here». Unknown is not here: an empty chair for a second is honest,
        a colleague who shows up and then disappears is not. AI staff have no phone and are always in. */
-    if (p && presenceOfPerson(p) !== false){ buildCharacter(p, d); }
+    /* ===== EVERYBODY WHO WORKS HERE HAS A BODY, ALWAYS =====
+       The body used to be built only for whoever presence said was here at the moment the room was drawn — so a
+       colleague who was online but whose beat had not been read yet got no body at all, and no later read could
+       give them one, because there was nothing to show. His words: «هو لما بيبقى أون لاين ما بيظهرش أصلًا». The
+       body is furniture now: built for every person on the roster, once, and presence only decides whether it is
+       VISIBLE. Nothing here deletes a body — hiding is `visible=false`, so coming back online is a frame, not a
+       page reload. */
+    if (p){ buildCharacter(p, d); }
     else if (o.empty){ o.empty.label.visible = true; o.empty.plus.visible = true; }
   });
   /* ---------- everyone the app loads is in the office ----------
@@ -3322,7 +3331,6 @@ function placeAll(){
        `hidePrimParts`, so the presence loop turned it back on five seconds later and the body appeared — and the
        next real presence read took it away again. That is the «they show up and then vanish» he watched. A body
        is built only for someone presence says is here, and nothing hides what was just built. */
-    if (presenceOfPerson(p) === false) return;
     const o = deskObjects[seat.id];
     if (o && o.empty){ o.empty.label.visible = false; o.empty.plus.visible = false; }
     buildCharacter(p, seat);
@@ -3330,6 +3338,8 @@ function placeAll(){
     if (c && seat.station){ c.sit.visible = true; c.stand.visible = false; c.station = true; c.state = 'station'; c.working = true; }
   });
   /* a rebuild replaces every character group, so the cast is told to put its bodies on the new ones */
+  /* the bodies exist; who is on the floor is presence's answer, applied once the cast is complete */
+  try { applyPresence(true); } catch(e){}
   if (typeof window.__castAttach === 'function'){ try { window.__castAttach(); } catch(e){} }
   if (typeof window.__castNotice === 'function'){ try { window.__castNotice(); } catch(e){} }
   if (typeof MOTION !== 'undefined') MOTION.init();
@@ -11702,6 +11712,18 @@ function threadVisibleToMe(p){
     if (!previewOn() && isOwnerAccount()) return true;
     const myPid = myPersonId();
     if (myPid && String(p.id) === String(myPid)) return true;
+    /* ===== A SHARED THREAD IS THE ANSWER, AND IT WAS NEVER ASKED =====
+       This only looked at the messages: «has this person ever written a row that carries MY auth id». منة shares
+       th-dm-menna with the owner and it holds six messages — every one of them sent by him — so this returned
+       false for the only person she talks to, visiblePeople() came back empty, and her whole conversations screen
+       was blank while the data sat in the table. Membership is the participants list; a message is corroboration,
+       not the test. */
+    try {
+      const mine = myThreads();
+      for (let i = 0; i < mine.length; i++){
+        if (threadPartnersOf(mine[i]).indexOf(String(p.id)) >= 0) return true;
+      }
+    } catch(e){}
     const uid = String(me.id || '');
     if (!uid) return false;
     return (p.chat || []).some(function(m){ return m && String(m.senderId || '') === uid; });
@@ -11786,6 +11808,126 @@ function threadPartnersOf(t){
       .filter(function(x){ return x && x !== myPid && (!myUid || x !== myUid); });
   } catch(e){ return []; }
 }
+/* ===== STARTING A CONVERSATION FROM THE ROSTER =====
+   The list is built from threads, so somebody he shares no thread with is not on it — and that left him with no way
+   to open one at all: «مافيش أوبشن إنها تفتح كونفرزيشن مع الأيجنت اللي هي بتتعامل معاهم». The roster stays what it
+   always was — the people who work here — and this is the door from it into a thread. If a DM with that person
+   already exists, the existing thread opens; nothing is duplicated. */
+function threadWithPerson(pid){
+  try {
+    const mine = myThreads();
+    for (let i = 0; i < mine.length; i++){
+      if (threadPartnersOf(mine[i]).indexOf(String(pid)) >= 0) return mine[i];
+    }
+  } catch(e){}
+  return null;
+}
+function lastThreadPeerId(){
+  try {
+    let best = '', bestTs = 0;
+    (visiblePeople() || []).forEach(function(p){
+      const list = convoList(p);
+      const last = list[list.length - 1];
+      const ts = last ? (Number(last.ts) || Date.parse(last.ts) || 0) : 0;
+      if (ts > bestTs){ bestTs = ts; best = String(p.id); }
+    });
+    return best;
+  } catch(e){ return ''; }
+}
+/* WHO A CONVERSATION MAY BE STARTED WITH.
+   `mayChatWith` answers «may this thread be opened», and with no caps row it answers «only the people you already
+   have a thread with» — which is exactly the wrong answer for a NEW conversation: it would leave the roster door
+   empty for every account that has no caps row yet. The rule is still the rule when there is one; with none, a
+   colleague is chattable and an AI employee still needs its own switch. The server decides for real either way —
+   an insert it refuses comes back and is shown. */
+function canStartChatWith(p){
+  try {
+    if (!p) return false;
+    const me = myPersonId();
+    if (me && String(p.id) === String(me)) return false;
+    const rule = chatRule();
+    if (rule) return mayChatWith(p);
+    if (isAiPerson(p)) return agentAllowed(CURRENT, p.id);
+    return true;
+  } catch(e){ return false; }
+}
+async function startThreadWith(pid){
+  const p = P(pid);
+  if (!p) return { ok: false, err: 'الشخص مش موجود' };
+  const have = threadWithPerson(pid);
+  if (have){ try { openConvo(pid); } catch(e){} return { ok: true, id: have.id, created: false }; }
+  if (!canStartChatWith(p)) return { ok: false, err: 'مش مسموح تفتح محادثة مع الشخص ده من الحساب ده' };
+  const myPid = String(myPersonId() || '');
+  if (!myPid) return { ok: false, err: 'مفيش ملف موظف مربوط بحسابك' };
+  const id = ('th-dm-' + myPid + '-' + String(pid)).replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 60);
+  /* the row the app itself reads back: id, kind, title, owner_person_id, participants */
+  const row = { id: id, kind: 'dm', title: '', owner_person_id: myPid, participants: [myPid, String(pid)] };
+  try {
+    const r = await SB.from('threads').insert(row);
+    if (r && r.error) return { ok: false, err: (r.error.message || 'الإنشاء مرفوض') };
+  } catch(e){ return { ok: false, err: String((e && e.message) || e) }; }
+  try { (DB.threads = DB.threads || []).push({ id: id, kind: 'dm', title: '', owner: myPid, people: [myPid, String(pid)] }); } catch(e){}
+  try { window.__startedPids = window.__startedPids || {}; window.__startedPids[String(pid)] = 1; } catch(e){}
+  try { openConvo(pid); } catch(e){}
+  return { ok: true, id: id, created: true };
+}
+/* the picker: the roster, humans and AI employees apart, and a tap starts (or opens) the DM */
+function startConvoPicker(){
+  let el = document.getElementById('newchat');
+  const myPid = String(myPersonId() || '');
+  const people = (DB.people || []).filter(function(p){
+    if (!p || String(p.id) === myPid) return false;
+    try { return canStartChatWith(p); } catch(e){ return false; }
+  });
+  if (!people.length){ toast('مفيش حد تقدر تفتح معاه محادثة من الحساب ده'); return 'none'; }
+  if (!el){
+    el = document.createElement('div');
+    el.id = 'newchat';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(5,12,22,.72);display:none;align-items:flex-end';
+    document.body.appendChild(el);
+    el.addEventListener('click', function(ev){
+      if (ev.target === el){ el.style.display = 'none'; return; }
+      const b = ev.target.closest && ev.target.closest('[data-newchat-pid]');
+      if (!b) return;
+      const pid = b.getAttribute('data-newchat-pid');
+      b.disabled = true; b.style.opacity = '.6';
+      startThreadWith(pid).then(function(res){
+        if (!res || !res.ok){ b.disabled = false; b.style.opacity = '1'; toast((res && res.err) || 'مش قادر أفتح المحادثة'); return; }
+        el.style.display = 'none';
+      }, function(){ b.disabled = false; b.style.opacity = '1'; toast('مش قادر أفتح المحادثة'); });
+    });
+  }
+  const isHuman = function(p){ try { return isHumanPerson(p); } catch(e){ return true; } };
+  const row = function(p){
+    const role = (function(){ try { const r = roleOf(p); return (r && r.label) || ''; } catch(e){ return ''; } })();
+    const open = !!threadWithPerson(p.id);
+    return '<button data-newchat-pid="' + esc(p.id) + '" style="display:flex;align-items:center;gap:10px;width:100%;' +
+      'background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:10px;' +
+      'margin:0 0 7px;font-family:inherit;text-align:start;color:#eef4fc">' +
+      '<span style="width:34px;height:34px;border-radius:50%;background:#12263f;color:#e6b64c;display:flex;' +
+      'align-items:center;justify-content:center;font-weight:800;flex:0 0 auto">' + esc(String(p.name || '؟').trim().charAt(0)) + '</span>' +
+      '<span style="flex:1;min-width:0"><b style="display:block;font-size:13px">' + esc(p.name || '') + '</b>' +
+      '<i style="display:block;font-size:11px;color:#9fb2c9;font-style:normal">' + esc(role || (isHuman(p) ? 'فريق' : 'موظف AI')) + '</i></span>' +
+      (open ? '<span style="font-size:10px;color:#e6b64c">مفتوحة</span>' : '<span style="font-size:10px;color:#7fdca6">ابدأ</span>') +
+      '</button>';
+  };
+  const humans = people.filter(isHuman), bots = people.filter(function(p){ return !isHuman(p); });
+  el.innerHTML = '<div style="width:100%;max-height:78vh;overflow:auto;background:#0b1f3a;border-radius:18px 18px 0 0;' +
+    'padding:14px 12px 18px;box-sizing:border-box;font-family:inherit">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
+    '<b style="color:#eef4fc;font-size:14px">محادثة جديدة</b>' +
+    '<button data-newchat-close="1" style="background:none;border:0;color:#9fb2c9;font-size:18px;font-family:inherit">✕</button></div>' +
+    (humans.length ? '<div style="color:#93a8c2;font-size:11px;margin:6px 0 6px">الفريق</div>' + humans.map(row).join('') : '') +
+    (bots.length ? '<div style="color:#93a8c2;font-size:11px;margin:10px 0 6px">الموظفين الافتراضيين</div>' + bots.map(row).join('') : '') +
+    '</div>';
+  el.style.display = 'flex';
+  try {
+    const c = el.querySelector('[data-newchat-close]');
+    if (c) c.addEventListener('click', function(){ el.style.display = 'none'; });
+  } catch(e){}
+  return 'open';
+}
+try { window.__startConvoPicker = startConvoPicker; } catch(e){}
 /* the answer the chats screen asks. A message that exists between us also counts, so a thread row with no
    participants list does not erase a conversation that plainly happened. */
 function inMyChats(p){
@@ -18459,7 +18601,9 @@ function navTap(n){
       if (window.__V5 && typeof window.__V5.go === 'function'){
         try { window.__V5.go('chats'); return; } catch(e){}
       }
-      openConvo();
+      /* NO PERSON CHOSEN IS NOT «OPEN THE MANAGER'S THREAD»: it opens the last conversation that actually has
+         messages, so the screen never lands on an empty general thread. */
+      openConvo(lastThreadPeerId());
       try { if (!cvWS) cvWS = homeWS(); listOpen(cvWS ? 2 : 1); } catch(e){ try { listOpen(); } catch(e2){} }
     }
 }
@@ -20072,6 +20216,7 @@ const PRESENCE_STALE_MS = 75000;
    Nothing is invented about when he left — the row says he is out, and «آخر ظهور» says «خرج من المكتب». */
 const PRESENCE_AWAY_AT = '1970-01-01T00:00:00.000Z';
 let __presenceRows = {};        /* user_id -> ISO of the last beat */
+let __presenceSig = '';         /* the last read, so an unchanged one does not redraw the room */
 let __presenceBeatErr = '';     /* why the last beat failed, if it did — shown, never swallowed */
 let __presenceToken = '';       /* the access token, kept so the «I am leaving» write can go out without waiting */
 let __presenceUid = '';         /* my auth id, for the same reason */
@@ -20287,7 +20432,13 @@ async function presencePull(){
     if (!r || r.error) return false;
     const next = {};
     (r.data || []).forEach(function(row){ if (row && row.user_id) next[String(row.user_id)] = row.at; });
-    __presenceRows = next; __presenceReadAt = Date.now();
+    /* A READ THAT CHANGED NOTHING MUST NOT TOUCH THE ROOM. Every tick used to re-apply presence to twenty-five
+       bodies; a fade on each is a frame of work for no new fact. The first read and any real change apply at once,
+       which is what makes the room instant rather than five seconds behind the timer. */
+    const _sig = JSON.stringify(next);
+    const _same = (__presenceBuilt && _sig === __presenceSig);
+    __presenceRows = next; __presenceReadAt = Date.now(); __presenceSig = _sig;
+    if (_same) return true;
     /* THE ROOM IS BUILT WHEN THE ANSWER EXISTS. Bodies are only made for people presence says are here, so the
        first successful read is the moment the office can be drawn at all — without this the room stays empty
        until the next tick, and anyone who walks in later never gets a body. */
@@ -20428,7 +20579,7 @@ function fadeBody(c, to, done){
     }, 55);
   } catch(e){}
 }
-function applyPresence(){
+function applyPresence(instant){
   try {
     Object.keys(charObjects).forEach(function(id){
       const c = charObjects[id]; if (!c || !c.group) return;
@@ -20442,6 +20593,9 @@ function applyPresence(){
         if (!c.group.visible){ c.group.visible = true; fadeBody(c, 1); }
         else fadeBody(c, 1);
       } else if (c.group.visible){
+        /* a body that was built a moment ago and is not supposed to be on the floor is hidden at once: there is
+           nothing to fade from, and a fade here is five seconds of a person who already left */
+        if (instant){ try { c.group.visible = false; c.group.scale.setScalar(1); } catch(e){} return; }
         /* ONLY A CONFIRMED «not here» TAKES THE BODY AWAY. `null` is «the app does not know yet» — a read that has
            not happened or has failed — and «مش عارف» is not «مش هنا»: the body stays, the dot beside the name is grey,
            so the room never empties because a read was slow. */
@@ -20470,6 +20624,33 @@ function applyPresence(){
 let __presenceBuilt = false;
 let __placeMissAt = 0;
 let __presenceTimers = 0;
+/* ===== THE ROOM DOES NOT WAIT FOR A TIMER =====
+   Postgres tells us the moment a presence row changes: INSERT or UPDATE on `presence`, and the room redraws in the
+   same second. The 15 s read stays underneath as the fallback, because a socket that dies quietly would otherwise
+   freeze the room with no sign of it — the status is kept so the screen can say which of the two is answering.
+   NOTHING HERE IS A SECURITY BOUNDARY: it is a read of a row the account may already read. */
+let __presenceRT = null, __presenceRTStatus = '', __presenceRTErr = '', __presenceRTAt = 0;
+function presenceRealtime(){
+  if (__presenceRT) return __presenceRT;
+  try {
+    if (!SB || typeof SB.channel !== 'function'){ __presenceRTErr = 'no realtime on this client'; return null; }
+    __presenceRT = SB.channel('presence-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'presence' }, function(payload){
+        try {
+          const row = (payload && (payload.new || payload.old)) || {};
+          const uid = row.user_id ? String(row.user_id) : '';
+          if (!uid) return;
+          if (payload && payload.eventType === 'DELETE') delete __presenceRows[uid];
+          else if (row.at) __presenceRows[uid] = row.at;
+          __presenceReadAt = Date.now(); __presenceRTAt = Date.now();
+          if (!__presenceBuilt){ __presenceBuilt = true; try { placeAll(); } catch(e){} }
+          else { try { applyPresence(); } catch(e){} }
+        } catch(e){}
+      })
+      .subscribe(function(status){ __presenceRTStatus = String(status || ''); });
+    return __presenceRT;
+  } catch(e){ __presenceRTErr = String((e && e.message) || e); return null; }
+}
 function presenceStart(){
   if (__presenceTimers) return;
   __presenceTimers = 1;
@@ -20482,7 +20663,12 @@ function presenceStart(){
   setInterval(loop, PRESENCE_BEAT_MS);
   /* the first read goes out at once: the room is waiting on it to know who is in */
   setTimeout(function(){ try { if (CURRENT) presencePull(); } catch(e){} }, 1200);
-  setInterval(function(){ if (CURRENT && !document.hidden) presencePull(); }, 30000);
+  /* ===== A THIRTY-SECOND READ IS A THIRTY-SECOND LIE =====
+     He opens the office and waits to be told that منة is online. The beat is 45 s and the window is 75 s, so the
+     read was the slow part of the chain. 15 s here, and realtime below makes it instant when the table allows it;
+     this stays as the fallback for a dropped socket. */
+  setInterval(function(){ if (CURRENT && !document.hidden) presencePull(); }, 15000);
+  presenceRealtime();
   setInterval(applyPresence, 5000);
   /* ===== LEAVING, IN EVERY WAY A PHONE CAN LEAVE =====
      `visibilitychange` covers the app going to the background, `pagehide` covers the tab being closed or the PWA
@@ -20880,7 +21066,7 @@ window.__app = {
   perm: PERM, loadPerms, sheetPerms, viewPerms, PERM_KEYS, ACTION_PERM, PERM_DOMAINS,
   mergeDB, normalize, openIntake, genContentPlan, planSection, buildPdfDoc, arMonth, monthKeyNow,
   selectPerson, closeSheet, flyToRoom, PRESETS, camState, charObjects, placeAll, seed, jump,
-  get presence(){ return { beat: presenceBeat, pull: presencePull, apply: applyPresence, rows: function(){ return __presenceRows; }, readAt: function(){ return __presenceReadAt; }, of: presenceOfPerson, staleMs: PRESENCE_STALE_MS, beatMs: PRESENCE_BEAT_MS }; },
+  get presence(){ return { beat: presenceBeat, pull: presencePull, apply: applyPresence, rt: function(){ return { status: __presenceRTStatus, err: __presenceRTErr, at: __presenceRTAt, ch: !!__presenceRT }; }, rows: function(){ return __presenceRows; }, readAt: function(){ return __presenceReadAt; }, of: presenceOfPerson, staleMs: PRESENCE_STALE_MS, beatMs: PRESENCE_BEAT_MS }; },
   get selectedId(){ return selectedId; }, setTab(t){ shTab = t; const p = P(selectedId); if (p) renderSheet(p); }
 };
 })();

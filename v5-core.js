@@ -356,8 +356,14 @@
     try { if (typeof c.visiblePeople === 'function') _mine = c.visiblePeople(); } catch(e){ _mine = null; }
     const _okIds = (Array.isArray(_mine) ? {} : null);
     if (Array.isArray(_mine)) _mine.forEach(x => { if (x && x.id) _okIds[String(x.id)] = 1; });
+    /* ===== A ROW THAT OPENS ON NOTHING IS NOT A CONVERSATION =====
+       A thread with no messages drew a row saying «مفيش رسائل» that opened a blank screen — the general room did it
+       to everybody. It is dropped here, with one exception: a conversation this session just started, which is on
+       screen because he is in it. The roster behind «محادثة جديدة» is what starts the rest. */
+    const _started = (typeof window !== 'undefined' && window.__startedPids) || {};
+    const _msgCount = p => (Array.isArray(p && p.chat) ? p.chat.filter(m => m && m.who !== 'sys').length : 0);
     const _people = (c.people || []).filter(p => p && !(_myPid && String(p.id) === _myPid) &&
-      (!_okIds || _okIds[String(p.id)]));
+      (!_okIds || _okIds[String(p.id)]) && (_msgCount(p) > 0 || _started[String(p.id)]));
     const rows = _people.map(p => {
       const list = (p.chat || []).filter(m => m && m.who !== 'sys');
       const last = list[list.length - 1] || null;

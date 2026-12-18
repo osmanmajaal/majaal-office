@@ -621,9 +621,15 @@
        both belong here. */
     /* «25 في الفريق» reads as a headcount and he will read it as one, so the box now says what the number is
        made of instead of leaving him to guess why it is bigger than the real staff list under it. */
+    /* ===== THE DOOR FROM THE ROSTER =====
+       The list can only show threads that exist, and she had no thread with any of the AI employees she works with
+       — so the list was correct and her screen was still empty. This is the roster, one tap from the list: pick a
+       person and the DM opens (created if it is not there yet). */
+    const canStart = (typeof EXT.startConversation === 'function');
+    const startBtn = canStart ? '<button class="v5-newchat" data-v5newchat="1">+ محادثة جديدة</button>' : '';
     const humansN = ch.rows.filter(r => String(r.kind || '') === 'human').length;
     const officeN = ch.total - humansN;
-    let out = pushBanner() + presenceBar() + '<div class="v5-kpis">' +
+    let out = pushBanner() + presenceBar() + startBtn + '<div class="v5-kpis">' +
       /* two numbers, each with its own name: «24 · حقيقي 6 · مكتب 18» read as one confused total, and he asked
          for the real people and the AI employees to be separate everywhere they are counted */
       kpi('الفريق', humansN, humansN ? 'ناس حقيقيين' : 'مفيش حد') +
@@ -1003,7 +1009,7 @@
   /* `presenceOf` was missing from this list, so `dotHTML` asked a key that did not exist, got null for everyone and
      every face in the app wore the same «unk» dot while the presence table was answering perfectly. The list is the
      contract: a helper the screens ask for has to be named here or it is never handed over. */
-  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, roleOf: null, profiles: null, saveMedia: null, presenceOf: null, isAi: null };
+  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, startConversation: null, roleOf: null, profiles: null, saveMedia: null, presenceOf: null, isAi: null };
   function safeDB() { try { if (EXT.db) return EXT.db(); return DB; } catch (e) { return null; } }
   function safeSB() { try { return SB; } catch (e) { return null; } }
 
@@ -1493,6 +1499,7 @@
     EXT.notes = typeof o.notes === 'function' ? o.notes : null;
     EXT.portraitOf = typeof o.portraitOf === 'function' ? o.portraitOf : null;
     EXT.openPerson = typeof o.openPerson === 'function' ? o.openPerson : null;
+    EXT.startConversation = typeof o.startConversation === 'function' ? o.startConversation : null;
     EXT.roleOf = typeof o.roleOf === 'function' ? o.roleOf : null;
     EXT.profiles = typeof o.profiles === 'function' ? o.profiles : null;
     EXT.saveMedia = typeof o.saveMedia === 'function' ? o.saveMedia : null;
@@ -1763,6 +1770,8 @@
       if (seg) { capPick = seg.getAttribute('data-cap'); capTouched = true; render(); return; }
       const ps = ev.target.closest('[data-person]');
       if (ps) { openPerson(ps.getAttribute('data-person')); return; }
+      const nc = ev.target.closest('[data-v5newchat]');
+      if (nc){ try { if (EXT.startConversation) EXT.startConversation(); } catch(e){} return; }
       const bk = ev.target.closest('[data-v5back]');
       if (bk){ back(); return; }
       const vm = ev.target.closest('[data-v5more]');
