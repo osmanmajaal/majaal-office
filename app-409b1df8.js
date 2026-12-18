@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0400-v6cast257';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0445-v6cast258';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5655,6 +5655,32 @@ window.addEventListener('popstate', function(){
   /* nothing open: he is on the floor, and the press leaves the app */
 });
 
+/* ===== A SWIPE IS A SWIPE, NOT A TAP =====
+   Every card, button and row took the touch for itself, so a drag that started on a card never reached the
+   scroller and the list felt stuck: he had to find a gap to scroll from. Two small things fix it:
+   `touch-action: pan-y` on the interactive elements (in the stylesheet) lets the browser scroll from anywhere,
+   and a tap only counts when the finger barely moved — more than 8 px is a scroll, and the click it would have
+   fired is dropped. Nothing here changes what a tap does; it only stops a drag from becoming one. */
+(function(){
+  var sx = 0, sy = 0, moved = false, armed = false;
+  document.addEventListener('touchstart', function(e){
+    var t = e.touches && e.touches[0]; if (!t) return;
+    sx = t.clientX; sy = t.clientY; moved = false; armed = true;
+  }, { passive: true, capture: true });
+  document.addEventListener('touchmove', function(e){
+    if (!armed) return;
+    var t = e.touches && e.touches[0]; if (!t) return;
+    if (Math.abs(t.clientX - sx) > 8 || Math.abs(t.clientY - sy) > 8) moved = true;
+  }, { passive: true, capture: true });
+  document.addEventListener('touchend', function(){ armed = false; }, { passive: true, capture: true });
+  document.addEventListener('click', function(e){
+    if (!moved) return;
+    moved = false;
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+})();
+
 /* ---------- drawer ---------- */
 function openDrawer(t){
   if (t != null) drTab = t;
@@ -5710,9 +5736,11 @@ const MENU = [
     { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥' }
   ]},
   { g:'الإدارة', items:[
-    { k:'team',     l:'الموظفين',   s:'الفريق والمكاتب',                           go:'section', ic:'☰', n:'team' },
-    { k:'perms',    l:'الصلاحيات',  s:'اللي مستني موافقتك',                        go:'section', ic:'⚑', n:'perms' },
-    { k:'caps',     l:'صلاحيات الحسابات', s:'مين يشوف إيه — أكونت ودور ومفاتيح',    go:'page',    ic:'⚿', cap:'team' },
+    /* three rows that all sounded like «permissions». Each one now says what it does in the first words:
+       who is on the team, what is waiting for a decision, and who can see what. */
+    { k:'team',     l:'الموظفين',   s:'الفريق ومكاتبهم · ضيف موظف جديد',           go:'section', ic:'☰', n:'team' },
+    { k:'perms',    l:'طلبات الفريق', s:'موافقات مستنية قرارك',                     go:'section', ic:'⚑', n:'perms' },
+    { k:'caps',     l:'صلاحيات الحسابات', s:'مين يشوف إيه: أكونت · دور · مفاتيح',   go:'page',    ic:'⚿', cap:'team' },
     { k:'staffrep', l:'الحضور والتقارير', s:'بصمة الفريق · ساعات الشغل · شغل الأجنتس', go:'page', ic:'⏱', cap:'attendance' },
     { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧' },
     { k:'more',     l:'الإعدادات',  s:'بيانات الشركة والحساب والنسخة الاحتياطية',  go:'section', ic:'⚙' }

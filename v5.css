@@ -371,14 +371,15 @@ body.v5-on #bottomnav{display:none}
 .v5-dot.on{background:#25d366; box-shadow:0 0 0 1px rgba(37,211,102,.4)}
 .v5-dot.off{background:#5f7a94}
 
-/* ===== THE v5 BAR, SAME FIVE SEATS, SAME QUIET LOOK ===== */
-.v5-nav{padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
-.v5-nav button{font-size:10px;font-weight:600;letter-spacing:.1px;gap:2px;padding:7px 2px 6px;border-radius:14px}
-.v5-nav button .ic{font-size:18px;opacity:.8}
-.v5-nav button.on{color:var(--gold)}
-.v5-nav button.on .ic{opacity:1}
-.v5-nav button.on::after{content:'';display:block;width:16px;height:3px;border-radius:2px;background:var(--gold);margin-top:2px}
+/* ===== THE v5 BAR, SAME FIVE SEATS, SAME RAISED-DISC LOOK ===== */
+.v5-nav{padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+.v5-nav button{font-size:9.5px;font-weight:700;letter-spacing:.1px;gap:2px;padding:6px 2px 4px;border-radius:16px;color:#7d90aa}
+.v5-nav button .ic{font-size:17px;opacity:.85;width:38px;height:38px;display:grid;place-items:center;border-radius:50%}
+.v5-nav button.on{color:#fff}
+.v5-nav button.on .ic{opacity:1;color:var(--gold);background:rgba(230,182,76,.16);
+  box-shadow:0 0 0 1px rgba(230,182,76,.55) inset;transform:translateY(-3px)}
+.v5-nav button.on::after{display:none}
 .v5-nav button .dot{background:#12263f;color:#e9f1fa;border:1px solid rgba(230,182,76,.45);font-size:9px}
-body.nav-b .v5-nav button span:first-child{width:38px;height:38px;display:grid;place-items:center;border-radius:50%}
-body.nav-b .v5-nav button.on span:first-child{background:rgba(230,182,76,.16);box-shadow:0 0 0 1px rgba(230,182,76,.55) inset}
-body.nav-b .v5-nav button.on::after{display:none}
+
+/* same rule inside the v5 screens: a drag that starts on a row still scrolls the list */
+.v5-row, .v5-ccard, .v5-ccard *, .v5-nav button, .v5-dl, .v5-crumb, .v5-cap { touch-action: pan-y; }
