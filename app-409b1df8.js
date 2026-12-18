@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1400-v6cast322';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1600-v6cast325';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5903,25 +5903,25 @@ const MENU = [
      intentions and the first group is the one he reads. «التقارير» and «المكاتب» are not on the bottom bar any
      more — they live here, where the once-a-week screens belong. */
   { g:'الشغل اليومي', items:[
-    { k:'leads',    l:'الليدز',    s:'الليدز اللي المبيعات جابتها · اتصال وواتساب', go:'page',    ic:'★', n:'leads' },
-    { k:'tasks',    l:'المهام',    s:'الشغل المفتوح على الفريق',                   go:'section', ic:'✓', n:'tasks' },
-    { k:'posts',    l:'البوستات',  s:'البوستات اللي مستنية قرار',                  go:'page',    ic:'✎' }
+    { k:'leads',    l:'الليدز',    s:'الليدز اللي المبيعات جابتها · اتصال وواتساب', go:'page',    ic:'★', n:'leads', cap:'leads_view' },
+    { k:'tasks',    l:'المهام',    s:'الشغل المفتوح على الفريق',                   go:'section', ic:'✓', n:'tasks', cap:'tasks' },
+    { k:'posts',    l:'البوستات',  s:'البوستات اللي مستنية قرار',                  go:'page',    ic:'✎', cap:'posts' }
   ]},
   { g:'العملاء', items:[
-    { k:'clients',  l:'العملاء',   s:'كل عميل وكارت البراند بتاعه',                go:'section', ic:'▣', n:'clients' },
-    { k:'library',  l:'مكتبة الأعمال', s:'كل اللي اتعمل لكل براند — اتعتمد، اترفض، أو من غير رد', go:'section', ic:'▤', n:'library' },
+    { k:'clients',  l:'العملاء',   s:'كل عميل وكارت البراند بتاعه',                go:'section', ic:'▣', n:'clients', cap:'clients' },
+    { k:'library',  l:'مكتبة الأعمال', s:'كل اللي اتعمل لكل براند — اتعتمد، اترفض، أو من غير رد', go:'section', ic:'▤', n:'library', cap:'library' },
     /* NOT A CRM. These clients already bought; the page reads the work that exists and says what happened —
        «نتائج العملاء» (mj-results.js), no fields and nothing typed by hand. «CRM» is gone: the leads are the CRM. */
-    { k:'results',  l:'نتائج العملاء', s:'اللي اتعمل لكل عميل، أوتوماتيك', go:'section', ic:'▦', cap:'money' },
+    { k:'results',  l:'نتائج العملاء', s:'اللي اتعمل لكل عميل، أوتوماتيك', go:'section', ic:'▦', cap:'results' },
     /* the pricing calculator is a page of its own; this row frames it, it does not rebuild it */
-    { k:'pricing',  l:'التسعير',   s:'احتياجات العميل → عرض سعر جاهز',               go:'page',    ic:'₤', cap:'money' }
+    { k:'pricing',  l:'التسعير',   s:'احتياجات العميل → عرض سعر جاهز',               go:'page',    ic:'₤', cap:'pricing' }
   ]},
   { g:'الفلوس', items:[
     /* ONE SCREEN CALLED «الحسابات». Two of them sat side by side — the invoices screen from an earlier round and
        the monthly money screen from this one — and he read the pair as «ليه بتفتح صفحتين لنفس الحاجة». The older
        row leaves the menu; the screen itself still exists and still opens from a client or an invoice link. */
     { k:'money',    l:'الحسابات', s:'الإدارة والمصروف والمرتبات وصافي كل عميل', go:'section', ic:'▤', cap:'money' },
-    { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥', cap:'money' }
+    { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥', cap:'reports' }
   ]},
   { g:'الإدارة', items:[
     /* three rows that all sounded like «permissions». Each one now says what it does in the first words:
@@ -5938,12 +5938,12 @@ const MENU = [
        a manager also holds. Anas can still add an employee; he cannot decide what that employee may see. */
     { k:'caps',     l:'صلاحيات الحسابات', s:'مين يشوف إيه: أكونت · دور · مفاتيح',   go:'page',    ic:'⚿', cap:'manage_permissions' },
     { k:'staffrep', l:'الحضور والتقارير', s:'بصمة الفريق · ساعات الشغل · شغل الأجنتس', go:'page', ic:'⏱', cap:'attendance' },
-    { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧', cap:'office' },
+    { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧', cap:'training' },
     { k:'more',     l:'الإعدادات',  s:'بيانات الشركة والحساب والنسخة الاحتياطية',  go:'section', ic:'⚙', cap:'team' }
   ]},
   { g:'المكتب', items:[
-    { k:'office',   l:'المكتب',     s:'ارجع لشاشة المكتب',                         go:'office',  ic:'◉' },
-    { k:'map',      l:'الخريطة',    s:'الأماكن من فوق',                            go:'map',     ic:'▦' }
+    { k:'office',   l:'المكتب',     s:'ارجع لشاشة المكتب',                         go:'office',  ic:'◉', cap:'office' },
+    { k:'map',      l:'الخريطة',    s:'الأماكن من فوق',                            go:'map',     ic:'▦', cap:'map' }
   ]}
 ];
 let menuLast = '';
@@ -11409,6 +11409,9 @@ function chatRule(){
 }
 function mayChatWith(p){
   if (!p) return false;
+  /* the agent switch is asked before anything else: an AI employee this account may not talk to is not a
+     conversation it can open, whatever the department rule would have said */
+  try { if (!isHumanPerson(p) && CURRENT && !agentAllowed(CURRENT, p.id)) return false; } catch(e){}
   /* ===== THE PREVIEW IS NOT THE OWNER =====
      These two early exits said «the owner may talk to everyone», which is true — and which is exactly why the
      preview showed him the whole office: he was signed in as the owner while looking through somebody else's caps,
@@ -11427,7 +11430,13 @@ function mayChatWith(p){
   return true;
 }
 function visiblePeople(){
-  return (DB.people || []).filter(function(p){ return p && threadVisibleToMe(p) && mayChatWith(p); });
+  /* an AI employee shows on an account's list only when that account is allowed it — the switch lives in the
+     account's own caps row, and a conversation with a refused one is refused again in openConvo */
+  return (DB.people || []).filter(function(p){
+    if (!p || !threadVisibleToMe(p) || !mayChatWith(p)) return false;
+    try { if (!isHumanPerson(p) && !agentAllowed(CURRENT, p.id)) return false; } catch(e){}
+    return true;
+  });
 }
 /* ===== READ IS PER PERSON NOW =====
    public.message_reads(message_id, person_id, read_at), primary key (message_id, person_id). A message is unread
@@ -12490,17 +12499,32 @@ function leadsSeeAll(){
    here once: super = everything · manager = office+leads_view+leads_all+deliveries+money · sales = leads_view.
    A role outside those three (a legacy owner/staff row) keeps the rule that was already on screen — leadsSeeAll()
    — instead of silently losing a screen because a column arrived with nothing in it. */
-const CAP_KEYS = ['office', 'leads_view', 'leads_all', 'leads_assign', 'deliveries', 'money', 'team'];
+/* ===== ONE SWITCH PER SCREEN =====
+   «الصلاحيات مش بالجملة» — every screen has its own key, so an account can be given the work it does and nothing
+   else. The old five keys stay exactly as they were (the server already enforces `leads_view` and `money`), and the
+   new ones cover the screens that had no switch at all. `team` is still the owner's alone. */
+const CAP_KEYS = ['office', 'map', 'leads_view', 'leads_all', 'leads_assign', 'deliveries', 'money', 'team',
+                  'tasks', 'posts', 'clients', 'library', 'results', 'pricing', 'reports', 'training', 'attendance'];
+/* ===== WHAT IS A LOCK AND WHAT IS ONLY A CURTAIN =====
+   These are the keys the database itself reads (the 96 policies on the server). Everything else in the list hides a
+   button and nothing more: the data behind it stays readable to anyone with a token. The screen says which is which,
+   because a switch that looks like security and is not is worse than no switch at all. */
+const CAP_ENFORCED = ['office', 'leads_view', 'leads_all', 'money', 'deliveries', 'attendance', 'team'];
+/* every screen key that is on by default: the work of the office itself, not a permission over people */
+const CAP_OPEN_DEFAULT = ['office', 'map', 'tasks', 'posts', 'clients', 'library', 'results', 'pricing', 'training'];
 const CAP_OWNER_PID = 'p-mj-owner';      /* the account that can never be locked out of its own app */
 function roleDefaults(role){
   const out = {};
   CAP_KEYS.forEach(function(k){ out[k] = false; });
+  /* the screens every employee works in are open to every employee; what is left closed is the money, the leads,
+     the deliveries and the team — and an explicit key on the row still wins over all of it */
+  CAP_OPEN_DEFAULT.forEach(function(k){ out[k] = true; });
   const r = String(role || '').trim().toLowerCase();
   /* FOUR ROLES, AND «team» IS THE OWNER'S ALONE. super is everything except the permissions screen — that is the
      line he drew himself, and it is expressed here in the defaults rather than as a name check anywhere else. */
   if (r === 'owner') CAP_KEYS.forEach(function(k){ out[k] = true; });
   else if (r === 'super'){ CAP_KEYS.forEach(function(k){ if (k !== 'team') out[k] = true; }); }
-  else if (r === 'manager'){ ['office','leads_view','leads_all','deliveries','money'].forEach(function(k){ out[k] = true; }); }
+  else if (r === 'manager'){ ['leads_view','leads_all','deliveries','money','reports'].forEach(function(k){ out[k] = true; }); }
   else { out.leads_view = true; }        /* sales — and anything unknown or empty lands here, the least it can be */
   return out;
 }
@@ -15601,7 +15625,11 @@ function openConvo(personId){
     if (who && !mayChatWith(who)){
       let onList = false;
       try { onList = (visiblePeople() || []).some(function(x){ return x && x.id === who.id; }); } catch(e){}
-      if (!onList){ toast('مش مسموح تفتح المحادثة دي من الحساب ده'); return; }
+      if (!onList){
+        const isAgent = (function(){ try { return !isHumanPerson(who); } catch(e){ return false; } })();
+        toast(isAgent ? 'مش مسموح لك تكلم الموظف الافتراضي ده — كلّم المدير' : 'مش مسموح تفتح المحادثة دي من الحساب ده');
+        return;
+      }
     }
   } catch(e){}
   cvPerson = personId || null;
@@ -19531,8 +19559,11 @@ try { presenceStart(); } catch(e){}
    read back; a switch that failed goes back to where it was and says so. Nothing here is stored locally:
    profiles is the record.
    ============================================================ */
-const CAP_LBL = [['office','المكتب'],['leads_view','يشوف الليدز'],['leads_all','يشوف أرقام الكل'],
-                 ['leads_assign','يعيّن لأي حد'],['deliveries','التسليمات'],['money','الفلوس'],['team','إدارة الفريق']];
+const CAP_LBL = [['office','المكتب'],['map','الخريطة'],['leads_view','الليدز'],['leads_all','أرقام كل الليدز'],
+                 ['leads_assign','يعيّن ليد لحد'],['deliveries','التسليمات'],['money','الحسابات'],
+                 ['tasks','المهام'],['posts','البوستات'],['clients','العملاء'],['library','مكتبة الأعمال'],
+                 ['results','نتائج العملاء'],['pricing','التسعير'],['reports','تقارير العملاء'],
+                 ['training','مكتبة التدريب'],['attendance','الحضور'],['team','إدارة الفريق']];
 const CAPS_UI = { pid:'', adding:false };
 function capsProfile(pid){ return (PROFILES || []).filter(function(p){ return p && String(p.id) === String(pid); })[0] || null; }
 function capsIsMe(p){ return !!(CURRENT && p && String(p.id) === String(CURRENT.id)); }
@@ -19595,7 +19626,114 @@ function capsListHTML(){
   return '<div class="mhead"><b>صلاحيات الحسابات</b><button class="ibtn sm" data-capx="1">✕</button></div>' +
     '<p class="mhint">' + (PROFILES || []).length + ' أكونت' + (noAccN ? ' · ' + noAccN + ' موظف من غير أكونت' : '') + '</p>' +
     '<div class="cap-list">' + (rows || '<div class="why">مفيش أكونتات.</div>') + '</div>' +
+    '<div class="cap-sec" style="margin-top:12px">المصفوفة — حساب في كل صف، ومفتاح في كل عمود</div>' +
+    capsMatrixHTML() +
+    '<div class="cap-sec" style="margin-top:14px">مين يكلم مين — الأيجنتس</div>' +
+    capsAgentsMatrixHTML() +
     '<button class="cap-add" data-capadd="1">＋ أكونت جديد</button>';
+}
+/* ===== THE MATRIX =====
+   Setting up seven accounts one screen at a time is not a one-minute job, and a permission screen nobody uses is
+   the same as no permission screen. One row per account, one column per switch, and a tap writes that single key
+   through `admin_set_caps` — the same door the detail card uses, so there is one write path and not two. */
+function capsMatrixHTML(){
+  const rows = (PROFILES || []).filter(function(p){ return p && String(p.id) !== String(CURRENT && CURRENT.id); });
+  if (!rows.length) return '<div class="why">مفيش أكونتات تانية.</div>';
+  let h = '<div class="cap-legend">🛡 = السيرفر بيفرضها · الباقي عرض بس (بيخفي الزرار، ومش بيمنع القراءة)</div>' +
+    '<div class="cap-matrix"><div class="cap-mrow cap-mhead"><span class="cap-mname"></span>' +
+    CAP_LBL.map(function(x){
+      const lock = CAP_ENFORCED.indexOf(x[0]) >= 0 ? '🛡' : '';
+      return '<span class="cap-mcol">' + lock + '<b>' + esc(x[1]) + '</b></span>';
+    }).join('') + '</div>';
+  rows.forEach(function(p){
+    const caps = capsOfProfile(p);
+    h += '<div class="cap-mrow"><span class="cap-mname">' + esc(p.name || p.username || '') + '</span>' +
+      CAP_LBL.map(function(x){
+        const k = x[0], locked = (k === 'team');
+        return '<button class="cap-cell' + (caps[k] ? ' on' : '') + (locked ? ' locked' : '') +
+          '" data-capcell="' + esc(p.id) + '|' + k + '"' + (locked ? ' title="للمالك بس"' : '') + '>' +
+          (caps[k] ? '✓' : '·') + '</button>';
+      }).join('') + '</div>';
+  });
+  return h + '</div>';
+}
+/* ===== WHO MAY TALK TO WHICH AI EMPLOYEE =====
+   The screens are one dimension; this is the other. An AI employee appears in an account's chat list only if that
+   account is allowed it, and opening a conversation with one that is not allowed is refused — not merely hidden.
+   Stored inside the account's own `caps` row (`caps.agents`), so there is no second table, no second write path,
+   and the same owner-only lock already protecting every other switch. Missing `caps.agents` means «not decided»:
+   everyone sees everyone until it is set, so nothing disappears the day this ships. */
+function capsAgentsOf(p){
+  const c = (p && p.caps && typeof p.caps === 'object') ? p.caps.agents : null;
+  if (!c || typeof c !== 'object') return null;
+  return c;
+}
+function agentList(){
+  try {
+    return (DB.people || []).filter(function(x){ return x && !isHumanPerson(x); });
+  } catch(e){ return []; }
+}
+/* ===== THE DEFAULT, UNTIL SOMEBODY SAYS OTHERWISE =====
+   His answer, in his order: the owner and the company manager may talk to every AI employee; quality control (منة)
+   and the system account (محمد سيستم) may talk to the agents that put work out for a client — programming and social;
+   anyone else only the agents of their own department; and anyone whose department is not known gets nothing beyond
+   what is certain, which is nothing. An explicit switch in `caps.agents` always wins over all of this, so the
+   decision is one edit per account and no new build. */
+const AGENT_ALL_PIDS = ['p-mj-owner', 'p-mj-anas'];
+const AGENT_CLIENT_PIDS = ['p-mj-mnl', 'p-mj-sys'];
+const AGENT_CLIENT_DEPTS = ['dev', 'social', 'programming', 'operations', 'ops'];
+function agentDeptOf(a){
+  return String((a && (a._dept || a.dept || a.department_id)) || '').trim().toLowerCase();
+}
+function isClientAgent(a){
+  const d = agentDeptOf(a);
+  if (AGENT_CLIENT_DEPTS.indexOf(d) >= 0) return true;
+  const r = String((a && (a.role || a.role_ar || a.title)) || '').toLowerCase();
+  return /dev|social|برمج|سوشيال|تشغيل/.test(r);
+}
+function agentAllowedByDefault(p, agent){
+  const pid = String((p && (p.personId || p.id)) || '');
+  if (!pid || !agent) return false;
+  if (AGENT_ALL_PIDS.indexOf(pid) >= 0) return true;
+  if (AGENT_CLIENT_PIDS.indexOf(pid) >= 0) return isClientAgent(agent);
+  /* his own department's agents, and only when both sides name one */
+  let mine = String((p && (p._dept || p.dept || p.department_id)) || '').trim().toLowerCase();
+  /* the signed-in session carries the person id, not the department: the department comes from the roster */
+  if (!mine){
+    try {
+      const row = (DB.people || []).filter(function(x){ return x && String(x.id) === pid; })[0];
+      mine = String((row && (row._dept || row.dept || row.department_id)) || '').trim().toLowerCase();
+    } catch(e){}
+  }
+  const theirs = agentDeptOf(agent);
+  if (!mine || !theirs) return false;                   /* unknown is closed, not open */
+  return mine === theirs;
+}
+function agentAllowed(p, agentIdOrAgent){
+  const agent = (agentIdOrAgent && typeof agentIdOrAgent === 'object')
+    ? agentIdOrAgent
+    : ((DB.people || []).filter(function(x){ return x && String(x.id) === String(agentIdOrAgent); })[0] || null);
+  const c = capsAgentsOf(p);
+  const key = String(agent ? agent.id : agentIdOrAgent);
+  if (c && typeof c[key] === 'boolean') return c[key];   /* an explicit switch wins, in both directions */
+  return agentAllowedByDefault(p, agent);
+}
+function capsAgentsMatrixHTML(){
+  const agents = agentList();
+  if (!agents.length) return '<div class="why">مفيش موظفين افتراضيين في الفريق.</div>';
+  const rows = (PROFILES || []).filter(function(p){ return p && String(p.id) !== String(CURRENT && CURRENT.id); });
+  if (!rows.length) return '<div class="why">مفيش أكونتات تانية.</div>';
+  let h = '<div class="cap-legend">المفتاح هنا بيقرر مين يشوف الأيجنت في الشات — وفتح محادثة مع أيجنت مش مسموح بيترفض.</div>' +
+    '<div class="cap-matrix"><div class="cap-mrow cap-mhead" style="grid-template-columns:96px repeat(' + agents.length + ',34px)"><span class="cap-mname"></span>' +
+    agents.map(function(a){ return '<span class="cap-mcol"><b>' + esc(a.name || a.id) + '</b></span>'; }).join('') + '</div>';
+  rows.forEach(function(p){
+    h += '<div class="cap-mrow" style="grid-template-columns:96px repeat(' + agents.length + ',34px)"><span class="cap-mname">' + esc(p.name || p.username || '') + '</span>' +
+      agents.map(function(a){
+        const on = agentAllowed(p, a.id);
+        return '<button class="cap-cell' + (on ? ' on' : '') + '" data-capagent="' + esc(p.id) + '|' + esc(a.id) + '">' + (on ? '✓' : '·') + '</button>';
+      }).join('') + '</div>';
+  });
+  return h + '</div>';
 }
 function capsDetailHTML(p){
   const caps = capsOfProfile(p);
@@ -19643,6 +19781,18 @@ async function capsSetCap(p, k, on){
   if (k === 'team'){ toast('الصلاحية دي للمالك بس'); return; }
   const before = JSON.parse(JSON.stringify(capsOfProfile(p)));
   const next = Object.assign({}, before); next[k] = on;
+  p.caps = next; capsRender();
+  const r = await capsRpc('admin_set_caps', { target_person_id: p.personId, new_caps: next });
+  if (!r.ok){ p.caps = before; capsRender(); toast('المفتاح ماتغيرش — ' + capsErrText(r.err)); return; }
+  refreshProfiles().then(function(){ capsRender(); }, function(){});
+}
+async function capsSetAgent(p, agentId, on){
+  if (capsIsMe(p)) return;
+  const before = JSON.parse(JSON.stringify(p.caps || {}));
+  const next = Object.assign({}, before);
+  const map = Object.assign({}, (before.agents && typeof before.agents === 'object') ? before.agents : {});
+  map[String(agentId)] = !!on;
+  next.agents = map;
   p.caps = next; capsRender();
   const r = await capsRpc('admin_set_caps', { target_person_id: p.personId, new_caps: next });
   if (!r.ok){ p.caps = before; capsRender(); toast('المفتاح ماتغيرش — ' + capsErrText(r.err)); return; }
@@ -19721,6 +19871,24 @@ function capsClick(e){
   const dk = t.closest('[data-capdkey]');
   if (dk){ const k = dk.getAttribute('data-capdkey'); if (k === 'team'){ toast('الصلاحية دي للمالك بس'); return; } capsGrabForm(); CAPS_UI.draft.caps[k] = !CAPS_UI.draft.caps[k]; capsRender(); return; }
   const pick = t.closest('[data-cappick]'); if (pick){ CAPS_UI.pid = pick.getAttribute('data-cappick'); CAPS_UI.adding = false; capsRender(); return; }
+  /* a matrix cell writes that one key, through the same door the detail card uses */
+  const ag = t.closest('[data-capagent]');
+  if (ag){
+    const parts = String(ag.getAttribute('data-capagent') || '').split('|');
+    const who = capsProfile(parts[0]), aid = parts[1];
+    if (!who || !aid) return;
+    capsSetAgent(who, aid, !agentAllowed(who, aid));
+    return;
+  }
+  const cell = t.closest('[data-capcell]');
+  if (cell){
+    const parts = String(cell.getAttribute('data-capcell') || '').split('|');
+    const who = capsProfile(parts[0]), key = parts[1];
+    if (!who || !key) return;
+    if (key === 'team'){ toast('الصلاحية دي للمالك بس'); return; }
+    capsSetCap(who, key, !capsOfProfile(who)[key]);
+    return;
+  }
   const p = CAPS_UI.pid ? capsProfile(CAPS_UI.pid) : null; if (!p) return;
   if (t.closest('[data-capactive]')){ capsSetActive(p, !(p.active !== false)); return; }
   const rl = t.closest('[data-caprole]'); if (rl){ capsSetRole(p, rl.getAttribute('data-caprole')); return; }

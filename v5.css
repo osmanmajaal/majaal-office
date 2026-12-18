@@ -423,3 +423,15 @@ body.v5-on #bottomnav{display:none}
 .nh-note{font-size:11.5px;line-height:1.8;color:#93a8c2;margin:2px 2px 14px}
 .nh-done{width:100%;min-height:46px;border-radius:14px;border:1px solid rgba(230,182,76,.5);
   background:rgba(230,182,76,.12);color:#e6b64c;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer}
+
+/* مصفوفة الصلاحيات */
+.cap-matrix{overflow-x:auto;margin:6px 0 10px;border:1px solid rgba(255,255,255,.07);border-radius:12px}
+.cap-mrow{display:grid;grid-template-columns:96px repeat(16,34px);align-items:center;border-bottom:1px solid rgba(255,255,255,.05)}
+.cap-mrow:last-child{border-bottom:0}
+.cap-mhead{background:rgba(255,255,255,.03)}
+.cap-mname{font-size:11px;font-weight:700;color:#cdd9e6;padding:7px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap-mcol{font-size:9px;color:#93a8c2;writing-mode:vertical-rl;text-orientation:mixed;height:78px;display:grid;place-items:center;line-height:1.1}
+.cap-cell{width:26px;height:26px;margin:3px auto;border-radius:7px;border:1px solid rgba(255,255,255,.12);
+  background:transparent;color:#5d6b7d;font-size:12px;font-weight:800;cursor:pointer}
+.cap-cell.on{background:rgba(47,158,107,.18);border-color:rgba(47,158,107,.5);color:#5fd39a}
+.cap-cell.locked{opacity:.45}
