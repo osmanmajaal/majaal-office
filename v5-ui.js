@@ -45,6 +45,17 @@
   /* ===== الساعة في الهيدر =====
      «الجمعة 18/12 · ٢:١٩ م» — Cairo time whatever the phone's clock is set to, and the minute is re-read by a
      single interval that starts once and writes into whatever the current header element is. */
+  function clockTime(){
+    try {
+      const now = new Date();
+      let hh = Number(now.toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Africa/Cairo' }));
+      const mm = now.toLocaleString('en-GB', { minute: '2-digit', timeZone: 'Africa/Cairo' });
+      const mer = hh >= 12 ? 'م' : 'ص';
+      let h12 = hh % 12; if (h12 === 0) h12 = 12;
+      const ar = function(x){ return String(x).replace(/[0-9]/g, function(d){ return '٠١٢٣٤٥٦٧٨٩'[Number(d)]; }); };
+      return ar(h12) + ':' + ar(mm) + ' ' + mer;
+    } catch(e){ return ''; }
+  }
   function clockText(){
     try {
       const now = new Date();
@@ -61,7 +72,8 @@
   function clockTick(){
     try {
       const el = document.getElementById('v5-clock');
-      if (el) el.textContent = clockText();
+      if (!el) return;
+      el.textContent = el.classList.contains('solo') ? clockText() : ('· ' + clockTime());
     } catch(e){}
   }
   if (!window.__v5ClockTimer){
@@ -1527,9 +1539,13 @@
              had a colon, so a post went to «التقارير» and a department went to «التقارير» too. It now asks the
              route's parent. */
           (onScene ? '' : '<button class="v5-back" data-v5back="1" aria-label="رجوع">›</button>') +
-          '<div class="grow"><h1>' + esc(tp.t) + '</h1>' + (tp.sub ? '<div class="sub">' + esc(tp.sub) + '</div>' : '') +
-            /* the day, the date and the time, in Cairo, refreshed every minute by the one timer below */
-            '<div class="v5-clock" id="v5-clock">' + clockText() + '</div></div>' +
+          /* ONE DATE, AND THE CLOCK BESIDE IT. The screen already names the day, so the clock line carries only the
+             time under it — printing «الجمعة 18/12» twice, one line apart, is a duplicate, not a header. */
+          '<div class="grow"><h1>' + esc(tp.t) + '</h1>' +
+            (tp.sub
+              ? '<div class="sub">' + esc(tp.sub) + ' <span class="v5-clock" id="v5-clock">· ' + clockTime() + '</span></div>'
+              : '<div class="v5-clock solo" id="v5-clock">' + clockText() + '</div>') +
+          '</div>' +
           (onScene ? '<button class="v5-act" data-go="today">النهاردة ‹</button>' : '') +
         '</div>' +
         (onScene ? '' : '<div class="v5-scr">' + safeBody(route) + '</div>') +

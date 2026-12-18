@@ -387,5 +387,9 @@ body.v5-on #bottomnav{display:none}
 .v5-dot.unk{background:transparent; box-shadow:0 0 0 1.5px rgba(190,205,225,.55) inset; opacity:.75}
 
 /* the clock under the screen title: small, quiet, and never in the way */
-.v5-top .v5-clock{font-size:10.5px;color:#8ea4bb;margin-top:2px;font-weight:600;letter-spacing:.1px}
-.v5-top.on-scene .v5-clock{color:#b9c8da}
+
+
+/* the clock: readable, and never clipped by the header band */
+.v5-top .sub .v5-clock{color:#eaf1fa;font-weight:800;font-size:11px;margin-inline-start:2px;white-space:nowrap}
+.v5-top .v5-clock.solo{color:#eaf1fa;font-weight:800;font-size:11.5px;margin-top:3px;padding-bottom:2px;line-height:1.45;white-space:nowrap}
+.v5-top{padding-bottom:6px}
