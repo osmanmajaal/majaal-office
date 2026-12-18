@@ -466,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0305-v6cast208wa';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0315-v6cast208wa';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11889,7 +11889,10 @@ function leadsFiltered(){
   const out = (leadsState.rows || []).filter(l => {
     if (narrow && String(l.assigned_to || '') !== myKey) return false;
     if (leadsState.scope === 'mine' && !leadIsMine(l)) return false;
-    if (!LEADS_SERVER_FILTERS && q && leadHay(l).indexOf(q) < 0) return false;
+    /* البحث بيتطبّق على العميل كمان، مش على السيرفر بس. السيرفر بيدوّر في الاسم والرقم، و`leadHay` أوسع
+       منهم، فالتضييق هنا مش بيشيل صف السيرفر قبله. من غير السطر ده، سطر الأدوات كان بيقول «عرض ٣٠ من ٤١٦٣»
+       والنتيجة صف واحد، لأن نداء تاني بيرسم الأدوات قبل ما الصفوف المفلترة توصل. */
+    if (q && leadHay(l).indexOf(q) < 0) return false;
     /* THE STAGE IS THE SERVER'S STATUS, read by the same function the badge uses, so the filter and the badge
        on the card can never disagree about which stage a row is in. */
     if (!LEADS_SERVER_FILTERS && leadsState.stage && leadStateOf(l) !== leadsState.stage) return false;
