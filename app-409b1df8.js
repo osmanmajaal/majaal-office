@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast346';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast347';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6275,7 +6275,20 @@ function renderDrawer(){
   const sec = !!(drTab && drTab !== 'menu');
   const back = $('#dr-back'); if (back) back.classList.toggle('on', sec);
   const head = document.querySelector('.dr-head'); if (head) head.classList.toggle('sec', sec);
-  const ttl = $('#dr-title'); if (ttl) ttl.textContent = sec ? (MENU_TITLE[drTab] || 'القائمة') : 'القائمة';
+  /* ===== THE TITLE NAMES THE CLIENT HE IS LOOKING AT =====
+     The intake screen is titled «عميل جديد» by its tab, so opening زاهر or دريم سكول said «عميل جديد» over a form
+     full of somebody's data. The title is the client's name when the form is an existing one, and «عميل جديد» only
+     when it really is new. */
+  const ttl = $('#dr-title');
+  if (ttl){
+    let _t = MENU_TITLE[drTab] || 'القائمة';
+    if (drTab === 'intake'){
+      let nm = '';
+      try { if (intakeDraft && intakeDraft._new === false) nm = String(intakeDraft.name || '').trim(); } catch(e){}
+      _t = nm || 'عميل جديد';
+    }
+    ttl.textContent = sec ? _t : 'القائمة';
+  }
   if (!sec){ b.innerHTML = viewMenu(); return; }
   if (drTab === 'team') b.innerHTML = viewTeam();
   else if (drTab === 'tasks') b.innerHTML = viewTasks();

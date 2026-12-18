@@ -96,6 +96,11 @@
   function screen() {
     var t = document.getElementById('dr-title');
     var title = t ? t.textContent.trim() : '';
+    /* ===== THE SCREEN IS THE FORM, NOT THE HEADING =====
+       The client card is titled with the CLIENT'S NAME now, so matching on «كارت العميل»/«عميل جديد» would have
+       stopped the flow bar from drawing the moment that changed. The form itself is the tell: #in-name exists only
+       on the intake card. The titles stay as a fallback for the older heading. */
+    if (document.getElementById('in-name')) return 'card';
     if (title === 'كارت العميل') return 'card';
     if (title === 'عميل جديد') return 'card';
     if (title === 'العملاء') return 'list';
