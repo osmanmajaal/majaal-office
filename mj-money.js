@@ -64,70 +64,81 @@
   };
 
   var S = {
-    at: 0, loading: false, err: '', tab: 'over', busy: false, msg: '',
+    at: 0, loading: false, err: '', warn: '', tab: 'over', busy: false, msg: '',
     pnl: [], cm: [], aging: [], due: [], clients: [], exp: [], con: [], emp: [],
     items: [], em: [], emk: [], inst: [], wal: [], cash: [], tax: [], open: '', cform: ''
   };
+
+  var TIMEOUT_MS = 6000;
+  function withTimeout(p, ms) {
+    return Promise.race([
+      p,
+      new Promise(function (_, rej) {
+        setTimeout(function () { rej(new Error('القراءة خدت أكتر من ' + (ms / 1000) + ' ثواني')); }, ms);
+      })
+    ]);
+  }
 
   function load(force) {
     if (S.loading) return Promise.resolve(false);
     if (S.at && !force) return Promise.resolve(true);
     if (!cap()) { S.err = ''; S.at = Date.now(); return Promise.resolve(true); }
-    S.loading = true; S.err = '';
+    S.loading = true; S.err = ''; S.warn = '';
     var c;
     try { c = db(); } catch (e) { S.loading = false; S.err = (e && e.message) || ''; return Promise.resolve(false); }
-    /* ===== EVERY READ IS HEARD, AND NONE OF THEM CAN HANG =====
-       Two habits in this file cost the screen its truth. The error scan only looked at indexes 0..6, so a failure
-       in any newer read was swallowed and its tab showed empty — «مفيش» instead of «مش قادر أقرا». And one read
-       that never answers holds the whole promise open, leaving «بجهّز الحسابات…» forever with nothing to act on.
-       Each read now names itself and has a six-second ceiling, and the scan walks all of them. */
-    var SLOW_MS = 6000;
-    function guard(q, label) {
-      return Promise.race([
-        q,
-        new Promise(function (res) {
-          setTimeout(function () { res({ error: { message: 'مفيش رد من ' + label + ' خلال ' + Math.round(SLOW_MS / 1000) + ' ثانية' } }); }, SLOW_MS);
-        })
-      ]);
-    }
-    return Promise.all([
-      guard(c.from('v_month_pnl').select('*'), 'v_month_pnl'),
-      guard(c.from('v_client_month').select('*'), 'v_client_month'),
-      guard(c.from('v_invoice_aging').select('*'), 'v_invoice_aging'),
-      guard(c.from('v_contracts_due').select('*'), 'v_contracts_due'),
-      guard(c.from('clients').select('id,name,status,fee,is_office'), 'clients'),
-      guard(c.from('expenses').select('*').order('spent_on', { ascending: false }).limit(120), 'expenses'),
-      guard(c.from('client_contracts').select('*').order('starts_on', { ascending: false }).limit(60), 'client_contracts'),
-      guard(c.from('employees').select('id,name,kind,active').eq('active', true).order('name'), 'employees'),
-      guard(c.from('expense_items').select('*').order('name'), 'expense_items'),
-      guard(c.from('v_expense_month').select('*'), 'v_expense_month'),
-      guard(c.from('v_expense_month_kind').select('*'), 'v_expense_month_kind'),
-      guard(c.from('expense_instances').select('id,item_id,period,seq,amount,status,paid_on').order('period', { ascending: false }).limit(300), 'expense_instances'),
-      guard(c.from('v_client_wallet').select('*'), 'v_client_wallet'),
-      guard(c.from('v_cashbook').select('*').order('on_date', { ascending: false }).limit(120), 'v_cashbook'),
-      guard(c.from('v_tax_liability').select('*'), 'v_tax_liability'),
-    ]).then(function (r) {
-      var e1 = null;
-      (r || []).forEach(function (x) { if (x && x.error && !e1) e1 = x.error; });
-      if (e1) { S.err = e1.message || 'مش قادر أقرا الحسابات'; S.loading = false; return false; }
-      S.pnl = r[0].data || [];
-      S.cm = r[1].data || [];
-      S.aging = r[2].data || [];
-      S.due = r[3].data || [];
-      S.clients = r[4].data || [];
-      S.exp = r[5].data || [];
-      S.con = r[6].data || [];
-      S.emp = (r[7] && !r[7].error && r[7].data) || [];
-      /* الجداول الجديدة اختيارية: لو السكربت لسه ما اتنفذش، الشاشة القديمة تفضل شغالة */
-      S.items = (r[8] && !r[8].error && r[8].data) || [];
-      S.em    = (r[9] && !r[9].error && r[9].data) || [];
-      S.emk   = (r[10] && !r[10].error && r[10].data) || [];
-      S.inst  = (r[11] && !r[11].error && r[11].data) || [];
-      S.wal   = (r[12] && !r[12].error && r[12].data) || [];
-      S.cash  = (r[13] && !r[13].error && r[13].data) || [];
-      S.tax   = (r[14] && !r[14].error && r[14].data) || [];
-      S.at = Date.now(); S.loading = false; return true;
-    }, function (e) { S.err = (e && e.message) || 'مش قادر أقرا'; S.loading = false; return false; });
+
+    /* كل قراءة ليها سقف ٦ ثواني، وكل استعلام بيتفحص خطؤه.
+       الاستعلام اللي يفشل بيتقال بالاسم — ما يرجّعش فاضي في صمت. */
+    var specs = [
+      ['الأرباح', c.from('v_month_pnl').select('*')],
+      ['فلوس العملاء', c.from('v_client_month').select('*')],
+      ['المتأخرات', c.from('v_invoice_aging').select('*')],
+      ['التعاقدات المستحقة', c.from('v_contracts_due').select('*')],
+      ['العملاء', c.from('clients').select('id,name,status,fee,is_office')],
+      ['المصروفات', c.from('expenses').select('*').order('spent_on', { ascending: false }).limit(120)],
+      ['التعاقدات', c.from('client_contracts').select('*').order('starts_on', { ascending: false }).limit(60)],
+      ['الموظفين', c.from('employees').select('id,name,kind,active').eq('active', true).order('name')],
+      ['بنود المصروف', c.from('expense_items').select('*').order('name')],
+      ['شهور المصروف', c.from('v_expense_month').select('*')],
+      ['المصروف بالنوع', c.from('v_expense_month_kind').select('*')],
+      ['صفوف المصروف', c.from('expense_instances').select('id,item_id,period,seq,amount,status,paid_on').order('period', { ascending: false }).limit(300)],
+      ['المحافظ', c.from('v_client_wallet').select('*')],
+      ['الدفتر', c.from('v_cashbook').select('*').order('on_date', { ascending: false }).limit(120)],
+      ['الضريبة', c.from('v_tax_liability').select('*')]
+    ];
+
+    return Promise.all(specs.map(function (sp) {
+      return withTimeout(Promise.resolve(sp[1]), TIMEOUT_MS).then(
+        function (r) { return { label: sp[0], r: r }; },
+        function (e) { return { label: sp[0], e: e }; }
+      );
+    })).then(function (res) {
+      var bad = [];
+      function get(i, fallback) {
+        var x = res[i];
+        if (x.e) { bad.push(x.label + ': ' + ((x.e && x.e.message) || 'فشلت')); return fallback; }
+        if (x.r && x.r.error) { bad.push(x.label + ': ' + (x.r.error.message || 'فشلت')); return fallback; }
+        return (x.r && x.r.data) || fallback;
+      }
+      S.pnl     = get(0, []);
+      S.cm      = get(1, []);
+      S.aging   = get(2, []);
+      S.due     = get(3, []);
+      S.clients = get(4, []);
+      S.exp     = get(5, []);
+      S.con     = get(6, []);
+      S.emp     = get(7, []);
+      S.items   = get(8, []);
+      S.em      = get(9, []);
+      S.emk     = get(10, []);
+      S.inst    = get(11, []);
+      S.wal     = get(12, []);
+      S.cash    = get(13, []);
+      S.tax     = get(14, []);
+      S.warn = bad.length ? bad.join(' · ') : '';
+      S.at = Date.now(); S.loading = false;
+      return true;
+    });
   }
 
   function clientName(id) {
@@ -171,6 +182,7 @@
     if (S.open) return clientPage(S.open);
     var h = backRow();
     h += tabs();
+    if (S.warn) h += '<div style="margin:0 0 8px;font-size:11px;color:#f0a23a">مفيش بيانات من: ' + esc(S.warn) + '</div>';
     if (S.msg) h += '<div style="margin:0 0 8px;font-size:11.5px;color:#e2564a">' + esc(S.msg) + '</div>';
     if (S.tab === 'wallet') return h + walletView();
     if (S.tab === 'sal') return h + salView();
