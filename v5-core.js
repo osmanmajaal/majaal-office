@@ -78,7 +78,10 @@
       /* READ IS PER PERSON (message_reads). Without this the screens fell back to the shared read_at column,
          which says «read» for a message the viewer has never opened — the count was 0 while two threads were
          unread. */
-      isRead: typeof i.isRead === 'function' ? i.isRead : null
+      isRead: typeof i.isRead === 'function' ? i.isRead : null,
+      /* MY conversations, as the app defines them (a shared thread, and this account may talk to them). The
+         conversations screen asks this instead of drawing the office roster. */
+      visiblePeople: typeof i.visiblePeople === 'function' ? i.visiblePeople : null
     };
   }
   function defaultIsMine(me) {
@@ -344,7 +347,17 @@
     /* HIMSELF IS NOT A CONVERSATION. His own row was drawn in this list as «محمد عثمان · مفيش رسائل» — the same
        mistake he reported in the office panel, in a second surface that had never been given the filter. */
     const _myPid = String((c.me && c.me.personId) || '');
-    const _people = (c.people || []).filter(p => p && !(_myPid && String(p.id) === _myPid));
+    /* ===== THE LIST IS MY CONVERSATIONS, NOT THE OFFICE ROSTER =====
+       It was built from every person in the office, so an account saw twenty-two people it had never spoken to and
+       every tap answered «مش مسموح». The app hands in its own answer — a person I share a thread with, and one this
+       account may talk to — and this screen uses it when it is there. The roster stays what the floor draws; it is
+       also where a NEW conversation starts. */
+    let _mine = null;
+    try { if (typeof c.visiblePeople === 'function') _mine = c.visiblePeople(); } catch(e){ _mine = null; }
+    const _okIds = (Array.isArray(_mine) ? {} : null);
+    if (Array.isArray(_mine)) _mine.forEach(x => { if (x && x.id) _okIds[String(x.id)] = 1; });
+    const _people = (c.people || []).filter(p => p && !(_myPid && String(p.id) === _myPid) &&
+      (!_okIds || _okIds[String(p.id)]));
     const rows = _people.map(p => {
       const list = (p.chat || []).filter(m => m && m.who !== 'sys');
       const last = list[list.length - 1] || null;

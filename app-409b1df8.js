@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast342';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast343';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -832,6 +832,9 @@ async function v5Boot(){
       /* who is a robot. The screens need it to keep the presence dot off an AI row and to tag it instead: an
          employee with no phone is always «in», so a blue dot beside it would be a signal that means nothing. */
       isAi: function(pid){ try { return isAiPerson(P(pid)); } catch(e){ return false; } },
+      /* the conversations screen draws MY conversations: the same list the unread badge counts, so a row that
+         shows is a row that opens and a row that opens is a row that was counted. */
+      visiblePeople: function(){ try { return visiblePeople(); } catch(e){ return []; } },
       /* the third box on the conversations screen opens the unread list, both kinds in one list */
       openUnread: openUnreadList,
       roleOf: roleOf,
@@ -5263,6 +5266,8 @@ let delivFilter = { acc:'', person:'' };
 
 function setNav(name){
   $$('#bottomnav .nav').forEach(b => b.classList.toggle('on', b.dataset.nav === name && name !== 'client'));
+  /* remembered, so a redraw of the bar cannot put the light back on the wrong tab */
+  try { const el = document.getElementById('bottomnav'); if (el) el.setAttribute('data-lit', name || ''); } catch(e){}
 }
 
 /* ---------- person sheet ---------- */
@@ -11752,11 +11757,56 @@ function mayChatWith(p){
   if (rule.kinds && rule.kinds.length && !kind) return false;
   return true;
 }
+/* ===== WHO IS IN MY CONVERSATIONS =====
+   The list used to be the office roster with a filter bolted on, so an account saw twenty-two people it had never
+   spoken to and got «مش مسموح» on every one of them. A conversation exists because a THREAD exists: `threads` has
+   `owner_person_id` and `participants`, and a person is in my list when we share a thread. The roster is still what
+   the office floor and the team screen draw — walking past a colleague is not talking to them — and it stays the
+   place a NEW conversation is started from.
+   Participants have been seen as person ids; both id spaces are matched so a row written either way still lands. */
+function myThreads(){
+  try {
+    const myPid = String(myPersonId() || '');
+    const myUid = String((ME() || {}).id || '');
+    return (DB.threads || []).filter(function(t){
+      if (!t) return false;
+      if (t.owner && (String(t.owner) === myPid || (myUid && String(t.owner) === myUid))) return true;
+      const ids = (Array.isArray(t.people) ? t.people : []).map(String);
+      return (myPid && ids.indexOf(myPid) >= 0) || (myUid && ids.indexOf(myUid) >= 0);
+    });
+  } catch(e){ return []; }
+}
+function threadPartnersOf(t){
+  try {
+    const myPid = String(myPersonId() || '');
+    const myUid = String((ME() || {}).id || '');
+    return (Array.isArray(t && t.people) ? t.people : []).map(String)
+      .filter(function(x){ return x && x !== myPid && (!myUid || x !== myUid); });
+  } catch(e){ return []; }
+}
+/* the answer the chats screen asks. A message that exists between us also counts, so a thread row with no
+   participants list does not erase a conversation that plainly happened. */
+function inMyChats(p){
+  try {
+    if (!p) return false;
+    const myPid = String(myPersonId() || '');
+    if (myPid && String(p.id) === myPid) return false;
+    const threads = myThreads();
+    for (let i = 0; i < threads.length; i++){
+      if (threadPartnersOf(threads[i]).indexOf(String(p.id)) >= 0) return true;
+    }
+    const myUid = String((ME() || {}).id || '');
+    return (p.chat || []).some(function(m){
+      return m && ((myUid && String(m.senderId || '') === myUid) ||
+                   (myPid && String(m.senderPersonId || '') === myPid));
+    });
+  } catch(e){ return false; }
+}
 function visiblePeople(){
   /* an AI employee shows on an account's list only when that account is allowed it — the switch lives in the
      account's own caps row, and a conversation with a refused one is refused again in openConvo */
   return (DB.people || []).filter(function(p){
-    if (!p || !threadVisibleToMe(p) || !mayChatWith(p)) return false;
+    if (!p || !inMyChats(p) || !mayChatWith(p)) return false;
     try { if (isAiPerson(p) && !agentAllowed(CURRENT, p.id)) return false; } catch(e){}
     return true;
   });
@@ -12194,6 +12244,13 @@ async function markRead(list){
       if (!attempt) await new Promise(function(res){ setTimeout(res, 400); });
     }
   }
+  /* ===== WHAT HAPPENED IS RECORDED, NOT ASSUMED =====
+     «منة عندها صفر صف في message_reads» was invisible from the app: the write retried once, gave up, and said
+     nothing. The last attempt, its row count and the database's own words are kept here so one line settles it. */
+  try {
+    window.__readsDiag = { pid: pid, wanted: ids.length, ok: !!ok,
+      err: lastErr ? String(lastErr.message || lastErr) : '', at: new Date().toISOString() };
+  } catch(e){}
   if (ok){
     try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
     /* «وارد جديد» is drawn from these rows, so the list has to be rebuilt on the mark itself — not on the next
@@ -13102,9 +13159,13 @@ function navRender(){
     const seats = navSeats();
     const want = seats.map(function(s){ return s.id; }).join(',');
     if (el.getAttribute('data-seats') === want) return;
+    /* THE LIT TAB IS NOT THE FIRST TAB. It was drawn as `i === 0`, so every redraw lit whatever seat happened to be
+       first and the bar said «النهاردة» while he was reading his conversations. The lit seat is remembered and put
+       back, and it follows the route the screens actually took. */
+    const lit = el.getAttribute('data-lit') || '';
     el.setAttribute('data-seats', want);
-    el.innerHTML = seats.map(function(s, i){
-      return '<button class="nav' + (i === 0 ? ' on' : '') + '" data-nav="' + s.id + '"><span>' + s.icon + '</span><i>' + s.label + '</i></button>';
+    el.innerHTML = seats.map(function(s){
+      return '<button class="nav' + (s.id === lit ? ' on' : '') + '" data-nav="' + s.id + '"><span>' + s.icon + '</span><i>' + s.label + '</i></button>';
     }).join('');
   } catch(e){}
 }
@@ -16224,6 +16285,10 @@ function openConvo(personId){
   if (!cvWS) cvWS = homeWS();   /* '' when the office workspace is not set: the screen says so */
   layerOpen($('#convo'), 'convo');
   convoRender();
+  /* THE MARK IS WRITTEN BY OPENING, NOT BY THE RENDERER. `convoRender` marks the thread read, but it is one of the
+     many things that can bail early (no workspace, a missing element); a read that depends on the drawing finishing
+     is a read that silently never happens. One call here, on the door every path goes through. */
+  try { const _pp = P(personId); if (_pp) markRead(convoList(_pp)); } catch(e){}
   saveScreenState();
   if (!DB.depts || !DB.depts.length) loadShell().then(() => convoRender());
   paintPortraits();
@@ -18326,6 +18391,16 @@ document.addEventListener('click', function(e){
 });
 function navTap(n){
     closeSheet(); closeDrawer();
+    /* A TAB SWITCH IS A SCREEN SWITCH. The leads panel (and the posts and training panels) are layers of their own,
+       and only the sheet and the drawer were being closed — so tapping another tab left the leads sitting on top of
+       the office and it read as a dead tab. */
+    try {
+      ['leads', 'posts', 'training', 'notifs'].forEach(function(id){
+        const el = document.getElementById(id);
+        if (el){ el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); }
+      });
+      document.body.classList.remove('sheet-open');
+    } catch(e){}
     /* «المكتب» MEANS THE ROOM, AND THE RULE IS ABOUT THE CAMERA, NOT THE BUTTON. The first attempt at
        this read the lit class on the nav button, which is not a reliable statement of where he is: the
        library path re-marks the office button as active, so after a detour the guard believed he was
@@ -20027,6 +20102,12 @@ async function presenceBeat(){
     __presenceBeatErr = ok ? '' : (err || 'الكتابة اترفضت');
     if (ok){ __presenceRows[uid] = at; }
     __presenceBeatAt = Date.now();
+    /* ===== THE SAME BEAT IS THE ATTENDANCE =====
+       `presence` said he was here and `attendance` said nothing, because the only writer of attendance was the
+       reports page opening once per session — one row at sign-in and then silence, so the reports read zero hours
+       for anybody who worked a day without reloading. The beat now keeps today's row's `last_seen_at` current, at
+       most once every two minutes, and writes the row when it is missing. */
+    if (ok) attendanceBeat(uid);
     return ok;
   } catch(e){ __presenceBeatErr = (e && e.message) || 'النبضة فشلت'; return false; }
 }
@@ -20057,6 +20138,43 @@ function presenceAway(){
   } catch(e){ return false; }
 }
 try { window.__presenceAway = presenceAway; } catch(e){}
+/* ===== attendance, written by the same heartbeat =====
+   The row the reports page opens is (user_id, employee_id, created_at, last_seen_at, device). Two writes here: the
+   row for today is kept current, and if there is none it is created. A refusal is recorded, never swallowed — an
+   empty attendance table with no error anywhere is how this went unnoticed. */
+let __attErr = '', __attAt = 0;
+async function attendanceBeat(uid){
+  try {
+    if (!uid) return false;
+    if (Date.now() - __attAt < 110000) return true;   /* twice a minute would be a write per beat for no reason */
+    __attAt = Date.now();
+    const now = new Date().toISOString();
+    const since = new Date(Date.now() - 20 * 3600 * 1000).toISOString();   /* today's session, not last month's */
+    let matched = false, err = '';
+    try {
+      const up = await SB.from('attendance').update({ last_seen_at: now })
+        .eq('user_id', uid).gte('created_at', since).select('id');
+      if (up && !up.error && up.data && up.data.length) matched = true;
+      else if (up && up.error) err = up.error.message || '';
+    } catch(e){ err = (e && e.message) || ''; }
+    if (!matched){
+      let eid = null;
+      try { eid = myPersonId() || null; } catch(e){}
+      try {
+        const ins = await SB.from('attendance').insert({
+          user_id: uid, employee_id: eid, created_at: now, last_seen_at: now,
+          device: (navigator.userAgent || '').slice(0, 120)
+        });
+        if (ins && ins.error) err = ins.error.message || err;
+        else err = '';
+      } catch(e){ err = (e && e.message) || err; }
+    }
+    __attErr = err;
+    try { window.__attendanceBeat = { at: now, err: err, matched: matched }; } catch(e){}
+    return !err;
+  } catch(e){ __attErr = (e && e.message) || ''; return false; }
+}
+try { window.__attendanceNow = attendanceBeat; } catch(e){}
 
 async function presencePull(){
   try {
@@ -20087,16 +20205,11 @@ function presenceUidOf(personId){
     const r = rows[i];
     if (r && String(r.personId || '') === String(personId)) return String(r.id || '');
   }
-  /* ===== AND WHEN THE PROFILE ROW DOES NOT CARRY THE LINK =====
-     The map above reads `profiles.employee_id`, and that column has been null on every row — which is why every
-     dot in the office was grey while a person was plainly online. The employee row itself carries the auth user,
-     so the link is taken from there when the profile cannot give it: `employees.user_id → profiles.id`. No new
-     column, no extra write, and it works for every session that already exists. */
-  try {
-    const p = (DB.people || []).find(function(x){ return x && String(x.id) === String(personId); });
-    const u = p && (p._userId || p.user_id || p.userId);
-    if (u) return String(u);
-  } catch(e){}
+  /* ===== THE SECOND PATH IS GONE, BECAUSE THE COLUMN IS NOT THERE =====
+     This used to fall back to `employees.user_id → profiles.id`. Measured against the live table: `employees` has
+     no `user_id` column at all, so that path could never have returned anything and only made the code read as if
+     a link existed. `profiles.employee_id` is the link, it is filled on all eight profiles, and it is the only one
+     read here now. A person with no profile row has no account, and «no account» is an answer (see presenceOfPerson). */
   return '';
 }
 
@@ -20212,11 +20325,15 @@ function applyPresence(){
       const c = charObjects[id]; if (!c || !c.group) return;
       const p = (DB.people || []).find(function(x){ return x && x.id === id; });
       const here = presenceOfPerson(p);
-      if (here === null) return;                      /* unknown never changes what is on screen */
-      if (here){
+      /* ===== «مش عارف» IS NOT «سيب اللي كان» =====
+         This used to `return` on null — so a body built while somebody was online stayed on the floor for ever if
+         the beat stopped or the read started failing, and a colleague watched him sitting at his desk long after he
+         had gone. Unknown is its own state and it is drawn as «not vouched for»: the body leaves the room. */
+      if (here === true){
         if (!c.group.visible){ c.group.visible = true; fadeBody(c, 1); }
         else fadeBody(c, 1);
       } else if (c.group.visible){
+        /* false and null take the same road: only a confirmed «here» keeps a body in the room */
         fadeBody(c, 0.001, function(){ try { c.group.visible = false; c.group.scale.setScalar(1); } catch(e){} });
       }
     });

@@ -571,8 +571,11 @@
       /* Chrome stops asking once the question has been dismissed twice. Asking again does nothing — so in `denied`
          the button explains instead of re-asking. */
       if (perm === 'denied'){
+        /* the button sat welded to the end of the sentence, so the line read as one broken sentence:
+           «الإشعارات مقفولة من إعدادات كروم. إزاي أسمح؟». Two lines, and the action says what it does. */
         return '<div class="v5-notif bad"><b>الإشعارات مقفولة من إعدادات كروم.</b>' +
-          '<button data-notif-how="1">إزاي أسمح؟</button></div>';
+          '<span class="v5-notif-why">المكتب مش يقدر يفتحها لوحده — لازم تفتحها من هناك.</span>' +
+          '<button data-notif-how="1">إزاي أفتحها؟</button></div>';
       }
       return '<div class="v5-notif"><b>الإشعارات مقفولة — مش هتعرف إن حد بعتلك.</b>' +
         '<button data-notif-on="1">شغّلها</button></div>';
