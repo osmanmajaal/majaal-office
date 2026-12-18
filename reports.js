@@ -15,8 +15,45 @@
   var GOLD = '#f3d79a', TXT = '#eaf1fa', MUT = '#8ea3bd', PANEL = '#0c2240';
 
   function sess() { try { return JSON.parse(localStorage[LSK] || 'null'); } catch (e) { return null; } }
-  function tok() { var s = sess(); return s && s.access_token ? s.access_token : null; }
-  function uid() { var s = sess(); return s && s.user ? s.user.id : null; }
+  /* ===== THE SESSION IS WHATEVER THE APP IS HOLDING, NOT ONE HARDCODED KEY =====
+     This file read `localStorage['sb-<one project ref>-auth-token']` and nothing else. When the app's session
+     lives under a different key — another project ref, a renamed key, the SDK's own storage — that read returns
+     null, `uid()` returns null, and the attendance write silently does nothing for that person. It is why two
+     accounts have rows and the rest have none while they are plainly signed in. The session is now taken from the
+     app first, then from any Supabase auth key in storage. */
+  function anySbSession() {
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i) || '';
+        if (!/^sb-.*-auth-token/.test(k)) continue;
+        var v = JSON.parse(localStorage[k] || 'null');
+        if (v && v.user && v.user.id) return v;
+        if (v && v.currentSession && v.currentSession.user) return v.currentSession;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function liveSess() {
+    var s = sess();
+    if (s && s.user && s.user.id) return s;
+    try {
+      var a = window.__app;
+      if (a && a.SB && a.SB.auth && a.SB.auth.getSession) {
+        var got = null;
+        a.SB.auth.getSession().then(function (r) { got = r && r.data && r.data.session; }, function () {});
+        if (got && got.user) return got;
+      }
+      if (a && a.session && a.session.user) return a.session;
+      var cur = a && a.CURRENT;
+      if (cur && cur.id) {
+        var st = anySbSession();
+        return { user: { id: cur.id }, access_token: (st && st.access_token) || null };
+      }
+    } catch (e) {}
+    return anySbSession();
+  }
+  function tok() { var s = liveSess(); return s && s.access_token ? s.access_token : null; }
+  function uid() { var s = liveSess(); return s && s.user ? s.user.id : null; }
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];

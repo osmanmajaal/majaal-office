@@ -896,10 +896,23 @@
     var rest = inv.reduce(function (n, r) { return n + Number(r.rest || 0); }, 0);
     var late = inv.filter(function (r) { return r.bucket && r.bucket !== 'closed' && r.bucket !== 'due' && r.bucket !== 'no_due'; })
       .reduce(function (n, r) { return n + Number(r.rest || 0); }, 0);
-    var comm = con ? Math.round(Number(con.monthly_fee || 0) * (Number(con.ops_pct || 0) + Number(con.sales_pct || 0))) / 100 : 0;
+    /* الأرقام من الشهر نفسه مش من التعاقد: ديسمبر عند دريم تجديد (٥٪) مش ٢٠٪ */
+    var curMk = monthStart();
+    var mrow = S.cm.filter(function (r) {
+      return r.client_id === id && String(r.month).slice(0, 10) === curMk;
+    })[0] || null;
+    var comm = mrow ? Number(mrow.commission || 0)
+                    : (con ? Math.round(Number(con.monthly_fee || 0)
+                        * (Number(con.ops_pct || 0) + Number(con.sales_pct || 0))) / 100 : 0);
+    var effSales = mrow ? Number(mrow.effective_sales_pct || 0)
+                        : (con ? Number(con.sales_pct || 0) : 0);
+    var isRenewal = mrow ? !!mrow.is_renewal : false;
     var netFee = Number(con ? con.monthly_fee : 0) - comm;
 
     var h = '<button data-mm="back-client" style="display:flex;align-items:center;gap:6px;background:none;border:0;color:#93a8c2;font:inherit;font-size:12.5px;padding:4px 2px 10px;cursor:pointer">‹ الحسابات</button>';
+    /* رسالة الخطأ لازم تبان هنا كمان — كانت بتتعرض في التابات بس،
+       فأي فشل في صفحة العميل كان بيعدّي في صمت */
+    if (S.msg) h += '<div style="margin:0 0 10px;padding:9px 10px;border-radius:10px;background:rgba(226,86,74,.14);border:1px solid rgba(226,86,74,.45);color:#ffb3ab;font-size:12px">' + esc(S.msg) + '</div>';
 
     h += '<div class="card" style="margin:0 0 10px">' +
       '<div style="display:flex;align-items:center;gap:10px">' +
@@ -910,7 +923,7 @@
       (isOffice(id) ? ' · حساب المكتب' : '') + '</div></div></div>' +
       (con ? '<div style="display:flex;gap:12px;margin-top:10px;font-size:11px;color:#93a8c2;flex-wrap:wrap">' +
         '<span>إدارة ' + egp(con.monthly_fee) + '/شهر</span>' +
-        '<span>سيلز ' + num(con.sales_pct) + '٪</span>' +
+        '<span>سيلز ' + num(effSales) + '٪' + (isRenewal ? ' <b style="color:#e6b64c">(تجديد)</b>' : ' <span style="opacity:.7">(أول شهر)</span>') + '</span>' +
         '<span>أوبريشن ' + num(con.ops_pct) + '٪</span>' +
         '<span>عمولة ' + egp(comm) + '</span>' +
         '<span>ضريبة إدارة ' + (con.mgmt_tax_on ? num(con.mgmt_tax_pct) + '٪' : 'لأ') + '</span>' +
@@ -1115,14 +1128,58 @@
     if (!title) { S.msg = 'اكتب البند'; paint(); return; }
     if (!(amount > 0)) { S.msg = 'اكتب مبلغ أكبر من صفر'; paint(); return; }
     S.busy = true; S.msg = '';
-    db().rpc('mj_client_invoice', { p_client: id, p_title: title, p_amount: amount, p_on: val(root, 'ci_on') || today() })
+    var on = val(root, 'ci_on') || today();
+    var c = db();
+
+    /* المسار الأساسي: الدالة mj_client_invoice (بتكتب الفاتورة وبندها وسجل العميل).
+       لو الدالة لسه مش متنفذة على الداتابيز، بنكتب الفاتورة وبندها مباشرة —
+       عشان الزرار ما يبقاش شكله شغال وهو مش بيعمل حاجة. */
+    c.rpc('mj_client_invoice', { p_client: id, p_title: title, p_amount: amount, p_on: on })
       .then(function (r) {
-        S.busy = false;
-        if (r && r.error) { S.msg = 'مش قادر: ' + (r.error.message || ''); paint(); return; }
-        S.cform = '';
-        if (window.toast) { try { toast('الفاتورة اتحفظت'); } catch (e) {} }
-        load(true).then(paint);
-      }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+        var err = r && r.error;
+        if (!err) {
+          S.busy = false; S.cform = ''; S.msg = '';
+          if (window.toast) { try { toast('الفاتورة اتحفظت'); } catch (e) {} }
+          load(true).then(paint);
+          return;
+        }
+        var missing = (err.code === 'PGRST202') || /could not find the function/i.test(err.message || '');
+        if (!missing) {
+          S.busy = false;
+          S.msg = 'مقدرتش أحفظ الفاتورة: ' + (err.message || 'سبب غير معروف');
+          paint(); return;
+        }
+        /* المسار الاحتياطي: كتابة مباشرة */
+        c.from('invoices').insert({ client_id: id, issue_date: on, due_date: on, status: 'draft', tax_rate: 0 })
+          .select('id').single().then(function (ins) {
+            if (ins && ins.error) {
+              S.busy = false;
+              S.msg = 'مقدرتش أحفظ الفاتورة: ' + (ins.error.message || '');
+              paint(); return;
+            }
+            var invId = (ins && ins.data && ins.data.id) || null;
+            if (!invId) {
+              S.busy = false; S.msg = 'الفاتورة اتكتبت بس مش راجعة بالـid'; paint(); return;
+            }
+            c.from('invoice_items').insert({ invoice_id: invId, service_code: 'MANUAL', description: title, quantity: 1, unit_price: amount, position: 0 })
+              .then(function (it) {
+                S.busy = false;
+                if (it && it.error) {
+                  S.msg = 'الفاتورة اتكتبت والبند فشل: ' + (it.error.message || '');
+                  paint(); return;
+                }
+                S.cform = ''; S.msg = '';
+                if (window.toast) { try { toast('الفاتورة اتحفظت'); } catch (e) {} }
+                load(true).then(paint);
+              }, function (e2) {
+                S.busy = false; S.msg = 'البند فشل: ' + ((e2 && e2.message) || ''); paint();
+              });
+          }, function (e3) {
+            S.busy = false; S.msg = 'مقدرتش أحفظ الفاتورة: ' + ((e3 && e3.message) || ''); paint();
+          });
+      }, function (e) {
+        S.busy = false; S.msg = 'مقدرتش أحفظ الفاتورة: ' + ((e && e.message) || ''); paint();
+      });
   }
 
   function saveClientExpense(id, root) {
