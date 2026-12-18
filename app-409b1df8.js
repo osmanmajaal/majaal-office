@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-2040-v6cast244';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-2115-v6cast245';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5656,7 +5656,9 @@ const MENU = [
     { k:'perms',    l:'الصلاحيات',  s:'اللي مستني موافقتك',                        go:'section', ic:'⚑', n:'perms' },
     { k:'caps',     l:'صلاحيات الحسابات', s:'مين يشوف إيه — أكونت ودور ومفاتيح',    go:'page',    ic:'⚿', cap:'team' },
     { k:'more',     l:'الإعدادات',  s:'بيانات الشركة والحساب والنسخة الاحتياطية',  go:'section', ic:'⚙' },
-    { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧' }
+    { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧' },
+    /* the screen is its own file (reports.js); this row only opens it, and the same cap gates both */
+    { k:'staffrep', l:'الحضور والتقارير', s:'بصمة الفريق · ساعات الشغل · شغل الأجنتس', go:'page', ic:'⏱', cap:'attendance' }
   ]},
   { g:'المكتب', items:[
     { k:'office',   l:'المكتب',     s:'ارجع لشاشة المكتب',                         go:'office',  ic:'◉' },
@@ -5786,6 +5788,7 @@ function drawerUp(){
 }
 function menuGo(k){
   const it = menuItem(k); if (!it) return;
+  if (k === 'staffrep'){ closeDrawer(); setNav(null); if (window.__rep) window.__rep.open(); else toast('شاشة التقارير لسه بتحمّل'); return; }
   menuMark(k);
   if (it.go === 'section'){ openSection(k); return; }
   if (it.go === 'page'){
