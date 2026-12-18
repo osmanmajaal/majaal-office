@@ -159,6 +159,7 @@
     h += tabs();
     if (S.msg) h += '<div style="margin:0 0 8px;font-size:11.5px;color:#e2564a">' + esc(S.msg) + '</div>';
     if (S.tab === 'wallet') return h + walletView();
+    if (S.tab === 'sal') return h + salView();
     if (S.tab === 'ledger') return h + ledgerView();
     if (S.tab === 'rec') return h + recView();
     if (S.tab === 'exp') return h + expensesView();
@@ -167,7 +168,7 @@
   }
 
   function tabs() {
-    var t = [['over', 'نظرة'], ['ledger', 'الدفتر'], ['wallet', 'المحفظة'], ['rec', 'المتكرر'], ['exp', 'مصروفات'], ['con', 'تعاقدات']];
+    var t = [['over', 'نظرة'], ['ledger', 'الدفتر'], ['wallet', 'المحفظة'], ['sal', 'مرتبات'], ['rec', 'المتكرر'], ['exp', 'مصروفات'], ['con', 'تعاقدات']];
     return '<div style="display:flex;gap:6px;margin:0 0 10px">' + t.map(function (x) {
       var on = S.tab === x[0];
       return '<button data-mm="tab" data-id="' + x[0] + '" style="flex:1;padding:8px 6px;border-radius:10px;font:inherit;font-size:12px;cursor:pointer;border:1px solid ' +
@@ -1084,6 +1085,120 @@
     }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
   }
 
+
+  /* ---------- المرتبات: نفس بند المصروف المتكرر، بس مفلتر ---------- */
+  function salaryItems() { return S.items.filter(function (x) { return x.kind === 'salary'; }); }
+  function empOf(id) { var e = S.emp.filter(function (x) { return x.id === id; })[0]; return e || null; }
+
+  function salView() {
+    var m = monthStart();
+    var mk = m.slice(0, 7);
+    var items = salaryItems();
+    var ids = items.map(function (x) { return x.id; });
+    var mine = S.inst.filter(function (x) { return ids.indexOf(x.item_id) >= 0; });
+    var monthInst = mine.filter(function (x) { return String(x.period).slice(0, 10) === m; });
+    var total = monthInst.reduce(function (n, x) { return n + Number(x.amount || 0); }, 0);
+    var paid = monthInst.filter(function (x) { return x.status === 'paid'; })
+      .reduce(function (n, x) { return n + Number(x.amount || 0); }, 0);
+    var open = monthInst.filter(function (x) { return x.status === 'due'; });
+
+    var h = '<div class="card" style="margin:0 0 10px">' +
+      '<div style="font-size:11.5px;color:#93a8c2">مرتبات ' + esc(mon(m)) + '</div>' +
+      '<div style="font-size:26px;font-weight:800">' + egp(total) + '</div>' +
+      '<div style="font-size:11px;color:#93a8c2;margin-top:4px">اتدفع ' + egp(paid) + ' · مستحق ' + egp(total - paid) + '</div>' +
+      '<button class="btn" data-mm="gen" style="margin-top:10px;width:100%;background:rgba(255,255,255,.06);color:#dfe9f6;border:1px solid rgba(255,255,255,.14)">ولّد صفوف الشهر</button>' +
+      '</div>';
+
+    if (!items.length) {
+      h += '<div style="font-size:11.5px;color:#93a8c2;margin:0 2px 8px">مفيش مرتبات مسجلة. ضيف مرتب كل واحد مرة واحدة، والشهر بيتولد لوحده.</div>';
+    }
+
+    /* المستحق */
+    if (open.length) {
+      h += secRow('مستحق الشهر', open.length + '');
+      h += open.map(function (x) {
+        var it = itemOf(x.item_id) || {};
+        var e = it.employee_id ? empOf(it.employee_id) : null;
+        return '<div class="card" style="margin:0 0 6px"><div style="display:flex;align-items:center;gap:8px">' +
+          '<div style="flex:1;min-width:0"><b style="font-size:12.5px">' + esc(e ? e.name : (it.name || 'مرتب')) + '</b>' +
+          '<div style="font-size:11px;color:#93a8c2">' + esc(it.name || '') + ' · ' + esc(mon(x.period)) + '</div></div>' +
+          '<b style="font-size:12.5px">' + egp(x.amount) + '</b>' +
+          '<button data-mm="pay" data-id="' + esc(x.id) + '" style="border:1px solid rgba(47,191,113,.5);background:rgba(47,191,113,.14);color:#2fbf71;border-radius:9px;padding:6px 10px;font:inherit;font-size:11.5px;cursor:pointer">اتدفع</button>' +
+          '</div></div>';
+      }).join('');
+    } else if (items.length) {
+      h += '<div style="font-size:11.5px;color:#93a8c2;margin:0 2px 8px">مفيش مرتبات مستحقة الشهر ده.</div>';
+    }
+
+    /* المدفوع */
+    var paidRows = mine.filter(function (x) { return x.status === 'paid' && String(x.paid_on || '').slice(0, 7) === mk; });
+    if (paidRows.length) {
+      h += secRow('اتدفع الشهر ده', paidRows.length + '');
+      h += paidRows.map(function (x) {
+        var it = itemOf(x.item_id) || {};
+        var e = it.employee_id ? empOf(it.employee_id) : null;
+        return '<div class="card" style="margin:0 0 6px"><div style="display:flex;align-items:center;gap:8px">' +
+          '<div style="flex:1;min-width:0"><b style="font-size:12.5px">' + esc(e ? e.name : (it.name || 'مرتب')) + '</b>' +
+          '<div style="font-size:11px;color:#93a8c2">اتدفع ' + esc(day(x.paid_on)) + '</div></div>' +
+          '<b style="font-size:12.5px;color:#2fbf71">' + egp(x.amount) + '</b>' +
+          '<button data-mm="unpay" data-id="' + esc(x.id) + '" style="border:0;background:none;color:#93a8c2;font:inherit;font-size:11px;cursor:pointer">رجّع</button>' +
+          '</div></div>';
+      }).join('');
+    }
+
+    /* البنود */
+    h += secRow('المرتبات المسجلة', items.length ? items.length + '' : '');
+    h += '<button class="btn" data-mm="form" data-id="sal" style="width:100%;margin:0 0 8px">' +
+      (S.form === 'sal' ? 'إلغاء' : '＋ مرتب موظف') + '</button>';
+    if (S.form === 'sal') h += salaryForm();
+    if (items.length) {
+      h += items.map(function (x) {
+        var e = x.employee_id ? empOf(x.employee_id) : null;
+        return '<div class="card" style="margin:0 0 6px"><div style="display:flex;align-items:center;gap:8px">' +
+          '<div style="flex:1;min-width:0"><b style="font-size:12.5px">' + esc(e ? e.name : x.name) + '</b>' +
+          '<div style="font-size:11px;color:#93a8c2">شهري · يوم ' + esc(x.due_day || 1) + (x.active ? '' : ' · موقوف') + '</div></div>' +
+          '<b style="font-size:12.5px">' + egp(x.amount) + '</b>' +
+          '<button data-mm="toggle-item" data-id="' + esc(x.id) + '" style="border:0;background:none;color:#93a8c2;font:inherit;font-size:11px;cursor:pointer">' + (x.active ? 'وقّف' : 'رجّع') + '</button>' +
+          '</div></div>';
+      }).join('');
+    }
+    return h;
+  }
+
+  function salaryForm() {
+    var humans = S.emp.filter(function (e) { return e.kind === 'human'; });
+    if (!humans.length) return '<div class="card" style="margin:0 0 10px"><div style="font-size:12px;color:#93a8c2">مفيش موظفين حقيقيين في القايمة.</div></div>';
+    return '<div class="card" style="margin:0 0 10px">' +
+      '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">الموظف</div>' +
+      '<select data-f="sl_emp" style="' + SELST + ';margin-bottom:8px">' + humans.map(function (e) {
+        return '<option value="' + esc(e.id) + '">' + esc(e.name) + '</option>';
+      }).join('') + '</select>' +
+      field('number', 'sl_amount', 'المرتب الشهري') +
+      field('number', 'sl_day', 'يوم الاستحقاق (1-28)', '1') +
+      field('date', 'sl_start', 'من شهر', today()) +
+      '<button class="btn" data-mm="save-sal" style="width:100%">حفظ المرتب</button>' +
+      '<div style="font-size:10.5px;color:#93a8c2;margin-top:6px">بيدخل في صافي الشهر كمصروف استحقاق، ويتحسب مرة واحدة كل شهر.</div></div>';
+  }
+
+  function saveSalary(root) {
+    if (S.busy) return;
+    var emp = val(root, 'sl_emp');
+    var amount = Number(val(root, 'sl_amount'));
+    if (!emp) { S.msg = 'اختار الموظف'; paint(); return; }
+    if (!(amount > 0)) { S.msg = 'اكتب المرتب'; paint(); return; }
+    var e = empOf(emp) || {};
+    S.busy = true; S.msg = '';
+    var row = { kind: 'salary', name: 'مرتب ' + (e.name || ''), amount: amount,
+                employee_id: emp, cycle: 'monthly', active: true };
+    var d = Number(val(root, 'sl_day')); if (d >= 1 && d <= 28) row.due_day = d;
+    var st = val(root, 'sl_start'); if (st) row.starts_on = st;
+    db().from('expense_items').insert(row).then(function (r) {
+      S.busy = false;
+      if (r && r.error) { S.msg = 'مش قادر أحفظ: ' + (r.error.message || ''); paint(); return; }
+      S.form = ''; load(true).then(paint);
+    }, function (e2) { S.busy = false; S.msg = 'مش قادر: ' + ((e2 && e2.message) || ''); paint(); });
+  }
+
   /* ---------- التوصيل ---------- */
   function body() { return document.getElementById('dr-body'); }
   function paint() {
@@ -1104,6 +1219,7 @@
     if (a === 'back-client') { S.open = ''; S.cform = ''; S.msg = ''; paint(); return; }
     if (a === 'cform') { S.cform = (S.cform === id) ? '' : id; S.msg = ''; paint(); return; }
     if (a === 'void-inv') { voidInvoice(id); return; }
+    if (a === 'save-sal') { saveSalary(root); return; }
     if (a === 'save-cinv') { saveClientInvoice(S.open, root); return; }
     if (a === 'save-cexp') { saveClientExpense(S.open, root); return; }
     if (a === 'save-cpay') { saveClientPayment(S.open, root); return; }
