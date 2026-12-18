@@ -499,7 +499,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast362';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast363';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5152,6 +5152,54 @@ try {
     } catch(e){ return 'ERR ' + e.message; }
   };
   window.__chars = charObjects;
+  /* ===== A PORTRAIT, NOT A WIDE SHOT =====
+     `__focus` aims the general walk-to view: radius 2.2 from the chest, which at 390 px puts the back of the monitor
+     in front of the face — six attempts photographed furniture. This takes the frame apart: the target is the head,
+     the radius is short, and `__hideNear` takes the desk, the monitor and the chair out of the shot (and puts them
+     back). Nothing here changes the office; it aims a camera and hides props for one picture. */
+  window.__look = function(pid, o){
+    o = o || {};
+    const p = P(pid);
+    if (!p) return 'no such person: ' + pid;
+    const c = charObjects[p.id];
+    if (!c) return 'not on the floor: ' + (p.name || pid);
+    const pos = new THREE.Vector3(); c.group.getWorldPosition(pos);
+    const d = deskOf(c.deskId);
+    const base = d ? Number(d.rot) || 0 : 0;
+    const th = (o.theta == null ? base + Math.PI : Number(o.theta));
+    const ph = (o.phi == null ? 1.16 : Number(o.phi));
+    const r = (o.r == null ? 0.95 : Number(o.r));
+    const y = (o.y == null ? pos.y + 1.15 : Number(o.y));
+    flyTo(new THREE.Vector3(pos.x, y, pos.z), r, th, ph, o.ms == null ? 700 : Number(o.ms));
+    return 'ok ' + JSON.stringify({ x: +pos.x.toFixed(2), y: +pos.y.toFixed(2), z: +pos.z.toFixed(2),
+      base: +base.toFixed(2), theta: +th.toFixed(2), radius: r, phi: ph });
+  };
+  let __hiddenProps = [];
+  window.__hideNear = function(pid, radius){
+    const c = charObjects[pid];
+    if (!c) return 'not on the floor: ' + pid;
+    window.__showNear();
+    const pos = new THREE.Vector3(); c.group.getWorldPosition(pos);
+    const rad = Number(radius) || 1.3;
+    let n = 0;
+    const inside = function(o){ for (let q = o; q; q = q.parent){ if (q === c.group) return true; } return false; };
+    scene.traverse(function(o){
+      try {
+        if (!o.isMesh || inside(o)) return;
+        const w = new THREE.Vector3(); o.getWorldPosition(w);
+        if (Math.hypot(w.x - pos.x, w.z - pos.z) > rad) return;
+        if (w.y > pos.y + 1.9) return;              /* the ceiling and the walls above stay */
+        if (o.visible){ o.visible = false; __hiddenProps.push(o); n++; }
+      } catch(e){}
+    });
+    return 'hidden ' + n;
+  };
+  window.__showNear = function(){
+    let n = 0;
+    (__hiddenProps || []).forEach(function(o){ try { o.visible = true; n++; } catch(e){} });
+    __hiddenProps = [];
+    return 'restored ' + n;
+  };
 } catch(e){}
 function flyToDesk(deskId){
   const d = deskOf(deskId); if (!d) return;
