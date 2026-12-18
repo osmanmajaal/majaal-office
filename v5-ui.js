@@ -575,6 +575,7 @@
            Say where the switch is, and put the steps one tap away. */
         /* HIS WORDS ARE THE HEADLINE: «التنبيهات متوقفة». Everything the long version explained lives one tap
            away in the steps sheet, where it belongs — a banner is a state, not a manual. */
+        autoNotifHow();
         return '<div class="v5-notif"><b>التنبيهات متوقفة</b>' +
           '<span class="v5-notif-why">المكتب شغال عادي، بس مش هيوصلك تنبيه.</span>' +
           '<button data-notif-how="1">إزاي أشغّلها؟</button></div>';
@@ -587,6 +588,7 @@
         /* ===== THE BANNER IS A STATE, NOT A PARAGRAPH =====
            This said «الإشعارات مقفولة من إعدادات كروم» and then explained itself in a second line. محمد asked for
            one sentence and named it himself: «التنبيهات متوقفة». The cause and the fix are still one tap away. */
+        autoNotifHow();
         return '<div class="v5-notif bad"><b>التنبيهات متوقفة</b>' +
           '<span class="v5-notif-why">بتتفتح من إعدادات كروم.</span>' +
           '<button data-notif-how="1">إزاي أفتحها؟</button></div>';
@@ -595,6 +597,19 @@
         '<span class="v5-notif-why">هتشوف الرسايل هنا لما تفتح المكتب.</span>' +
         '<button data-notif-on="1">شغّلها</button></div>';
     } catch(e){ return ''; }
+  }
+  /* ===== A SHEET NOBODY TAPS IS A SHEET NOBODY READS =====
+     The banner said «التنبيهات متوقفة» and put the two steps behind «إزاي أفتحها؟». Measured on his phone: the
+     banner was on screen and the steps never were. So the first time the app finds itself unable to notify, the
+     steps open by themselves — ONCE per device, recorded in localStorage before they open, and never again after
+     he closes them. The banner button keeps working, so nothing is lost if he wants them back. */
+  function autoNotifHow(){
+    try {
+      if (localStorage.getItem('mjNotifHowClosed')) return false;
+      localStorage.setItem('mjNotifHowClosed', '1');
+      setTimeout(function(){ try { notifHowSheet(); } catch(e){} }, 700);
+      return true;
+    } catch(e){ return false; }
   }
   /* the two ways out of a browser-level refusal, in the order that actually works */
   function notifHowSheet(){
@@ -609,6 +624,7 @@
         '<div class="nh-step"><span class="nh-n">٢</span><div><b>أو من جوه الموقع</b>' +
         '<p>دوس على القفل (أو الأيقونة) جنب العنوان → «الأذونات» → «الإشعارات» → «السماح» → اعمل تحديث للصفحة.</p></div></div>' +
         '<div class="nh-note">الإشعارات مربوطة بالمتصفح: لو قفلتها من إعدادات كروم، المكتب مش يقدر يفتحها لوحده — لازم تفتحها من هناك.</div>' +
+        '<div class="nh-build">' + esc(String((typeof window !== 'undefined' && window.__mjBuild) || '')) + '</div>' +
         '<button class="nh-done" data-notif-close="1">تمام</button></div>';
       document.body.appendChild(el);
       el.addEventListener('click', function(ev){

@@ -628,3 +628,6 @@ body.convo-open #backbar{display:none}
 /* «وجنبه الأونلاين»: a small green dot on the name of whoever is in the office right now */
 .v5-on{display:inline-block;width:7px;height:7px;border-radius:50%;background:#3ecf8e;margin-inline-start:6px;
   vertical-align:middle;box-shadow:0 0 0 2px rgba(62,207,142,.16)}
+
+/* the build id inside the notifications steps: the same cheap diagnosis as the drawer foot */
+.nh-build{font:10px/1 ui-monospace,monospace;color:#5b6b80;text-align:center;letter-spacing:.4px;margin:10px 0 2px}
