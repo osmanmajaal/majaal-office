@@ -22,6 +22,7 @@
     reports:{ t: 'التقارير', sub: 'إيه اللي بيشتغل وإيه اللي محتاج بيانات' },
     chats:{ t: 'المحادثات', sub: 'كل حد في سطر، والمحادثة واحدة' },
     library:{ t: 'المكتبة', sub: 'كل اللي اتعمل لكل براند — اتعمد، اترفض، أو مستني كلمة' },
+    results:{ t: 'نتائج العملاء', sub: 'إيه اللي اتعمل الشهر ده، وإيه اللي لسه — من الشغل نفسه' },
     managers:{ t: 'المديرين', sub: '' }
   };
 
@@ -131,6 +132,56 @@
      The data was already per client (`lbAll().per`); only the screen flattened it. Now it opens on the clients,
      and a client opens on his own work. */
   let lbClient = '';
+  /* ===== نتائج العملاء =====
+     Not a CRM. A CRM tracks people who have not bought yet; these clients already have a plan, work and a history.
+     So this screen has no fields and no typing: it reads the work that exists — what was delivered, what was
+     published, what is still waiting — and writes one short sentence per client out of those numbers. Nothing
+     here is stored twice and nothing is entered by hand. */
+  function scrResults(c, h){
+    let data = null;
+    try { data = (typeof root.__lbAll === 'function') ? root.__lbAll() : null; } catch(e){ data = null; }
+    const per = (data && data.per) || [];
+    const month = new Date().toISOString().slice(0, 7);
+    const cards = (h && h.cards) || [];
+    if (!per.length){
+      return '<div class="v5-big-empty"><div class="ic">▦</div><div class="t">مفيش نتائج لسه</div>' +
+        '<div class="s">أول ما يتسلّم شغل لبراند، نتيجته بتظهر هنا.</div></div>';
+    }
+    const rows = per.map(function(x){
+      const first = (x.entries || [])[0];
+      const a = (first && first.a) || {};
+      const list = x.entries || [];
+      const done = list.filter(function(e){ return e.state === 'approved'; }).length;
+      const waiting = list.filter(function(e){ return e.state === 'waiting' || e.state === 'changes'; }).length;
+      const published = cards.filter(function(cd){
+        return cd && String(cd.client_id || '') === String(a.id || '') && String(cd.publish_date || '').slice(0,7) === month && cd.published_at;
+      }).length;
+      const name = a.name || 'بدون اسم';
+      /* the sentence is built from the counts, so it can never say something the rows do not say */
+      let say;
+      if (!done && !waiting) say = 'مفيش شغل مسجّل الشهر ده.';
+      else if (!waiting) say = num(done) + ' شغل خلص واتعمد' + (published ? ' · ' + num(published) + ' اتنشر' : '') + '. مفيش حاجة مستنية.';
+      else if (!done) say = num(waiting) + ' شغل لسه مستني قرار.';
+      else say = num(done) + ' خلص' + (published ? ' و' + num(published) + ' اتنشر' : '') + ' · ' + num(waiting) + ' لسه مستني.';
+      return { id: a.id || '', name: name, done: done, waiting: waiting, published: published, say: say };
+    }).filter(function(r){ return r.id; }).sort(function(a, b){ return (b.done + b.waiting) - (a.done + a.waiting); });
+
+    const totDone = rows.reduce(function(n, r){ return n + r.done; }, 0);
+    const totWait = rows.reduce(function(n, r){ return n + r.waiting; }, 0);
+    let g = '<div class="v5-kpis">' +
+      kpi('خلص واتعمد', totDone, num(rows.length) + ' عميل') +
+      kpi('مستني قرار', totWait, totWait ? 'محتاج كلمتك' : 'مفيش حاجة مستنية') +
+      '</div>';
+    const MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+    g += '<div class="v5-sec">' + esc(MON[new Date().getMonth()]) + '<span class="ln"></span><span class="n">' + num(rows.length) + '</span></div>';
+    g += '<div class="v5-rows">' + rows.map(function(r){
+      return '<button class="v5-row" data-go="post:' + esc(r.id) + '"><span class="main">' +
+        '<span class="t">' + esc(r.name) + '</span>' +
+        '<span class="s">' + esc(r.say) + '</span>' +
+        '</span><span class="arw" aria-hidden="true"></span></button>';
+    }).join('') + '</div>';
+    return g;
+  }
   function scrLibrary(c, h) {
     let data = null;
     try { data = (typeof root.__lbAll === 'function') ? root.__lbAll() : null; } catch (e) { data = null; }
@@ -1322,6 +1373,7 @@
       if (k === 'today') return scrToday(c, h);
       if (k === 'deliv') return scrDeliv(c, h);
       if (k === 'library') return scrLibrary(c, h);
+      if (k === 'results') return scrResults(c, h);
       if (k === 'late') return scrLate(c, h);
       if (k === 'depts') return scrDepts(c, h);
       if (k === 'dept') return scrDept(c, id, h);

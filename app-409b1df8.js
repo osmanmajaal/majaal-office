@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0515-v6cast259';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0545-v6cast260';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5707,7 +5707,7 @@ function closeDrawer(){
    THE SIDE MENU — the pages he actually opens, in four groups.
    The team list is one door in it, never the thing that opens first.
    ============================================================ */
-const MENU_TITLE = { crm:'الـCRM', money:'الحسابات الشهرية', invoices:'الحسابات', caps:'صلاحيات الحسابات', team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
+const MENU_TITLE = { results:'نتائج العملاء', money:'الحسابات الشهرية', invoices:'الحسابات', caps:'صلاحيات الحسابات', team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
   reports:'التقارير', perms:'الصلاحيات', more:'الإعدادات', account:'كارت العميل', intake:'عميل جديد' };
 const MENU_BACK = { account:'clients', intake:'clients' };
 const MENU = [
@@ -5723,8 +5723,9 @@ const MENU = [
   { g:'العملاء', items:[
     { k:'clients',  l:'العملاء',   s:'كل عميل وكارت البراند بتاعه',                go:'section', ic:'▣', n:'clients' },
     { k:'library',  l:'مكتبة الأعمال', s:'كل اللي اتعمل لكل براند — اتعتمد، اترفض، أو من غير رد', go:'section', ic:'▤', n:'library' },
-    /* the CRM screen is its own file (mj-crm.js) and this row is the whole of the drawer's part in it */
-    { k:'crm',      l:'CRM',       s:'سجل كل عميل: مكالمات، مواعيد، والخطوة الجاية', go:'section', ic:'◎' },
+    /* NOT A CRM. These clients already bought; the page reads the work that exists and says what happened —
+       «نتائج العملاء» (mj-results.js), no fields and nothing typed by hand. «CRM» is gone: the leads are the CRM. */
+    { k:'results',  l:'نتائج العملاء', s:'اللي اتعمل لكل عميل، أوتوماتيك', go:'section', ic:'▦' },
     /* the pricing calculator is a page of its own; this row frames it, it does not rebuild it */
     { k:'pricing',  l:'التسعير',   s:'احتياجات العميل → عرض سعر جاهز',               go:'page',    ic:'₤', cap:'money' }
   ]},
@@ -5872,7 +5873,7 @@ function openSection(tab){
 function drawerUp(){
   /* a CRM form is one level inside the screen: back closes the form, not the drawer */
   try { if (drTab === 'money' && window.MJ_MONEY && window.MJ_MONEY.back && window.MJ_MONEY.back()) return true; } catch(e){}
-  try { if (drTab === 'crm' && window.MJ_CRM && window.MJ_CRM.back && window.MJ_CRM.back()) return true; } catch(e){}
+  try { if (drTab === 'results' && window.MJ_RESULTS && window.MJ_RESULTS.back && window.MJ_RESULTS.back()) return true; } catch(e){}
   if (!drTab || drTab === 'menu') return false;
   drTab = MENU_BACK[drTab] || 'menu';
   renderDrawer();
@@ -5915,6 +5916,7 @@ function closePricing(){
 function menuGo(k){
   const it = menuItem(k); if (!it) return;
   if (k === 'pricing'){ closeDrawer(); setNav(null); openPricing(); return; }
+
   if (k === 'staffrep'){ closeDrawer(); setNav(null); if (window.__rep) window.__rep.open(); else toast('شاشة التقارير لسه بتحمّل'); return; }
   menuMark(k);
   if (it.go === 'section'){ openSection(k); return; }
@@ -5961,10 +5963,10 @@ function renderDrawer(){
        data arrived or the read failed. Setting it here is the whole connection. */
     try { if (window.MJ_MONEY){ window.__mjMoneyRoot = b; window.MJ_MONEY.mount(b); window.MJ_MONEY.ensure(); } } catch(e){}
   }
-  else if (drTab === 'crm'){
-    /* same contract as the money screen: the module repaints through `window.__mjCrmRoot` */
-    b.innerHTML = (window.MJ_CRM ? window.MJ_CRM.render() : '<div class="empty">بجيب الـCRM…</div>');
-    try { if (window.MJ_CRM){ window.__mjCrmRoot = b; window.MJ_CRM.mount(b); window.MJ_CRM.ensure(); } } catch(e){}
+  else if (drTab === 'results'){
+    /* same contract as the money screen: the module repaints through a root the app has to hand it */
+    b.innerHTML = (window.MJ_RESULTS ? window.MJ_RESULTS.render() : '<div class="empty">بجيب النتائج…</div>');
+    try { if (window.MJ_RESULTS){ window.__mjResRoot = b; window.MJ_RESULTS.mount(b); window.MJ_RESULTS.ensure(); } } catch(e){}
   }
   else b.innerHTML = viewMore();
 }
