@@ -506,7 +506,10 @@
     const humansN = ch.rows.filter(r => String(r.kind || '') === 'human').length;
     const officeN = ch.total - humansN;
     let out = '<div class="v5-kpis">' +
-      kpi('في الفريق', ch.total, humansN + ' حقيقي · ' + officeN + ' مكتب') +
+      /* two numbers, each with its own name: «24 · حقيقي 6 · مكتب 18» read as one confused total, and he asked
+         for the real people and the AI employees to be separate everywhere they are counted */
+      kpi('الفريق', humansN, humansN ? 'ناس حقيقيين' : 'مفيش حد') +
+      kpi('الافتراضيين', officeN, officeN ? 'موظفين AI' : 'مفيش حد') +
       kpi('مستنية ردك', ch.waiting, '') +
       kpi('ما اتقرتش', ch.unread || 0, '').replace('class="v5-kpi"', 'class="v5-kpi" data-unread="1" role="button" tabindex="0" style="cursor:pointer" onclick="window.__openUnread&&window.__openUnread()"') +
       '</div>';
@@ -591,13 +594,13 @@
       out += _rest.length ? ('<div class="v5-rows">' + _rest.map(rowHTML).join('') + '</div>')
                           : '<div class="v5-note">مفيش محادثة تانية.</div>';
     } else {
-      out += '<div class="v5-sec">الفريق الحقيقي<span class="ln"></span><span class="n">' + _humans.length + '</span></div>';
+      out += '<div class="v5-sec">الفريق<span class="ln"></span><span class="n">' + _humans.length + '</span></div>';
       out += '<div class="v5-rows">' + _humans.map(rowHTML).join('') + '</div>';
       if (_humans.some(r => !r.text && !r.hasFile))
         out += '<div class="v5-note">حساباتهم بتتعمل — أول ما يدخلوا هتلاقي محادثتهم هنا.</div>';
-      out += '<div class="v5-sec">موظفين المكتب<span class="ln"></span><span class="n">' + _bots.length + '</span></div>';
+      out += '<div class="v5-sec">الموظفين الافتراضيين<span class="ln"></span><span class="n">' + _bots.length + '</span></div>';
       out += _bots.length ? ('<div class="v5-rows">' + _bots.map(rowHTML).join('') + '</div>')
-                          : '<div class="v5-card"><div class="why">مفيش موظفين مكتب لسه.</div></div>';
+                          : '<div class="v5-card"><div class="why">مفيش موظفين افتراضيين لسه.</div></div>';
     }
     if (!ch.total) out += '<div class="v5-card"><div class="why">مفيش حد في الفريق لسه.</div></div>';
     out += '<div class="v5-note">دي نفس المحادثة اللي بتفتح من القسم ومن الكارت — مفيش محادثة تانية.</div>';

@@ -1141,3 +1141,8 @@ body.pv-on .topbar, body.pv-on #top { top: 44px; }
 /* the last-seen line: quieter than the role line, and never absent */
 .cv-list-r .nm i.seen{font-size:10px;color:#6f849e;margin-top:1px}
 .cv-list-r .nm i.seen:empty{display:none}
+
+/* real hire / AI employee, in the sheet */
+.sh-kind{display:inline-block;font-size:10px;font-weight:800;border-radius:999px;padding:2px 7px;margin-inline-start:6px;vertical-align:middle}
+.sh-kind.team{background:rgba(230,182,76,.16);color:#e6b64c;border:1px solid rgba(230,182,76,.5)}
+.sh-kind.bot{background:rgba(120,160,220,.14);color:#a9c4e8;border:1px solid rgba(120,160,220,.4)}

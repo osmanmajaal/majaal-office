@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2230-v6cast292';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2330-v6cast294';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -3971,7 +3971,11 @@ function buildCharacter(person, desk){
   if (coreSkinMesh) bodyMeshes.push(coreSkinMesh);
   bodyMeshes.forEach(m => { m.castShadow = false; m.receiveShadow = false; g.add(m); });
 
-  const lb = makeLabel(person.name, (roleOf(person).short || ''));
+  /* ===== A REAL PERSON SAYS SO OVER THEIR HEAD =====
+     «الحقيقيين يبانوا إنهم حقيقيين» — the room keeps everybody, and the label of a real hire carries a gold «فريق»
+     where a virtual employee carries its role, so the eight are visible at a glance without taking anyone out. */
+  const _roleShort = (roleOf(person).short || '');
+  const lb = makeLabel(person.name, isHumanPerson(person) ? ('فريق · ' + _roleShort) : _roleShort);
   /* THE TAG CLEARS THE HEAD, SEATED OR STANDING. 1.45 m is the top of a SEATED head, which is why it
      read correctly on the sixteen and buried the two counter people in their own hair: measured on
      نورهان, the tag sat at world y 1.392 with her head bone at 1.369, two centimetres apart. A person
@@ -5199,6 +5203,15 @@ function refreshPerson(p){
 }
 function renderSheet(p){
   const role = roleOf(p);   /* one labeller for every surface: the card, the row and the header cannot disagree */
+  /* the same mark in the sheet as over the head: «فريق» for a real hire, «افتراضي» for an AI employee */
+  try {
+    const nm = $('#sh-name');
+    if (nm){
+      const tag = isHumanPerson(p) ? '<span class="sh-kind team">فريق</span>' : '<span class="sh-kind bot">افتراضي</span>';
+      if (nm.querySelector('.sh-kind')) nm.querySelector('.sh-kind').outerHTML = tag;
+      else nm.insertAdjacentHTML('beforeend', tag);
+    }
+  } catch(e){}
   /* the portrait: an image when one exists for this person, an obvious placeholder until then.
      Read from the employee record (p.portrait / p.photo), so a portrait that arrives swaps in with no other change. */
   const src = portraitOf(p);
