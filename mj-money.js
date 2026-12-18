@@ -66,7 +66,7 @@
   var S = {
     at: 0, loading: false, err: '', warn: '', tab: 'over', busy: false, msg: '',
     pnl: [], cm: [], aging: [], due: [], clients: [], exp: [], con: [], emp: [],
-    items: [], em: [], emk: [], inst: [], wal: [], cash: [], tax: [], open: '', cform: ''
+    items: [], em: [], emk: [], inst: [], wal: [], cash: [], tax: [], pays: [], open: '', cform: ''
   };
 
   var TIMEOUT_MS = 6000;
@@ -104,7 +104,8 @@
       ['صفوف المصروف', c.from('expense_instances').select('id,item_id,period,seq,amount,status,paid_on').order('period', { ascending: false }).limit(300)],
       ['المحافظ', c.from('v_client_wallet').select('*')],
       ['الدفتر', c.from('v_cashbook').select('*').order('on_date', { ascending: false }).limit(120)],
-      ['الضريبة', c.from('v_tax_liability').select('*')]
+      ['الضريبة', c.from('v_tax_liability').select('*')],
+      ['التحصيلات', c.from('payments').select('id,invoice_id,amount,method,paid_on,created_at').order('paid_on', { ascending: false }).limit(200)]
     ];
 
     return Promise.all(specs.map(function (sp) {
@@ -135,6 +136,7 @@
       S.wal     = get(12, []);
       S.cash    = get(13, []);
       S.tax     = get(14, []);
+      S.pays    = get(15, []);
       S.warn = bad.length ? bad.join(' · ') : '';
       S.at = Date.now(); S.loading = false;
       return true;
@@ -973,10 +975,18 @@
       }
     }
     if (S.cform === 'edit') {
+      var ppl = '<option value="">—</option>' + S.emp.filter(function (e) { return e.kind === 'human'; }).map(function (e) {
+        return '<option value="' + esc(e.id) + '"' + (con && con.sales_person_id === e.id ? ' selected' : '') + '>' + esc(e.name) + '</option>';
+      }).join('');
       h += '<div class="card" style="margin:0 0 10px">' +
-        field('number', 'ce_fee', 'الإدارة الشهرية', con ? String(con.monthly_fee) : '') +
-        field('number', 'ce_sales', 'نسبة السيلز ٪', con ? String(con.sales_pct) : '10') +
-        field('number', 'ce_ops', 'نسبة الأوبريشن ٪', con ? String(con.ops_pct) : '10') +
+        field('number', 'ce_fee', 'الإدارة الشهرية (مثال: 18000)', con ? String(con.monthly_fee) : '') +
+        field('date', 'ce_start', 'أول شهر للعميل (مثال: 2026-11-01)', con && con.starts_on ? String(con.starts_on).slice(0, 10) : '') +
+        '<div style="font-size:10.5px;color:#93a8c2;margin:-4px 0 8px">ده اللي بيحدد الشهر الأول من التجديد. لو غلط، العمولة تتغير.</div>' +
+        field('number', 'ce_sales', 'نسبة السيلز في الشهر الأول ٪ (مثال: 20)', con ? String(con.sales_pct) : '10') +
+        field('number', 'ce_ops', 'نسبة الأوبريشن ٪ (ثابتة كل شهر — مثال: 10)', con ? String(con.ops_pct) : '10') +
+        field('number', 'ce_renewal', 'نسبة السيلز من الشهر التاني ٪ (افتراضي 5)', con ? String(con.renewal_sales_pct) : '5') +
+        '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">مين جاب العميل (بياخد عمولة السيلز)</div>' +
+        '<select data-f="ce_person" style="' + SELST + ';margin-bottom:8px">' + ppl + '</select>' +
         '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">فاتورة إلكترونية؟</div>' +
         '<select data-f="ce_tax" style="' + SELST + ';margin-bottom:8px">' +
         '<option value="0"' + (con && con.mgmt_tax_on ? '' : ' selected') + '>لأ</option>' +
@@ -999,6 +1009,8 @@
         '<div style="text-align:left"><b style="font-size:12.5px' + (dead ? ';text-decoration:line-through' : '') + '">' + egp(r.total) + '</b>' +
         '<div style="font-size:10.5px;color:#93a8c2">' + (dead ? '—' : (Number(r.rest || 0) > 0 ? 'باقي ' + num(r.rest) : 'خلصت')) + '</div></div>' +
         (canVoid ? '<button data-mm="void-inv" data-id="' + esc(r.id) + '" style="border:1px solid rgba(226,86,74,.45);background:rgba(226,86,74,.12);color:#e2564a;border-radius:9px;padding:6px 9px;font:inherit;font-size:11px;cursor:pointer">إلغاء</button>' : '') +
+        (!dead && Number(r.paid_amount || 0) === 0 && String(r.status || '') === 'draft'
+          ? '<button data-mm="del-inv" data-id="' + esc(r.id) + '" style="border:0;background:none;color:#93a8c2;font:inherit;font-size:11px;cursor:pointer">حذف</button>' : '') +
         '</div></div>';
     }).join('');
 
@@ -1012,6 +1024,20 @@
         '<b style="font-size:12.5px;color:#e2564a">' + egp(r.amount) + '</b></div></div>';
     }).join('');
 
+    /* التحصيلات */
+    var myInvIds = inv.map(function (r) { return r.id; });
+    var pays = S.pays.filter(function (x) { return myInvIds.indexOf(x.invoice_id) >= 0; });
+    if (pays.length) {
+      h += secRow('التحصيلات', pays.length + '');
+      h += pays.slice(0, 20).map(function (x) {
+        return '<div class="card" style="margin:0 0 6px"><div style="display:flex;align-items:center;gap:8px">' +
+          '<div style="flex:1;min-width:0"><b style="font-size:12.5px">' + egp(x.amount) + '</b>' +
+          '<div style="font-size:11px;color:#93a8c2">' + esc(day(x.paid_on)) + ' · ' + esc(x.method || '') + '</div></div>' +
+          '<button data-mm="del-pay" data-id="' + esc(x.id) + '" style="border:0;background:none;color:#93a8c2;font:inherit;font-size:11px;cursor:pointer">حذف</button>' +
+          '</div></div>';
+      }).join('');
+    }
+
     /* الحركات */
     h += secRow('الحركات', cash.length ? cash.length + '' : '');
     if (!cash.length) h += '<div style="font-size:11.5px;color:#93a8c2;margin:0 2px 8px">مفيش حركات على العميل ده.</div>';
@@ -1021,10 +1047,53 @@
         '<div style="flex:1;min-width:0"><b style="font-size:12.5px">' + esc(CATAR[r.category] || r.category) +
         (r.pass_through ? ' · <span style="color:#e6b64c;font-size:10.5px">أمانة</span>' : '') + '</b>' +
         '<div style="font-size:11px;color:#93a8c2">' + esc(day(r.on_date)) + (r.note ? ' · ' + esc(r.note) : '') + '</div></div>' +
-        '<b style="font-size:12.5px;color:' + (isIn ? '#2fbf71' : '#e2564a') + '">' + (isIn ? '+' : '−') + egp(r.amount) + '</b></div></div>';
+        '<b style="font-size:12.5px;color:' + (isIn ? '#2fbf71' : '#e2564a') + '">' + (isIn ? '+' : '−') + egp(r.amount) + '</b>' +
+        (r.src === 'ledger' ? '<button data-mm="del-led" data-id="' + esc(r.ref) + '" style="border:0;background:none;color:#93a8c2;font:inherit;font-size:11px;cursor:pointer">حذف</button>' : '') +
+        '</div></div>';
     }).join('');
 
     return h;
+  }
+
+  function delInvoice(id) {
+    if (S.busy || !id) return;
+    var ok = true;
+    try { ok = window.confirm('حذف الفاتورة نهائيًا؟'); } catch (e) {}
+    if (!ok) return;
+    S.busy = true; S.msg = '';
+    db().from('invoice_items').delete().eq('invoice_id', id).then(function () {
+      db().from('invoices').delete().eq('id', id).then(function (r) {
+        S.busy = false;
+        if (r && r.error) { S.msg = 'مش قادر أحذف: ' + (r.error.message || ''); paint(); return; }
+        load(true).then(paint);
+      }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+    });
+  }
+
+  function delPayment(id) {
+    if (S.busy || !id) return;
+    var ok = true;
+    try { ok = window.confirm('حذف التحصيل؟ الفاتورة هترجع مفتوحة.'); } catch (e) {}
+    if (!ok) return;
+    S.busy = true; S.msg = '';
+    db().from('payments').delete().eq('id', id).then(function (r) {
+      S.busy = false;
+      if (r && r.error) { S.msg = 'مش قادر: ' + (r.error.message || ''); paint(); return; }
+      load(true).then(paint);
+    }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+  }
+
+  function delLedger(id) {
+    if (S.busy || !id) return;
+    var ok = true;
+    try { ok = window.confirm('حذف الحركة؟'); } catch (e) {}
+    if (!ok) return;
+    S.busy = true; S.msg = '';
+    db().from('ledger_entries').delete().eq('id', id).then(function (r) {
+      S.busy = false;
+      if (r && r.error) { S.msg = 'مش قادر: ' + (r.error.message || ''); paint(); return; }
+      load(true).then(paint);
+    }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
   }
 
   function voidInvoice(id) {
@@ -1097,8 +1166,11 @@
     var patch = { monthly_fee: fee,
                   sales_pct: Number(val(root, 'ce_sales') || 0),
                   ops_pct: Number(val(root, 'ce_ops') || 0),
+                  renewal_sales_pct: Number(val(root, 'ce_renewal') || 5),
                   mgmt_tax_on: val(root, 'ce_tax') === '1' };
     var ends = val(root, 'ce_ends'); patch.ends_on = ends || null;
+    var st = val(root, 'ce_start'); if (st) patch.starts_on = st;
+    var sp = val(root, 'ce_person'); patch.sales_person_id = sp || null;
     db().from('client_contracts').update(patch).eq('id', con.id).then(function (r) {
       if (r && r.error) {
         S.busy = false;
@@ -1245,6 +1317,9 @@
     if (a === 'back-client') { S.open = ''; S.cform = ''; S.msg = ''; paint(); return; }
     if (a === 'cform') { S.cform = (S.cform === id) ? '' : id; S.msg = ''; paint(); return; }
     if (a === 'void-inv') { voidInvoice(id); return; }
+    if (a === 'del-inv') { delInvoice(id); return; }
+    if (a === 'del-pay') { delPayment(id); return; }
+    if (a === 'del-led') { delLedger(id); return; }
     if (a === 'save-sal') { saveSalary(root); return; }
     if (a === 'save-cinv') { saveClientInvoice(S.open, root); return; }
     if (a === 'save-cexp') { saveClientExpense(S.open, root); return; }
