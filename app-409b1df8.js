@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1800-v6cast329';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1930-v6cast332';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11372,6 +11372,17 @@ async function rxToggle(id, k){
    reading. The current row is marked, and a row with something new carries a count. */
 /* THE ONE QUESTION THE SPLIT ASKS, in one place so the two surfaces cannot disagree. */
 function isHumanPerson(p){ try { return String((p && p._kind) || '').trim().toLowerCase() === 'human'; } catch(e){ return false; } }
+/* ===== ONLY AN AI EMPLOYEE IS AN AI EMPLOYEE =====
+   The agent rule was written as `!isHumanPerson(p)`, so a person row whose `kind` had not been normalised was
+   treated as an AI employee — and the owner could not open a conversation with a colleague: «مش مسموح تفتح المحادثة
+   دي». The test is now positive and explicit: only `kind = ai` (or the old word `virtual`) is an agent, and anything
+   unknown is a person, because the default must never take a conversation away from someone. */
+function isAiPerson(p){
+  try {
+    const k = String((p && (p._kind || p.kind)) || '').trim().toLowerCase();
+    return k === 'ai' || k === 'virtual';
+  } catch(e){ return false; }
+}
 /* ===== WHOSE THREAD IS THIS, AND MAY I SEE IT =====
    His rule: «الشات يبقى على الاكونت مش على المتجر كله» — a conversation between him and one member of staff
    belongs to those two, not to everyone who can sign in. This is the UI being honest about what it is allowed
@@ -11467,7 +11478,7 @@ function mayChatWith(p){
   if (!p) return false;
   /* the agent switch is asked before anything else: an AI employee this account may not talk to is not a
      conversation it can open, whatever the department rule would have said */
-  try { if (!isHumanPerson(p) && CURRENT && !agentAllowed(CURRENT, p.id)) return false; } catch(e){}
+  try { if (isAiPerson(p) && CURRENT && !agentAllowed(CURRENT, p.id)) return false; } catch(e){}
   /* ===== THE PREVIEW IS NOT THE OWNER =====
      These two early exits said «the owner may talk to everyone», which is true — and which is exactly why the
      preview showed him the whole office: he was signed in as the owner while looking through somebody else's caps,
@@ -11490,7 +11501,7 @@ function visiblePeople(){
      account's own caps row, and a conversation with a refused one is refused again in openConvo */
   return (DB.people || []).filter(function(p){
     if (!p || !threadVisibleToMe(p) || !mayChatWith(p)) return false;
-    try { if (!isHumanPerson(p) && !agentAllowed(CURRENT, p.id)) return false; } catch(e){}
+    try { if (isAiPerson(p) && !agentAllowed(CURRENT, p.id)) return false; } catch(e){}
     return true;
   });
 }
@@ -12691,6 +12702,29 @@ document.addEventListener('click', function(e){
     if (e.target && e.target.closest && e.target.closest('[data-act="pv-back"]')){ e.preventDefault(); previewStop(); }
   } catch(err){}
 }, true);
+
+/* ===== ASK ONCE, AT THE RIGHT MOMENT =====
+   Chrome stops asking after two dismissals and then no code can open the door again, so the request has to land on
+   the first real interaction — not on page load, where an automatic prompt reads as noise and gets dismissed. One
+   tap anywhere in the office, one request, once per device. */
+try {
+  let asked = false;
+  const askOnce = function(){
+    if (asked) return;
+    asked = true;
+    try {
+      if (typeof Notification === 'undefined') return;
+      if (!window.isSecureContext) return;
+      if (Notification.permission !== 'default') return;
+      Notification.requestPermission().then(function(perm){
+        if (perm === 'granted'){ try { window.__ensurePush(); } catch(e){} }
+        try { if (window.__V5) window.__V5.refresh(); } catch(e){}
+      }, function(){});
+    } catch(e){}
+  };
+  document.addEventListener('pointerdown', askOnce, { once: true, passive: true });
+  document.addEventListener('keydown', askOnce, { once: true });
+} catch(e){}
 
 /* ===== «شغّلها» =====
    One tap asks the browser for permission and registers the subscription. The screen is redrawn from the answer, so
@@ -14093,10 +14127,42 @@ function trainingRender(){
   const asg = Array.isArray(t.assignments) ? t.assignments : [];
   const c = $('#tr-count'); if (c) c.textContent = items.length ? (items.length + ' مادة · ' + asg.length + ' تكليف') : '';
   const body = $('#tr-body'); if (!body) return;
+  /* ===== THE COLUMNS THAT EXIST =====
+     `training_items` carries id · title · summary · source_url · source_name. The screen read `kind` and `url`,
+     neither of which is a column, so every row drew a title and an empty label, with no link, no player and nothing
+     to press — ten real videos nobody could open. What the row shows and whether it opens now comes from
+     `source_url`, and the kind of material is read from that URL's own extension. */
+  const kindOfUrl = function(u){
+    const x = String(u || '').split('?')[0].split('#')[0].toLowerCase();
+    if (/\.(mp4|webm|mov|m4v|ogv)$/.test(x)) return 'video';
+    if (/\.(mp3|m4a|wav|ogg|aac|opus)$/.test(x)) return 'audio';
+    if (/\.pdf$/.test(x)) return 'pdf';
+    if (/\.(png|jpe?g|webp|gif)$/.test(x)) return 'image';
+    if (/youtu\.be|youtube\.com/.test(x)) return 'video';
+    if (/drive\.google\.com|docs\.google\.com/.test(x)) return 'link';
+    return x ? 'link' : '';
+  };
+  const KIND_AR = { video:'فيديو', audio:'صوت', pdf:'PDF', image:'صورة', link:'لينك' };
   let h = '<div class="tr-g">المواد</div>';
   h += items.length
-    ? items.map(x => '<div class="tr-row"><div class="nm"><b>' + esc(x.title || 'مادة') + '</b>' +
-        (x.kind ? '<i>' + esc(x.kind) + '</i>' : '') + '</div></div>').join('')
+    ? items.map(function(x){
+        const url = String(x.source_url || '').trim();
+        const k = kindOfUrl(url);
+        const title = esc(x.title || 'مادة');
+        const sub = [KIND_AR[k] || '', x.source_name || ''].filter(Boolean).join(' · ');
+        const sum = String(x.summary || '').trim();
+        if (!url){
+          /* no file: the row says so, and it is not a button that opens nothing */
+          return '<div class="tr-row off"><div class="nm"><b>' + title + '</b>' +
+            '<i>' + esc(sub || 'مادة') + '</i>' +
+            (sum ? '<p class="tr-sum">' + esc(sum.slice(0, 160)) + '</p>' : '') +
+            '</div><span class="st off">المادة مش مرفوعة</span></div>';
+        }
+        return '<button class="tr-row" data-tritem="' + esc(x.id) + '" data-trurl="' + esc(url) + '">' +
+          '<div class="nm"><b>' + title + '</b><i>' + esc(sub || 'مادة') + '</i>' +
+          (sum ? '<p class="tr-sum">' + esc(sum.slice(0, 160)) + '</p>' : '') + '</div>' +
+          '<span class="st go">افتح</span></button>';
+      }).join('')
     : '<div class="empty"><b>مفيش مواد تدريب متسجلة</b>لما تتحط مواد في المكتبة هتظهر هنا.</div>';
   h += '<div class="tr-g">التكليفات</div>';
   h += asg.length
@@ -14109,6 +14175,37 @@ function trainingRender(){
       }).join('')
     : '<div class="empty"><b>مفيش تكليفات لسه</b>مفيش حد متكلف بتدريب لحد دلوقتي.</div>';
   body.innerHTML = h;
+}
+/* ===== A MATERIAL OPENS =====
+   Video and audio play in a sheet on the page; a PDF, an image or anything else opens in a tab, which is what a
+   phone does well. Nothing here decides what a file is by a column that does not exist: the URL says it. */
+function trainingOpen(id, url){
+  const u = String(url || '').trim();
+  if (!u) return;
+  const k = (function(){
+    const x = u.split('?')[0].split('#')[0].toLowerCase();
+    if (/\.(mp4|webm|mov|m4v|ogv)$/.test(x) || /youtu\.be|youtube\.com/.test(x)) return 'video';
+    if (/\.(mp3|m4a|wav|ogg|aac|opus)$/.test(x)) return 'audio';
+    return 'link';
+  })();
+  if (k === 'link'){ try { window.open(u, '_blank', 'noopener'); } catch(e){ try { location.href = u; } catch(e2){} } return; }
+  let el = document.getElementById('tr-play');
+  if (!el){
+    el = document.createElement('div'); el.id = 'tr-play';
+    document.body.appendChild(el);
+    el.addEventListener('click', function(ev){ if (ev.target === el || (ev.target.closest && ev.target.closest('[data-trclose]'))) el.classList.remove('open'); });
+  }
+  const item = ((DB.training && DB.training.items) || []).filter(function(x){ return x && String(x.id) === String(id); })[0];
+  const title = (item && item.title) || 'مادة';
+  const sum = String((item && item.summary) || '').trim();
+  el.innerHTML = '<div class="trp-wrap"><div class="trp-head"><b>' + esc(title) + '</b>' +
+    '<button data-trclose="1" aria-label="قفل">✕</button></div>' +
+    (k === 'video' ? '<video src="' + esc(u) + '" controls playsinline preload="metadata"></video>'
+                   : '<audio src="' + esc(u) + '" controls preload="metadata"></audio>') +
+    (sum ? '<p class="trp-sum">' + esc(sum) + '</p>' : '') +
+    '<a class="trp-open" href="' + esc(u) + '" target="_blank" rel="noopener">افتح في تاب</a></div>';
+  el.classList.add('open');
+  try { const v = el.querySelector('video,audio'); if (v){ const pr = v.play(); if (pr && pr.catch) pr.catch(function(){}); } } catch(e){}
 }
 function openTraining(){
   layerOpen($('#training'), 'training');
@@ -14132,6 +14229,8 @@ document.addEventListener('change', function(e){
 });
 document.addEventListener('click', function(e){
   if (!e.target || !e.target.closest) return;
+  const tri = e.target.closest('[data-tritem]');
+  if (tri){ e.preventDefault(); trainingOpen(tri.getAttribute('data-tritem'), tri.getAttribute('data-trurl')); return; }
   if (e.target.closest('#ld-add')){ leadAddOpen(); return; }
   if (e.target.closest('#la-close')){ leadAddClose(); return; }
   if (e.target.closest('#la-save')){ leadAddSave(); return; }
@@ -15683,7 +15782,7 @@ function openConvo(personId){
       let onList = false;
       try { onList = (visiblePeople() || []).some(function(x){ return x && x.id === who.id; }); } catch(e){}
       if (!onList){
-        const isAgent = (function(){ try { return !isHumanPerson(who); } catch(e){ return false; } })();
+        const isAgent = (function(){ try { return isAiPerson(who); } catch(e){ return false; } })();
         toast(isAgent ? 'مش مسموح لك تكلم الموظف الافتراضي ده — كلّم المدير' : 'مش مسموح تفتح المحادثة دي من الحساب ده');
         return;
       }
@@ -19403,6 +19502,16 @@ function paintBrand(){
 }
 
 /* the third box on the conversations screen calls this; the v5 bundle cannot reach this script's scope */
+window.__presenceDiag = function(){
+  try {
+    const out = { readAt: __presenceReadAt ? new Date(__presenceReadAt).toISOString() : 0, rows: Object.keys(__presenceRows).length, people: [] };
+    (DB.people || []).slice(0, 40).forEach(function(p){
+      const uid = presenceUidOf(p.id);
+      out.people.push({ id: p.id, name: p.name, uid: uid || '(no link)', beat: uid ? (__presenceRows[uid] || '(no row)') : '', answer: presenceOfPerson(p) });
+    });
+    return out;
+  } catch(e){ return { err: String(e && e.message || e) }; }
+};
 window.__openUnread = function(){ try { openUnreadList(); } catch(e){ try { console.warn('[unread]', e); } catch(x){} } };
 
 /* ===== PRESENCE: A BODY IS IN THE ROOM BECAUSE SOMEBODY IS THERE =====
@@ -19726,9 +19835,7 @@ function capsAgentsOf(p){
   return c;
 }
 function agentList(){
-  try {
-    return (DB.people || []).filter(function(x){ return x && !isHumanPerson(x); });
-  } catch(e){ return []; }
+  try { return (DB.people || []).filter(function(x){ return x && isAiPerson(x); }); } catch(e){ return []; }
 }
 /* ===== THE DEFAULT, UNTIL SOMEBODY SAYS OTHERWISE =====
    His answer, in his order: the owner and the company manager may talk to every AI employee; quality control (منة)

@@ -539,7 +539,16 @@
      sentence with one button that fixes it. */
   function pushBanner(){
     try {
-      if (typeof Notification === 'undefined') return '';
+      /* a browser that cannot do it, or a page that is not https, is a fact — said once, plainly, not drawn as a
+         button that will never work */
+      if (typeof Notification === 'undefined'){
+        return '<div class="v5-notif"><b>المتصفح ده مش بيدعم الإشعارات.</b>' +
+          '<span>المكتب شغال عادي، بس مش هيبعتلك تنبيه — لازم تفتحه عشان تشوف الجديد.</span></div>';
+      }
+      if (!window.isSecureContext){
+        return '<div class="v5-notif"><b>الإشعارات محتاجة اتصال آمن (https).</b>' +
+          '<span>افتح المكتب من الرابط الرسمي، وبعدها الإشعارات تشتغل.</span></div>';
+      }
       const perm = Notification.permission;
       const st = (typeof window.__pushState !== 'undefined') ? window.__pushState : '';
       const ok = (st === 'ok' || st === '');
@@ -575,7 +584,7 @@
         '<p>قايمة كروم (⋮) → «إضافة إلى الشاشة الرئيسية» → افتحه من الأيقونة → وافق على الإشعارات.</p></div></div>' +
         '<div class="nh-step"><span class="nh-n">٢</span><div><b>أو من جوه الموقع</b>' +
         '<p>دوس على القفل (أو الأيقونة) جنب العنوان → «الأذونات» → «الإشعارات» → «السماح» → اعمل تحديث للصفحة.</p></div></div>' +
-        '<div class="nh-note">كروم بيقفل الإشعارات لوحدها لو السؤال اتقفل مرتين — فده إعداد في المتصفح، مش عيب في المكتب.</div>' +
+        '<div class="nh-note">الإشعارات مربوطة بالمتصفح: لو قفلتها من إعدادات كروم، المكتب مش يقدر يفتحها لوحده — لازم تفتحها من هناك.</div>' +
         '<button class="nh-done" data-notif-close="1">تمام</button></div>';
       document.body.appendChild(el);
       el.addEventListener('click', function(ev){
