@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0045-v6cast252';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0115-v6cast253';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5905,12 +5905,16 @@ function renderDrawer(){
   else if (drTab === 'perms') b.innerHTML = viewPerms();
   else if (drTab === 'money'){
     b.innerHTML = (window.MJ_MONEY ? window.MJ_MONEY.render() : '<div class="empty">بجيب الحسابات…</div>');
-    try { if (window.MJ_MONEY){ window.MJ_MONEY.mount(b); window.MJ_MONEY.ensure(); } } catch(e){}
+    /* THE SCREEN REPAINTS INTO A GLOBAL THE APP HAS TO SET. mj-money.js draws through `window.__mjMoneyRoot`
+       and only its own test hook ever assigned it, so `mount()` recorded the element in `S.root` and every
+       repaint after the load went nowhere: the drawer kept the «بجهّز الحسابات…» line forever, even after the
+       data arrived or the read failed. Setting it here is the whole connection. */
+    try { if (window.MJ_MONEY){ window.__mjMoneyRoot = b; window.MJ_MONEY.mount(b); window.MJ_MONEY.ensure(); } } catch(e){}
   }
   else if (drTab === 'crm'){
-    /* the screen owns its own DOM: hand it the body and let it paint, then load its data */
+    /* same contract as the money screen: the module repaints through `window.__mjCrmRoot` */
     b.innerHTML = (window.MJ_CRM ? window.MJ_CRM.render() : '<div class="empty">بجيب الـCRM…</div>');
-    try { if (window.MJ_CRM){ window.MJ_CRM.mount(b); window.MJ_CRM.ensure(); } } catch(e){}
+    try { if (window.MJ_CRM){ window.__mjCrmRoot = b; window.MJ_CRM.mount(b); window.MJ_CRM.ensure(); } } catch(e){}
   }
   else b.innerHTML = viewMore();
 }

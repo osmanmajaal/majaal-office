@@ -75,14 +75,28 @@
     S.loading = true; S.err = '';
     var c;
     try { c = db(); } catch (e) { S.loading = false; S.err = (e && e.message) || ''; return Promise.resolve(false); }
+    /* ===== NO SCREEN SPINS FOREVER =====
+       Seven reads go out together and the screen waits for all of them. If one never answers — a view that was
+       redefined and now takes forever, or a request the network swallowed — the promise never settles, `S.at`
+       stays 0, and the screen says «بجهّز الحسابات…» for good. That is worse than an error: nothing to read and
+       nothing to act on. Each read now has its own 6-second ceiling and names itself when it misses it. */
+    var SLOW_MS = 6000;
+    function guard(q, label) {
+      return Promise.race([
+        q,
+        new Promise(function (res) {
+          setTimeout(function () { res({ error: { message: 'مفيش رد من ' + label + ' خلال ' + Math.round(SLOW_MS / 1000) + ' ثانية' } }); }, SLOW_MS);
+        })
+      ]);
+    }
     return Promise.all([
-      c.from('v_month_pnl').select('*'),
-      c.from('v_client_month').select('*'),
-      c.from('v_invoice_aging').select('*'),
-      c.from('v_contracts_due').select('*'),
-      c.from('clients').select('id,name'),
-      c.from('expenses').select('*').order('spent_on', { ascending: false }).limit(120),
-      c.from('client_contracts').select('*').order('starts_on', { ascending: false }).limit(60)
+      guard(c.from('v_month_pnl').select('*'), 'v_month_pnl'),
+      guard(c.from('v_client_month').select('*'), 'v_client_month'),
+      guard(c.from('v_invoice_aging').select('*'), 'v_invoice_aging'),
+      guard(c.from('v_contracts_due').select('*'), 'v_contracts_due'),
+      guard(c.from('clients').select('id,name'), 'clients'),
+      guard(c.from('expenses').select('*').order('spent_on', { ascending: false }).limit(120), 'expenses'),
+      guard(c.from('client_contracts').select('*').order('starts_on', { ascending: false }).limit(60), 'client_contracts')
     ]).then(function (r) {
       var e1 = null;
       ['0', '1', '2', '3', '4', '5', '6'].forEach(function (i) { if (r[i] && r[i].error && !e1) e1 = r[i].error; });
