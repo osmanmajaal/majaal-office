@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0800-v6cast220';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0825-v6cast221';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -746,16 +746,20 @@ async function loadMessages(){
   const scoped = await readMessages(scope);
   let used = scoped, allRows = null;
   if (scope){
-    /* ===== THE CLIENT FILTER IS A CONVENIENCE, NOT THE BOUNDARY =====
-       A scoped read asks for the rows this account is «in» by person_id or sender_id. If that test is ever wrong
-       — an owner whose row does not say «owner», a thread whose replies were written under another person — the
-       rows are not hidden, they are never downloaded, and no screen can put them back. So when the scope is on,
-       the same read is made once more without it and the two are compared. The table's own rule (RLS) decides
-       what comes back; this only makes sure the app asked for everything it is allowed to have. */
-    allRows = await readMessages(null);
-    if (!allRows.error && (allRows.data || []).length > (scoped.data || []).length) used = allRows;
+    /* ===== THE UNSCOPED COMPARISON IS THE OWNER'S, AND NOBODY ELSE'S =====
+       This used to run for every account: an employee's app asked for its own rows, then asked AGAIN for the whole
+       messages table and kept the bigger answer. The comment called it a safety net, and it was one — but it also
+       meant every staff phone downloaded every conversation in the office, and the only thing standing between
+       that data and the person holding the phone was the screen choosing not to draw it. Privacy that lives in
+       the drawing code is not privacy. The owner keeps the net (his view is everything anyway); for anyone else
+       the scoped read is the only read, so a row that is not theirs never reaches their device. */
+    const boss = (function(){ try { return isSuper() || isOwnerAccount(); } catch(e){ return false; } })();
+    if (boss){
+      allRows = await readMessages(null);
+      if (!allRows.error && (allRows.data || []).length > (scoped.data || []).length) used = allRows;
+    }
     try {
-      MSG_READ_INFO = { scope: scope, scopedRows: (scoped.data || []).length, allRows: (allRows.data || []).length,
+      MSG_READ_INFO = { scope: scope, boss: boss, scopedRows: (scoped.data || []).length, allRows: allRows ? (allRows.data || []).length : null,
         usedUnscoped: used === allRows, peopleCountAtLoad: peopleAtLoad,
         scopedErr: scoped.error ? String(scoped.error.message || scoped.error) : '',
         allErr: allRows.error ? String(allRows.error.message || allRows.error) : '' };
@@ -1030,9 +1034,25 @@ function liveStart(){
   if (window.__live) return;
   try {
     const ch = SB.channel('majaal-office-live');
-    ['employees','clients','tasks','deliveries','messages','office'].forEach(t => {
+    ['employees','clients','tasks','deliveries','office'].forEach(t => {
       ch.on('postgres_changes', { event:'*', schema:'public', table:t }, p => liveApply(t, p));
     });
+    /* ===== A THREAD IS LIVE ONLY FOR THE TWO PEOPLE IN IT =====
+       This subscribed to every row of `messages` with no filter, so a staff phone received every message in the
+       office as it was written — and the bell, which is built from those rows, could name a thread that was not
+       theirs. Reading the row and then deciding not to draw it is not privacy; the row must not arrive. The owner
+       keeps the unfiltered channel (his view is everything). Everyone else listens to two narrow streams: rows
+       whose thread is theirs, and rows they sent. */
+    const boss = (function(){ try { return isSuper() || isOwnerAccount(); } catch(e){ return false; } })();
+    if (boss){
+      ch.on('postgres_changes', { event:'*', schema:'public', table:'messages' }, p => liveApply('messages', p));
+    } else {
+      const pid = (function(){ try { return String(myPersonId() || ''); } catch(e){ return ''; } })();
+      const uid = (function(){ try { return String((ME() || {}).id || ''); } catch(e){ return ''; } })();
+      if (pid) ch.on('postgres_changes', { event:'*', schema:'public', table:'messages', filter:'person_id=eq.' + pid }, p => liveApply('messages', p));
+      if (uid) ch.on('postgres_changes', { event:'*', schema:'public', table:'messages', filter:'sender_id=eq.' + uid }, p => liveApply('messages', p));
+      try { window.__msgLive = { boss:false, personFilter:!!pid, senderFilter:!!uid }; } catch(e){}
+    }
     ch.subscribe(st => { LIVE = st; if (st === 'SUBSCRIBED') pull(); });
     window.__live = ch;
   } catch(e){ LIVE = 'error'; }
