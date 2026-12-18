@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1350-v6cast233';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1420-v6cast234';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11725,7 +11725,16 @@ async function loadLeads(){
      question about a different table. */
   try {
     const args = leadsPageArgs(0);
+    /* ONE NUMBER FOR THE WAIT. The screen takes seconds to open and the client cannot answer why from here: the
+       list is already a single light call. This records how long that call takes and what came back, so the
+       question «is it the server or the drawing» is answered by a measurement instead of a guess. */
+    const __t0 = (window.performance && performance.now) ? performance.now() : Date.now();
     const r = await SB.rpc('leads_page_g', args);
+    try {
+      const __ms = Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - __t0);
+      const __rows = (r && r.data && ((r.data.rows || r.data.data || r.data.items || r.data.results) || r.data)) || [];
+      window.__leadsTiming = { ms: __ms, rows: Array.isArray(__rows) ? __rows.length : null, at: new Date().toISOString() };
+    } catch(e){}
     if (r && r.error){ toast('مش قادر أجيب الليدز' + errNote(r.error, 'query')); leadsState.rows = []; return false; }
     const payload = (r && r.data) || {};
     /* THE PAGE ARRIVES UNDER `rows` — AND A SERVER THAT RENAMES THAT KEY TURNS THE WHOLE LIST SILENT.
@@ -15889,7 +15898,7 @@ async function shareChatFile(id){
   'use strict';
   const TYPE_L = { post:'بوست', story:'ستوري', reel:'ريل', report:'تقرير' };
   const DEC_L = { approved:'اتعتمد', changes:'مطلوب تعديل', rejected:'مرفوض' };
-  const S = { rows: null, err: '', loading: false, type: '', state: '', confirm: '', panel: {}, busy: {}, last: {}, only: null, notes: {}, moreTypes: false, pub: {}, pubOpen: '', pubUrl: {} };
+  const S = { client: '', rows: null, err: '', loading: false, type: '', state: '', confirm: '', panel: {}, busy: {}, last: {}, only: null, notes: {}, moreTypes: false, pub: {}, pubOpen: '', pubUrl: {} };
   let seenSet = {}; try { seenSet = JSON.parse(localStorage.getItem('mj_seen_posts') || '{}') || {}; } catch(e){ seenSet = {}; }
   const root = () => document.getElementById('posts');
   const $p = sel => root().querySelector(sel);
@@ -15907,8 +15916,28 @@ async function shareChatFile(id){
   }
 
   /* the one function that filters; the cards and every number on the screen read its output */
-  function groups(){
+  /* WHO THE CARD IS FOR, BEFORE WHICH CARD. The screen opened on every post for every brand at once; he asks for
+     the same shape the library now has — a client first, then his work. The rows already carry client_id, so this
+     is a filter, not new data. */
+  function clientName(id){
+    try { const a = A(id); return (a && a.name) || 'بدون عميل'; } catch(e){ return 'بدون عميل'; }
+  }
+  /* WHO MADE THIS CARD. The delivery rows behind the item know the person; a card whose author is unknown gets no
+     chat button at all, because a button that opens the wrong conversation is worse than no button. */
+  function pcAuthorOf(itemId){
+    try {
+      const hit = (DB.deliveries || []).filter(function(d){ return d && d.itemId === itemId && d.personId; })[0];
+      return hit ? String(hit.personId) : '';
+    } catch(e){ return ''; }
+  }
+  function clientTiles(){
     const all = S.rows || [];
+    const map = {};
+    all.forEach(function(r){ const k = String(r.client_id || ''); const t = map[k] || (map[k] = { id: k, n: 0, late: 0 }); t.n++; if (isLate(r)) t.late++; });
+    return Object.keys(map).map(function(k){ return map[k]; }).sort(function(a, b){ return b.n - a.n; });
+  }
+  function groups(){
+    const all = (S.rows || []).filter(function(r){ return !S.client || String(r.client_id || '') === S.client; });
     const byState = all.filter(r => !S.state || (S.state === 'complete' ? r.is_complete : S.state === 'late' ? isLate(r) : !r.is_complete));
     const byType = byState.filter(r => (!S.type || r.item_type === S.type) && (!S.only || S.only.indexOf(r.item_id) >= 0));
     const typeCount = {}; byState.forEach(r => { typeCount[r.item_type] = (typeCount[r.item_type] || 0) + 1; });
@@ -16059,7 +16088,10 @@ async function shareChatFile(id){
     const conf = S.confirm === id;
     h += '<div class="pc-act">' +
       '<button class="pc-btn ok' + (conf ? ' conf' : '') + '" data-act="pc-approve" data-id="' + E(id) + '"' + (canApprove ? '' : ' disabled') + '>' + (conf ? 'اضغط تاني للتأكيد' : 'اعتماد') + '</button>' +
-      '<button class="pc-btn edit' + (pan && pan.mode === 'changes' ? ' on' : '') + '" data-act="pc-edit" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>تعديل</button>' +
+      /* «تعديل» IS A CONVERSATION, NOT A TEXT BOX. He said the edit has to happen with the person who made the
+         post, in the chat, and come back into the same post — not in a field inside the card. The button opens
+         that conversation, and it is only drawn when the row names its author. */
+      (pcAuthorOf(id) ? '<button class="pc-btn edit" data-act="pc-chat" data-id="' + E(id) + '" data-pid="' + E(pcAuthorOf(id)) + '"' + (busy ? ' disabled' : '') + '>تعديل</button>' : '') +
       '<button class="pc-btn bad' + (pan && pan.mode === 'rejected' ? ' on' : '') + '" data-act="pc-reject" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>رفض</button></div>';
     /* the approved card carries the one action that is left to take */
     /* ONLY A CARD THAT SHOWS NOTHING MISSING GETS THE TAP. The gate reads the same `miss` list the card prints,
@@ -16233,16 +16265,27 @@ async function shareChatFile(id){
     const body = $p('#pc-body'); if (!body) return;
     if (S.loading && !S.rows){ body.innerHTML = '<div class="pc-state">بيحمّل الكروت…</div>'; return; }
     if (S.err){ body.innerHTML = '<div class="pc-state bad">مش قادر أقرا الكروت — ' + E(S.err) + '<br><button class="pc-btn" data-act="pc-reload">جرّب تاني</button></div>'; $p('#pc-count').textContent = ''; return; }
+    if (!S.client){
+      const tiles = clientTiles();
+      $p('#pc-count').textContent = tiles.length + ' عميل';
+      $p('#pc-chips').innerHTML = '';
+      body.innerHTML = tiles.map(function(t){
+        return '<button class="pc-btn" data-act="pc-client" data-v="' + E(t.id) + '" style="display:flex;justify-content:space-between;width:100%;margin:0 0 8px">' +
+          '<span>' + E(clientName(t.id)) + '</span>' +
+          '<span style="opacity:.75">' + t.n + ' كارت' + (t.late ? ' · ' + t.late + ' فات ميعاده' : '') + '</span></button>';
+      }).join('') || '<div class="pc-state">مفيش كروت لسه.</div>';
+      return;
+    }
     const g = groups();
     const typeChips = ['', 'post', 'story', 'reel', 'report'].map(k =>
       '<button class="pc-chip' + (S.type === k ? ' on' : '') + '" data-act="pc-type" data-v="' + k + '">' + (k ? TYPE_L[k] : 'الكل') + '<i>' + (k ? (g.typeCount[k] || 0) : g.typeTotal) + '</i></button>').join('');
     const stateChips = '<button class="pc-chip' + (S.state === 'complete' ? ' on' : '') + '" data-act="pc-state" data-v="complete">كامل<i>' + g.complete + '</i></button>' +
       '<button class="pc-chip' + (S.state === 'missing' ? ' on' : '') + '" data-act="pc-state" data-v="missing">ناقص<i>' + g.missing + '</i></button>' +
       '<button class="pc-chip late' + (S.state === 'late' ? ' on' : '') + '" data-act="pc-state" data-v="late">فات ميعاده<i>' + g.late + '</i></button>';
-    $p('#pc-count').textContent = g.shown.length + ' كارت من ' + g.all.length;
+    $p('#pc-count').textContent = g.shown.length + ' كارت من ' + g.all.length + ' · ' + clientName(S.client);
     /* one filter row above the content: the states, plus the type filter on demand.
        Three stacked rows of chips pushed the first post off the screen. */
-    $p('#pc-chips').innerHTML = stateChips +
+    $p('#pc-chips').innerHTML = '<button class="pc-chip" data-act="pc-client" data-v="">‹ كل العملاء</button>' + stateChips +
       '<button class="pc-chip more' + (S.moreTypes ? ' on' : '') + '" data-act="pc-more">' +
       (S.moreTypes ? '✕ النوع' : 'النوع') + '</button>' +
       (S.moreTypes ? '<div class="pc-chips-sub">' + typeChips + '</div>' : '');
@@ -16445,6 +16488,8 @@ async function shareChatFile(id){
       })();
       return;
     }
+    if (act === 'pc-client'){ S.client = b.getAttribute('data-v') || ''; S.state = ''; S.type = ''; render(); return; }
+    if (act === 'pc-chat'){ const pid = b.getAttribute('data-pid') || ''; if (pid){ try { openConvo(pid); } catch(e){} } return; }
     if (act === 'pc-approve'){
       const r = rowOf(id); if (!r || !r.is_complete) return;
       const t = root().querySelector('[data-cap="' + id + '"]');
