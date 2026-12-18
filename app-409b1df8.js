@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0930-v6cast224';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0945-v6cast225';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12089,7 +12089,13 @@ function leadsFilterTap(kind, v){
 function leadsFabsSync(){
   try {
     const lv = document.getElementById('leads');
-    const open = !!(lv && lv.classList.contains('open'));
+    /* A FLOATING SCENE BUTTON OVER A LIST IS A BUTTON ON TOP OF TEXT. «شغّل الشخصيات» and «رجّع الكاميرا» belong
+       to the 3D office; on a v5 list screen they sat in the middle of the screen over a delivery row and cut the
+       list in two. The same rule the leads screen already had now covers every v5 screen: if a list is open, the
+       scene controls step aside. */
+    const v5 = document.getElementById('v5');
+    const v5List = !!(v5 && v5.querySelector('.v5-scr'));
+    const open = !!(lv && lv.classList.contains('open')) || v5List;
     const all = document.querySelectorAll('button');
     for (let i = 0; i < all.length; i++){
       const x = all[i];
@@ -12098,11 +12104,34 @@ function leadsFabsSync(){
       if (open){ if (x.style.display !== 'none'){ x.setAttribute('data-lf-hid', '1'); x.style.display = 'none'; } }
       else if (x.getAttribute('data-lf-hid')){ x.removeAttribute('data-lf-hid'); x.style.display = ''; }
     }
+    /* «شغّل الشخصيات» has an id, so it is handled by the element itself rather than by its words: it is fixed at
+       the bottom of the viewport, and on a delivery list it sat across the rows. Hidden while a list is open, back
+       when the office is what he is looking at. */
+    const cast = document.getElementById('cast-light-btn');
+    if (cast){
+      if (open){ if (cast.style.display !== 'none'){ cast.setAttribute('data-lf-hid', '1'); cast.style.display = 'none'; } }
+      else if (cast.getAttribute('data-lf-hid')){ cast.removeAttribute('data-lf-hid'); cast.style.display = ''; }
+    }
   } catch(e){}
 }
 try {
   const lv0 = document.getElementById('leads');
   if (lv0 && window.MutationObserver) new MutationObserver(function(){ leadsFabsSync(); }).observe(lv0, { attributes: true, attributeFilter: ['class'] });
+  /* the v5 layer mounts late and swaps its screen in place, so watch it too */
+  const v50 = document.getElementById('v5');
+  if (v50 && window.MutationObserver) new MutationObserver(function(){ leadsFabsSync(); }).observe(v50, { childList: true, subtree: true });
+  document.addEventListener('majaal:late', function(){ try { leadsFabsSync(); } catch(e){} });
+  setTimeout(function(){ try { leadsFabsSync(); } catch(e){} }, 2500);
+  /* the v5 root may not exist yet when this runs, so the state is checked cheaply once a second and the full
+     scan only happens when it actually changed — one query, not a scan of every button on every tick. */
+  let __fabState = '';
+  setInterval(function(){
+    try {
+      const v = document.getElementById('v5');
+      const now = !!(v && v.querySelector('.v5-scr')) || !!(document.getElementById('leads') && document.getElementById('leads').classList.contains('open'));
+      if (String(now) !== __fabState){ __fabState = String(now); leadsFabsSync(); }
+    } catch(e){}
+  }, 1200);
 } catch(e){}
 function leadsCssOnce(){
   if (document.getElementById('lf-css')) return;
