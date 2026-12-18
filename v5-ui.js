@@ -742,7 +742,7 @@
       const inner = avatarHTML({ id: r.personId, name: r.name }) +
         '<span class="nm"><b>' + esc(r.name) + (role ? ' · ' + esc(role) : '') + '</b>' + aiTag(r.personId) +
         '<span>' + (line ? (r.mine ? 'إنت: ' : '') + esc(line) : 'مفيش رسائل') + '</span></span>' +
-        '<span class="st">' + (r.unread > 0 ? '<span class="v5-pill warn">' + r.unread + ' ما اتقرتش</span>'
+        '<span class="st">' + (r.unread > 0 ? '<span class="v5-pill warn">' + r.unread + ' غير مقروءة</span>'
           : (r.waiting ? '<span class="v5-pill warn">مستني ردك</span>' : '<span class="st-when">' + esc(when) + '</span>')) + '</span>' +
         '<span class="go" aria-hidden="true"></span>';
       return seatHTML(r.personId, inner);
@@ -761,11 +761,11 @@
       return out;
     }
     if (_fresh.length){
-      out += '<div class="v5-sec fresh">وارد جديد<span class="ln"></span><span class="n">' + _fresh.length + '</span></div>';
+      out += '<div class="v5-sec fresh">وارد جديد<span class="ln"></span><span class="n">' + _fresh.length + ' محادثة</span></div>';
       out += '<div class="v5-rows fresh">' + _fresh.map(rowHTML).join('') + '</div>';
     }
     if (!_humans.length || !_anyKind){
-      out += '<div class="v5-sec">كل المحادثات<span class="ln"></span><span class="n">' + _rest.length + '</span></div>';
+      out += '<div class="v5-sec">كل المحادثات<span class="ln"></span><span class="n">' + _rest.length + ' محادثة</span></div>';
       out += _rest.length ? ('<div class="v5-rows">' + _rest.map(rowHTML).join('') + '</div>')
                           : '<div class="v5-note">مفيش محادثة تانية.</div>';
     } else {

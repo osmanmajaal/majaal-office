@@ -499,7 +499,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast361';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast362';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1269,6 +1269,11 @@ function liveStart(){
   if (!SB || typeof SB.channel !== 'function') return;
   if (window.__live) return;
   try {
+    /* ===== THE SOCKET HAS TO KNOW WHO IT IS =====
+       Without this the realtime socket keeps the anon key: with RLS on `messages` it still reports SUBSCRIBED and
+       simply never receives a row, which looks exactly like «الرسائل مش بتوصل». supabase-js reads the current
+       session when called with no argument, so one call after the account is known is enough. */
+    try { if (SB && SB.realtime && SB.realtime.setAuth) SB.realtime.setAuth(); } catch(e){}
     const ch = SB.channel('majaal-office-live');
     ['employees','clients','tasks','deliveries','office'].forEach(t => {
       ch.on('postgres_changes', { event:'*', schema:'public', table:t }, p => liveApply(t, p));
@@ -1370,7 +1375,9 @@ function convoOpenNow(){
 }
 setInterval(() => {
   try {
-    if (document.hidden || !mjCurrent()) return;
+    /* no `document.hidden` gate: a message arrives whether or not the screen is on, and the room he left open in
+       the background is the one he expects to find with the reply already in it */
+    if (!mjCurrent()) return;
     const stale = (Date.now() - __lastEvent) > 15000;
     if (LIVE !== 'SUBSCRIBED' || convoOpenNow() || (stale && threadWaiting())) pull();
   } catch(e){}
@@ -1379,7 +1386,7 @@ setInterval(() => {
    called slow. This stops by itself when the reply lands, because awaitState() goes empty. */
 setInterval(() => {
   try {
-    if (document.hidden || !mjCurrent()) return;
+    if (!mjCurrent()) return;   /* same: waiting for a reply does not stop when the screen does */
     if (awaitState() && convoOpenNow()) pull();
   } catch(e){}
 }, 2000);
@@ -1392,9 +1399,15 @@ setInterval(() => {
    has already landed and this finds the same fingerprint, so it does nothing. */
 let __fp = '', __fpBusy = false, __fpAt = 0;
 async function lightTick(){
-  if (__fpBusy || document.hidden) return;
+  if (__fpBusy) return;
   try { if (!mjCurrent()) return; } catch(e){ return; }
-  if (Date.now() - __fpAt < 1200) return;
+  /* ===== A HIDDEN TAB IS STILL A RUNNING APP =====
+     This used to `return` the moment `document.hidden` was true: on a phone that means the moment he switches away
+     or the screen locks, the only path that could deliver a message went silent — and the message looked lost until
+     he came back and pulled by hand. The read now keeps going while hidden, at a slower beat to be kind to his data;
+     only the repaint is skipped (there is nothing to repaint while hidden). */
+  const hidden = !!document.hidden;
+  if (Date.now() - __fpAt < (hidden ? 5000 : 1200)) return;
   __fpBusy = true; __fpAt = Date.now();
   try {
     const r = await SB.from('messages').select('id,ts', { count:'exact' }).order('ts', { ascending:false }).limit(1);
@@ -1405,6 +1418,7 @@ async function lightTick(){
       else if (fp !== __fp){
         __fp = fp;
         await pull();
+        if (hidden) { __fpBusy = false; return; }   /* the data is in; the screen repaints when it is visible */
         try { if (window.__V5) window.__V5.refresh(); } catch(e){}
         try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
       }
@@ -1430,12 +1444,26 @@ function normalize(){
      sitting there leaves it), أنس into the manager's office, and وليد into the seat أنس was in. The last one is
      resolved from where أنس actually was a moment ago, because that seat is not a fixed id — it is whichever desk
      the room gave him. */
-  const SEAT_PINS = { 'p-mj-esl': 'd-acc', 'p-mj-anas': 'd-wld', 'p-mj-owner': 'd-mgr' };
+  const SEAT_PINS = { 'p-mj-esl': 'd-acc', 'p-mj-anas': 'd-wld', 'p-mj-owner': 'd-mgr',
+    /* QA has a desk of its own in the room: the filler was putting her on a studio chair because her row's
+       desk_id is null. A pin only applies when the row says nothing, so the database still wins if it is filled. */
+    'p-mj-mnl': 'd-qa' };
   /* ===== THE ROW IS THE AUTHORITY =====
      A seat written in the database is the truth; a pin here is only what the room does when the row says nothing.
      It used to be the other way round: the pins were written over every row, so the owner of the office was
      pushed off his own desk by whoever the code had named there. And the pins may only land on a FREE chair — a
      pin that displaces somebody is the same bug wearing a different hat. */
+  /* ===== A DESK ID THAT NAMES NO DESK IS NOT A SEAT =====
+     The roster's desk_id comes from the table in its own vocabulary (d-1…d-7, d-buf, d-rcp, d-s2) while the room
+     names its chairs another way (d-mgr, d-hr, d-acc, d-dsg, x-…). A stranger id marked a chair that does not exist
+     as taken AND made the filler below skip the person, so they were never drawn at all — that is why five of his
+     six real people were missing from the office floor. An id that names no chair is cleared here and the filler
+     seats them on the first free one, in order. */
+  try {
+    const SEAT_IDS = {};
+    DESKS.concat(EXTRA_SEATS).forEach(function(s){ SEAT_IDS[s.id] = true; });
+    DB.people.forEach(function(p){ if (p && p.deskId && !SEAT_IDS[p.deskId]) p.deskId = ''; });
+  } catch(e){}
   const takenSeats = {};
   DB.people.forEach(function(p){ if (p && p.deskId) takenSeats[p.deskId] = true; });
   DB.people.forEach(function(p){
@@ -5108,6 +5136,23 @@ function flyToPerson(p){
         (d ? d.rot : 0) + Math.PI + (isPortrait() ? 0.44 : 0.38),
         isPortrait() ? 1.0 : 1.04);
 }
+
+/* ===== TWO HANDLES FOR THE PERSON LOOKING AT THE ROOM =====
+   `flyTo` lives in this module's scope, so nothing outside could aim the camera at a person — six attempts to
+   photograph one employee failed on exactly that. `__focus(id)` puts the camera on them; `__chars` is the live map
+   of person id -> the built character, so a caller can ask who is actually on the floor instead of guessing. */
+try {
+  window.__focus = function(pid){
+    try {
+      const p = P(pid);
+      if (!p) return 'no such person: ' + pid;
+      if (!charObjects[p.id]) return 'not on the floor: ' + (p.name || pid);
+      flyToPerson(p);
+      return 'ok';
+    } catch(e){ return 'ERR ' + e.message; }
+  };
+  window.__chars = charObjects;
+} catch(e){}
 function flyToDesk(deskId){
   const d = deskOf(deskId); if (!d) return;
   flyTo(new THREE.Vector3(d.x, isPortrait() ? 0.45 : 0.6, d.z + 0.3),
@@ -12287,15 +12332,57 @@ function threadPartnersOf(t){
    to open one at all: «مافيش أوبشن إنها تفتح كونفرزيشن مع الأيجنت اللي هي بتتعامل معاهم». The roster stays what it
    always was — the people who work here — and this is the door from it into a thread. If a DM with that person
    already exists, the existing thread opens; nothing is duplicated. */
+/* ===== THE THREAD OF A CONVERSATION IS THE DM, NOT THE FIRST THREAD HE HAPPENS TO SHARE =====
+   This returned the first thread whose participants include the person, in whatever order the table came back — and
+   منة shares TWO threads with محمد: `th-dm-menna` and `th-general`. The general one won, so opening his chat from
+   her side chose the department thread: her message was stamped `thread_id = th-general`, and the DM's own thread
+   never saw it. A DM is what a conversation with one person is; the shared department thread is not a candidate. */
+function isDmThread(t){
+  try {
+    if (!t) return false;
+    if (String(t.kind || '') === 'dm') return true;
+    return /^th-dm-/.test(String(t.id || ''));
+  } catch(e){ return false; }
+}
 function threadWithPerson(pid){
   try {
+    const want = String(pid || '');
+    if (!want) return null;
     const mine = myThreads();
-    for (let i = 0; i < mine.length; i++){
-      if (threadPartnersOf(mine[i]).indexOf(String(pid)) >= 0) return mine[i];
+    const withHim = mine.filter(function(t){ return threadPartnersOf(t).indexOf(want) >= 0; });
+    /* a DM first, and among DMs the one that carries only the two of us */
+    const dms = withHim.filter(isDmThread);
+    if (dms.length){
+      const myPid = String(myPersonId() || '');
+      const pair = dms.filter(function(t){
+        const ps = threadPartnersOf(t);
+        return ps.length === 1 && ps[0] === want;
+      });
+      return pair[0] || dms[0];
     }
-  } catch(e){}
-  return null;
+    return withHim[0] || null;
+  } catch(e){ return null; }
 }
+/* the id a message to this person belongs to. Same order as above, with the peer's own thread as the last resort —
+   that fallback is what used to win every time, and it is kept only for the case where no DM exists yet. */
+function threadIdForPerson(p){
+  try {
+    const pid = String((p && p.id) || p || '');
+    if (!pid) return '';
+    const t = threadWithPerson(pid);
+    if (t) return String(t.id);
+    const own = (DB.threads || []).find(function(x){ return x && String(x.owner || '') === pid; });
+    return own ? String(own.id) : '';
+  } catch(e){ return ''; }
+}
+/* which thread a conversation with this person resolves to, from the session that is open — the same answer the
+   message insert and the read state use, so «راحت على th-general» can be checked instead of argued about */
+try { window.__threadProbe = function(pid){
+  const t = threadWithPerson(pid);
+  return { person: String(pid || ''), thread: threadIdForPerson(pid),
+           viaThread: t ? String(t.id) : '', kind: t ? String(t.kind || '') : '',
+           dm: t ? isDmThread(t) : false, me: String(myPersonId() || '') };
+}; } catch(e){}
 function lastThreadPeerId(){
   try {
     let best = '', bestTs = 0;
@@ -14042,6 +14129,37 @@ function presenceBarHTML(){
     (mine ? '<i style="opacity:.85"> · ' + esc(mine) + '</i>' : '') + bad + '</button>';
 }
 try { window.__presenceBar = presenceBarHTML; } catch(e){}
+/* ===== THE LINE NOBODY COULD SEE =====
+   `presenceBarHTML` builds «حضورك مش بيتسجل: <السبب>» — and NOTHING in the app ever calls it, so the one sentence
+   that would have explained the dead green dot was written into a function that was never mounted. This puts it on
+   screen: a thin strip above the tab bar, only while the reason has stood for more than twenty seconds, so a blip
+   during session restore does not shout. Tapping it runs the probe and says the answer. */
+function presenceErrStrip(){
+  try {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    let el = document.getElementById('presence-err');
+    const stand = __presenceBeatErr && __presenceBeatErrAt && (Date.now() - __presenceBeatErrAt > 20000);
+    if (!stand){ if (el) el.remove(); return; }
+    if (!el){
+      el = document.createElement('div');
+      el.id = 'presence-err';
+      el.setAttribute('style', 'position:fixed;left:8px;right:8px;bottom:74px;z-index:99998;' +
+        'background:#7a1f18;color:#fff;font:600 12px/1.5 system-ui,sans-serif;padding:6px 10px;border-radius:10px;' +
+        'box-shadow:0 4px 14px rgba(0,0,0,.35);text-align:right;direction:rtl');
+      el.addEventListener('click', function(){
+        try { if (window.__presenceProbe){ window.__presenceProbe().then(function(r){
+          try { el.textContent = (r && r.ok) ? 'اتسجل — تمام' : ('لسه مش بيتسجل: ' + String((r && r.err) || '') ); } catch(e){}
+        }); } } catch(e){}
+      });
+      /* on <html>, not <body>: the app re-renders the body and would take the strip with it */
+      document.documentElement.appendChild(el);
+    }
+    const txt = 'حضورك مش بيتسجل: ' + String(__presenceBeatErr).slice(0, 90) + ' — دوس تحاول تاني';
+    if (el.textContent !== txt) el.textContent = txt;
+  } catch(e){}
+}
+try { window.__presenceErrStrip = presenceErrStrip; } catch(e){}
+try { setInterval(presenceErrStrip, 3000); } catch(e){}
 window.__presenceRefresh = async function(){
   try { await presencePull(); } catch(e){}
   try { applyPresence(); } catch(e){}
@@ -17182,7 +17300,7 @@ function openConvo(personId){
      recorded first, then the screen is built. */
   try { const _pp = P(personId); if (_pp) markRead(convoList(_pp)); } catch(e){}
   try {
-    const _tid = (function(){ const t = threadWithPerson(personId); return t ? String(t.id) : ''; })();
+    const _tid = threadIdForPerson(personId);
     if (_tid){ readStateLoad(_tid).then(function(){ try { if (typeof convoRender === 'function') convoRender(); } catch(e){} }); }
   } catch(e){}
   if (!cvWS) cvWS = homeWS();   /* '' when the office workspace is not set: the screen says so */
@@ -17228,7 +17346,7 @@ function convoPushNote(p, on){
     if (!box) return;
     if (!p || on !== false){ box.textContent = ''; box.style.display = 'none'; return; }
     /* no gender guess: «منة مش مسجل» reads careless, and a name cannot tell me the right ending */
-    box.textContent = 'التنبيهات متوقفة' + (p && p.name ? ' — ' + String(p.name) : '') + '. هتشوف رسائله هنا.';
+    box.textContent = 'التنبيهات متوقفة' + (p && p.name ? ' — ' + String(p.name) : '') + '. هتشوف رسائله هنا.';
     box.style.display = 'block';
   } catch(e){}
 }
@@ -17509,8 +17627,12 @@ async function insertMessage(p, opts){
      wrote rows with a NULL thread id while the department screen wrote rows with one, and the department
      view (which reads by thread_id) could not see the person screen's half. The thread is a property of
      the person, not of the caller: resolve it here, always. */
-  const ownThread = (DB.threads || []).find(x => x && x.owner === p.id);
-  row.thread_id = opts.threadId || (ownThread ? ownThread.id : null);
+  /* ===== AND IT WAS THE PEER'S OWNED THREAD, WHICH IS NOT THE CONVERSATION =====
+     This took the first thread whose `owner_person_id` was the OTHER person — for منة writing to محمد that is the
+     department thread he owns, so every message she sent landed in `th-general` instead of `th-dm-menna`. The
+     conversation with one person is their DM; `threadIdForPerson` answers with it and only falls back to an owned
+     thread when no DM exists. */
+  row.thread_id = opts.threadId || threadIdForPerson(p) || null;
   if (opts.file){
     row.attachment_path = opts.file.path;
     row.attachment_name = opts.file.name;
@@ -20992,61 +21114,140 @@ const PRESENCE_AWAY_AT = '1970-01-01T00:00:00.000Z';
 let __presenceRows = {};        /* user_id -> ISO of the last beat */
 let __presenceSig = '';         /* the last read, so an unchanged one does not redraw the room */
 let __presenceBeatErr = '';     /* why the last beat failed, if it did — shown, never swallowed */
+let __presenceBeatErrAt = 0;    /* when that reason was last written, so a one-off blip is not shouted at */
+/* THE REASON IS STAMPED WHEN IT FIRST APPEARS, NOT EVERY BEAT. Stamping it on every beat reset the twenty-second
+   grace each time and the strip flickered: twenty seconds on, ten off, for ever. The same reason keeps its first
+   timestamp; a different reason starts a new grace, because that is new information. */
+function setPresenceErr(msg){
+  const m = String(msg || '');
+  if (!m){ __presenceBeatErr = ''; __presenceBeatErrAt = 0; return; }
+  if (__presenceBeatErr !== m || !__presenceBeatErrAt) __presenceBeatErrAt = Date.now();
+  __presenceBeatErr = m;
+}
 let __presenceToken = '';       /* the access token, kept so the «I am leaving» write can go out without waiting */
 let __presenceUid = '';         /* my auth id, for the same reason */
 let __presenceReadAt = 0;       /* when a read last succeeded; 0 means we have never seen the table */
 let __presenceBeatAt = 0;
 
-async function presenceBeat(){
+/* ===== THE BEAT MUST PROVE IT WROTE =====
+   `attendance.last_seen_at` kept moving while `presence.at` stayed at 1970, and the same function writes both — so
+   the fault is inside this function, not in the session, the network or the screen. Two defects made that possible:
+     (1) THE SUCCESS TEST WAS A GUESS. `.select()` after the update needs a SELECT policy to hand the row back; when
+         it came back empty the code tried an insert, the insert hit the row that was already there, and then a
+         second update WITHOUT `.select()` was called «ok» because it returned no error — a PATCH that matches zero
+         rows returns no error at all. So the beat said success, `attendanceBeat` ran (which is exactly why
+         attendance worked and presence did not), and `presence.at` was never written.
+     (2) TWO BRANCHES RETURNED BEFORE WRITING ANY REASON. `!CURRENT` and `document.hidden` left `__presenceBeatErr`
+         empty, so the screen and the diagnosis were both blind.
+   Now every branch records itself in `window.__presenceBeatTrace`, and «ok» means the server sent rows back. */
+let __presenceBeatTrace = { branch: 'not-run', at: '', uid: '', rows: 0, code: '', msg: '' };
+function presenceTrace(branch, extra){
   try {
-    if (!CURRENT) return false;
-    /* hidden means not here. The interval keeps running in a backgrounded page; the beat must not. */
-    if (typeof document !== 'undefined' && document.hidden) return false;
+    __presenceBeatTrace = Object.assign({ branch: branch, at: new Date().toISOString(),
+      uid: String(__presenceUid || '') }, extra || {});
+    window.__presenceBeatTrace = __presenceBeatTrace;
+  } catch(e){}
+}
+/* one PATCH, with the rows the server actually touched asked for */
+async function presencePatch(uid, at, tk){
+  const r = await fetch(SB_URL + '/rest/v1/presence?user_id=eq.' + encodeURIComponent(uid), {
+    method: 'PATCH',
+    headers: { apikey: SB_KEY, Authorization: 'Bearer ' + (tk || SB_KEY),
+               'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: JSON.stringify({ at: at })
+  });
+  const txt = await r.text();
+  let arr = null; try { arr = txt ? JSON.parse(txt) : null; } catch(e){}
+  return { status: r.status, ok: r.ok, rows: Array.isArray(arr) ? arr.length : 0,
+           msg: (!r.ok ? ((arr && (arr.message || arr.hint)) || txt.slice(0, 200) || ('HTTP ' + r.status)) : '') };
+}
+/* what the row says now, read back — the only way to tell «the write landed but RETURNING was hidden by a policy»
+   from «the write matched nothing» */
+async function presenceReadBack(uid, at, tk){
+  try {
+    const r = await fetch(SB_URL + '/rest/v1/presence?user_id=eq.' + encodeURIComponent(uid) + '&select=at', {
+      headers: { apikey: SB_KEY, Authorization: 'Bearer ' + (tk || SB_KEY) }
+    });
+    if (!r.ok) return { seen: false, same: false, status: r.status };
+    const arr = await r.json();
+    if (!Array.isArray(arr) || !arr.length) return { seen: false, same: false, status: r.status };
+    return { seen: true, same: String(arr[0].at || '') === String(at), at: arr[0].at, status: r.status };
+  } catch(e){ return { seen: false, same: false, status: 0 }; }
+}
+async function presenceBeat(opts){
+  opts = opts || {};
+  try {
+    if (!CURRENT){ presenceTrace('no-current'); return false; }
+    /* hidden means not here: the beat must not keep a man at his desk after the phone went in his pocket. The
+       reason is recorded so the diagnosis is not blind, but it is not an error on his screen. */
+    if (!opts.force && typeof document !== 'undefined' && document.hidden){ presenceTrace('hidden'); return false; }
     const uid = await myUid();
-    if (!uid){ __presenceBeatErr = 'مفيش جلسة'; return false; }
+    if (!uid){ setPresenceErr('مفيش جلسة'); presenceTrace('no-uid'); return false; }
     __presenceUid = uid;
+    let tk = '';
     try {
       const ss = await SB.auth.getSession();
-      const tk = ss && ss.data && ss.data.session && ss.data.session.access_token;
+      tk = (ss && ss.data && ss.data.session && ss.data.session.access_token) || '';
       if (tk) __presenceToken = tk;
     } catch(e){}
     const at = new Date().toISOString();
-    let ok = false, err = '';
-    /* update first: one row per user is the shape, so an update that matches is the whole write. */
-    try {
-      const up = await SB.from('presence').update({ at: at }).eq('user_id', uid).select('user_id');
-      if (up && !up.error && up.data && up.data.length) ok = true;
-      else if (up && up.error) err = up.error.message || '';
-    } catch(e){ err = (e && e.message) || ''; }
-    if (!ok){
+    let rows = 0, code = '', msg = '';
+    let r1 = null;
+    try { r1 = await presencePatch(uid, at, tk); }
+    catch(e){ msg = (e && e.message) || 'الطلب فشل'; }
+    if (r1){ rows = r1.rows; code = String(r1.status || ''); if (r1.msg) msg = r1.msg; }
+    /* nothing matched: either there is no row for this account yet, or the row is under a key this session cannot
+       reach. Create it once, and let the duplicate error mean «there is a row, the patch is the real attempt». */
+    if (!rows && !msg){
       try {
-        const ins = await SB.from('presence').insert({ user_id: uid, at: at, device: (navigator.userAgent || '').slice(0, 60) });
-        if (ins && !ins.error) ok = true;
-        else if (ins && ins.error) err = ins.error.message || err;
-      } catch(e){ err = (e && e.message) || err; }
+        const r2 = await fetch(SB_URL + '/rest/v1/presence', {
+          method: 'POST',
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + (tk || SB_KEY),
+                     'Content-Type': 'application/json', Prefer: 'return=representation' },
+          body: JSON.stringify([{ user_id: uid, at: at, device: (navigator.userAgent || '').slice(0, 60) }])
+        });
+        const t2 = await r2.text();
+        let a2 = null; try { a2 = t2 ? JSON.parse(t2) : null; } catch(e){}
+        if (r2.ok) rows = Array.isArray(a2) ? a2.length : 0;
+        else { code = String(r2.status); msg = (a2 && (a2.message || a2.hint)) || t2.slice(0, 200) || ('HTTP ' + r2.status); }
+        if (!rows && /duplicate|unique|23505/i.test(msg)){ msg = ''; const r3 = await presencePatch(uid, at, tk);
+          rows = r3.rows; if (r3.msg) msg = r3.msg; code = String(r3.status || code); }
+      } catch(e){ msg = (e && e.message) || 'الإنشاء فشل'; }
     }
-    if (!ok){
-      /* a unique row already existed but the update could not see it (a policy, not a shape): try once more */
-      try {
-        const up2 = await SB.from('presence').update({ at: at }).eq('user_id', uid);
-        if (up2 && !up2.error) ok = true;
-      } catch(e){}
+    /* RETURNING CAN BE EMPTY ON A WRITE THAT LANDED (a row you may update is not always a row you may read back),
+       so an empty answer is not yet a failure: read the row and compare the timestamp we just sent. */
+    let rb = null;
+    if (!rows && !msg){
+      rb = await presenceReadBack(uid, at, tk);
+      if (rb && rb.same) rows = 1;
+      else if (rb && rb.seen) msg = 'الصف رفض التحديث (لسه ' + String(rb.at || '') + ')';
+      else if (rb && !rb.seen) msg = 'الصف مش مقروء بالحساب ده (HTTP ' + rb.status + ')';
+      else msg = 'الصف مش موجود للحساب ده';
     }
-    /* A REFUSED WRITE IS NOT A SILENT ONE. If the table will not take his beat, he is invisible to everyone and
-       the screen said nothing about it — which is how «منة فاتحة ومش ظاهرة» can be true with no error anywhere.
-       The reason is kept and printed on the presence line. */
-    __presenceBeatErr = ok ? '' : (err || 'الكتابة اترفضت');
-    if (ok){ __presenceRows[uid] = at; }
+    const ok = rows > 0;
+    if (ok){ __presenceRows[uid] = at; setPresenceErr(''); }
+    else { setPresenceErr(msg || 'الكتابة مسحت صفر صف'); }
     __presenceBeatAt = Date.now();
-    /* ===== THE SAME BEAT IS THE ATTENDANCE =====
-       `presence` said he was here and `attendance` said nothing, because the only writer of attendance was the
-       reports page opening once per session — one row at sign-in and then silence, so the reports read zero hours
-       for anybody who worked a day without reloading. The beat now keeps today's row's `last_seen_at` current, at
-       most once every two minutes, and writes the row when it is missing. */
+    presenceTrace(ok ? 'wrote' : 'refused', { rows: rows, code: code, msg: msg,
+      readBack: rb ? { seen: !!rb.seen, same: !!rb.same } : null });
+    /* THE SAME BEAT IS THE ATTENDANCE — and it runs only when the presence row really moved, so the two can never
+       disagree again without something on screen saying why. */
     if (ok) attendanceBeat(uid);
     return ok;
-  } catch(e){ __presenceBeatErr = (e && e.message) || 'النبضة فشلت'; return false; }
+  } catch(e){ setPresenceErr((e && e.message) || 'النبضة فشلت'); presenceTrace('threw', { msg: __presenceBeatErr }); return false; }
 }
+try {
+  window.__presenceBeat = presenceBeat;
+  window.__presenceTrace = function(){ return __presenceBeatTrace; };
+  /* A PROBE FOR WHOEVER HAS THE LIVE SESSION: one real beat with the hidden guard lifted, and the answer the server
+     gave. It writes a heartbeat — nothing else — and it reports, it does not claim. */
+  window.__presenceProbe = async function(){
+    const was = Object.assign({}, __presenceBeatTrace);
+    const ok = await presenceBeat({ force: true });
+    return { ok: ok, err: __presenceBeatErr, trace: __presenceBeatTrace, before: was,
+             rows: __presenceRows, beatAt: __presenceBeatAt };
+  };
+} catch(e){}
 /* ===== «قافل» IS WRITTEN, NOT WAITED FOR =====
    On pagehide and on hidden: mark the row gone at once, so everybody else's next read (30 s) and next apply (5 s)
    removes him. Two writes are sent because only one of them has to land — a keepalive fetch that survives the page
