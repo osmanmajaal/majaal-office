@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0030-v6cast296';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0130-v6cast298';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12374,6 +12374,74 @@ function activeCapsRaw(){
   if (r) return (r.caps && typeof r.caps === 'object') ? r.caps : {};
   return (CURRENT && CURRENT.caps) || null;
 }
+
+/* ===== THE PREVIEW'S OWN PIECES =====
+   These were removed by mistake in an edit that cut a block of lines out of this file, and the screen went dead:
+   the menu row was there and the picker threw «previewPicker is not defined». They are back, in one place, and the
+   test that follows proves the whole path from the tap to the bar. */
+function previewBar(){
+  const r = previewRow();
+  if (!r) return '';
+  const p = P(r.personId);
+  const name = (p && p.name) || r.name || r.username || '';
+  return '<div id="pv-bar" style="position:fixed;top:0;left:0;right:0;z-index:9998;display:flex;align-items:center;' +
+    'justify-content:space-between;gap:8px;padding:9px 12px;background:linear-gradient(90deg,#7a4a12,#c8952f);' +
+    'color:#1a1204;font-size:12.5px;font-weight:800;direction:rtl">' +
+    '<span>بتشوف المكتب بعين ' + esc(String(name)) + '</span>' +
+    '<button data-act="pv-back" style="background:rgba(0,0,0,.22);color:#fff;border:0;border-radius:9px;' +
+    'padding:7px 11px;font:inherit;font-size:12px;font-weight:800">ارجع لحسابك</button></div>';
+}
+function previewPaint(){
+  try {
+    const el = document.getElementById('pv-bar');
+    const html = previewBar();
+    if (!html){ if (el) el.remove(); }
+    else if (el){ el.outerHTML = html; }
+    else { document.body.insertAdjacentHTML('afterbegin', html); }
+    document.body.classList.toggle('pv-on', !!html);
+  } catch(e){}
+  try { renderDrawer(); } catch(e){}
+  try { if (window.__V5) window.__V5.refresh(); } catch(e){}
+}
+function previewStart(pid){
+  if (!isOwnerAccount()){ try { toast('ده للمالك بس'); } catch(e){} return; }
+  if (!pid){ try { toast('اختار موظف الأول'); } catch(e){} return; }
+  PREVIEW.pid = String(pid);
+  previewPaint();
+  try { closeDrawer(); setNav('office'); } catch(e){}
+  try { toast('بتشوف بعين ' + ((P(pid) || {}).name || 'الموظف')); } catch(e){}
+}
+function previewStop(){
+  PREVIEW.pid = '';
+  try { previewPaint(); } catch(e){}
+  try { renderDrawer(); } catch(e){}
+  try { if (window.__V5) window.__V5.refresh(); } catch(e){}
+  try { leadsRender(); } catch(e){}
+  try { toast('رجعت لحسابك'); } catch(e){}
+  setTimeout(function(){
+    try { if (document.getElementById('pv-bar')) location.reload(); } catch(e){}
+  }, 250);
+}
+function previewPicker(){
+  /* not himself: previewing your own permissions shows you what you already have */
+  const rows = staffSort((PROFILES || []).filter(function(p){ return p && p.personId && String(p.personId) !== CAP_OWNER_PID; }));
+  let h = '<div class="sec"><b>شوف المكتب بعين</b><span>' + rows.length + '</span></div>' +
+    '<div class="dr-hint" style="margin:0 2px 10px">الشاشة هتتغير بصلاحيات الموظف ده. مفيش أي كتابة، والرجوع بضغطة.</div>';
+  if (!rows.length) return h + '<div class="empty"><b>مفيش أكونتات لسه</b>أول ما تتعمل أكونتات، هتظهر هنا.</div>';
+  h += rows.map(function(r){
+    const p = P(r.personId);
+    const nm = (p && p.name) || r.name || r.username || r.personId;
+    return '<button class="mrow" data-act="pv-go" data-pid="' + esc(String(r.personId)) + '">' +
+      '<span class="ic">◉</span><span class="tx"><b>' + esc(String(nm)) + '</b><i>' + esc(String(r.role || '')) + '</i></span></button>';
+  }).join('');
+  return h;
+}
+/* the bar is redrawn on every paint, so its button is caught on the document instead of on the element */
+document.addEventListener('click', function(e){
+  try {
+    if (e.target && e.target.closest && e.target.closest('[data-act="pv-back"]')){ e.preventDefault(); previewStop(); }
+  } catch(err){}
+}, true);
 function capsOf(){
   const pv = previewRow();
   const c = pv ? ((pv.caps && typeof pv.caps === 'object') ? pv.caps : {}) : ((CURRENT && CURRENT.caps) || null);
