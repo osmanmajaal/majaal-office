@@ -459,20 +459,41 @@ body.v5-on #bottomnav{display:none}
 .v5-presbar b{font-size:11.5px;color:#b9c8da;font-weight:700}
 .v5-presbar i{font-size:10.5px;color:#7d8fa6;font-style:normal}
 
-/* ===== THE BACK BAR =====
-   One fixed strip above every screen, in the same place, instead of a small icon inside a drawer header that he
-   never found. It is drawn only when there is somewhere to go back to. */
-#backbar{position:fixed;top:0;inset-inline:0;height:46px;z-index:9000;display:none;align-items:center;
-  padding:0 10px;background:rgba(8,16,26,.96);border-bottom:1px solid rgba(255,255,255,.07);
-  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);direction:rtl}
-#backbar.on{display:flex}
-#backbar button{display:flex;align-items:center;gap:7px;min-height:36px;padding:0 12px;border-radius:11px;
-  border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#e7eef7;font:inherit;
-  font-size:12.5px;font-weight:700;cursor:pointer}
-#backbar button svg{width:15px;height:15px}
-#backbar .bb-title{flex:1;text-align:center;font-size:12px;color:#93a8c2;font-weight:700;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-body.has-backbar{padding-top:46px}
+/* ===== ONE HEADER, ONE BACK CHEVRON =====
+   «اللير بتاع الرجوع جاي فوق كلام في الموقع كله… وفي حتت مش موجود فيها» — the old strip was a floating
+   46px layer at the top of the screen with its own background: it covered the brand bar and the head of
+   every panel, so the first row of each page sat half-buried under it, and pages it did not cover had no
+   back at all. It is gone. The app's own bar (#topbar) IS the header now: a fixed 60px row that nothing
+   is drawn under, with exactly one back control — a 44px chevron in the same place on every screen.
+   The old strip stays in the DOM only so nothing that references it throws; it is never displayed. */
+#backbar{display:none!important}
+#bb-inline{display:none;width:44px;height:44px;min-width:44px;flex:0 0 auto;place-items:center;padding:0;
+  border:0;background:transparent;color:#e7eef7;border-radius:12px;-webkit-tap-highlight-color:transparent}
+#bb-inline.on{display:grid}
+#bb-inline svg{width:22px;height:22px}
+#bb-inline:active{background:rgba(255,255,255,.10)}
+#hdr-title{display:none;flex:1;min-width:0;text-align:center;font-size:14px;font-weight:800;color:#eaf1f9;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px;pointer-events:none}
+/* on a page with a back, the header is: chevron · title · the two buttons. The brand steps aside. */
+body.bb-on #topbar .brand{display:none}
+body.bb-on #hdr-title{display:block}
+body.bb-on #bb-inline{display:grid}
+body.bb-on #topbar{z-index:9000}
+/* nothing starts under the header: every full-screen layer begins at the header's own height */
+body.bb-on #v5{padding-top:calc(env(safe-area-inset-top,0px) + 60px)}
+body.bb-on #v5 .v5-back{display:none}
+/* the drawer's own head (logo · › · title · ✕) was a second header stacked under the first: the section's
+   name appeared twice, one line apart, and its two round buttons were what he saw cut in half. The header
+   above now carries the name and the way back, so the section screens drop their own head. The menu itself
+   keeps it — that is the drawer's front door, and it has no back. */
+body.bb-on #drawer .dr-head{display:none}
+body.bb-on #drawer,
+body.bb-on #convo,
+body.bb-on #leads,
+body.bb-on #training,
+body.bb-on #leadsheet,
+body.bb-on #pdfview,
+body.bb-on #mh-root{padding-top:calc(env(safe-area-inset-top,0px) + 60px)}
 
 /* كارت العميل: اللوجو أكبر حاجة فيه */
 .ac-card{display:flex;align-items:center;gap:12px;width:100%;text-align:right;padding:13px;border-radius:16px;

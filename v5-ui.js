@@ -639,7 +639,23 @@
       '<button class="v5-chattab' + (chatsTab === 'team' ? ' on' : '') + '" data-v5chattab="team">الفريق</button>' +
       '<button class="v5-chattab' + (chatsTab === 'staff' ? ' on' : '') + '" data-v5chattab="staff">الموظفين</button></div>';
     const humansN = ch.rows.filter(r => String(r.kind || '') === 'human').length;
-    const officeN = ch.total - humansN;
+    /* THE AI EMPLOYEES ARE COUNTED FROM THE ROSTER, NOT FROM THE THREADS. `ch.total - humansN` counted
+       conversations, so twelve of the seventeen AI employees — the ones nobody had messaged yet — were missing
+       from the number and from the list under it. */
+    let _roster = [];
+    try { if (typeof EXT.aiRoster === 'function') _roster = EXT.aiRoster() || []; } catch(e){ _roster = []; }
+    const _threadById = {};
+    (ch.rows || []).forEach(function(r){ if (r && r.personId) _threadById[String(r.personId)] = r; });
+    const staffRows = _roster.length
+      ? _roster.map(function(p){
+          const t = _threadById[String(p.id)];
+          if (t) return Object.assign({}, t, { name: t.name || p.name, roleAr: t.roleAr || p.role_ar,
+            role: t.role || p.role, kind: 'ai' });
+          return { personId:String(p.id), name:p.name, roleAr:p.role_ar || '', role:p.role || '',
+            kind:'ai', text:'', unread:0, minutes:null };
+        })
+      : null;
+    const officeN = staffRows ? staffRows.length : (ch.total - humansN);
     let out = pushBanner() + presenceBar() + tabsHTML + startBtn + '<div class="v5-kpis">' +
       /* two numbers, each with its own name: «24 · حقيقي 6 · مكتب 18» read as one confused total, and he asked
          for the real people and the AI employees to be separate everywhere they are counted */
@@ -700,7 +716,9 @@
     const _fresh = _rows.filter(r => (r.unread || 0) > 0);
     const _rest = _rows.filter(r => (r.unread || 0) <= 0);
     const _humans = _rest.filter(r => kindOf(r) === 'human');
-    const _bots = _rest.filter(r => kindOf(r) === 'bot');
+    const _bots = (staffRows ? staffRows.filter(function(r){
+      return !_fresh.some(function(f){ return String(f.personId) === String(r.personId); });
+    }) : _rest.filter(r => kindOf(r) === 'bot'));
     /* AND THE SPLIT IS ONLY DRAWN IF THE KIND COLUMN ACTUALLY ARRIVED. If not one row carries a kind, the
        three-way rule would default every person to a human and draw an empty «موظفين المكتب» under a full
        «الفريق الحقيقي» — a wrong answer that looks authoritative. With no kind anywhere, the honest thing
@@ -734,8 +752,9 @@
     if (chatsTab === 'staff'){
       /* one row per employee, and the row carries its own «اطلب شغل» — the button is not inside the row button,
          because a button inside a button is not a tap that works on every phone */
-      out += _rows.length
-        ? '<div class="v5-stafflist">' + _rows.map(r => '<div class="v5-staffrow">' + seatHTML(r.personId, avatarHTML({ id: r.personId, name: r.name }) +
+      const _staffList = staffRows || _rows;
+      out += _staffList.length
+        ? '<div class="v5-stafflist">' + _staffList.map(r => '<div class="v5-staffrow">' + seatHTML(r.personId, avatarHTML({ id: r.personId, name: r.name }) +
             '<span class="nm"><b>' + esc(r.name) + (r.roleAr ? ' · ' + esc(r.roleAr) : '') + '</b>' + aiTag(r.personId) +
             '<span>' + (r.text ? esc(r.text) : 'مفيش رسائل — اطلب شغل وابدأ') + '</span></span>') + askBtn(r) + '</div>').join('') + '</div>'
         : '<div class="v5-note">مفيش موظف افتراضي متاح للحساب ده.</div>';
@@ -1041,7 +1060,7 @@
   /* `presenceOf` was missing from this list, so `dotHTML` asked a key that did not exist, got null for everyone and
      every face in the app wore the same «unk» dot while the presence table was answering perfectly. The list is the
      contract: a helper the screens ask for has to be named here or it is never handed over. */
-  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, startConversation: null, askWork: null, roleOf: null, profiles: null, saveMedia: null, presenceOf: null, isAi: null };
+  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, startConversation: null, askWork: null, roleOf: null, profiles: null, saveMedia: null, presenceOf: null, isAi: null, aiRoster: null, staffIds: null };
   /* ===== TWO KINDS OF CONVERSATION, TWO TABS =====
      Talking to a colleague and asking an AI employee for work are different jobs. One screen with one list put them
      in the same rows, so «the employee is working» and «the employee is chatting» looked the same. */
@@ -1542,6 +1561,9 @@
     EXT.saveMedia = typeof o.saveMedia === 'function' ? o.saveMedia : null;
     EXT.presenceOf = typeof o.presenceOf === 'function' ? o.presenceOf : null;
     EXT.isAi = typeof o.isAi === 'function' ? o.isAi : null;
+    EXT.aiRoster = typeof o.aiRoster === 'function' ? o.aiRoster : null;
+    /* staffIds was handed in by the app and dropped here: EXT had no such field, so the staff tab never narrowed */
+    EXT.staffIds = typeof o.staffIds === 'function' ? o.staffIds : null;
     EXT.render = null;
     /* the app replaces its DB object on every load, so the data comes through getters */
     const getDB = typeof o.DB === 'function' ? o.DB : function () { return o.DB; };

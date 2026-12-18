@@ -6,10 +6,15 @@
 #scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .hide{display:none!important}
 /* ---------- top bar ---------- */
+/* A HEADER WITH A HEIGHT. It was a padded gradient with no height of its own (69px of padding and no
+   rule anywhere that said so), so every panel guessed where it ended and some content slid underneath it.
+   60px, one border, and #v5 / #drawer / the panels all start exactly at its bottom edge. */
 #topbar{position:fixed;top:0;left:0;right:0;z-index:20;
-  padding:calc(env(safe-area-inset-top,0px) + 9px) 13px 22px;
-  display:flex;align-items:center;gap:10px;pointer-events:none;
-  background:linear-gradient(180deg,rgba(6,16,30,.90) 0%,rgba(6,16,30,.62) 55%,rgba(6,16,30,0) 100%)}
+  height:calc(env(safe-area-inset-top,0px) + 60px);
+  padding:env(safe-area-inset-top,0px) 10px 0;
+  display:flex;align-items:center;gap:8px;pointer-events:none;box-sizing:border-box;
+  background:linear-gradient(180deg,rgba(6,16,30,.97) 0%,rgba(6,16,30,.88) 100%);
+  border-bottom:1px solid rgba(255,255,255,.06)}
 #topbar>*{pointer-events:auto}
 .brand{display:flex;align-items:center;gap:9px;min-width:0}
 .mark{width:36px;height:36px;border-radius:11px;flex:0 0 auto;display:grid;place-items:center;
@@ -1294,3 +1299,38 @@ body.pv-on .topbar, body.pv-on #top { top: 44px; }
 
 /* the work-type strip is the AI room's, not the messenger's: a colleague is not asked for «تصميم · ريل · تقرير» */
 #convo.mode-human #cv-kind, #convo.mode-human #cv-fileto{display:none}
+
+/* ===== A BUBBLE IS AS WIDE AS IT CAN BE READ =====
+   «فقاعاتي سطر واحد طويل وبتتقص من الشمال». On a phone 82% of the column is about 295px and everything wrapped;
+   on a 1280px window 82% is 1049px, so the same sentence stayed on one line and ran under the panel on the
+   left. The cap is a reading measure, not a percentage of whatever the window happens to be: 82% up to 560px.
+   And the thread never scrolls sideways — if something inside it is wider than the glass, that is a bug in
+   that thing, not a reason to slide the whole conversation. */
+#cv-thread{max-width:100%;overflow-x:hidden}
+.cv-msg{min-width:0;max-width:min(82%,560px);overflow-wrap:anywhere;word-break:break-word}
+#cv-thread .cv-msg.cv-deliv{max-width:min(92%,640px)}
+#cv-thread .cv-msg .cv-mwrap,#cv-thread .cv-msg .cv-media,#cv-thread .cv-msg img,
+#cv-thread .cv-msg .cv-deliv-h{max-width:100%}
+.cv-rowfail{border-color:rgba(226,86,74,.5)!important;color:#ffb7ab!important;font-size:12px}
+/* the mode rules below are more specific than a bare .cv-msg, so the reading cap is repeated at their weight */
+#convo.mode-human .cv-msg{max-width:min(82%,560px)}
+#convo.mode-human #cv-thread .cv-msg.cv-deliv{max-width:min(92%,640px)}
+#convo.mode-ai .cv-msg{max-width:100%}
+
+/* ===== THE COMPOSER IS A FIELD, NOT A SLIVER =====
+   In the AI room the composer grew a row of round work-type buttons and four 44px controls, and the textarea
+   was squeezed to about 40px: he could not type. In this room you are writing a request, so the controls that
+   are not about the request step out, and the field keeps at least 60% of a 360px screen. */
+#cv-composer #cv-in{flex:1 1 auto; min-width:0; width:auto}
+#convo.mode-ai #cv-composer{flex-wrap:nowrap}
+#convo.mode-ai #cv-composer button:not(#cv-send):not(#cv-attach){display:none}
+#convo.mode-ai #cv-in{min-width:60vw}
+/* the notice sits above the composer with room to breathe instead of sitting on the field */
+#cv-pushnote{margin-bottom:8px}
+/* a reply in the AI room is the employee talking, not a bubble: no surface, no border */
+#convo.mode-ai .cv-msg.them{background:transparent!important;border:0!important;box-shadow:none!important;padding:0 2px!important}
+/* on a phone the composer keeps the field, not the chrome: two controls, and the input takes the rest */
+@media (max-width:430px){
+  #cv-composer button:not(#cv-send):not(#cv-attach){display:none}
+  #cv-in{min-width:0}
+}

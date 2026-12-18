@@ -499,7 +499,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast359';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast360';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -856,6 +856,20 @@ async function v5Boot(){
       askWork: askWorkSheet,
       /* the staff tab shows only this account's own AI employees (department ∩ caps) */
       staffIds: function(){ try { return staffVisibleToMe().map(function(x){ return String(x.id); }); } catch(e){ return []; } },
+      /* ===== THE ROSTER, NOT THE THREAD LIST =====
+         The conversations screen counted AI employees by counting THREADS, so an office with 17 AI employees
+         and 5 conversations reported «الافتراضيين 5» while the table said 17 — and the twelve who had never
+         been messaged did not exist on the screen at all. A person is a row in the roster; a thread is a thing
+         that person may or may not have. This hands the screen the people. */
+      aiRoster: function(){
+        try {
+          return staffVisibleToMe().filter(function(p){ return isAiPerson(p); }).map(function(p){
+            return { id:String(p.id), name:String(p.name || ''), role:String(p.role || ''),
+              role_ar:String(p.role_ar || (p.data && p.data.role_ar) || ''),
+              dept:String(p._dept || p.department_id || '') };
+          });
+        } catch(e){ return []; }
+      },
       myDepts: function(){ try { return myDeptIds(); } catch(e){ return []; } },
       workPending: function(){ try { return Object.keys(__workPending).filter(function(k){ return k.indexOf(':') < 0; }).map(function(k){ return { pid: k, at: __workPending[k] }; }); } catch(e){ return []; } },
       /* the v5 bar has a leads tab now, and the leads screen lives in this script */
@@ -11449,20 +11463,49 @@ function workCardLine(p, type){
    every few seconds so it feels alive rather than looped. One grey line above it says the stage in words.
    Nothing here invents a percentage: the pill only appears when a real stage arrives from the work order. */
 const WSTAGE_TEXT = ['بستلم الطلب', 'بفهم الطلب', 'بجهّز الفكرة', 'برسم اللياوت', 'بجيب الصور', 'بكتب النص', 'برندر', 'برفع'];
-function workStagePct(){
-  /* a real number or nothing: the work order's own stage, handed in when the server has it */
+/* THE NUMBER IS THE WORK ORDER'S, AND WHEN THERE IS NO ROW THERE IS NO NUMBER.
+   `work_orders` has a real `progress` column now, written by the worker at real points. The card reads the
+   newest row for that employee. A null progress, a missing row, or a query that fails all end in the same
+   place: the grey status line stays and no percentage is drawn — a made-up number is worse than a gap. */
+const WO_STATUS_TEXT = { queued:'في الطابور', started:'بيشتغل', done:'خلص', blocked:'متوقف', canceled:'ملغي', cancelled:'ملغي' };
+function woOf(c){
   try {
-    const v = window.__workProgress;
-    if (v && typeof v.pct === 'number' && isFinite(v.pct)) return Math.max(0, Math.min(100, Math.round(v.pct)));
-  } catch(e){}
-  return null;
+    const v = (c && c.wo) || window.__workProgress;
+    if (!v) return null;
+    let pct = v.pct;
+    if (typeof pct === 'string' && pct.trim() !== '') pct = Number(pct);
+    if (typeof pct !== 'number' || !isFinite(pct)) pct = null;
+    if (pct != null) pct = Math.max(0, Math.min(100, Math.round(pct)));
+    return { pct: pct, status: String(v.status || ''), stage: (typeof v.stage === 'number' ? v.stage : null) };
+  } catch(e){ return null; }
 }
-function workStageText(){
-  try {
-    const v = window.__workProgress;
-    if (v && typeof v.stage === 'number' && v.stage >= 0 && v.stage < WSTAGE_TEXT.length) return WSTAGE_TEXT[v.stage];
-  } catch(e){}
+function workStagePct(c){
+  const v = woOf(c);
+  return (v && v.pct != null) ? v.pct : null;
+}
+function workStageText(c){
+  const v = woOf(c);
+  if (v && v.status && WO_STATUS_TEXT[v.status]) return WO_STATUS_TEXT[v.status];
+  if (v && v.stage != null && v.stage >= 0 && v.stage < WSTAGE_TEXT.length) return WSTAGE_TEXT[v.stage];
   return 'شغال…';
+}
+/* one read per card: the newest work order for that employee, then one repaint. No timer, no polling. */
+function workOrderLoad(p){
+  try {
+    const pid = String((p && p.id) || '');
+    if (!pid) return;
+    const c = __workCards[pid];
+    if (!c || c.woTried) return;
+    c.woTried = true;
+    if (typeof SB === 'undefined' || !SB || !SB.from) return;
+    SB.from('work_orders').select('id,status,progress,created_at')
+      .eq('person_id', pid).order('created_at', { ascending: false }).limit(1)
+      .then(function(r){
+        const row = (r && r.data && r.data[0]) || null;
+        c.wo = row ? { status:String(row.status || ''), pct: row.progress } : null;
+        try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; convoRender(); } catch(e){}
+      }, function(){ c.wo = null; });
+  } catch(e){}
 }
 function dotFieldHTML(type){
   const ar = type === 'video' ? '16 / 9' : (type === 'pdf' ? '1 / 1.35' : '4 / 5');
@@ -11575,10 +11618,16 @@ function workCardHTML(p, last){
         '<div class="wdot-line">خلص — ' + esc(String((p && p.name) || '')) + '</div>' +
         '<div class="wdot-box">' + mediaHTML(last, mpath, mkind) + '</div>' + scoreLine + '</div>';
     }
-    if (Date.now() - Number(c.at || 0) > 5 * 60 * 1000) return '';
-    const pct = workStagePct();
+    /* A QUEUED REQUEST IS A CARD, NOT A WAIT. The card used to disappear five minutes after the request, which
+       is exactly when an employee who has been queued has nothing to show yet. While the order is queued or
+       running the card stays; only an order with no state at all falls back to the old window. */
+    const _wo = woOf(c);
+    const _live = !!(_wo && (_wo.status === 'queued' || _wo.status === 'started'));
+    if (!_live && Date.now() - Number(c.at || 0) > 5 * 60 * 1000) return '';
+    workOrderLoad(p);
+    const pct = workStagePct(c);
     return '<div class="wwork gen" data-wwork="' + esc(key) + '" data-type="' + esc(type) + '" style="--war:' + ar + '">' +
-      '<div class="wdot-line"><span class="wdot-stage">' + esc(workStageText()) + '</span></div>' +
+      '<div class="wdot-line"><span class="wdot-stage">' + esc(workStageText(c)) + '</span></div>' +
       /* NO HINT THAT A GAME IS HERE. He taps the field and finds it; if he never taps, it stays a field of dots
          and nothing on screen suggests otherwise. */
       '<div class="wdot-box">' + dotFieldHTML(type) +
@@ -13073,6 +13122,7 @@ function convoThreadHTML(p){
   let h = '', day = '';
   const _lastForLoader = list[list.length - 1];
   list.forEach(m => {
+   try {
     const d = dayLabel(m.ts);
     if (d !== day){ day = d; h += '<div class="cv-day">' + esc(d) + '</div>'; }
     if (m.who === 'sys'){
@@ -13143,6 +13193,17 @@ function convoThreadHTML(p){
       '<span class="when">' + fmtClock(m.ts) + '</span>' +
       apprHTML(m, dv) +
       '</div>';
+   } catch(e){
+     /* ONE ROW THAT THROWS MUST NOT TAKE THE THREAD WITH IT.
+        The whole list was built into one string and assigned once, so an exception on message #2 left the
+        screen showing whatever the previous render had drawn — nine messages in the database, one bubble on
+        the glass, and nothing said. The failing row now draws a line of its own and names itself, and every
+        other row is still drawn. `window.__convoFail` keeps the row id and the error for the report. */
+     try { window.__convoFail = { id: String((m && m.id) || ''), at: new Date().toISOString(),
+       error: String((e && (e.message || e)) || '') }; } catch(_){}
+     h += '<div class="cv-msg them cv-rowfail" data-msg="' + esc((m && m.id) || '') + '">' +
+       'الرسالة دي ما اترسمتش — ' + esc(String((e && (e.message || e)) || 'خطأ')) + '</div>';
+   }
   });
   /* the employee's work is not invisible: the request he just sent says so, until an answer lands */
   if (p && isAiPerson(p)){
@@ -13777,9 +13838,26 @@ try {
    expects: a conversation, then a sheet, then a drawer section, then a v5 screen. Nothing here navigates the browser
    away — every step is inside the app. */
 function backTarget(){
+  /* THE TITLE IS THE THING ON THE SCREEN, not the word «رجوع». A header that says «رجوع» tells him what the
+     button does; a header that says «الحسابات» tells him where he is. The v5 screens print their own big
+     heading right under the bar, so they leave the header title empty rather than say it twice. */
   try {
     const cv = document.getElementById('convo');
-    if (cv && cv.classList.contains('open')) return { kind:'convo', title:'محادثة' };
+    if (cv && cv.classList.contains('open')){
+      const n = document.getElementById('cv-name');
+      return { kind:'convo', title:'' };
+    }
+  } catch(e){}
+  try {
+    const lsh = document.getElementById('leadsheet');
+    if (lsh && lsh.classList.contains('open')){
+      const b = document.querySelector('#ls-id b');
+      return { kind:'leadsheet', title:'' };
+    }
+  } catch(e){}
+  try {
+    const ld = document.getElementById('leads');
+    if (ld && ld.classList.contains('open')) return { kind:'leads', title:'' };
   } catch(e){}
   try {
     const sheet = document.getElementById('sheet');
@@ -13791,7 +13869,7 @@ function backTarget(){
   } catch(e){}
   try {
     const tr = document.getElementById('training');
-    if (tr && tr.classList.contains('open')) return { kind:'training', title:'مكتبة التدريب' };
+    if (tr && tr.classList.contains('open')) return { kind:'training', title:'' };
   } catch(e){}
   try {
     const caps = document.getElementById('caps');
@@ -13805,14 +13883,16 @@ function backTarget(){
 }
 function backBarPaint(){
   try {
-    const bar = document.getElementById('backbar');
-    if (!bar) return;
     const t = backTarget();
     const on = !!t;
-    bar.classList.toggle('on', on);
-    document.body.classList.toggle('has-backbar', on);
-    const ttl = document.getElementById('bb-title');
-    if (ttl) ttl.textContent = on ? (t.title || '') : '';
+    /* the header carries the back control now: one chevron, in the same place on every screen */
+    document.body.classList.toggle('bb-on', on);
+    const chip = document.getElementById('bb-inline');
+    if (chip) chip.classList.toggle('on', on);
+    const ht = document.getElementById('hdr-title');
+    if (ht) ht.textContent = on ? (t.title || '') : '';
+    const bar = document.getElementById('backbar');
+    if (bar) bar.classList.remove('on');
   } catch(e){}
 }
 function goBackOne(){
@@ -13820,6 +13900,8 @@ function goBackOne(){
   if (!t) return false;
   try {
     if (t.kind === 'convo'){ closeConvo(); backBarPaint(); return true; }
+    if (t.kind === 'leadsheet'){ try { leadSheetClose(); } catch(e){} backBarPaint(); return true; }
+    if (t.kind === 'leads'){ try { closeLeads(); } catch(e){} backBarPaint(); return true; }
     if (t.kind === 'sheet'){ closeSheet(); backBarPaint(); return true; }
     if (t.kind === 'training'){ closeTraining(); backBarPaint(); return true; }
     if (t.kind === 'caps'){ try { capsClose(); } catch(e){} backBarPaint(); return true; }
@@ -13831,6 +13913,8 @@ function goBackOne(){
 try {
   const bb = document.getElementById('bb-btn');
   if (bb) bb.addEventListener('click', function(e){ e.preventDefault(); goBackOne(); });
+  const chip = document.getElementById('bb-inline');
+  if (chip) chip.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); goBackOne(); });
 } catch(e){}
 /* ===== THE PHONE'S OWN BACK BUTTON =====
    Without a history entry per step, Android's back leaves the app from any screen. One entry is pushed when a layer
