@@ -466,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0315-v6cast208wa';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0345-v6cast210';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5382,6 +5382,7 @@ window.addEventListener('popstate', function(){
 function openDrawer(t){
   if (t != null) drTab = t;
   layerOpen($('#drawer'), 'drawer');
+  try { $('#btn-menu').setAttribute('aria-expanded', 'true'); } catch(e){}
   renderDrawer(); paintPortraits();
   saveScreenState();
   const db = $('#dr-body'); if (db) db.scrollTop = 0;
@@ -5393,7 +5394,11 @@ function openDrawer(t){
   }
 }
 let menuLeadsOnce = false;
-function closeDrawer(){ layerClose($('#drawer'), 'drawer'); saveScreenState(); }
+function closeDrawer(){
+  layerClose($('#drawer'), 'drawer');
+  try { $('#btn-menu').setAttribute('aria-expanded', 'false'); } catch(e){}
+  saveScreenState();
+}
 
 /* ============================================================
    THE SIDE MENU — the pages he actually opens, in four groups.
@@ -9239,7 +9244,14 @@ $('#dr-body').addEventListener('click', e => {
   const c = e.target.closest('.chip'); if (!c) return;
   if (c.dataset.plat || c.dataset.day) c.classList.toggle('on');
 });
-$('#btn-menu').addEventListener('click', () => { setNav(null); openDrawer('menu'); });
+$('#btn-menu').addEventListener('click', () => {
+  /* THE MENU BUTTON IS A TOGGLE. It only ever opened the drawer, so on a 1280 screen it looked dead once the
+     drawer was up, and with the closed drawer's cards still in the DOM a tap could land on one nobody could
+     see. Read the live class, then act on it. */
+  const d = $('#drawer');
+  if (d && d.classList.contains('open')){ closeDrawer(); setNav('office'); return; }
+  setNav(null); openDrawer('menu');
+});
 
 function newAccount(name, platforms, fee, publish){
   const a = {
@@ -12441,10 +12453,26 @@ function leadNoData(l){
   const hasNote = !!String(l.note_short || l.note || '').trim();
   return !hasFol && !hasPages && !hasNote;
 }
-/* صفحة مش متاحة أو محتاجة تسجيل دخول = مفيش صفحة، مش صفحة غلط */
+/* ===== ست حالات للصفحة، وكل واحدة ليها كلمة =====
+   دمجهم في «مفيش صفحة» بيضيّع معلومة: `no_social` نشاط شغّال بالموقع والتليفون، و`invalid_link` لينك غلط
+   في الداتا بتاعتنا مش ذنب النشاط — لو الاتنين اتشافوا زي الصفحة الميتة، محمد هيبعد عن ليدز كويسة.
+   ولا واحدة منهم ⚠: التحذير الأحمر لـ`name_match=false` بس. */
+const LEAD_PAGE_STATES = {
+  unavailable:    'الصفحة ميتة',
+  invalid_link:   'اللينك بايظ',
+  no_social:      'مالوش سوشيال — عنده موقع/تليفون',
+  login_required: 'الصفحة محتاجة تسجيل دخول',
+  unknown:        'مقدرناش نفتحها'
+};
+function leadPageState(l){
+  const st = String((l && l.page_status) || '').trim().toLowerCase();
+  if (!st || st === 'live') return null;
+  return LEAD_PAGE_STATES[st] || null;
+}
+/* صفحة مش متاحة/بايظة/مقدرناش نفتحها = مفيش صفحة تتفتح. no_social كذلك (مفيش سوشيال أصلاً). */
 function leadPageDead(l){
   const st = String((l && l.page_status) || '').trim().toLowerCase();
-  return st === 'unavailable' || st === 'login_required';
+  return st === 'unavailable' || st === 'login_required' || st === 'invalid_link' || st === 'unknown' || st === 'no_social';
 }
 function leadCardHTML(l){
   /* THE CARD FROM OUTSIDE IS SIX THINGS. His words: name, number, who holds it, the priority badge, the state,
@@ -12478,7 +12506,8 @@ function leadCardHTML(l){
            «صفحة من غير بوستات»: عنده صفحة بس مفيش عليها ولا بوست — محمد بيبعت على أساس إن فيه شغل.
            «مفيش بيانات لسه»: ٨٥٪ من الليدز من غير متابعين ولا صفحات — كارت فاضي كان بيبان كارت كامل.
            `page_status` = unavailable / login_required مش ⚠: دي «مفيش صفحة»، مش «صفحة غلط». */
-        (l.name_match !== false && l.no_posts === true ? '<span class="ld2-tag">صفحة من غير بوستات</span>' : '') +
+        (leadPageState(l) ? '<span class="ld2-tag">' + esc(leadPageState(l)) + '</span>' : '') +
+        (l.name_match !== false && l.no_posts === true && !leadPageState(l) ? '<span class="ld2-tag">صفحة من غير بوستات</span>' : '') +
         (leadNoData(l) ? '<span class="ld2-tag">مفيش بيانات لسه</span>' : '') +
         '<i>' + (holder ? 'مخصص لـ: ' + esc(holder) : 'مش مخصص لحد') + '</i></div>' +
       (pri ? '<span class="ld2-prib' + (pri === 'A' ? ' a' : '') + '">' + esc(pri) + '</span>' : '') +
@@ -13302,8 +13331,9 @@ function leadSheetPaint(l, body){
     const ver = (l.verified === true);
     const ana = String(l.analysis || '').trim(), first = String(l.wa_message || '').trim();
     const ph = String(l.phone || '').trim();
+    const pState = leadPageState(l);
     const findHTML = '<div class="ls-find">' +
-      '<div class="ls-find-t">' + (urls.length ? 'الصفحة مش مؤكدة' : 'مفيش صفحة محفوظة') + '</div>' +
+      '<div class="ls-find-t">' + esc(pState || (urls.length ? 'الصفحة مش مؤكدة' : 'مفيش صفحة محفوظة')) + '</div>' +
       '<div class="ls-find-s">ندوّر بالاسم والمنطقة على فيسبوك وإنستجرام، وأول ما تلاقيها الزق الرابط هنا ويتحفظ على الليد.</div>' +
       '<button class="btn" data-lfind="' + esc(String(l.id)) + '">دوّر على صفحاته</button>' +
       '<div id="ls-find-out"></div>' +
@@ -13321,7 +13351,8 @@ function leadSheetPaint(l, body){
     h += '</div>';
     if (fol != null || rate != null || lpd){
       h += '<div class="ls-sec"><label>أرقام الصفحة</label><div class="ls-num">';
-      if (fol != null) h += '<div class="n"><b>' + esc(fol.toLocaleString('en-US')) + '</b><i>متابعين</i></div>';
+      /* المتابعين رقم مؤكد بس لما `name_match` = true. غير كده متخزّن مش متأكد، وبيتعرض بالكلمة دي. */
+      if (fol != null) h += '<div class="n"><b>' + esc(fol.toLocaleString('en-US')) + '</b><i>متابعين' + (l.name_match === true ? '' : ' · غير مؤكد') + '</i></div>';
       if (rate != null) h += '<div class="n"><b>' + esc(String(rate)) + '</b><i>تقييم جوجل' + (rev != null ? ' · ' + esc(String(rev)) + ' مراجعة' : '') + '</i></div>';
       if (lpd) h += '<div class="n"><b>' + esc(lpd) + '</b><i>آخر بوست' + (lpt ? ' · ' + esc(lpt) : '') + '</i></div>';
       h += '</div></div>';

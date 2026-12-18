@@ -195,8 +195,8 @@ body.sheet-open #sheet-back{display:block}
 .kv span{flex:1}
 /* drawer */
 #drawer{position:fixed;inset:0;height:100dvh;max-height:100dvh;overflow:hidden;z-index:50;background:linear-gradient(180deg,#0c2240,#081527);
-  display:flex;flex-direction:column;transform:translateX(104%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
-#drawer.open{transform:translateX(0)}
+  display:flex;flex-direction:column;transform:translateX(104%);transition:transform .28s cubic-bezier(.2,.8,.2,1);visibility:hidden;pointer-events:none/* A CLOSED DRAWER IS NOT THERE: off-screen it still answered elementFromPoint with its own cards, so a tap "clicked" a row nobody could see. visibility:hidden takes it out of hit testing and the tab order the moment it closes. */}
+#drawer.open{transform:translateX(0);visibility:visible;pointer-events:auto}
 .dr-head{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 13px) 13px 9px}
 .dr-head .mark{width:30px;height:30px;border-radius:9px}
 .dr-head .mark img{width:23px;height:23px}
