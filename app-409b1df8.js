@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1600-v6cast325';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1700-v6cast327';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -19679,35 +19679,47 @@ function agentList(){
    anyone else only the agents of their own department; and anyone whose department is not known gets nothing beyond
    what is certain, which is nothing. An explicit switch in `caps.agents` always wins over all of this, so the
    decision is one edit per account and no new build. */
-const AGENT_ALL_PIDS = ['p-mj-owner', 'p-mj-anas'];
-const AGENT_CLIENT_PIDS = ['p-mj-mnl', 'p-mj-sys'];
-const AGENT_CLIENT_DEPTS = ['dev', 'social', 'programming', 'operations', 'ops'];
-function agentDeptOf(a){
-  return String((a && (a._dept || a.dept || a.department_id)) || '').trim().toLowerCase();
+/* ===== WHO MAY TALK TO WHICH AI EMPLOYEE =====
+   His matrix, by group rather than by department name: an AI employee belongs to a group, and a group has a list of
+   people who may talk to it. Matching is by person id OR by the person's own name, because the ids of the newer
+   accounts are not something I should guess — a wrong id would silently close a conversation that should be open.
+   The two dimensions stay separate: seeing the money screen (`money`) and talking to the accountants are different
+   switches, and nothing here reads `money`. */
+const AGENT_GROUPS = {
+  social_dev: { label: 'السوشيال والمبرمجين',
+    who: ['p-mj-owner', 'p-mj-anas', 'p-mj-mnl', 'p-mj-sys', 'majaal', 'anas', 'menna', 'msystem', 'أنس', 'منة', 'محمد سيستم'] },
+  sales: { label: 'السيلز',
+    who: ['p-mj-owner', 'p-mj-anas', 'p-mj-wld', 'majaal', 'anas', 'walid', 'أنس', 'وليد'] },
+  accounting: { label: 'المحاسبين',
+    who: ['p-mj-owner', 'p-mj-anas', 'majaal', 'anas', 'karim', 'eslam', 'كريم', 'إسلام'] }
+};
+/* the roles the office actually has, grouped. Anything not named here is a group nobody may talk to yet: design,
+   content, video, media, hr, management. He has not decided those, so they stay closed. */
+const AGENT_ROLE_GROUP = {
+  social: 'social_dev', media: 'social_dev',
+  developer: 'social_dev', dev: 'social_dev', prog: 'social_dev', uiux: 'social_dev', qa: 'social_dev',
+  sales: 'sales', seller: 'sales',
+  accounting: 'accounting', acc: 'accounting', finance: 'accounting'
+};
+function agentGroupOf(a){
+  const keys = [a && a.role, a && a._dept, a && a.dept, a && a.department_id]
+    .map(function(x){ return String(x || '').trim().toLowerCase(); }).filter(Boolean);
+  for (let i = 0; i < keys.length; i++){ if (AGENT_ROLE_GROUP[keys[i]]) return AGENT_ROLE_GROUP[keys[i]]; }
+  return null;                                   /* not decided: closed */
 }
-function isClientAgent(a){
-  const d = agentDeptOf(a);
-  if (AGENT_CLIENT_DEPTS.indexOf(d) >= 0) return true;
-  const r = String((a && (a.role || a.role_ar || a.title)) || '').toLowerCase();
-  return /dev|social|برمج|سوشيال|تشغيل/.test(r);
+function personMatches(p, list){
+  const id = String((p && (p.personId || p.id)) || '').trim().toLowerCase();
+  const nm = String((p && (p.name || p.username || '')) || '').trim().toLowerCase();
+  return list.some(function(x){
+    const k = String(x || '').toLowerCase();
+    return (id && id === k) || (nm && nm === k) || (nm && k.length > 3 && nm.indexOf(k) >= 0);
+  });
 }
 function agentAllowedByDefault(p, agent){
-  const pid = String((p && (p.personId || p.id)) || '');
-  if (!pid || !agent) return false;
-  if (AGENT_ALL_PIDS.indexOf(pid) >= 0) return true;
-  if (AGENT_CLIENT_PIDS.indexOf(pid) >= 0) return isClientAgent(agent);
-  /* his own department's agents, and only when both sides name one */
-  let mine = String((p && (p._dept || p.dept || p.department_id)) || '').trim().toLowerCase();
-  /* the signed-in session carries the person id, not the department: the department comes from the roster */
-  if (!mine){
-    try {
-      const row = (DB.people || []).filter(function(x){ return x && String(x.id) === pid; })[0];
-      mine = String((row && (row._dept || row.dept || row.department_id)) || '').trim().toLowerCase();
-    } catch(e){}
-  }
-  const theirs = agentDeptOf(agent);
-  if (!mine || !theirs) return false;                   /* unknown is closed, not open */
-  return mine === theirs;
+  if (!p || !agent) return false;
+  const grp = agentGroupOf(agent);
+  if (!grp) return false;
+  return personMatches(p, AGENT_GROUPS[grp].who);
 }
 function agentAllowed(p, agentIdOrAgent){
   const agent = (agentIdOrAgent && typeof agentIdOrAgent === 'object')
