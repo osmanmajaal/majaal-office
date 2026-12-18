@@ -196,11 +196,17 @@
       }).then(function () { beating = false; }, function () { beating = false; });
   }
 
+  /* ===== A PAGEHIDE IS NOT THE END OF A WORK SESSION =====
+     This wrote `closed_at = now` on every pagehide, and Android fires pagehide when the app is merely pushed to the
+     background — so a session opened at 14:45 and «closed» at 14:45:01, once per app switch, and the report read a
+     day of zero-minute sessions. The session ends when the BEAT stops, and `beat()` above already closes a row at
+     its own last real beat once it is older than STALE_MS. What is left for the way out is one last true
+     `last_seen_at`, so the end of the day is the last minute he actually worked. */
   function leave() {
     if (window.__REP_NO_RECORD) return;
     var u = uid(); if (!u) return;
     rest('attendance?user_id=eq.' + u + '&closed_at=is.null', { method: 'PATCH', keepalive: true,
-      body: { closed_at: nowIso(), end_reason: 'closed' } });
+      body: { last_seen_at: nowIso() } });
   }
 
   function startRecorder() {

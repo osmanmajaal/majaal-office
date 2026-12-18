@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast343';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast344';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -9610,6 +9610,8 @@ function afterLogin(){
   placeAll(); refreshDeliveryRoom(); renderDrawer();
   if ($('#sheet').classList.contains('open') && selectedId) renderSheet(P(selectedId));
   try { restoreScreenState(); } catch(e){}
+  /* the anonymous attendance rows are repaired once per session, after the profile list is in */
+  try { if (typeof attendanceBackfill === 'function') attendanceBackfill(); } catch(e){}
 }
 
 if ($('#lk-go')) $('#lk-go').addEventListener('click', lkTry);
@@ -20142,7 +20144,15 @@ try { window.__presenceAway = presenceAway; } catch(e){}
    The row the reports page opens is (user_id, employee_id, created_at, last_seen_at, device). Two writes here: the
    row for today is kept current, and if there is none it is created. A refusal is recorded, never swallowed — an
    empty attendance table with no error anywhere is how this went unnoticed. */
-let __attErr = '', __attAt = 0;
+let __attErr = '', __attAt = 0, __attBackfillDone = false;
+/* ===== WHO THIS SESSION BELONGS TO =====
+   `attendance.employee_id` was NULL on every recent row, so any report that groups hours by employee read zero. The
+   id it needs is the EMPLOYEE id (p-mj-mnl, p-mj-wld) — the same id `profiles.employee_id` points at, not the
+   profile id and not the auth uid. It is written on the insert AND on the update, so a row created without it is
+   repaired by the next beat instead of staying anonymous for ever. */
+function myEmployeeId(){
+  try { const pid = myPersonId(); return pid ? String(pid) : ''; } catch(e){ return ''; }
+}
 async function attendanceBeat(uid){
   try {
     if (!uid) return false;
@@ -20150,31 +20160,82 @@ async function attendanceBeat(uid){
     __attAt = Date.now();
     const now = new Date().toISOString();
     const since = new Date(Date.now() - 20 * 3600 * 1000).toISOString();   /* today's session, not last month's */
-    let matched = false, err = '';
+    const eid = myEmployeeId();
+    let err = '', row = null;
     try {
-      const up = await SB.from('attendance').update({ last_seen_at: now })
-        .eq('user_id', uid).gte('created_at', since).select('id');
-      if (up && !up.error && up.data && up.data.length) matched = true;
-      else if (up && up.error) err = up.error.message || '';
+      const r = await SB.from('attendance').select('id,created_at,last_seen_at,closed_at,employee_id')
+        .eq('user_id', uid).gte('created_at', since).order('created_at', { ascending: false }).limit(1);
+      if (r && r.error) err = r.error.message || '';
+      else if (r && r.data && r.data.length) row = r.data[0];
     } catch(e){ err = (e && e.message) || ''; }
-    if (!matched){
-      let eid = null;
-      try { eid = myPersonId() || null; } catch(e){}
+    if (row && row.id){
+      const patch = { last_seen_at: now };
+      if (eid && String(row.employee_id || '') !== eid) patch.employee_id = eid;
+      /* a session closed minutes ago is the same session: he put the phone down, he did not go home */
+      try {
+        if (row.closed_at && (Date.now() - (Date.parse(row.closed_at) || 0)) < 2 * 3600 * 1000){
+          patch.closed_at = null; patch.end_reason = null;
+        }
+      } catch(e){}
+      try {
+        const up = await SB.from('attendance').update(patch).eq('id', row.id);
+        if (up && up.error) err = up.error.message || err;
+      } catch(e){ err = (e && e.message) || err; }
+    } else {
       try {
         const ins = await SB.from('attendance').insert({
-          user_id: uid, employee_id: eid, created_at: now, last_seen_at: now,
+          user_id: uid, employee_id: eid || null, created_at: now, last_seen_at: now,
           device: (navigator.userAgent || '').slice(0, 120)
-        });
-        if (ins && ins.error) err = ins.error.message || err;
-        else err = '';
+        }).select('id');
+        if (ins && ins.error) err = ins.error.message || '';
+        /* the employee id may not be resolvable yet on the very first second of a session: patch it as soon as
+           the profile list is in, on the row this call just created */
+        else if (!eid && ins && ins.data && ins.data[0] && ins.data[0].id){
+          const rid = ins.data[0].id;
+          let tries = 0;
+          const fix = function(){
+            const got = myEmployeeId();
+            if (got){ try { SB.from('attendance').update({ employee_id: got }).eq('id', rid).then(function(){}, function(){}); } catch(e){} return; }
+            if (++tries < 12) setTimeout(fix, 500);
+          };
+          setTimeout(fix, 500);
+        }
       } catch(e){ err = (e && e.message) || err; }
     }
     __attErr = err;
-    try { window.__attendanceBeat = { at: now, err: err, matched: matched }; } catch(e){}
+    try { window.__attendanceBeat = { at: now, err: err, employee: eid || '(none)', row: (row && row.id) || 'new' }; } catch(e){}
     return !err;
   } catch(e){ __attErr = (e && e.message) || ''; return false; }
 }
-try { window.__attendanceNow = attendanceBeat; } catch(e){}
+/* ===== THE ROWS THAT ARE ALREADY ANONYMOUS =====
+   A backfill for what is already written: rows with a null employee_id get it from `profiles.employee_id` by
+   matching user_id → profile id. Owner only (it writes other people's rows), once per session, and it reports what
+   it actually changed rather than claiming the table is clean. */
+async function attendanceBackfill(){
+  try {
+    if (__attBackfillDone) return null;
+    __attBackfillDone = true;
+    if (!isOwnerAccount()) return null;
+    const r = await SB.from('attendance').select('id,user_id,employee_id').is('employee_id', null).limit(500);
+    if (!r || r.error){ try { window.__attBackfill = { err: (r && r.error && (r.error.message || '')) || 'read failed' }; } catch(e){} return null; }
+    const map = {};
+    (PROFILES || []).forEach(function(p){ if (p && p.id && p.personId) map[String(p.id)] = String(p.personId); });
+    let fixed = 0, missed = 0;
+    const rows = r.data || [];
+    for (let i = 0; i < rows.length; i++){
+      const eid = map[String(rows[i].user_id || '')];
+      if (!eid){ missed++; continue; }
+      try {
+        const up = await SB.from('attendance').update({ employee_id: eid }).eq('id', rows[i].id);
+        if (up && !up.error) fixed++; else missed++;
+      } catch(e){ missed++; }
+    }
+    try { window.__attBackfill = { rows: rows.length, fixed: fixed, missed: missed }; } catch(e){}
+    return window.__attBackfill;
+  } catch(e){ try { window.__attBackfill = { err: (e && e.message) || '' }; } catch(e2){} return null; }
+}
+try { window.__attendanceBackfill = attendanceBackfill; } catch(e){}
+
 
 async function presencePull(){
   try {
