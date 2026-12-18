@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1030-v6cast269';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1100-v6cast270';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11087,8 +11087,44 @@ function threadVisibleToMe(p){
     return (p.chat || []).some(function(m){ return m && String(m.senderId || '') === uid; });
   } catch(e){ return false; }
 }
+/* ===== WHO HE MAY TALK TO IS A PERMISSION, AND IT IS SEPARATE FROM WHO HE MAY SEE =====
+   The office shows every character, because walking past a colleague is not talking to them. The chat list is a
+   different question, and it is answered by the account's own caps:
+
+     caps.chat_teams  ['sales']          which departments appear in the chat  (empty = every department)
+     caps.chat_kinds  ['human']          human / ai                          (empty = both)
+
+   A person with no caps at all keeps the old behaviour: everyone he already has a thread with. That matters
+   because most accounts have no caps row yet, and a permission change must never empty somebody's chat by
+   accident. The owner is not filtered. */
+function chatRule(){
+  try {
+    const me = ME(); if (!me) return null;
+    const c = me.caps && typeof me.caps === 'object' ? me.caps : null;
+    if (!c) return null;
+    const teams = Array.isArray(c.chat_teams) ? c.chat_teams.filter(Boolean).map(String) : null;
+    const kinds = Array.isArray(c.chat_kinds) ? c.chat_kinds.filter(Boolean).map(String) : null;
+    if (!teams && !kinds) return null;
+    return { teams: teams, kinds: kinds };
+  } catch(e){ return null; }
+}
+function mayChatWith(p){
+  if (!p) return false;
+  if (isOwnerAccount()) return true;
+  const rule = chatRule();
+  if (!rule) return threadVisibleToMe(p);
+  const dept = String(p._dept || p.deptId || p.department_id || '');
+  if (rule.teams && rule.teams.length && dept && rule.teams.indexOf(dept) < 0) return false;
+  if (rule.teams && rule.teams.length && !dept) return false;      /* a person with no department is not in a named team */
+  /* the row calls an AI employee «virtual», the permission calls it «ai». One name on the way in. */
+  const raw = String(p._kind || p.kind || '');
+  const kind = raw === 'virtual' ? 'ai' : raw;
+  if (rule.kinds && rule.kinds.length && kind && rule.kinds.indexOf(kind) < 0) return false;
+  if (rule.kinds && rule.kinds.length && !kind) return false;
+  return true;
+}
 function visiblePeople(){
-  return (DB.people || []).filter(function(p){ return p && threadVisibleToMe(p); });
+  return (DB.people || []).filter(function(p){ return p && threadVisibleToMe(p) && mayChatWith(p); });
 }
 /* ===== READ IS PER PERSON NOW =====
    public.message_reads(message_id, person_id, read_at), primary key (message_id, person_id). A message is unread
