@@ -196,15 +196,21 @@
     const rest = flat.filter(x => x.date > c.today);
 
     const who = card => { try { return acct(c, card.client_id); } catch (e) { return ''; } };
+    /* THE FILE COMES OFF THE ROW, NOT OFF THE SCREEN BEHIND IT. The download existed on the post screen only, so
+       «هات التصميم» meant: open the row, wait for the card, then press. Download is a read, it cannot send or
+       approve anything, so it can sit on the delivery row itself. Approve and send stay where they are — one
+       action, one place. */
+    const dl = x => '<button class="v5-dl" data-v5dl="' + esc(x.card.item_id) + '" data-lbl="تحميل" ' +
+      'aria-label="نزّل التصميم">⤓ تحميل</button>';
     const line = x => {
       const miss = (x.missing || []).length ? 'ناقص: ' + x.missing.join(' و ') : 'جاهز';
-      return row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + miss, 'post:' + x.card.item_id,
-        (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? x.missing.length + ' ناقص' : 'جاهز');
+      return '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + miss, 'post:' + x.card.item_id,
+        (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? x.missing.length + ' ناقص' : 'جاهز') + dl(x) + '</div>';
     };
     /* THE DAY NAME IS NOT A DATE. «باقي الأسبوع» listed rows as «السبت» and «الأحد» with no number, so he
        could not tell which week or which day, and a row three days out read the same as tomorrow's. */
-    const dayLine = x => row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name + ' ' + U.fmtDay(x.date), 'post:' + x.card.item_id,
-      (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? 'ناقص' : 'جاهز');
+    const dayLine = x => '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name + ' ' + U.fmtDay(x.date), 'post:' + x.card.item_id,
+      (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? 'ناقص' : 'جاهز') + dl(x) + '</div>';
 
     let out = '';
     if (!flat.length) {
@@ -233,8 +239,8 @@
     if (latePast.length) {
       out += '<div class="v5-sec">فات ميعاده<span class="ln"></span><span class="n">' + latePast.length + '</span></div>';
       out += '<div class="v5-rows">' + latePast.map(x =>
-        row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name, 'post:' + x.card.item_id, 'bad',
-          'ناقص من ' + x.name)).join('') + '</div>';
+        '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name, 'post:' + x.card.item_id, 'bad',
+          'ناقص من ' + x.name) + dl(x) + '</div>').join('') + '</div>';
     }
     if (rest.length) {
       out += '<div class="v5-sec">باقي الأسبوع<span class="ln"></span><span class="n">' + rest.length + '</span></div>';
@@ -525,6 +531,10 @@
     } catch (e) { return null; }
   }
 
+  function reportState(f) {
+    return f ? { l: 'بيشتغل', c: 'ok' } : { l: 'محتاج بيانات', c: 'grey' };
+  }
+
   function scrReports(c, h) {
     let out = '';
     h.departments.forEach(d => {
@@ -537,7 +547,9 @@
       }
       /* the counter says what it counts: a bare «3/5» at the far edge of a header is three fifths of
          nothing to the person reading it */
-      const readyN = reps.filter(r => r.state === 'ready').length;
+      /* the header counts by the same rule the rows print: a report counts as working only if it has a
+         figure to print. Two counters for one idea is the defect, not the fix. */
+      const readyN = reps.filter(r => !!reportFigure(r.id, c, h)).length;
       out += '<div class="v5-sec">' + esc(d.name) + '<span class="ln"></span><span class="n">' +
         readyN + ' من ' + reps.length + ' جاهز</span></div>';
       out += '<div class="v5-rows">' + reps.map(r => {
@@ -549,10 +561,14 @@
         const sub = f ? (f.n + ' · ' + f.p) : ('محتاج: ' + r.sub.replace(/^محتاج\s*/, ''));
         return '<button class="v5-row" data-go="report:' + esc(r.id) + '"><span class="main">' +
           '<span class="t">' + esc(r.name) + '</span><span class="s">' + esc(sub) + '</span>' +
-          pill(r.st) + '</span></button>';
+          pill(reportState(f)) + '</span></button>';
       }).join('') + '</div>';
     });
-    out += '<div class="v5-note">«بيشتغل» يعني أرقامه بتتحسب من صفوف موجودة النهاردة. «محتاج بيانات» يعني العمود مش موجود.</div>';
+    /* ONE BADGE PER ROW, AND IT SAYS THE SAME THING THE LINE BESIDE IT SAYS. «تقرير العملاء المحتملين» carried a
+       green «بيشتغل» next to «محتاج: الليدز اللي دخلت» — the row contradicted itself, so neither word could be
+       trusted. The badge is now a function of the figure: a figure means working, no figure means it needs data,
+       and there is no third word for a state that is really one of these two. */
+    out += '<div class="v5-note">«بيشتغل» يعني الصف بيطبع رقم من صفوف موجودة. «محتاج بيانات» يعني مفيش مصدر لسه، والصف بيقول إيه الناقص.</div>';
     return out;
   }
 
