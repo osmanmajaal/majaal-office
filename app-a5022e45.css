@@ -398,7 +398,14 @@ body.sheet-open #sheet-back{display:block}
   .modal{align-items:center}
   .mcard{border-radius:18px}
 }
-#convo{position:fixed;inset:0;z-index:34;background:var(--bg);display:none;flex-direction:column}
+/* ===== THE CHAT IS ONE COLUMN AND NOTHING FLOATS OVER IT =====
+   On his phone the header sat under the status bar, the quick-action strip and the assistant button lay on top of
+   the composer, and the warning line crossed the strip — four things stacked into the last 80 px. The layer now
+   takes the DYNAMIC viewport height, the header keeps a floor under the notch, the thread may shrink (a flex child
+   without min-height:0 pushes its siblings out of the column), and the floating assistant button gets out of the
+   way while a conversation is open. */
+#convo{position:fixed;inset:0;height:100vh;height:100dvh;z-index:34;background:var(--bg);display:none;flex-direction:column}
+body.convo-open #assist-btn{display:none}
 #convo.open{display:flex}
 .ld-wa{display:flex;align-items:center;justify-content:center;margin:0 0 6px;padding:11px;border-radius:12px;background:#1f6f4a;color:#eafaf1;font-weight:700;font-size:14px;text-decoration:none}
 .ld-wa.off{background:transparent;border:1px dashed var(--line);color:var(--tx);opacity:.62;font-weight:400;font-size:12px}
@@ -645,7 +652,7 @@ body.sheet-open #sheet-back{display:block}
 .ld-acts .cp:active{background:rgba(230,182,76,.22)}
 .ld-page{flex:1 1 auto;min-width:0;font-size:11.5px;color:#9fb0c6;text-decoration:none;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#cv-newmsg{position:absolute;left:50%;transform:translateX(-50%);bottom:104px;z-index:5;background:var(--gold);color:#20160a;border:0;border-radius:999px;padding:7px 14px;font:inherit;font-size:12px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+#cv-newmsg{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(118px + env(safe-area-inset-bottom,0px));z-index:5;background:var(--gold);color:#20160a;border:0;border-radius:999px;padding:7px 14px;font:inherit;font-size:12px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.35)}
 #cv-status{padding:0 12px 6px;font-size:11.5px;opacity:.62;min-height:14px}
 #cv-status.on{opacity:.82}
 #cv-thread .cv-typing{opacity:.86}
@@ -859,12 +866,12 @@ body.sheet-open #sheet-back{display:block}
 #cv-thread .cv-typing .dots i:nth-child(2){animation-delay:.18s}
 #cv-thread .cv-typing .dots i:nth-child(3){animation-delay:.36s}
 @keyframes cvdot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:.9;transform:translateY(-2px)}}
-#cv-top{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 10px;border-bottom:1px solid var(--line)}
+#cv-top{display:flex;align-items:center;gap:10px;padding:max(14px, calc(env(safe-area-inset-top,0px) + 10px)) 14px 10px;border-bottom:1px solid var(--line)}
 #cv-top .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#0b1f3a;background:linear-gradient(150deg,#e6b64c,#c9932c)}
 #cv-top .who b{font-size:15px;display:block}
 #cv-top .who small{display:block;color:var(--mut);font-size:11px;font-weight:600}
 #cv-top .sp{flex:1}
-#cv-thread{flex:1;overflow-y:auto;padding:12px 12px 6px;display:flex;flex-direction:column;gap:8px}
+#cv-thread{flex:1;min-height:0;overflow-y:auto;padding:12px 12px 6px;display:flex;flex-direction:column;gap:8px}
 #cv-board{max-height:36vh;overflow-y:auto;padding:10px 12px 6px;border-top:1px solid var(--line);background:var(--panel2)}
 #cv-board .bd-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 #cv-board .bd-h b{font-size:12px}
@@ -1184,3 +1191,23 @@ body.pv-on .topbar, body.pv-on #top { top: 44px; }
 .as-done{width:100%;min-height:46px;margin-top:2px;border-radius:14px;border:1px solid rgba(230,182,76,.5);
   background:rgba(230,182,76,.12);color:#e6b64c;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer}
 .as-empty{color:#93a8c2;font-size:12.5px;padding:14px 4px 4px}
+
+/* ===== THE TWO CHAT IDENTITIES =====
+   Human ↔ human: a messenger. Bubbles, sides, dates, the familiar thin composer.
+   Human ↔ AI: an assistant. No bubble on the reply, the answer sits open on the page with the employee's name
+   above it, a wider reading column, and a composer with room for a paragraph. The class is set from the peer's kind
+   in convoRender, so a thread can never show the wrong one. */
+#convo.mode-ai{background:#0a1626}
+#convo.mode-ai #cv-thread{padding:16px 16px 10px;gap:16px}
+#convo.mode-ai .cv-msg{border-radius:0;background:none;border:0;box-shadow:none;padding:0;max-width:100%;
+  font-size:14px;line-height:1.8;color:#e7eef8;align-self:stretch;text-align:start}
+#convo.mode-ai .cv-msg .who{display:block;font-size:12px;font-weight:800;color:#e6b64c;margin-bottom:5px;opacity:.95}
+#convo.mode-ai .cv-msg.me{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);
+  border-radius:14px;padding:10px 12px;align-self:flex-end;max-width:92%;color:#dfe9f6}
+#convo.mode-ai .cv-msg.me .who{display:none}
+#convo.mode-ai .cv-msg.them{background:none;border:0;padding:0 2px}
+#convo.mode-ai #cv-composer{padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 12px);gap:8px;
+  background:#0c1a2c;border-top:1px solid rgba(255,255,255,.07)}
+#convo.mode-ai #cv-in{min-height:52px;max-height:150px;border-radius:16px;padding:14px 14px;font-size:14px;line-height:1.6}
+#convo.mode-ai #cv-top{background:#0b1626}
+#convo.mode-ai #cv-top .av{border-radius:12px}

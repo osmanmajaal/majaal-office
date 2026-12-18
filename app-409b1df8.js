@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast350';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast351';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -16498,6 +16498,19 @@ function convoRender(){
   const nm = $('#cv-name'), rl = $('#cv-role'), av = $('#cv-av');
   const cp = $('#cv-composer');
   const p = convoPeer();
+  /* ===== TWO ROOMS, TWO FEELINGS =====
+     A conversation with a colleague should feel like WhatsApp; a conversation with an AI employee should feel like a
+     chat assistant — open answers on the page, a wide composer, no bubble on every reply. One class on the layer is
+     what the stylesheet reads, so the difference is one decision, not two copies of the screen. */
+  try {
+    const cvEl = $('#convo');
+    if (cvEl){
+      let ai = false;
+      try { ai = !!(p && isAiPerson(p)); } catch(e){ ai = false; }
+      cvEl.classList.toggle('mode-ai', ai);
+      cvEl.classList.toggle('mode-human', !ai);
+    }
+  } catch(e){}
   /* a project that is not this person's task any more is not a place to stand */
   if (cvProj && cvProj !== '__general' && !(DB.tasks || []).some(t => t && t.id === cvProj && t.person === (p && p.id))) cvProj = '';
   const pr = $('#cv-proj');
@@ -16619,6 +16632,7 @@ function restoreVideos(th, vids){
   } catch(e){}
 }
 function openConvo(personId){
+  try { document.body.classList.add('convo-open'); } catch(e){}
   /* the door is locked here too, not only in the list: a call from the sheet, a card or the office all pass through
      this one function, and a refused conversation must say so rather than open an empty thread */
   /* silently: the list never offers them, so this can only be a stale call — and a toast about a row he cannot see
@@ -16655,7 +16669,7 @@ function openConvo(personId){
   if (!DB.depts || !DB.depts.length) loadShell().then(() => convoRender());
   paintPortraits();
 }
-function closeConvo(){ cvPerson = null; layerClose($('#convo'), 'convo'); setNav('office'); saveScreenState(); }
+function closeConvo(){ try { document.body.classList.remove('convo-open'); } catch(e){} cvPerson = null; layerClose($('#convo'), 'convo'); setNav('office'); saveScreenState(); }
 /* the single source of truth for whether someone is working: DB.tasks and nothing else */
 function workState(id){
   const t = (DB.tasks || []).filter(x => x.person === id);
