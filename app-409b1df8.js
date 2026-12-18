@@ -507,7 +507,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast366';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast367';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -13236,6 +13236,18 @@ function senderNameOf(m, p){
       if (pr && pr.name) return pr.name;
       return '';
     }
+    /* ===== A ROW IN THIS CONVERSATION WAS WRITTEN BY THE PERSON IT IS WITH =====
+       Every message row carries `person_id` = the other party (`insertMessage` writes it and `convoList` reads
+       exactly those rows), so a row that is NOT mine, sitting in this person's own conversation, was written by
+       them. That is the row's own shape, not a guess at a name — and it is the case the empty `sender_person_id`
+       below used to send straight to «مرسل غير معروف».
+       The fallback this replaced was a different thing and stayed wrong: it put the THREAD OWNER's name on rows
+       that carried a `sender_id` from a shared service account, which is how every bubble came to wear the other
+       person's name. This one only fires for a row that says it is not mine. */
+    try {
+      const mineRow = (typeof convoIsMine === 'function') ? convoIsMine(m) : (m && m.who === 'me');
+      if (!mineRow && p && p.name) return String(p.name);
+    } catch(e){}
     if (m && (m.senderPersonId === '' || m.senderPersonId === null) && m.hasOwnProperty && m.hasOwnProperty('senderPersonId')) return '';
     const nm = String((m && m.authorName) || '').trim();
     if (nm) return nm;
@@ -13350,7 +13362,11 @@ function convoThreadHTML(p){
     const needsWork = !!(m && m.data && (m.data.needs_work === true || m.data.needs_work === 'true'));
     const _read = mine ? readCountOf(m) : 0;
     h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + (_read > 0 ? ' is-read' : '') + '" data-msg="' + esc(m.id) + '">' +
-      (mine ? '' : '<span class="who">' + esc(nm || 'مرسل غير معروف') + '</span>') +
+      /* ===== «مرسل غير معروف» IS NOT A NAME =====
+         An office of twenty-five named people does not have a sender called «unknown». When nothing can name the
+         row the line is simply not drawn — no placeholder, no invented name — and the bubble still shows what it
+         says, when, and the work card under it. */
+      (mine ? '' : (nm ? '<span class="who">' + esc(nm) + '</span>' : '')) +
       (needsWork ? '<div class="cv-nw">محتاج مراجعة — الرد مش نهائي</div>' : '') +
       (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner + uploadHTML(m) + work +
       rxHTML(m) +
