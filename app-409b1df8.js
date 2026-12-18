@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-2245-v6cast248';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-2315-v6cast249';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6047,7 +6047,23 @@ function invQuote(){
   const codes = Object.keys(d.items).filter(function(k){ return Number(d.items[k]) > 0; });
   if (!codes.length) return { ok:false, error:'اختار خدمة واحدة على الأقل' };
   if (!window.MAJAAL_PRICING || !window.MAJAAL_PRICING.priceQuote) return { ok:false, error:'محرك التسعير مش محمّل' };
-  return window.MAJAAL_PRICING.priceQuote({ items: codes.map(function(k){ return { code:k, qty:Number(d.items[k]) }; }), usePackage: !!d.usePackage });
+  /* ===== A PRICE IS REFUSED, NOT UNDERSTATED =====
+     The engine needs four things to price a job: the services, whether the full-social package applies, the ad
+     budget, and whether the reels are shot by us (and with our gear). This call sent only the first two, so a job
+     with a 13,000 ad budget priced at 25,000 instead of 40,600 — with no error, on an invoice. The missing inputs
+     are not on this screen at all, so it does not guess them: it refuses, says which two are missing, and points
+     at the pricing screen that has them. */
+  const missing = [];
+  if (d.adBudgetNet == null) missing.push('ميزانية الإعلان');
+  if (d.reelsShotByMajaal == null) missing.push('مين بيصوّر الريلز');
+  if (missing.length) return { ok:false, error:'التسعير ناقص: ' + missing.join(' · ') + ' — الحساب الكامل في تاب «التسعير»' };
+  return window.MJAAL_PRICING.priceQuote({
+    items: codes.map(function(k){ return { code:k, qty:Number(d.items[k]) }; }),
+    usePackage: !!d.usePackage,
+    adBudgetNet: Number(d.adBudgetNet) || 0,
+    reelsShotByMajaal: !!d.reelsShotByMajaal,
+    reelsGear: !!d.reelsGear
+  });
 }
 function viewInvoiceNew(){
   const d = invDraft();
@@ -6079,6 +6095,7 @@ function viewInvoiceNew(){
     '<input id="inv-tax" data-act="inv-tax" inputmode="decimal" value="' + invNum(d.tax == null ? 14 : d.tax) + '" style="width:70px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:9px;padding:7px;color:inherit;font:inherit;direction:ltr"></div></div>';
   h += '<div id="inv-quote-box">' + invQuoteHTML() + '</div>';
   if (INV.msg) h += '<div class="empty" style="padding:8px 2px"><b>حصل خطأ</b>' + esc(INV.msg) + '</div>';
+  h += '<button class="btn" data-act="inv-open-pricing" style="width:100%;margin-top:8px">افتح تاب التسعير (الحساب الكامل)</button>';
   return h;
 }
 function invQuoteHTML(){
@@ -17331,6 +17348,7 @@ document.addEventListener('change', function(e){
   const act = b.getAttribute('data-act');
   if (act === 'inv-client'){ invDraft().client = String(b.value || ''); renderDrawer(); return; }
   if (act === 'inv-pkg'){ invDraft().usePackage = !!b.checked; renderDrawer(); return; }
+  if (act === 'inv-open-pricing'){ try { closeDrawer(); setNav(null); openPricing(); } catch(e){} return; }
   if (act === 'inv-tax'){ const v = Number(String(b.value || '').replace(/[^\d.]/g, '')); invDraft().tax = (isFinite(v) && v >= 0 && v <= 100) ? v : 14; const box = document.getElementById('inv-quote-box'); if (box) box.innerHTML = invQuoteHTML(); return; }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape'){ if (!closeTopLayer()){ closeSheet(); closeDrawer(); } } });
