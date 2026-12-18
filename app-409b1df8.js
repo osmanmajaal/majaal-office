@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0830-v6cast311';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1000-v6cast314';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -15543,7 +15543,18 @@ function openConvo(personId){
      this one function, and a refused conversation must say so rather than open an empty thread */
   /* silently: the list never offers them, so this can only be a stale call — and a toast about a row he cannot see
      is noise about something that is not on his screen */
-  try { const who = P(personId); if (who && !mayChatWith(who)) return; } catch(e){}
+  /* ===== A ROW HE CAN SEE MUST OPEN =====
+     This returned silently when the rule said no — and the row was still drawn as a button, so the tap did nothing at
+     all and the screen looked dead. The list is the authority on what he can see: if the person is on it, tapping
+     opens the thread. Only a person who is not on his list is refused, and then he is told why. */
+  try {
+    const who = P(personId);
+    if (who && !mayChatWith(who)){
+      let onList = false;
+      try { onList = (visiblePeople() || []).some(function(x){ return x && x.id === who.id; }); } catch(e){}
+      if (!onList){ toast('مش مسموح تفتح المحادثة دي من الحساب ده'); return; }
+    }
+  } catch(e){}
   cvPerson = personId || null;
   try { const cv = $('#convo'); if (cv){ cv.setAttribute('data-act', 'convo'); cv.setAttribute('data-pid', String(personId || '')); } } catch(e){}
   cvProj = ''; cvNewProj = false;
@@ -17672,7 +17683,12 @@ $$('#bottomnav .nav').forEach(b => {
     /* «محادثة» USED TO OPEN AN EMPTY CHAT SCREEN and leave the list behind a ☰ he never found. The button says
        conversations, so it shows the conversations: the thread list at the level that names the people. */
     if (n === 'convo'){
+      /* «الرسائل» opens the conversations screen — the one with the counters, the notification line and the rows.
+         It used to open the legacy drawer, which drew a single empty chat over the floor: the tap looked dead. */
       setNav('convo');
+      if (window.__V5 && typeof window.__V5.go === 'function'){
+        try { window.__V5.go('chats'); return; } catch(e){}
+      }
       openConvo();
       try { if (!cvWS) cvWS = homeWS(); listOpen(cvWS ? 2 : 1); } catch(e){ try { listOpen(); } catch(e2){} }
     }

@@ -66,7 +66,8 @@
   var S = {
     at: 0, loading: false, err: '', warn: '', tab: 'over', busy: false, msg: '',
     pnl: [], cm: [], aging: [], due: [], clients: [], exp: [], con: [], emp: [],
-    items: [], em: [], emk: [], inst: [], wal: [], cash: [], tax: [], pays: [], open: '', cform: ''
+    items: [], em: [], emk: [], inst: [], wal: [], cash: [], tax: [], pays: [], open: '', cform: '',
+    ledger: []
   };
 
   var TIMEOUT_MS = 6000;
@@ -105,7 +106,9 @@
       ['المحافظ', c.from('v_client_wallet').select('*')],
       ['الدفتر', c.from('v_cashbook').select('*').order('on_date', { ascending: false }).limit(120)],
       ['الضريبة', c.from('v_tax_liability').select('*')],
-      ['التحصيلات', c.from('payments').select('id,invoice_id,amount,method,paid_on,created_at').order('paid_on', { ascending: false }).limit(200)]
+      ['التحصيلات', c.from('payments').select('id,invoice_id,amount,method,paid_on,created_at').order('paid_on', { ascending: false }).limit(200)],
+      /* the ledger is where «المصروف» actually writes, so the client page reads it as well as `expenses` */
+      ['الحركات', c.from('ledger_entries').select('*').limit(300)]
     ];
 
     return Promise.all(specs.map(function (sp) {
@@ -137,6 +140,7 @@
       S.cash    = get(13, []);
       S.tax     = get(14, []);
       S.pays    = get(15, []);
+      S.ledger  = get(16, []);
       S.warn = bad.length ? bad.join(' · ') : '';
       S.at = Date.now(); S.loading = false;
       return true;
@@ -893,7 +897,29 @@
   }
   function conRow(id) { return S.con.filter(function (c) { return c.client_id === id; })[0] || null; }
   function clientInvoices(id) { return S.aging.filter(function (r) { return r.client_id === id; }); }
-  function clientExpenses(id) { return S.exp.filter(function (r) { return r.client_id === id; }); }
+  /* ===== AN EXPENSE IS AN EXPENSE WHEREVER IT LANDED =====
+     «المصروف» writes a `ledger_entries` row (direction=out) and «المصروفات» read only the `expenses` table, so the
+     money left the account and the client page said there were no expenses — and «صافي الإدارة» never moved. Both
+     are read here, in one list, with the ledger rows shaped like the expense rows so nothing downstream changes.
+     A row that exists in both (an expense written to the two tables) is counted once, by amount + day + client. */
+  function ledgerAsExpenses(id) {
+    var led = (S.ledger || []).filter(function (r) {
+      return String(r.direction || '') === 'out' && (!id || String(r.client_id || '') === String(id));
+    });
+    return led.map(function (r) {
+      return { id: 'led-' + r.id, client_id: r.client_id, title: r.note || r.description || '',
+               category: r.category || 'other', spent_on: r.entry_date || r.created_at || r.at,
+               amount: Math.abs(Number(r.amount || 0)), _from: 'ledger' };
+    });
+  }
+  function clientExpenses(id) {
+    var a = S.exp.filter(function (r) { return r.client_id === id; });
+    var b = ledgerAsExpenses(id);
+    var seen = {};
+    a.forEach(function (r) { seen[String(r.amount) + '|' + String(r.spent_on).slice(0, 10)] = 1; });
+    b = b.filter(function (r) { return !seen[String(r.amount) + '|' + String(r.spent_on).slice(0, 10)]; });
+    return a.concat(b).sort(function (x, y) { return String(y.spent_on || '').localeCompare(String(x.spent_on || '')); });
+  }
   function clientCash(id) { return S.cash.filter(function (r) { return r.client_id === id; }); }
 
   function clientPage(id) {
@@ -919,7 +945,9 @@
     var effSales = mrow ? Number(mrow.effective_sales_pct || 0)
                         : (con ? Number(con.sales_pct || 0) : 0);
     var isRenewal = mrow ? !!mrow.is_renewal : false;
-    var netFee = Number(con ? con.monthly_fee : 0) - comm;
+    /* what went out on this client comes off the management net, or the number is not a net at all */
+    var spent = exp.reduce(function (n, r) { return n + Math.abs(Number(r.amount || 0)); }, 0);
+    var netFee = Number(con ? con.monthly_fee : 0) - comm - spent;
 
     var h = '<button data-mm="back-client" style="display:flex;align-items:center;gap:6px;background:none;border:0;color:#93a8c2;font:inherit;font-size:12.5px;padding:4px 2px 10px;cursor:pointer">‹ الحسابات</button>';
     /* رسالة الخطأ لازم تبان هنا كمان — كانت بتتعرض في التابات بس،
@@ -1027,7 +1055,7 @@
       var dead = !!r.voided_at;
       var canVoid = !dead && Number(r.paid_amount || 0) === 0;
       return '<div class="card" style="margin:0 0 6px' + (dead ? ';opacity:.6' : '') + '"><div style="display:flex;align-items:center;gap:8px">' +
-        '<div style="flex:1;min-width:0"><b style="font-size:12.5px' + (dead ? ';text-decoration:line-through' : '') + '">' + esc(r.number || 'فاتورة') + '</b>' +
+        '<div data-mm="inv-open" data-id="' + esc(r.id) + '" style="flex:1;min-width:0;cursor:pointer"><b style="font-size:12.5px' + (dead ? ';text-decoration:line-through' : '') + '">' + esc(r.number || 'فاتورة') + '</b>' +
         '<div style="font-size:11px;color:#93a8c2">' + esc(day(r.issue_date)) +
         (dead ? ' · <span style="color:#e2564a">ملغية</span>' :
           (r.bucket && r.bucket !== 'closed' && r.bucket !== 'due' && r.bucket !== 'no_due' ? ' · متأخر ' + num(r.days_late) + ' يوم' : '')) + '</div></div>' +
@@ -1038,6 +1066,23 @@
           ? '<button data-mm="del-inv" data-id="' + esc(r.id) + '" style="border:0;background:none;color:#93a8c2;font:inherit;font-size:11px;cursor:pointer">حذف</button>' : '') +
         '</div></div>';
     }).join('');
+
+    /* ===== AN INVOICE IS A THING YOU CAN OPEN =====
+       The row was a label: «إلغاء» beside it was a status badge, not a button, and tapping the row did nothing.
+       Tapping a row now opens it, and the actions live inside it where they belong. */
+    if (S.openInv && inv.some(function (x) { return String(x.id) === String(S.openInv); })) {
+      var iv = inv.filter(function (x) { return String(x.id) === String(S.openInv); })[0];
+      var deadNow = String(iv.status || '') === 'cancelled' || String(iv.status || '') === 'void';
+      h += '<div class="card" style="margin:0 0 10px;border-color:rgba(230,182,76,.45)">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
+        '<b style="font-size:13px">' + esc(iv.number || 'فاتورة') + '</b>' +
+        '<button data-mm="inv-open" data-id="" style="border:0;background:none;color:#93a8c2;font:inherit;font-size:12px;cursor:pointer">إغلاق ✕</button></div>' +
+        row2('الإجمالي', egp(iv.total)) + row2('مدفوع', egp(iv.paid_amount)) + row2('متبقي', egp(iv.rest)) +
+        row2('الحالة', deadNow ? 'ملغية' : (String(iv.status || '—'))) +
+        row2('تاريخ الإصدار', day(iv.issue_date)) +
+        (deadNow ? '' : '<button data-mm="void-inv" data-id="' + esc(iv.id) + '" style="width:100%;min-height:42px;margin-top:10px;border-radius:12px;border:1px solid rgba(226,86,74,.5);background:rgba(226,86,74,.12);color:#e2564a;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer">إلغاء الفاتورة</button>') +
+        '</div>';
+    }
 
     /* المصروفات */
     h += secRow('المصروفات', exp.length ? exp.length + '' : '');
@@ -1150,17 +1195,25 @@
     });
   }
 
+  /* one labelled figure in the invoice details */
+  function row2(label, value) {
+    return '<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:12px;border-bottom:1px solid rgba(255,255,255,.05)">' +
+      '<span style="color:#93a8c2">' + esc(label) + '</span><b>' + esc(String(value == null ? '—' : value)) + '</b></div>';
+  }
   function voidInvoice(id) {
     if (S.busy || !id) return;
-    var why = '';
-    try { why = window.prompt('سبب الإلغاء (اختياري)') || ''; } catch (e) {}
-    S.busy = true; S.msg = '';
-    db().rpc('mj_void_invoice', { p_invoice: id, p_reason: why || null }).then(function (r) {
-      S.busy = false;
-      if (r && r.error) { S.msg = 'مش قادر: ' + (r.error.message || ''); paint(); return; }
-      if (window.toast) { try { toast('الفاتورة اتلغت'); } catch (e) {} }
-      load(true).then(paint);
-    }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+    /* `window.prompt` is suppressed in an installed app exactly like `confirm`: the reason can never be typed, and
+       the call still went through with an empty one. The sheet asks, and says what cancelling does. */
+    return askConfirm('إلغاء الفاتورة؟ الحالة بتبقى «ملغية» والأرقام بتتحدث.', 'الغِ الفاتورة').then(function (ok) {
+      if (!ok) return;
+      S.busy = true; S.msg = '';
+      db().rpc('mj_void_invoice', { p_invoice: id, p_reason: null }).then(function (r) {
+        S.busy = false;
+        if (r && r.error) { S.msg = 'مش قادر ألغي الفاتورة: ' + (r.error.message || ''); paint(); return; }
+        if (window.toast) { try { toast('الفاتورة اتلغت'); } catch (e) {} }
+        load(true).then(paint);
+      }, function (e) { S.busy = false; S.msg = 'مش قادر ألغي الفاتورة: ' + ((e && e.message) || ''); paint(); });
+    });
   }
 
   function saveClientInvoice(id, root) {
@@ -1416,6 +1469,7 @@
     if (a === 'back-client') { S.open = ''; S.cform = ''; S.msg = ''; paint(); return; }
     if (a === 'cform') { S.cform = (S.cform === id) ? '' : id; S.msg = ''; paint(); return; }
     if (a === 'void-inv') { voidInvoice(id); return; }
+    if (a === 'inv-open') { S.openInv = id ? (String(S.openInv || '') === String(id) ? '' : id) : ''; paint(); return; }
     if (a === 'del-inv') { delInvoice(id); return; }
     if (a === 'del-pay') { delPayment(id); return; }
     if (a === 'del-led') { delLedger(id); return; }
