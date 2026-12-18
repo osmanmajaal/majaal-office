@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1200-v6cast318';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1330-v6cast321';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -9370,6 +9370,7 @@ try {
 } catch(e){}
 
 function afterLogin(){
+  try { capsChrome(); capsLanding(); } catch(e){}
   try { liveStart(); } catch(e){}
   try { assistMount(); } catch(e){}
   try { buildSelfCheck(); } catch(e){}
@@ -12329,8 +12330,31 @@ async function loadLeads(){
       if (payload && Array.isArray(payload.notifs)) LEAD_NOTIFS = payload.notifs;
     } catch(e){}
     try { window.__leadsShape = { keys: Object.keys(payload || {}), rows: rows.length, total: (payload && payload.total_count) }; } catch(e){}
+    /* ===== WHAT THE SCREEN KNEW WHEN IT ASKED =====
+       «الشاشة فاضية والداتابيز فيها ٤١٩٦» cannot be settled by looking at either one alone: the answer is the
+       account, the arguments and the reply, together, at the moment of the call. This keeps exactly that, so a
+       real session can be read instead of guessed at. It draws nothing and changes nothing. */
+    try {
+      window.__leadsDiag = {
+        at: new Date().toISOString(),
+        me: CURRENT ? { id: CURRENT.id, role: CURRENT.role, personId: CURRENT.personId, caps: CURRENT.caps } : null,
+        capsOn: { leads_view: capOn('leads_view'), leads_all: capOn('leads_all') },
+        seeAll: (function(){ try { return leadsSeeAll(); } catch(e){ return 'ERR'; } })(),
+        args: leadsBootArgs(args),
+        reply: { keys: Object.keys(payload || {}), rows: rows.length, total: (payload && payload.total_count != null ? payload.total_count : null) },
+        state: { person: leadsState.person || '', q: leadsState.q || '', stage: leadsState.stage || '' }
+      };
+    } catch(e){}
     leadsState.rows = rows;
     leadsState.loaded = true;
+    setTimeout(function(){
+      try {
+        if (window.__leadsDiag){
+          window.__leadsDiag.drawn = document.querySelectorAll('#leads .ld2-c, #leads [data-lid]').length;
+          window.__leadsDiag.stateRows = leadsState.rows.length;
+        }
+      } catch(e){}
+    }, 400);
     leadsState.stale = false;
     leadsState.moreEnd = false;
     leadsState.moreFail = false;
@@ -12637,6 +12661,12 @@ function capOn(k){ try { return !!capsOf()[k]; } catch(e){ return false; } }
    rule really lives. Anything the account may not do is hidden rather than shown disabled — a dead tab on a
    phone is worse than a tab that is not there. */
 function capsChrome(){
+  /* ===== NOT KNOWING IS NOT A «NO» =====
+     `capsOf()` answers from `CURRENT`, and `CURRENT` is the signed-in profile row. Before that row arrives it falls
+     back to `roleDefaults('')`, which is the least an account can be — so every door on the phone was hidden by a
+     question that had not been asked yet, and it stayed hidden if the later pass never ran. Unknown caps now draw
+     nothing: the doors stay as they are until there is an answer to draw them from. */
+  if (!CURRENT) return {};
   const caps = capsOf();
   const hide = function(sel, on){ const el = document.querySelector(sel); if (el) el.style.display = on ? '' : 'none'; };
   const nav = '#bottomnav [data-nav="';
@@ -19444,12 +19474,27 @@ function applyPresence(){
         fadeBody(c, 0.001, function(){ try { c.group.visible = false; c.group.scale.setScalar(1); } catch(e){} });
       }
     });
-    /* anybody who walked in after the room was built gets a body now that presence knows about them */
-    try { if (typeof placeAll === 'function') { /* cheap: only builds what is missing */ } } catch(e){}
+    /* ===== ANYBODY WHO WALKED IN AFTER THE ROOM WAS BUILT GETS A BODY =====
+       This was an `if` with an empty body: the comment said «only builds what is missing» and nothing was ever
+       built. The room is drawn once, so everyone whose presence arrived later had no character object at all and
+       this loop — which only walks the objects that exist — never saw them. They were online in the table, and
+       invisible on the floor. The rebuild is the same one the roster already does, and it runs only when somebody
+       present has no body, at most once every five seconds, so a beat cannot put the room through it. */
+    try {
+      const missing = (DB.people || []).some(function(p){
+        return p && !charObjects[p.id] && presenceOfPerson(p) === true;
+      });
+      const nowMs = Date.now();
+      if (missing && nowMs - __placeMissAt > 5000){
+        __placeMissAt = nowMs;
+        if (typeof placeAll === 'function') placeAll();
+      }
+    } catch(e){}
   } catch(e){}
 }
 
 let __presenceBuilt = false;
+let __placeMissAt = 0;
 let __presenceTimers = 0;
 function presenceStart(){
   if (__presenceTimers) return;
@@ -19693,7 +19738,8 @@ window.__app = {
   get CURRENT(){ return CURRENT; }, get PROFILES(){ return PROFILES; },
   /* the assistant's own entry points, so the sheet can be opened and inspected from the console */
   assistMount, assistOpen, assistCards,
-  pushRegistered, convoPushNote, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
+  pushRegistered, convoPushNote,
+  applyPresence, charObjects: function(){ return charObjects; }, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
   perm: PERM, loadPerms, sheetPerms, viewPerms, PERM_KEYS, ACTION_PERM, PERM_DOMAINS,
   mergeDB, normalize, openIntake, genContentPlan, planSection, buildPdfDoc, arMonth, monthKeyNow,
   selectPerson, closeSheet, flyToRoom, PRESETS, camState, charObjects, placeAll, seed, jump,
