@@ -625,3 +625,6 @@ body.convo-open #backbar{display:none}
 #v5 .v5-newchat{height:48px; border-radius:12px; background:#e6b64c; color:#20160a; border:1px solid #e6b64c;
   font-size:14px; font-weight:800; box-shadow:0 3px 12px rgba(0,0,0,.28); margin:0 0 6px}
 .v5-newchat:active{background:#b98c2c}
+/* «وجنبه الأونلاين»: a small green dot on the name of whoever is in the office right now */
+.v5-on{display:inline-block;width:7px;height:7px;border-radius:50%;background:#3ecf8e;margin-inline-start:6px;
+  vertical-align:middle;box-shadow:0 0 0 2px rgba(62,207,142,.16)}

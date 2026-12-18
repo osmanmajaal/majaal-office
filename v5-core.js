@@ -380,6 +380,10 @@
            clipper anywhere: the cut happens here, when the row is built. It now stops on a word
            boundary and ends with an ellipsis. Internal post ids are dropped on the way, because
            «(pi-9c12d568)» in a sentence to the boss reads as a debug screen. */
+        /* IS HE HERE RIGHT NOW. presence is a beat in a table, not a guess from the last message: an employee who
+           is sitting in the office but has not written yet is online and must sort above someone who wrote an
+           hour ago and left. Handed in by the app (c.presenceOf) because presence lives in the office layer. */
+        online: !!(function(){ try { return c.presenceOf && c.presenceOf(p.id); } catch(e){ return false; } })(),
         text: last ? previewText(last.text) : '',
         hasFile: !!(last && last.filePath), minutes: ts ? mins(ts, c.now) : null,
         mine: last ? !!c.isMine(last) : null, waiting: last ? !c.isMine(last) : false,
@@ -403,11 +407,17 @@
     const newestUnread = r => r.unread > 0 ? ageOf(r) : 1e9;
     rows.sort((a, b) => {
       const ua = a.unread > 0 ? 1 : 0, ub = b.unread > 0 ? 1 : 0;
+      /* A MESSAGE HE HAS NOT READ IS THE TOP OF THE LIST, and inside it the newest first */
       if (ua !== ub) return ub - ua;
-      if (ua && ub && a.unread !== b.unread) return 0;
       if (ua && ub) return newestUnread(a) - newestUnread(b);
+      /* ===== THEN WHO IS HERE, BEFORE WHO SPOKE LAST =====
+         His words: «اللي أونلاين يبقى ظاهر فوق، وجنبه الأونلاين… ولو حد كاتب رسالة يظهر فوق الأونلاين». So a new
+         message outranks being online (the branch above), and being online outranks everything else — including a
+         thread that is waiting on him but which he has already read. WhatsApp's order, not Messenger's. */
+      const oa = a.online ? 1 : 0, ob = b.online ? 1 : 0;
+      if (oa !== ob) return ob - oa;
+      /* inside the same tier: the one still waiting on an answer first, then the freshest */
       if (a.waiting !== b.waiting) return a.waiting ? -1 : 1;
-      if ((a.count > 0) !== (b.count > 0)) return a.count > 0 ? -1 : 1;
       return a.waiting ? (ageOf(a) - ageOf(b)) : (ageOf(b) - ageOf(a));
     });
     return { rows, total: rows.length, started: rows.filter(r => r.count).length,

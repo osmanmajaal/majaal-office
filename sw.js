@@ -10,7 +10,7 @@
    from another origin (Supabase, the auth endpoints), and anything under /auth/ or /rest/. A cached token or a
    cached POST answer would break signing in, which is worse than being offline.
    ============================================================ */
-self.SW_VERSION = 'mj-20261219-2300-v6cast378';   /* informational: the real key is the ?v= the page registers with */
+self.SW_VERSION = 'mj-20261219-2300-v6cast379';   /* informational: the real key is the ?v= the page registers with */
 const SW_BUILD = (function(){
   try { return new URL(self.location.href).searchParams.get('v') || ''; } catch(e){ return ''; }
 })();
@@ -19,8 +19,13 @@ const CAST_CACHE = 'mj-cast-' + (SW_BUILD || 'dev');
 const KEEP = [SHELL_CACHE, CAST_CACHE];
 
 self.addEventListener('install', function(e){
-  /* NO skipWaiting() HERE. The new worker waits until he taps «فيه نسخة جديدة — اضغط للتحديث»; a worker that
-     takes over by itself is a page that changes under him, which is the thing he asked us to stop. */
+  /* ===== THE NEW WORKER TAKES OVER, IT DOES NOT WAIT FOR A TAP =====
+     This used to wait for «فيه نسخة جديدة — اضغط للتحديث», and that banner is exactly why he was still running a
+     build from hours earlier: every fix shipped tonight sat in a waiting worker while his phone kept the old
+     shell, so the button still looked like a link and the videos still preloaded. A build that does not arrive is
+     a build that was never shipped. The caches are keyed by build and purged on activate, so taking over cannot
+     mix two builds together. */
+  try { self.skipWaiting(); } catch(x){}
   e.waitUntil((async function(){
     try { await precacheShell(); } catch(x){}
   })());

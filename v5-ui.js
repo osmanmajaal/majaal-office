@@ -750,8 +750,12 @@
       }
       const when = r.minutes == null ? '' : U.ago(r.minutes);
       const line = r.text || (r.hasFile ? 'ملف' : '');
+      /* THE GREEN DOT SAYS «هو هنا دلوقتي», so it is drawn from presence and only on a real person: an AI
+         employee is always there and a dot on every robot would be a wall, not a signal. */
+      const onDot = (r.online && kindOf(r) === 'human')
+        ? '<span class="v5-on" title="أونلاين" aria-label="أونلاين"></span>' : '';
       const inner = avatarHTML({ id: r.personId, name: r.name }) +
-        '<span class="nm"><b>' + esc(r.name) + (role ? ' · ' + esc(role) : '') + '</b>' + aiTag(r.personId) +
+        '<span class="nm"><b>' + esc(r.name) + (role ? ' · ' + esc(role) : '') + '</b>' + onDot + aiTag(r.personId) +
         '<span>' + (line ? (r.mine ? 'إنت: ' : '') + esc(line) : 'مفيش رسائل') + '</span></span>' +
         '<span class="st">' + (r.unread > 0 ? '<span class="v5-pill warn">' + r.unread + ' غير مقروءة</span>'
           : (r.waiting ? '<span class="v5-pill warn">مستني ردك</span>' : '<span class="st-when">' + esc(when) + '</span>')) + '</span>' +

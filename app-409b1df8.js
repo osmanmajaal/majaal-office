@@ -229,7 +229,12 @@ const DAYS = ['السبت','الأحد','الاثنين','الثلاثاء','ا�
 const DESKS = [
   /* id, world position, facing, room, and the person pinned to the seat.
      Positions are the approved plan's seat centres: wx = plan_x - 16, wz = 11 - plan_z. */
-  { id:'d-mgr',   x:  0.0, z: -8.70, rot:Math.PI,       room:'manager',    person:'p-mj-mgr',   role:'manager'    },
+  /* THE HEAD CHAIR IS THE OWNER'S. `d-mgr` named the manager as its person while the owner is pinned to it, so two
+     people answered to one chair — the conflict the room reported as `desk-taken`. The manager now has a chair of
+     his own beside the head chair in the same room, and `d-mgr` is left unnamed so the owner's pin lands on a free
+     seat instead of displacing somebody. */
+  { id:'d-mgr',   x:  0.0, z: -8.70, rot:Math.PI,       room:'manager',    role:'manager'    },
+  { id:'d-mgr2',  x: -2.3, z: -8.70, rot:Math.PI,       room:'manager',    person:'p-mj-mgr',   role:'manager'    },
   { id:'d-hr',    x: -7.0, z: -8.60, rot:Math.PI,       room:'hr',         person:'p-mj-hr',    role:'hr'         },
   { id:'d-acc',   x:  6.0, z: -8.60, rot:Math.PI,       room:'accounting', person:'p-mj-acc',   role:'accounting' },
   { id:'d-dsg',   x:-12.8, z: -1.50, rot:Math.PI,       room:'studio',     person:'p-mj-dsg',   role:'design'     },
@@ -507,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast378';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast379';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -745,7 +750,14 @@ async function loadShell(){
     td.forEach(x => { if (x && x.id){ DB.deptOf[x.id] = x.department_id || null;
       if (x.desk_id){ const p = P(x.id); if (p) p.deskId = x.desk_id; } } });
     DB.training = {
-      items: ti.map(x => ({ id: x.id, title: x.title || x.name_ar || '', kind: x.kind || '', url: x.url || '' })),
+      /* ===== THE COLUMNS THAT EXIST =====
+         `training_items` carries id · title · summary · source_url · source_name. This line used to read `name_ar`,
+         `kind` and `url`, none of which are columns, so every item reached the screen with no file and no kind and
+         every row drew «المادة مش مرفوعة» over material that exists. The renderer below already reads source_url;
+         it was being handed an empty string. */
+      items: ti.map(x => ({ id: x.id, title: x.title || '', summary: x.summary || '',
+        source_url: x.source_url || '', source_name: x.source_name || '',
+        kind: kindOfMime('', x.source_url || '') })),
       assignments: ta.map(x => ({ id: x.id, person: x.person_id || x.employee_id || null,
         item: x.training_item_id || x.item_id || null, status: x.status || '', due: x.due || null }))
     };
@@ -6282,6 +6294,11 @@ function menuNow(){
    describing the download, not the office. `head: true` returns the count and ZERO rows: nothing to cap,
    nothing to wait for, so the number is right and it arrives immediately. */
 const SERVER_COUNTS = {};
+/* ===== اللي مش في الليستة، وبيتقول =====
+   الجدول فيه صفوف `quality='fake'` مش أرقام حقيقية، و`leads_page_g` بيستثنيها من العدّ والصفوف. فالليستة
+   كانت بتقول «٥٦٥٦» والجدول فيه ٥٦٨٩ من غير ما حد يقول السبب. الرقم بيوصل من نفس نداء الصفحة
+   (`excluded_count`)، فمفيش طلب زيادة ومفيش رقم محسوب هنا. */
+let LEADS_EXCLUDED = null;
 /* LEADS IS NOT COUNTED HERE ANY MORE. `count: 'exact'` on `leads` costs about ٢ ثانية on his line — one call,
    `/rest/v1/leads?select=id`, measured by أحمد on a live session at 1,914 ms while the query itself is 20 ms —
    and it was fired on every boot, in the same breath as everything else the office screen needs. The number
@@ -13987,6 +14004,7 @@ async function loadLeads(){
       if (payload && Array.isArray(payload.notifs)) LEAD_NOTIFS = payload.notifs;
     } catch(e){}
     try { window.__leadsShape = { keys: Object.keys(payload || {}), rows: rows.length, total: (payload && payload.total_count) }; } catch(e){}
+    try { if (payload && typeof payload.excluded_count === 'number') LEADS_EXCLUDED = payload.excluded_count; } catch(e){}
     /* ===== WHAT THE SCREEN KNEW WHEN IT ASKED =====
        «الشاشة فاضية والداتابيز فيها ٤١٩٦» cannot be settled by looking at either one alone: the answer is the
        account, the arguments and the reply, together, at the moment of the call. This keeps exactly that, so a
@@ -15425,8 +15443,12 @@ function leadsShownPaint(rows){
     const page = Math.min(n, leadsState.shown || LEAD_PAGE);
     /* «٦ من ٦ عميل» is not Arabic. One is «عميل واحد», two is «عميلين», three to ten take «عملاء», and eleven
        and up go back to «عميل». */
+    /* «+ ٣٣ مستبعدين» جنب الرقم: الفرق بين الجدول والليستة مش بيتخبّى، وبيتقول ليه. */
+    const exclHTML = (leadsSeeAll() && LEADS_EXCLUDED)
+      ? ' <span class="ld2-excl" style="font-size:11px;opacity:.72;white-space:nowrap" title="صفوف في الجدول اتشالت لأنها مش أرقام حقيقية (quality = fake) — مش بتتحسب في الليستة ولا في عدّ الموظفين">+ ' + LEADS_EXCLUDED + ' مستبعدين</span>'
+      : '';
     shown.innerHTML = (leadsSeeAll()
-      ? 'عرض <b>' + page + '</b> من <b>' + total + '</b> ' + (typeof total === 'number' ? leadWord(total) : '')
+      ? 'عرض <b>' + page + '</b> من <b>' + total + '</b> ' + (typeof total === 'number' ? leadWord(total) : '') + exclHTML
       : '<b>' + n + '</b> ' + leadWord(n) + ' ليك') +
       ((n && capOn('leads_assign')) ? ' <button class="ld2-selall" data-lbulk="all">تحديد الكل</button>' : '') +
       ' <button class="ld2-selall" data-lexp="csv">إكسل</button>' +
@@ -15738,6 +15760,7 @@ async function loadLeadsMore(){
     const payload = (r && r.data) || {};
     const rows = Array.isArray(payload) ? payload : (payload.rows || []);
     if (!Array.isArray(payload) && typeof payload.total_count === 'number') SERVER_COUNTS.leads = payload.total_count;
+    try { if (payload && typeof payload.excluded_count === 'number') LEADS_EXCLUDED = payload.excluded_count; } catch(e){}
     if (rows.length) leadsState.rows = (leadsState.rows || []).concat(rows);
     if (!rows.length) leadsState.moreEnd = true;
     return rows.length > 0;
@@ -15983,8 +16006,8 @@ function trainingRender(){
 /* ===== A MATERIAL OPENS =====
    Video and audio play in a sheet on the page; a PDF, an image or anything else opens in a tab, which is what a
    phone does well. Nothing here decides what a file is by a column that does not exist: the URL says it. */
-function trainingOpen(id, url){
-  const u = String(url || '').trim();
+async function trainingOpen(id, url){
+  let u = String(url || '').trim();
   if (!u) return;
   const k = (function(){
     const x = u.split('?')[0].split('#')[0].toLowerCase();
@@ -15992,6 +16015,24 @@ function trainingOpen(id, url){
     if (/\.(mp3|m4a|wav|ogg|aac|opus)$/.test(x)) return 'audio';
     return 'link';
   })();
+  /* A STORED PATH IS NOT A LINK. `office-files` is private — the public URL answers «Object not found» — so a
+     file path has to be signed before a browser will play it. An absolute URL (YouTube, Drive) is opened as it is. */
+  const isAbs = /^https?:\/\//i.test(u);
+  if (!isAbs){
+    try { u = await delivSignedUrl(u.replace(/^\/+/, ''), 3600); }
+    catch(e){
+      /* THE LINK CAN REFUSE: signing needs the caller to be allowed to read that row, and a staff account may not
+         be. Rather than a dead row, the plain file page is opened — the browser says what it says — and the line
+         under it explains that the in-app player needs a signed link. */
+      const raw = String(url || '').trim();
+      try { if (raw) window.open(raw, '_blank', 'noopener'); } catch(e2){}
+      const box = document.getElementById('tr-play');
+      if (box){ box.innerHTML = '<div class="trp-wrap"><div class="trp-head"><b>المادة مش بتفتح هنا</b>' +
+        '<button data-trclose="1" aria-label="قفل">✕</button></div><p class="trp-sum">فتحتها في تاب لو المتصفح سمح. ' +
+        'لو ما فتحتش، الرابط محتاج صلاحية مش موجودة في الحساب ده.</p></div>'; box.classList.add('open'); }
+      return;
+    }
+  }
   if (k === 'link'){ try { window.open(u, '_blank', 'noopener'); } catch(e){ try { location.href = u; } catch(e2){} } return; }
   let el = document.getElementById('tr-play');
   if (!el){
@@ -17725,7 +17766,7 @@ function convoPushNote(p, on){
     if (!box) return;
     if (!p || on !== false){ box.textContent = ''; box.style.display = 'none'; return; }
     /* no gender guess: «منة مش مسجل» reads careless, and a name cannot tell me the right ending */
-    box.textContent = 'التنبيهات متوقفة' + (p && p.name ? ' — ' + String(p.name) : '') + '. هتشوف رسائله هنا.';
+    box.textContent = 'التنبيهات متوقفة';
     box.style.display = 'block';
   } catch(e){}
 }
@@ -18804,6 +18845,35 @@ async function shareChatFile(id){
       try { swReg = await navigator.serviceWorker.register('sw.js'); } catch(e2){ swReg = null; }
     }
     try { if (swReg && swReg.update) swReg.update(); } catch(e){}
+    /* ===== NOBODY HAS TO TAP ANYTHING =====
+       `update()` finds a new worker, but a waiting worker never takes over by itself — so the page tells it to, and
+       reloads once when it does. The reload is guarded by a timestamp in sessionStorage: a controller change that
+       fires twice must not become a page that reloads itself in a loop. */
+    try {
+      const skipWaiting = function(){
+        try { if (swReg && swReg.waiting && swReg.waiting.postMessage) swReg.waiting.postMessage({ type: 'mj-skip-waiting' }); } catch(e){}
+      };
+      skipWaiting();
+      if (swReg && !swReg.__mjWatch && swReg.addEventListener){
+        swReg.__mjWatch = 1;
+        swReg.addEventListener('updatefound', function(){
+          const nw = swReg.installing; if (!nw || !nw.addEventListener) return;
+          nw.addEventListener('statechange', function(){
+            if (nw.state === 'installed') skipWaiting();
+          });
+        });
+      }
+      if (!window.__mjSwReload && navigator.serviceWorker.addEventListener){
+        window.__mjSwReload = 1;
+        navigator.serviceWorker.addEventListener('controllerchange', function(){
+          let last = 0;
+          try { last = Number(sessionStorage.getItem('mj.sw.reload') || 0); } catch(e){ last = 0; }
+          if (Date.now() - last < 30000) return;     /* already reloaded for this build */
+          try { sessionStorage.setItem('mj.sw.reload', String(Date.now())); } catch(e){}
+          try { location.reload(); } catch(e){}
+        });
+      }
+    } catch(e){}
     /* THE SHELL LIST, FROM THE PAGE THAT JUST LOADED IT. The worker precaches on install, but a worker that was
        already installed on an earlier visit does not install again - so the page hands over the exact URLs it
        loaded and the worker fills the cache from them. Read-only, same-origin, and version.json is refused. */
