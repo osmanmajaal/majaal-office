@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0745-v6cast264';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0830-v6cast265';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -15848,23 +15848,43 @@ async function shareChatFile(id){
       const row = { user_id: uid, endpoint: sub.endpoint, p256dh: keys.p256dh || '', auth: keys.auth || '', platform: 'web' };
       let rows = [];
       try { const q = await SB.from('push_subscriptions').select('id,endpoint').eq('user_id', uid); rows = (q && q.data) || []; } catch(e){}
-      const same = rows.find(r => r.endpoint === sub.endpoint);
-      if (!same){
-        /* ONE ROW PER ENDPOINT, AND NOTHING ELSE TOUCHED. An upsert on endpoint makes a repeat write the same
-           row instead of a second one; where the table has no unique constraint on endpoint the upsert is
-           rejected, and the select-then-insert below is the fallback. No row is ever deleted here. */
+      /* ===== ONE ROW PER DEVICE, WHATEVER THE TABLE ALLOWS =====
+         Thirteen live subscriptions for one phone, one device. The upsert relied on a unique index on `endpoint`;
+         when that index is missing the call is rejected with 42P10 and the fallback below simply INSERTED — a new
+         row on every load. The row count is not a UI problem: every send is delivered once per row, so he gets
+         thirteen notifications for one post.
+         The write is now ordered so a duplicate cannot survive it: remove any row for this endpoint first, then
+         insert exactly one. A delete the policy refuses is caught and ignored; the insert is what matters. */
+      const mine = rows.filter(function(r){ return r && r.endpoint === sub.endpoint; });
+      if (mine.length){
+        for (let i = 1; i < mine.length; i++){ try { await SB.from('push_subscriptions').delete().eq('id', mine[i].id); } catch(e){} }
+        if (mismatch){ try { await SB.from('push_subscriptions').update({ p256dh: row.p256dh, auth: row.auth }).eq('id', mine[0].id); } catch(e){} }
+      } else {
         let up = null;
         try { up = await SB.from('push_subscriptions').upsert(Object.assign({}, row, { vapid_key: key }), { onConflict: 'endpoint' }); } catch(e){ up = { error: e }; }
         if (up && up.error && /column|schema|PGRST204/i.test(String(up.error.message || up.error.code || ''))){
           try { up = await SB.from('push_subscriptions').upsert(row, { onConflict: 'endpoint' }); } catch(e){ up = { error: e }; }
         }
         if (up && up.error){
+          /* no unique index (42P10) or any other refusal: clear the endpoint, then write one row */
+          try { await SB.from('push_subscriptions').delete().eq('user_id', uid).eq('endpoint', sub.endpoint); } catch(e){}
           let ins = await SB.from('push_subscriptions').insert(row);
           if (ins && ins.error){ window.__pushState = 'db'; window.__pushError = 'insert: ' + (ins.error.message || ins.error.code || ''); return window.__pushState; }
         }
-      } else if (mismatch){
-        try { await SB.from('push_subscriptions').update({ p256dh: row.p256dh, auth: row.auth }).eq('id', same.id); } catch(e){}
       }
+      /* and the duplicates that are already there: one row per endpoint survives this pass */
+      try {
+        const q2 = await SB.from('push_subscriptions').select('id,endpoint,created_at').eq('user_id', uid);
+        const all = (q2 && q2.data) || [];
+        const byEnd = {};
+        all.forEach(function(r){ if (!r || !r.endpoint) return; (byEnd[r.endpoint] = byEnd[r.endpoint] || []).push(r); });
+        for (const ep of Object.keys(byEnd)){
+          const list = byEnd[ep];
+          if (list.length < 2) continue;
+          list.sort(function(a, b){ return String(b.created_at || '').localeCompare(String(a.created_at || '')); });
+          for (let i = 1; i < list.length; i++){ try { await SB.from('push_subscriptions').delete().eq('id', list[i].id); } catch(e){} }
+        }
+      } catch(e){}
       window.__pushState = 'ok';
       window.__pushSubscribed = true;      /* only a completed subscribe-and-write may claim this */
       try { localStorage.setItem(KEYMARK, key); } catch(e){}   /* remembered only after the row is written */
