@@ -10,7 +10,7 @@
    from another origin (Supabase, the auth endpoints), and anything under /auth/ or /rest/. A cached token or a
    cached POST answer would break signing in, which is worse than being offline.
    ============================================================ */
-self.SW_VERSION = 'mj-20261219-1000-v6cast314';   /* informational: the real key is the ?v= the page registers with */
+self.SW_VERSION = 'mj-20261219-1200-v6cast318';   /* informational: the real key is the ?v= the page registers with */
 const SW_BUILD = (function(){
   try { return new URL(self.location.href).searchParams.get('v') || ''; } catch(e){ return ''; }
 })();
@@ -62,6 +62,27 @@ async function precacheShell(){
     while ((m = reLink.exec(html))){ if (/stylesheet|manifest|apple-touch-icon|icon/i.test(m[0])) add(m[1]); }
   } catch(e){}
   add('icon192.png'); add('icon512.png'); add('icon-maskable512.png');
+  /* the logo is a file now, not 80 KB of base64 repeated three times inside index.html */
+  add('logo-mark.png');
+  /* the pictures that used to be base64 inside the app bundle: they are files now, and the worker cannot see
+     them by reading index.html, so they are named here */
+  add('media-17aef9fa5a.jpg');
+  add('media-1938c72963.jpg');
+  add('media-1de68f3bb3.jpg');
+  add('media-268acc006e.jpg');
+  add('media-2f8cc2fc25.jpg');
+  add('media-319e97f85d.jpg');
+  add('media-44f07fcc61.jpg');
+  add('media-6d7c9e45ec.jpg');
+  add('media-8a90a32715.png');
+  add('media-8d4db9bdcc.jpg');
+  add('media-9991d4927b.jpg');
+  add('media-a9db9ae9f4.jpg');
+  add('media-b91e856c3a.jpg');
+  add('media-d25d2d9299.jpg');
+  add('media-dae696f2f6.jpg');
+  add('media-e73834dbca.jpg');
+  add('media-f5a83c8c37.jpg');
   await Promise.all(Array.from(urls).map(async function(u){
     try { const hit = await cache.match(u); if (hit){ report.skipped++; return; } } catch(e){}
     try { const r = await fetch(u, { cache: 'no-store' }); if (r && r.ok){ await cache.put(u, r.clone()); report.added++; } else { report.failed.push(u.replace(base, '') + ' ' + (r ? r.status : 'x')); } }

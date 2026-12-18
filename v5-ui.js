@@ -542,17 +542,49 @@
       if (typeof Notification === 'undefined') return '';
       const perm = Notification.permission;
       const st = (typeof window.__pushState !== 'undefined') ? window.__pushState : '';
-      const on = perm === 'granted' && (st === 'ok' || st === '');
-      if (on) return '';
-      const blocked = perm === 'denied';
-      return '<div class="v5-notif' + (blocked ? ' bad' : '') + '">' +
-        '<b>' + (blocked ? 'الإشعارات مقفولة من إعدادات التليفون' : 'الإشعارات مقفولة — مش هتعرف إن حد بعتلك.') + '</b>' +
-        (blocked
-          ? '<span>افتح إعدادات التليفون → التطبيق ده → الإشعارات → اسمح.</span>'
-          : '<button data-notif-on="1">شغّلها</button>') +
-        '</div>';
+      const ok = (st === 'ok' || st === '');
+      let standalone = false;
+      try { standalone = !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone; } catch(e){}
+      if (perm === 'granted' && ok) return '';
+      /* ===== AN INSTALLED APP ASKS THE APP, NOT THE SITE =====
+         In standalone the permission belongs to the home-screen app, so the browser's own refusal says nothing about
+         it. The banner steps out of the way and offers a plain retry instead of an explanation about Chrome. */
+      if (standalone){
+        return '<div class="v5-notif"><b>الإشعارات مش مظبوطة على التطبيق.</b>' +
+          '<button data-notif-retry="1">جرّب تاني</button></div>';
+      }
+      /* Chrome stops asking once the question has been dismissed twice. Asking again does nothing — so in `denied`
+         the button explains instead of re-asking. */
+      if (perm === 'denied'){
+        return '<div class="v5-notif bad"><b>الإشعارات مقفولة من إعدادات كروم.</b>' +
+          '<button data-notif-how="1">إزاي أسمح؟</button></div>';
+      }
+      return '<div class="v5-notif"><b>الإشعارات مقفولة — مش هتعرف إن حد بعتلك.</b>' +
+        '<button data-notif-on="1">شغّلها</button></div>';
     } catch(e){ return ''; }
   }
+  /* the two ways out of a browser-level refusal, in the order that actually works */
+  function notifHowSheet(){
+    let el = document.getElementById('notifhow');
+    if (!el){
+      el = document.createElement('div');
+      el.id = 'notifhow';
+      el.innerHTML = '<div class="nh-wrap"><div class="nh-handle"></div>' +
+        '<div class="nh-head"><b>إزاي أسمح بالإشعارات؟</b><button class="nh-x" aria-label="قفل">✕</button></div>' +
+        '<div class="nh-step"><span class="nh-n">١</span><div><b>الأسهل: ثبّت المكتب على الشاشة</b>' +
+        '<p>قايمة كروم (⋮) → «إضافة إلى الشاشة الرئيسية» → افتحه من الأيقونة → وافق على الإشعارات.</p></div></div>' +
+        '<div class="nh-step"><span class="nh-n">٢</span><div><b>أو من جوه الموقع</b>' +
+        '<p>دوس على القفل (أو الأيقونة) جنب العنوان → «الأذونات» → «الإشعارات» → «السماح» → اعمل تحديث للصفحة.</p></div></div>' +
+        '<div class="nh-note">كروم بيقفل الإشعارات لوحدها لو السؤال اتقفل مرتين — فده إعداد في المتصفح، مش عيب في المكتب.</div>' +
+        '<button class="nh-done" data-notif-close="1">تمام</button></div>';
+      document.body.appendChild(el);
+      el.addEventListener('click', function(ev){
+        if (ev.target === el || (ev.target.closest && ev.target.closest('.nh-x, [data-notif-close]'))){ el.classList.remove('open'); }
+      });
+    }
+    el.classList.add('open');
+  }
+  try { window.__notifHowSheet = notifHowSheet; } catch(e){}
   function scrChats(c, h) {
     const ch = h.chats;
     /* THE THIRD BOX, ALWAYS THERE. He asked for a box in the same row as the other two, not a section
