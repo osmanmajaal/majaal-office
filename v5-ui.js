@@ -245,7 +245,7 @@
         const list = x.entries || [];
         const waiting = list.filter(function(e){ return e.state === 'waiting' || e.state === 'changes'; }).length;
         return { id: (a && a.id) || '', name: (a && a.name) || 'بدون اسم', n: list.length, waiting: waiting,
-                 logo: (a && a.brand && (a.brand.logoImg || a.brand.logo)) || (a && a.logo) || '' };
+                 logo: logoOf(a) };
       }).filter(function(t){ return t.id; });
       if (!tiles.length){
         return '<div class="v5-big-empty"><div class="ic">▤</div><div class="t">المكتبة فاضية</div>' +
@@ -1103,6 +1103,23 @@
      is asked for here, at the one place every face in v5 is drawn, so a blue dot means the same thing on the chat
      list, the team screen and a client card. A person the app cannot judge (no auth row, no read yet) gets no dot
      at all: a grey dot on someone who is actually there is a lie, and silence is not. */
+  /* the same resolver the app uses: `brand.logoImg` is the uploaded OBJECT, `brand.logo` is a description.
+     Reading the object as a URL is what left every client card with an empty logo box on the live build. */
+  function logoOf(a){
+    try {
+      if (typeof root.__clientLogo === 'function'){ const v = root.__clientLogo(a); if (v) return v; }
+    } catch (e) {}
+    try {
+      if (!a) return '';
+      const b = a.brand || {}, li = b.logoImg;
+      const img = v => typeof v === 'string' && /^(data:image\/|https?:\/\/|\/\/|blob:)/.test(v.trim());
+      if (li && typeof li === 'object'){ if (img(li.dataUrl)) return li.dataUrl.trim(); if (img(li.url)) return li.url.trim(); }
+      if (img(li)) return li.trim();
+      const c = [b.logoUrl, b.logo_url, a.logo, a.logoUrl, a.logo_url];
+      for (let i = 0; i < c.length; i++) if (img(c[i])) return c[i].trim();
+    } catch (e) {}
+    return '';
+  }
   function dotHTML(p){
     let on = null;
     try { if (EXT.presenceOf && p && p.id) on = EXT.presenceOf(p.id); } catch(e){ on = null; }

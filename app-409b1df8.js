@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast339';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast340';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -512,10 +512,65 @@ const mapClient = r => {
      written there under a money-looking name was read by the screens as if it were the agreed price — that is
      where «14000» on his client card came from while `clients.fee` was ٠. The column is the only money. */
   ['amount', 'price', 'budget', 'monthly', 'fee_amount'].forEach(function(k){ if (k in o) delete o[k]; });
+  /* a logo COLUMN, if the table has one, is kept off the object on purpose: the sync writer turns unknown
+     enumerable keys into data jsonb, and this is a read of a column that already exists somewhere else */
+  try {
+    const col = r.logo_url || r.logo_path || r.logo || '';
+    Object.defineProperty(o, '_logo', { enumerable:false, configurable:true, value: (typeof col === 'string' ? col : '') });
+  } catch(e){}
   return o;
 };
 /* the one place a client's money is read: the column, and only when it is a positive number */
 function clientFee(a){ const n = Number(a && a.fee); return (isFinite(n) && n > 0) ? n : 0; }
+/* ===== A CLIENT'S LOGO IS AN OBJECT, NOT A URL =====
+   `clients.brand.logoImg` is written by the upload as { dataUrl, name, size, mime }, and `brand.logo` is the
+   optional DESCRIPTION of the mark ("دايرة ذهبية بحرف M"), not a link. The card read whichever came first and
+   put it straight into url(...), so a client who HAS a logo got the box with «[object Object]» in it and drew
+   nothing, while the one client with no logo fell back to the gold letter. That is the exact pair he saw on the
+   live build: two empty boxes and one «Z». One resolver, used by every surface that shows a brand.
+   A storage path (if a row ever carries one) is resolved through the same private bucket the chat files use,
+   once, and the screen repaints when the signed link arrives. */
+const __logoUrls = {}, __logoTried = {};
+function logoUrlForPath(path){
+  try {
+    if (!path) return '';
+    if (__logoUrls[path]) return __logoUrls[path];
+    if (!__logoTried[path]){
+      __logoTried[path] = 1;
+      SB.storage.from('office-files').createSignedUrl(path, 86400).then(function(r){
+        const u = (r && r.data && (r.data.signedUrl || r.data.signedURL)) || '';
+        if (!u) return;
+        __logoUrls[path] = u;
+        try { renderDrawer(); } catch(e){}
+        try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+      }, function(){});
+    }
+  } catch(e){}
+  return '';
+}
+function isImageValue(v){
+  return typeof v === 'string' && /^(data:image\/|https?:\/\/|\/\/|blob:)/.test(v.trim());
+}
+function clientLogo(a){
+  try {
+    if (!a) return '';
+    const b = a.brand || {};
+    const li = b.logoImg;
+    if (li && typeof li === 'object'){
+      if (isImageValue(li.dataUrl)) return li.dataUrl.trim();
+      if (isImageValue(li.url)) return li.url.trim();
+      if (typeof li.path === 'string' && li.path.trim()) return logoUrlForPath(li.path.trim());
+    }
+    if (isImageValue(li)) return li.trim();
+    const cands = [a._logo, b.logoUrl, b.logo_url, b.logoPath, b.logo_path, a.logo, a.logoUrl, a.logo_url, a.logoPath, a.logo_path];
+    for (let i = 0; i < cands.length; i++){
+      const v = cands[i];
+      if (isImageValue(v)) return v.trim();
+      if (typeof v === 'string' && v.trim() && !/^(data:|https?:|\/\/|blob:)/.test(v.trim()) && i === 0) return logoUrlForPath(v.trim());
+    }
+    return '';
+  } catch(e){ return ''; }
+}
 const mapTask = r => ({ ...(r.data || {}), id:r.id, title:r.title, brief:r.brief || '', person:r.person_id, account:r.client_id,
   type:r.type, prio:Number(r.prio) || 2, due:r.due || '', status:r.status, notes:r.notes || [], history:r.history || [], fromChat:!!r.from_chat });
 const mapDeliv = r => {
@@ -7220,7 +7275,7 @@ function viewTeam(){
         const r = roleOf(p);
         const dept = DEPT_AR[p.dept] || p.dept || '';
         h += '<div class="card" data-act="person" data-id="' + esc(p.id) + '"><div class="hd">' +
-          '<div class="av" data-pid="' + esc(p.id) + '" style="width:32px;height:32px;border-radius:50%;font-size:13px;background:linear-gradient(150deg,' + hexCss(r.color) + ',' + hexCss(r.color) + '99)">' + esc(String(p.name || '').charAt(0)) + '</div>' +
+          '<span class="avw"><div class="av" data-pid="' + esc(p.id) + '" style="width:32px;height:32px;border-radius:50%;font-size:13px;background:linear-gradient(150deg,' + hexCss(r.color) + ',' + hexCss(r.color) + '99)">' + esc(String(p.name || '').charAt(0)) + '</div>' + presenceDot(p) + '</span>' +
           '<b>' + esc(p.name) + '</b><i>' + esc(r.short || r.label) + '</i></div>' +
           '<p>' + (dept ? 'قسم ' + esc(dept) : '') + '</p></div>';
       });
@@ -7273,7 +7328,7 @@ function viewTeam(){
     const seatId = pin ? pin.id : ((ORG.some(o => o.desk === p.deskId) || STATIONS.some(st => st.id === p.deskId)) ? p.deskId : '');
     const where = seatId ? (dept ? 'قسم ' + dept : '') : (dept ? 'قسم ' + dept + ' · مكتبه لسه ما اتحددش' : 'مكتبه لسه ما اتحددش');
     h += '<div class="card" data-act="person" data-id="' + p.id + '"><div class="hd">' +
-      '<div class="av" data-pid="' + esc(p.id) + '" style="width:32px;height:32px;border-radius:50%;font-size:13px;background:linear-gradient(150deg,' + hexCss(r.color) + ',' + hexCss(r.color) + '99)">' + esc(String(p.name || '').charAt(0)) + '</div>' +
+      '<span class="avw"><div class="av" data-pid="' + esc(p.id) + '" style="width:32px;height:32px;border-radius:50%;font-size:13px;background:linear-gradient(150deg,' + hexCss(r.color) + ',' + hexCss(r.color) + '99)">' + esc(String(p.name || '').charAt(0)) + '</div>' + presenceDot(p) + '</span>' +
       '<b>' + esc(p.name) + '</b><i>' + esc(personRoleLabel(p)) + '</i></div>' +
       '<p>' + (where ? esc(where) + ' · ' : '') + op + ' مفتوح' + (lt ? ' · <span style="color:#ff9b91">' + lt + ' متأخر</span>' : '') + ' · ' +
         (hasLogin(p.id) ? (p.chat.length ? 'فيه محادثة' : 'مفيش محادثة')
@@ -7362,7 +7417,7 @@ function viewTasks(){
        down the whole list and told him nothing about any one of them. The pill now appears only when the task
        has actually moved — شغال، مراجعة، خلص — and a row with no pill is a task nobody has started. */
     h += '<div class="card" data-act="task" data-id="' + (p ? p.id : '') + '"><div class="hd"><b>' + esc(t.title) + '</b>' +
-      (t.status && t.status !== 'new' ? '<i style="color:' + st.c + '">' + st.l + '</i>' : '') + '</div><p>' + (p ? esc(p.name) : 'بدون موظف') + (a ? ' · ' + esc(a.name) : '') +
+      (t.status && t.status !== 'new' ? '<i style="color:' + st.c + '">' + st.l + '</i>' : '') + '</div><p>' + (p ? presenceDot(p) + esc(p.name) : 'بدون موظف') + (a ? ' · ' + esc(a.name) : '') +
       ' · <span style="color:' + (isLate(t) ? '#ff9b91' : '#93a8c4') + '">' + fmtDay(t.due) + '</span></p></div>';
   });
   return h;
@@ -7391,7 +7446,8 @@ function viewClients(){
        The library already drew a brand as a card with the logo biggest thing on it; this screen drew a text row with
        the name and a status word. Same idea here: the logo (or its first letter when there is none), the name, and
        what is inside it. */
-    const _logo = (function(){ try { return (a.brand && (a.brand.logoImg || a.brand.logo)) || a.logo || ''; } catch(e){ return ''; } })();
+    /* the resolver reads brand.logoImg.dataUrl — the object the upload writes — and never the description text */
+    const _logo = clientLogo(a);
     const _n = (function(){ try { return (DB.tasks || []).filter(function(t){ return t && t.account === a.id; }).length; } catch(e){ return 0; } })();
     h += '<button class="ac-card" data-act="openacc" data-id="' + esc(a.id) + '">' +
       (_logo ? '<span class="ac-logo" style="background-image:url(\'' + esc(_logo) + '\')"></span>'
@@ -19940,6 +19996,16 @@ function presenceOfPerson(p){
   return (Date.now() - t) <= PRESENCE_STALE_MS;
 }
 
+/* ===== THE DOT NEXT TO A PERSON'S NAME =====
+   The conversations screen asks the same question through v5; the app's own screens ask it here, so a face and a
+   name carry the same answer everywhere. 19 px, Facebook blue #1877f2 when the room says he is here, grey #8a99ab
+   when it says he is not, and a pale ring when the app cannot tell — an unknown person is not drawn as offline. */
+function presenceDot(p){
+  let on = null;
+  try { on = presenceOfPerson(p); } catch(e){ on = null; }
+  if (on === null || on === undefined) return '<i class="pdot unk" title="مش معروف"></i>';
+  return '<i class="pdot ' + (on ? 'on' : 'off') + '" title="' + (on ? 'متصل' : 'مش متصل') + '"></i>';
+}
 /* A BODY THAT IS THERE ONE SECOND AND GONE THE NEXT READS AS A BUG, EVEN WHEN IT IS THE TRUTH. Someone going
    offline now shrinks away over a moment before the mesh is hidden, and comes back the same way. It is still
    presence that decides — this only stops the screen from blinking. */
