@@ -466,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0255-v6cast208wa';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0305-v6cast208wa';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12358,7 +12358,10 @@ function leadsChrome(all, rows){
        the state of a request. */
     shown.innerHTML = 'بجيب الليدز…';
   } else if (shown){
-    const n = (rows || []).length, total = leadsSeeAll() ? leadsTotalText() : n;
+    /* نفس الرقم اللي فوق ونفس اللي على الشاشة: عدد الصفوف المفلترة، والإجمالي من السطر اللي فوق.
+       كان بياخد `rows` اللي جاية من نداء قديم، ففي وضع البحث كان يقول «٣٠ من ٤١٦٣» والنتيجة صف واحد. */
+    const n = leadsFiltered().length;
+    const total = (leadsTotalNum() != null) ? leadsTotalNum() : (leadsSeeAll() ? leadsTotalText() : n);
     const page = Math.min(n, leadsState.shown || LEAD_PAGE);
     /* «٦ من ٦ عميل» is not Arabic. One is «عميل واحد», two is «عميلين», three to ten take «عملاء», and eleven
        and up go back to «عميل». */
