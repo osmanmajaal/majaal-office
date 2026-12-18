@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast352';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast356';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11394,6 +11394,309 @@ function setStatus(txt){
   el.textContent = txt || '';
   el.className = txt ? 'on' : '';
 }
+
+/* ===== كارت الشغل =====
+   In the AI chat only: while an employee is working on something with an output, the thread shows a CARD shaped
+   like that output — a 4:5 frame for a design, 16:9 with a play button for a video, a page for a PDF — with lines
+   drawing themselves inside it like a hand sketching, and one true line above («مصطفى بيصمم البوست»). No percentage
+   is printed because there is no real percentage to print.
+   The card is the game: tap it and the sketch area becomes the old phone snake — 14×14, canvas, no library, LCD
+   colours inside the navy card. When the deliverable arrives the game stops and the real output fills the same
+   card. The poll that notices the arrival is untouched: this draws, it does not fetch. */
+let __workCards = {};          /* personId -> { at, type, score, best } */
+const SNAKE_W = 14, SNAKE_STEP = 125;
+function workCardType(t){
+  const k = String(t || '');
+  if (k.indexOf('فيديو') >= 0 || k.indexOf('ريل') >= 0) return 'video';
+  if (k.indexOf('تقرير') >= 0 || k.indexOf('PDF') >= 0 || k.indexOf('pdf') >= 0 || k.indexOf('خطة') >= 0) return 'pdf';
+  if (k.indexOf('بوست') >= 0 || k.indexOf('تصميم') >= 0) return 'design';
+  return 'design';
+}
+function workCardLine(p, type){
+  const nm = String((p && p.name) || 'الموظف');
+  const verb = type === 'video' ? 'بيجهّز الريل' : (type === 'pdf' ? 'بيكتب المستند' : 'بيصمم البوست');
+  return nm + ' ' + verb;
+}
+/* ===== THE DOTTED FIELD =====
+   Not a card and not a skeleton: a field of dots on the chat floor, the exact shape of what is coming (4:5 design,
+   16:9 video, a page for a document), full width minus 16 px a side. The dots move in waves — a spreading ring, a
+   line that grows like a bar, a column whose head carries a little face, a loner in the corner — and they change
+   every few seconds so it feels alive rather than looped. One grey line above it says the stage in words.
+   Nothing here invents a percentage: the pill only appears when a real stage arrives from the work order. */
+const WSTAGE_TEXT = ['بستلم الطلب', 'بفهم الطلب', 'بجهّز الفكرة', 'برسم اللياوت', 'بجيب الصور', 'بكتب النص', 'برندر', 'برفع'];
+function workStagePct(){
+  /* a real number or nothing: the work order's own stage, handed in when the server has it */
+  try {
+    const v = window.__workProgress;
+    if (v && typeof v.pct === 'number' && isFinite(v.pct)) return Math.max(0, Math.min(100, Math.round(v.pct)));
+  } catch(e){}
+  return null;
+}
+function workStageText(){
+  try {
+    const v = window.__workProgress;
+    if (v && typeof v.stage === 'number' && v.stage >= 0 && v.stage < WSTAGE_TEXT.length) return WSTAGE_TEXT[v.stage];
+  } catch(e){}
+  return 'شغال…';
+}
+function dotFieldHTML(type){
+  const ar = type === 'video' ? '16 / 9' : (type === 'pdf' ? '1 / 1.35' : '4 / 5');
+  return '<div class="wdot" style="aspect-ratio:' + ar + '"><canvas class="wdot-cv"></canvas></div>';
+}
+/* the dot animation: four patterns that take turns, plus one dot that wanders */
+function dotFieldStart(cv){
+  try {
+    const ctx = cv.getContext('2d');
+    const DPR = Math.min(2, window.devicePixelRatio || 1);
+    function fit(){
+      const r = cv.getBoundingClientRect();
+      cv.width = Math.max(60, Math.round(r.width * DPR));
+      cv.height = Math.max(60, Math.round(r.height * DPR));
+    }
+    fit();
+    const GAP = 16 * DPR, R = 1.6 * DPR, R2 = 2.9 * DPR;
+    let t0 = performance.now(), raf = null, alive = true;
+    function frame(now){
+      if (!alive) return;
+      const t = (now - t0) / 1000;
+      const pat = Math.floor(t / 3.4) % 4;         /* a new pattern every 3.4 s */
+      const k = (t % 3.4) / 3.4;
+      const w = cv.width, h = cv.height;
+      ctx.clearRect(0, 0, w, h);
+      const cols = Math.floor(w / GAP), rows = Math.floor(h / GAP);
+      const ox = (w - (cols - 1) * GAP) / 2, oy = (h - (rows - 1) * GAP) / 2;
+      const cx = Math.floor(cols / 2), cy = Math.floor(rows / 2);
+      for (let y = 0; y < rows; y++){
+        for (let x = 0; x < cols; x++){
+          const px = ox + x * GAP, py = oy + y * GAP;
+          let on = 0.10, rad = R;
+          if (pat === 0){                       /* a ring spreading from the middle */
+            const d = Math.hypot(x - cx, y - cy) / Math.hypot(cx, cy || 1);
+            const band = Math.exp(-Math.pow((d - k * 1.15) * 7, 2));
+            on = 0.10 + band * 0.9; rad = R + band * 2.2 * DPR;
+          } else if (pat === 1){                /* a horizontal line that grows like a bar */
+            const midRow = Math.round(rows / 2);
+            if (y === midRow){
+              const reach = Math.round(k * cols);
+              if (Math.abs(x - cx) <= reach){ on = 0.95; rad = R2; }
+            }
+          } else if (pat === 2){                /* a column, its head carrying a face */
+            const colX = cx;
+            const len = Math.round(rows * 0.45);
+            if (x === colX){
+              const top = Math.round(rows / 2 - len / 2);
+              const head = top + Math.round(k * len);
+              if (y >= top && y <= head){ on = (y === head) ? 1 : 0.55; rad = (y === head) ? R2 * 1.25 : R2; }
+            }
+          } else {                              /* one big dot in a corner + a drifting one */
+            if (x === 2 && y === rows - 3){ on = 1; rad = R2 * 1.6; }
+            const dx = 2 + Math.round((Math.sin(t * 1.3) * 0.5 + 0.5) * (cols - 5));
+            const dy = 3 + Math.round((Math.cos(t * 0.9) * 0.5 + 0.5) * (rows - 6));
+            if (x === dx && y === dy){ on = 0.8; rad = R2; }
+          }
+          ctx.beginPath();
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(226,235,246,' + on.toFixed(3) + ')';
+          ctx.fill();
+        }
+      }
+      /* the little face on the head of the column */
+      if (pat === 2){
+        const len = Math.round(rows * 0.45);
+        const top = Math.round(rows / 2 - len / 2);
+        const head = top + Math.round(k * len);
+        const px = ox + Math.floor(cols / 2) * GAP, py = oy + head * GAP;
+        ctx.fillStyle = '#0b1f3a';
+        ctx.beginPath(); ctx.arc(px - 1.1 * DPR, py - 0.9 * DPR, 0.55 * DPR, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(px + 1.1 * DPR, py - 0.9 * DPR, 0.55 * DPR, 0, Math.PI * 2); ctx.fill();
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    raf = requestAnimationFrame(frame);
+    const io = new IntersectionObserver(function(rows2){
+      rows2.forEach(function(r){
+        if (r.isIntersecting && !raf){ raf = requestAnimationFrame(frame); }
+        else if (!r.isIntersecting && raf){ cancelAnimationFrame(raf); raf = null; }
+      });
+    }, { threshold: 0.1 });
+    io.observe(cv);
+    document.addEventListener('visibilitychange', function(){
+      if (document.hidden){ if (raf){ cancelAnimationFrame(raf); raf = null; } }
+      else if (!raf){ raf = requestAnimationFrame(frame); }
+    });
+  } catch(e){}
+}
+function mountDotFields(){
+  try {
+    Array.prototype.forEach.call(document.querySelectorAll('#cv-thread .wdot-cv:not([data-live])'), function(cv){
+      cv.setAttribute('data-live', '1'); dotFieldStart(cv);
+    });
+  } catch(e){}
+}
+function workCardHTML(p, last){
+  try {
+    const key = String((p && p.id) || '');
+    const c = __workCards[key];
+    if (!c) return '';
+    const type = c.type || 'design';
+    const ar = type === 'video' ? '16 / 9' : (type === 'pdf' ? '1 / 1.35' : '4 / 5');
+    /* the deliverable landed: the same box, filled — no layout jump */
+    if (last && !convoIsMine(last) && Number(last.ts || 0) >= Number(c.at || 0)){
+      const mpath = last.filePath ? chatMediaPath(last, dvFor(last)) : '';
+      if (!mpath) return '';
+      const mkind = chatMediaKind(last, dvFor(last));
+      const scoreLine = (c.score != null) ? '<div class="wdot-score">نتيجتك ' + c.score + '</div>' : '';
+      return '<div class="wwork done" data-wwork="' + esc(key) + '" style="--war:' + ar + '">' +
+        '<div class="wdot-line">خلص — ' + esc(String((p && p.name) || '')) + '</div>' +
+        '<div class="wdot-box">' + mediaHTML(last, mpath, mkind) + '</div>' + scoreLine + '</div>';
+    }
+    if (Date.now() - Number(c.at || 0) > 5 * 60 * 1000) return '';
+    const pct = workStagePct();
+    return '<div class="wwork gen" data-wwork="' + esc(key) + '" data-type="' + esc(type) + '" style="--war:' + ar + '">' +
+      '<div class="wdot-line"><span class="wdot-stage">' + esc(workStageText()) + '</span></div>' +
+      /* NO HINT THAT A GAME IS HERE. He taps the field and finds it; if he never taps, it stays a field of dots
+         and nothing on screen suggests otherwise. */
+      '<div class="wdot-box">' + dotFieldHTML(type) +
+        (pct == null ? '' : '<span class="wdot-pct">' + pct + '%</span>') + '</div></div>';
+  } catch(e){ return ''; }
+}
+/* ---------- the snake ---------- */
+function snakeMount(card){
+  try {
+    if (!card || card.getAttribute('data-snake') === '1') return;
+    card.setAttribute('data-snake', '1');
+    const body = card.querySelector('.wdot-box'); if (!body) return;
+    const type = card.getAttribute('data-type') || 'design';
+    const best = Number(localStorage.getItem('majaal_snake_best') || 0) || 0;
+    body.innerHTML = '<div class="snake">' +
+      '<canvas class="snake-cv" width="' + (SNAKE_W * 12) + '" height="' + (SNAKE_W * 12) + '"></canvas>' +
+      '<div class="snake-score">0</div>' +
+      '<button class="snake-x" aria-label="اقفل اللعبة">✕</button>' +
+      '<div class="snake-over" hidden><b>خلصت</b><span class="snake-final"></span>' +
+      '<button class="snake-again">تاني؟</button></div></div>';
+    /* the pad lives OUTSIDE the field: inside it, the field's aspect ratio and overflow clipped the bottom row */
+    if (!card.querySelector('.snake-pad')){
+      const pad = document.createElement('div');
+      pad.className = 'snake-pad';
+      pad.innerHTML = '<button data-d="up">▲</button><button data-d="right">▶</button>' +
+        '<button data-d="down">▼</button><button data-d="left">◀</button>' +
+        '<div class="snake-best">أعلى سكور: ' + best + '</div>';
+      card.appendChild(pad);
+    }
+    const cv = body.querySelector('.snake-cv'), ctx = cv.getContext('2d');
+    const scoreEl = body.querySelector('.snake-score');
+    const overEl = body.querySelector('.snake-over');
+    let snake, dir, next, food, score, timer = null, alive = false, visible = true;
+    const cell = cv.width / SNAKE_W;
+    function reset(){
+      snake = [{x:7,y:7},{x:6,y:7},{x:5,y:7}];
+      dir = {x:1,y:0}; next = {x:1,y:0}; score = 0; alive = true;
+      scoreEl.textContent = '0'; overEl.hidden = true;
+      placeFood(); draw();
+    }
+    function placeFood(){
+      do { food = {x:Math.floor(Math.random()*SNAKE_W), y:Math.floor(Math.random()*SNAKE_W)}; }
+      while (snake.some(s => s.x === food.x && s.y === food.y));
+    }
+    function draw(){
+      ctx.fillStyle = '#0b1a12'; ctx.fillRect(0,0,cv.width,cv.height);
+      ctx.fillStyle = '#d9ae69';
+      ctx.fillRect(food.x*cell+2, food.y*cell+2, cell-4, cell-4);
+      ctx.fillStyle = '#8bd450';
+      snake.forEach(function(s,i){
+        ctx.globalAlpha = i === 0 ? 1 : 0.92;
+        ctx.fillRect(s.x*cell+1, s.y*cell+1, cell-2, cell-2);
+      });
+      ctx.globalAlpha = 1;
+    }
+    function step(){
+      if (!alive) return;
+      dir = next;
+      const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+      if (head.x < 0 || head.y < 0 || head.x >= SNAKE_W || head.y >= SNAKE_W ||
+          snake.some(s => s.x === head.x && s.y === head.y)){ die(); return; }
+      snake.unshift(head);
+      if (head.x === food.x && head.y === food.y){ score++; scoreEl.textContent = String(score); placeFood(); }
+      else snake.pop();
+      draw();
+    }
+    function start(){ if (timer) return; timer = setInterval(step, SNAKE_STEP); }
+    function stop(){ if (timer){ clearInterval(timer); timer = null; } }
+    function die(){
+      alive = false; stop();
+      const b = Number(localStorage.getItem('majaal_snake_best') || 0) || 0;
+      if (score > b){ try { localStorage.setItem('majaal_snake_best', String(score)); } catch(e){} }
+      overEl.querySelector('.snake-final').textContent = 'نتيجتك ' + score;
+      overEl.hidden = false;
+      const wc = __workCards[String(card.getAttribute('data-wwork'))];
+      if (wc) wc.score = score;
+      /* THE STAGE LINE AND THE PERCENTAGE ARE NOT THE GAME'S. They belong to the work order and keep saying what
+         the employee is doing while the player plays; the score lives in the game's own corner. */
+      const sc = card.querySelector('.wdot-score');
+      if (sc){ sc.hidden = false; sc.textContent = 'نتيجتك ' + score; }
+      const bestEl = body.querySelector('.snake-best');
+      if (bestEl) bestEl.textContent = 'أعلى سكور: ' + Math.max(b, score);
+    }
+    function turn(x, y){
+      if (!alive) return;
+      if (dir.x === -x && dir.y === -y) return;      /* no 180° turn into yourself */
+      next = {x:x, y:y};
+    }
+    /* swipe on the field: 18 px is a thumb, not a tap */
+    let sx = 0, sy = 0, tracking = false;
+    cv.addEventListener('pointerdown', function(ev){ tracking = true; sx = ev.clientX; sy = ev.clientY; });
+    cv.addEventListener('pointerup', function(ev){
+      if (!tracking) return; tracking = false;
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (Math.abs(dx) < 18 && Math.abs(dy) < 18) return;
+      if (Math.abs(dx) > Math.abs(dy)) turn(dx > 0 ? 1 : -1, 0); else turn(0, dy > 0 ? 1 : -1);
+    });
+    Array.prototype.forEach.call(body.querySelectorAll('.snake-pad [data-d]'), function(b){
+      b.addEventListener('click', function(){
+        const d = b.getAttribute('data-d');
+        if (d === 'up') turn(0,-1); else if (d === 'down') turn(0,1);
+        else if (d === 'left') turn(-1,0); else turn(1,0);
+      });
+    });
+    const back = body.querySelector('.snake-x');
+    if (back) back.addEventListener('click', function(){
+      stop(); alive = false;
+      try {
+        body.innerHTML = dotFieldHTML(type) +
+          (function(){ const v = workStagePct(); return v == null ? '' : '<span class="wdot-pct">' + v + '%</span>'; })();
+        card.removeAttribute('data-snake');
+        const oldPad = card.querySelector('.snake-pad'); if (oldPad) oldPad.remove();
+        mountDotFields();
+      } catch(e){}
+    });
+    const again = body.querySelector('.snake-again');
+    if (again) again.addEventListener('click', function(){ reset(); start(); });
+    /* ===== IT MUST NOT EAT THE BATTERY IN THE BACKGROUND ===== */
+    try {
+      if (window.IntersectionObserver){
+        new IntersectionObserver(function(rows){
+          rows.forEach(function(r){ visible = r.isIntersecting; if (visible && alive) start(); else stop(); });
+        }, { threshold: 0.15 }).observe(cv);
+      }
+    } catch(e){}
+    document.addEventListener('visibilitychange', function(){
+      if (document.hidden) stop(); else if (visible && alive) start();
+    });
+    reset(); start();
+  } catch(e){}
+}
+function mountWorkCards(){
+  try {
+    Array.prototype.forEach.call(document.querySelectorAll('#cv-thread .wwork.gen:not([data-snake])'), function(card){
+      card.addEventListener('click', function(ev){
+        if (!card.classList.contains('gen')) return;                 /* finished: the tap does nothing at all */
+        if (ev.target.closest && ev.target.closest('.snake-pad, .snake-again, .snake-x')) return;
+        snakeMount(card);
+      }, { once: false });
+    });
+  } catch(e){}
+}
+
 /* ===== «بيشتغل» =====
    A request he just sent to an AI employee has no answer yet, and an empty screen under it reads as «nothing
    happened». This is the indicator that says the request is in the employee's hands: three dots and the stage he
@@ -12019,6 +12322,11 @@ async function askWorkSend(pid, type, note){
     await insertMessage(p, { text: txt });
     /* the thread now shows «شغال على الطلب» until the employee answers, for five minutes at most */
     try { __workPending[String(p.id)] = Date.now(); __workPending[String(p.id) + ':type'] = String(type || ''); } catch(e){}
+    /* the card replaces the bubble for anything with an output: design, video, document */
+    try {
+      const t = workCardType(type);
+      if (t){ __workCards[String(p.id)] = { at: Date.now(), type: t, score: null }; }
+    } catch(e){}
     try { if (typeof convoRender === 'function') convoRender(); } catch(e){}
     return { ok: true, text: txt };
   } catch(e){ return { ok: false, err: String((e && e.message) || e) }; }
@@ -12113,6 +12421,10 @@ function myDeptIds(){
   } catch(e){ return []; }
 }
 function staffVisibleToMe(){
+  /* THE OWNER SEES THE WHOLE OFFICE. The department cut is for people who work inside one department; the owner
+     hiring and reviewing is not one of them, and a filter that quietly hid thirteen of his own employees from him
+     is the same class of bug as a screen that hides his data. */
+  try { if (!previewOn() && isOwnerAccount()) return (DB.people || []).filter(function(p){ return p && isAiPerson(p); }); } catch(e){}
   const mine = myDeptIds();
   return (DB.people || []).filter(function(p){
     if (!p || !isAiPerson(p)) return false;
@@ -12776,7 +13088,10 @@ function convoThreadHTML(p){
       '</div>';
   });
   /* the employee's work is not invisible: the request he just sent says so, until an answer lands */
-  if (p && isAiPerson(p)) h += workLoaderHTML(p, _lastForLoader);
+  if (p && isAiPerson(p)){
+    const _card = workCardHTML(p, _lastForLoader);
+    h += _card || workLoaderHTML(p, _lastForLoader);
+  }
   return h;
 }
 function dayLabel(ts){
@@ -16546,6 +16861,8 @@ function convoRender(){
         if (th.scrollHeight > beforeH) showNewPill(true);
       }
       try { hydrateChat(); } catch(e){}
+      try { mountWorkCards(); } catch(e){}
+      try { mountDotFields(); } catch(e){}
       try { restoreVideos(th, vids); } catch(e){}
       /* late layout (an image that lands after the paint) must not move him either */
       if (!wasBottom){
@@ -16554,6 +16871,20 @@ function convoRender(){
       }
     }
   }
+  /* ===== THE SEND BUTTON SAYS THE TRUTH WHILE WORK IS RUNNING =====
+     While an employee is working on something with an output, the send button is a stop square — the shape that says
+     «something is running», the same one the reference screens show. It is not a cancel we cannot honour: it puts the
+     composer back to normal and leaves the request in the thread. */
+  try {
+    const sb = $('#cv-send');
+    if (sb){
+      const key = String((p && p.id) || '');
+      const c = __workCards[key];
+      const busy = !!(c && p && isAiPerson(p) && Date.now() - Number(c.at || 0) < 5 * 60 * 1000 &&
+        !(convoList(p).length && !convoIsMine(convoList(p)[convoList(p).length - 1]) && convoList(p)[convoList(p).length - 1].ts >= c.at));
+      sb.classList.toggle('is-busy', busy);
+    }
+  } catch(e){}
   setStatus(threadStatus(convoList(p), p ? p.name : ''));
   try { markRead(convoList(p)); } catch(e){}
   const bd = $('#cv-board');

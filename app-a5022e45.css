@@ -1221,3 +1221,74 @@ body.pv-on .topbar, body.pv-on #top { top: 44px; }
 #cv-in{min-height:44px}
 .cv-kind button{min-height:44px;display:flex;align-items:center}
 #cv-top .ibtn{min-width:44px;min-height:44px}
+
+/* ===== مساحة النقط =====
+   No card, no border: dots on the chat floor in the exact shape of what is coming, the grey stage line above it, and
+   a real percentage pill in the corner. The same box becomes the snake, and the deliverable lands in it. */
+#cv-thread .wwork{max-width:100%;margin:12px 0 6px}
+.wdot-line{font-size:12px;color:#8ea4bb;margin:0 0 7px}
+.wdot-box{position:relative;border-radius:12px;overflow:hidden;background:transparent}
+.wdot{position:relative;width:100%}
+.wdot-cv{display:block;width:100%;height:100%;position:absolute;inset:0;touch-action:none}
+.wdot-pct{position:absolute;bottom:8px;right:8px;left:auto;font-size:11.5px;font-weight:700;color:#dfe9f6;
+  background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:3px 9px}
+.wdot-tap{font-size:10.5px;color:#7f93ab;margin-top:6px;text-align:center}
+.wdot-score{font-size:11px;color:#d9ae69;margin-top:6px}
+/* the send button becomes a stop while the employee is working */
+#cv-send.is-busy{background:rgba(255,255,255,.14);border-radius:50%}
+#cv-send.is-busy svg{display:none}
+#cv-send.is-busy::after{content:"";display:block;width:12px;height:12px;border-radius:3px;background:#e6b64b}
+/* ===== السناك ===== */
+.snake{position:relative;background:#0b1a12;border-radius:10px;overflow:hidden;width:100%;height:100%}
+.snake-cv{display:block;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
+.snake-score{position:absolute;top:6px;inset-inline-end:9px;font-size:11px;font-weight:800;color:#d9ae69}
+.snake-over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:7px;background:rgba(4,10,16,.8);color:#e8eef7}
+.snake-over b{font-size:14px}
+.snake-over span{font-size:12px;color:#d9ae69}
+.snake-again{min-height:40px;padding:0 16px;border-radius:11px;border:1px solid #d9ae69;background:rgba(217,174,105,.16);
+  color:#e6b64b;font-family:inherit;font-size:12.5px;font-weight:800}
+.snake-pad{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:4px;
+  justify-content:center;margin-top:8px;grid-auto-flow:row}
+.snake-pad button{border-radius:10px;border:1px solid rgba(217,174,105,.4);background:rgba(217,174,105,.10);
+  color:#e6b64b;font-size:14px;font-family:inherit;min-height:44px}
+.snake-pad button[data-d="up"]{grid-column:2;grid-row:1}
+.snake-pad button[data-d="left"]{grid-column:1;grid-row:2}
+.snake-pad button[data-d="down"]{grid-column:2;grid-row:2}
+.snake-pad button[data-d="right"]{grid-column:3;grid-row:2}
+.snake-best{font-size:10.5px;color:#8fa4bf;text-align:center;margin-top:6px}
+
+/* the only control inside the game, and it exists only while the game does */
+.snake-x{position:absolute;top:4px;right:4px;left:auto;width:28px;height:28px;border-radius:8px;border:0;
+  background:rgba(4,10,16,.55);color:#9fb2c9;font-size:13px;font-family:inherit}
+
+.snake-pad .snake-best{grid-column:1 / span 3;grid-row:3;text-align:center}
+
+/* ===== THE HUMAN CHAT IS A MESSENGER =====
+   The two rooms have to be different products at a glance. This is the messenger one: a dark chat floor, green
+   bubbles for his own words with a tail, grey-green for the other side, the time and a tick inside the bubble, date
+   pills in the middle, and a thin composer with a round send button. Nothing here is shared with the AI room. */
+#convo.mode-human{background:#0b141a}
+#convo.mode-human #cv-thread{background:#0b141a;padding:10px 8px 6px;gap:4px}
+#convo.mode-human .cv-day{background:rgba(255,255,255,.06);color:#c9d6e6;font-size:11px;padding:3px 10px;
+  border-radius:8px;align-self:center;margin:8px 0}
+#convo.mode-human .cv-msg{max-width:82%;font-size:13.5px;line-height:1.55;padding:7px 9px 6px;position:relative;
+  border-radius:10px;box-shadow:0 1px 1px rgba(0,0,0,.25)}
+#convo.mode-human .cv-msg.them{background:#202c33;color:#e9edef;align-self:flex-start;border-top-left-radius:2px}
+#convo.mode-human .cv-msg.me{background:#005c4b;color:#e9edef;align-self:flex-end;border-top-right-radius:2px}
+#convo.mode-human .cv-msg .who{display:block;font-size:11.5px;font-weight:800;color:#e6b64c;margin-bottom:3px}
+#convo.mode-human .cv-msg .when{float:inline-end;font-size:10px;color:rgba(233,237,239,.6);margin:6px 0 0 8px}
+#convo.mode-human #cv-composer{padding:6px 8px calc(env(safe-area-inset-bottom,0px) + 8px);background:#111b21;
+  border-top:1px solid rgba(255,255,255,.06);align-items:center}
+#convo.mode-human #cv-in{min-height:40px;border-radius:22px;padding:9px 14px;font-size:13.5px;background:#2a3942}
+#convo.mode-human #cv-send{background:#00a884;border-radius:50%;color:#0b141a}
+#convo.mode-human #cv-top{background:#1f2c34}
+#convo.mode-human #cv-kind{background:#111b21}
+#convo.mode-human .cv-kind button{background:#202c33;border-color:rgba(255,255,255,.08);color:#d5dde3}
+/* the tick: sent is one, read is not available to the sender from this screen, so it is never drawn as two */
+#convo.mode-human .cv-msg.me::after{content:"✓";position:absolute;bottom:3px;inset-inline-end:6px;font-size:10px;
+  color:rgba(233,237,239,.65)}
+#convo.mode-human .cv-msg.me{padding-bottom:14px}
+
+/* the work-type strip is the AI room's, not the messenger's: a colleague is not asked for «تصميم · ريل · تقرير» */
+#convo.mode-human #cv-kind, #convo.mode-human #cv-fileto{display:none}
