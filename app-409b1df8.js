@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0630-v6cast307';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0700-v6cast308';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12575,6 +12575,22 @@ function previewPicker(){
 document.addEventListener('click', function(e){
   try {
     if (e.target && e.target.closest && e.target.closest('[data-act="pv-back"]')){ e.preventDefault(); previewStop(); }
+  } catch(err){}
+}, true);
+
+/* ===== «شغّلها» =====
+   One tap asks the browser for permission and registers the subscription. The screen is redrawn from the answer, so
+   the line either disappears (it worked) or says that the phone's own settings are the thing standing in the way. */
+document.addEventListener('click', async function(e){
+  try {
+    const b = e.target && e.target.closest ? e.target.closest('[data-notif-on]') : null;
+    if (!b) return;
+    e.preventDefault();
+    b.disabled = true; b.textContent = 'بيشتغل…';
+    let perm = 'denied';
+    try { perm = await Notification.requestPermission(); } catch(err){ perm = 'denied'; }
+    if (perm === 'granted'){ try { await window.__ensurePush(); } catch(err){} }
+    try { if (window.__V5) window.__V5.refresh(); } catch(err){}
   } catch(err){}
 }, true);
 function capsOf(){

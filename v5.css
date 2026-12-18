@@ -393,3 +393,13 @@ body.v5-on #bottomnav{display:none}
 .v5-top .sub .v5-clock{color:#eaf1fa;font-weight:800;font-size:11px;margin-inline-start:2px;white-space:nowrap}
 .v5-top .v5-clock.solo{color:#eaf1fa;font-weight:800;font-size:11.5px;margin-top:3px;padding-bottom:2px;line-height:1.45;white-space:nowrap}
 .v5-top{padding-bottom:6px}
+
+/* the notifications line on the conversations screen */
+.v5-notif{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(230,182,76,.1);
+  border:1px solid rgba(230,182,76,.45);border-radius:14px;padding:11px 12px;margin:0 0 12px;direction:rtl}
+.v5-notif b{font-size:12px;font-weight:800;color:#f2d79a;line-height:1.6}
+.v5-notif span{font-size:11.5px;color:#c8b184;line-height:1.6}
+.v5-notif.bad{background:rgba(179,38,30,.12);border-color:rgba(179,38,30,.5)}
+.v5-notif.bad b{color:#ffd9d3}
+.v5-notif button{flex:0 0 auto;min-height:36px;padding:0 14px;border-radius:10px;border:0;background:#e6b64c;
+  color:#1a1204;font:inherit;font-size:12px;font-weight:800;cursor:pointer}

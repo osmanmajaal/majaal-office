@@ -533,6 +533,26 @@
   /* ---------- screen: every conversation ----------
      He asked for a place to open the chat from, without going through a department or a card first.
      One row per person, the same conversation the department screen shows, and the tap opens it. */
+  /* ===== DOES HE EVEN GET TOLD? =====
+     The server sends, but a phone that never allowed notifications shows nothing — and nothing in the app said so.
+     This line is drawn from the browser's own permission and the app's push state, and it says the truth in one
+     sentence with one button that fixes it. */
+  function pushBanner(){
+    try {
+      if (typeof Notification === 'undefined') return '';
+      const perm = Notification.permission;
+      const st = (typeof window.__pushState !== 'undefined') ? window.__pushState : '';
+      const on = perm === 'granted' && (st === 'ok' || st === '');
+      if (on) return '';
+      const blocked = perm === 'denied';
+      return '<div class="v5-notif' + (blocked ? ' bad' : '') + '">' +
+        '<b>' + (blocked ? 'الإشعارات مقفولة من إعدادات التليفون' : 'الإشعارات مقفولة — مش هتعرف إن حد بعتلك.') + '</b>' +
+        (blocked
+          ? '<span>افتح إعدادات التليفون → التطبيق ده → الإشعارات → اسمح.</span>'
+          : '<button data-notif-on="1">شغّلها</button>') +
+        '</div>';
+    } catch(e){ return ''; }
+  }
   function scrChats(c, h) {
     const ch = h.chats;
     /* THE THIRD BOX, ALWAYS THERE. He asked for a box in the same row as the other two, not a section
@@ -544,7 +564,7 @@
        made of instead of leaving him to guess why it is bigger than the real staff list under it. */
     const humansN = ch.rows.filter(r => String(r.kind || '') === 'human').length;
     const officeN = ch.total - humansN;
-    let out = '<div class="v5-kpis">' +
+    let out = pushBanner() + '<div class="v5-kpis">' +
       /* two numbers, each with its own name: «24 · حقيقي 6 · مكتب 18» read as one confused total, and he asked
          for the real people and the AI employees to be separate everywhere they are counted */
       kpi('الفريق', humansN, humansN ? 'ناس حقيقيين' : 'مفيش حد') +
