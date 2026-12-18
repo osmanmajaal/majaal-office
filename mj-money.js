@@ -76,25 +76,39 @@
     S.loading = true; S.err = '';
     var c;
     try { c = db(); } catch (e) { S.loading = false; S.err = (e && e.message) || ''; return Promise.resolve(false); }
+    /* ===== EVERY READ IS HEARD, AND NONE OF THEM CAN HANG =====
+       Two habits in this file cost the screen its truth. The error scan only looked at indexes 0..6, so a failure
+       in any newer read was swallowed and its tab showed empty — «مفيش» instead of «مش قادر أقرا». And one read
+       that never answers holds the whole promise open, leaving «بجهّز الحسابات…» forever with nothing to act on.
+       Each read now names itself and has a six-second ceiling, and the scan walks all of them. */
+    var SLOW_MS = 6000;
+    function guard(q, label) {
+      return Promise.race([
+        q,
+        new Promise(function (res) {
+          setTimeout(function () { res({ error: { message: 'مفيش رد من ' + label + ' خلال ' + Math.round(SLOW_MS / 1000) + ' ثانية' } }); }, SLOW_MS);
+        })
+      ]);
+    }
     return Promise.all([
-      c.from('v_month_pnl').select('*'),
-      c.from('v_client_month').select('*'),
-      c.from('v_invoice_aging').select('*'),
-      c.from('v_contracts_due').select('*'),
-      c.from('clients').select('id,name,status,fee,is_office'),
-      c.from('expenses').select('*').order('spent_on', { ascending: false }).limit(120),
-      c.from('client_contracts').select('*').order('starts_on', { ascending: false }).limit(60),
-      c.from('employees').select('id,name,kind,active').eq('active', true).order('name'),
-      c.from('expense_items').select('*').order('name'),
-      c.from('v_expense_month').select('*'),
-      c.from('v_expense_month_kind').select('*'),
-      c.from('expense_instances').select('id,item_id,period,seq,amount,status,paid_on').order('period', { ascending: false }).limit(300),
-      c.from('v_client_wallet').select('*'),
-      c.from('v_cashbook').select('*').order('on_date', { ascending: false }).limit(120),
-      c.from('v_tax_liability').select('*')
+      guard(c.from('v_month_pnl').select('*'), 'v_month_pnl'),
+      guard(c.from('v_client_month').select('*'), 'v_client_month'),
+      guard(c.from('v_invoice_aging').select('*'), 'v_invoice_aging'),
+      guard(c.from('v_contracts_due').select('*'), 'v_contracts_due'),
+      guard(c.from('clients').select('id,name,status,fee,is_office'), 'clients'),
+      guard(c.from('expenses').select('*').order('spent_on', { ascending: false }).limit(120), 'expenses'),
+      guard(c.from('client_contracts').select('*').order('starts_on', { ascending: false }).limit(60), 'client_contracts'),
+      guard(c.from('employees').select('id,name,kind,active').eq('active', true).order('name'), 'employees'),
+      guard(c.from('expense_items').select('*').order('name'), 'expense_items'),
+      guard(c.from('v_expense_month').select('*'), 'v_expense_month'),
+      guard(c.from('v_expense_month_kind').select('*'), 'v_expense_month_kind'),
+      guard(c.from('expense_instances').select('id,item_id,period,seq,amount,status,paid_on').order('period', { ascending: false }).limit(300), 'expense_instances'),
+      guard(c.from('v_client_wallet').select('*'), 'v_client_wallet'),
+      guard(c.from('v_cashbook').select('*').order('on_date', { ascending: false }).limit(120), 'v_cashbook'),
+      guard(c.from('v_tax_liability').select('*'), 'v_tax_liability'),
     ]).then(function (r) {
       var e1 = null;
-      ['0', '1', '2', '3', '4', '5', '6'].forEach(function (i) { if (r[i] && r[i].error && !e1) e1 = r[i].error; });
+      (r || []).forEach(function (x) { if (x && x.error && !e1) e1 = x.error; });
       if (e1) { S.err = e1.message || 'مش قادر أقرا الحسابات'; S.loading = false; return false; }
       S.pnl = r[0].data || [];
       S.cm = r[1].data || [];

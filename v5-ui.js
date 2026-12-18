@@ -995,7 +995,10 @@
   function dotHTML(p){
     let on = null;
     try { if (EXT.presenceOf && p && p.id) on = EXT.presenceOf(p.id); } catch(e){ on = null; }
-    if (on === null || on === undefined) return '';
+    /* «مش عارف» gets a faint dot of its own. Leaving it blank made an unknown state look like a missing feature,
+       and he read it as «النظام مش عارف مين أونلاين» — which was true, but silent. A pale ring says the same
+       thing without claiming anyone is offline. */
+    if (on === null || on === undefined) return '<i class="v5-dot unk" aria-label="مش معروف"></i>';
     return '<i class="v5-dot ' + (on ? 'on' : 'off') + '" aria-label="' + (on ? 'متصل' : 'مش متصل') + '"></i>';
   }
   function avatarHTML(p){

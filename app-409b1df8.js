@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0545-v6cast260';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0715-v6cast263';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5707,7 +5707,7 @@ function closeDrawer(){
    THE SIDE MENU — the pages he actually opens, in four groups.
    The team list is one door in it, never the thing that opens first.
    ============================================================ */
-const MENU_TITLE = { results:'نتائج العملاء', money:'الحسابات الشهرية', invoices:'الحسابات', caps:'صلاحيات الحسابات', team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
+const MENU_TITLE = { results:'نتائج العملاء', money:'الحسابات', invoices:'الحسابات', caps:'صلاحيات الحسابات', team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
   reports:'التقارير', perms:'الصلاحيات', more:'الإعدادات', account:'كارت العميل', intake:'عميل جديد' };
 const MENU_BACK = { account:'clients', intake:'clients' };
 const MENU = [
@@ -5730,10 +5730,10 @@ const MENU = [
     { k:'pricing',  l:'التسعير',   s:'احتياجات العميل → عرض سعر جاهز',               go:'page',    ic:'₤', cap:'money' }
   ]},
   { g:'الفلوس', items:[
-    /* the money screen is its own file (mj-money.js); the label differs from «الحسابات» below on purpose —
-       two rows with the same name in one group is a guess, not a menu */
-    { k:'money',    l:'الحسابات الشهرية', s:'الإدارة الشهرية والمصروف وصافي كل عميل', go:'section', ic:'▤' },
-    { k:'invoices', l:'الحسابات', s:'الفواتير والمدفوعات', go:'section', ic:'▤', n:'invoices' },
+    /* ONE SCREEN CALLED «الحسابات». Two of them sat side by side — the invoices screen from an earlier round and
+       the monthly money screen from this one — and he read the pair as «ليه بتفتح صفحتين لنفس الحاجة». The older
+       row leaves the menu; the screen itself still exists and still opens from a client or an invoice link. */
+    { k:'money',    l:'الحسابات', s:'الإدارة والمصروف والمرتبات وصافي كل عميل', go:'section', ic:'▤' },
     { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥' }
   ]},
   { g:'الإدارة', items:[
@@ -12657,7 +12657,7 @@ function leadsFabsSync(){
     const v5List = !!(v5 && v5.querySelector('.v5-scr'));
     /* ANY FULL-SCREEN LIST COUNTS, not just the v5 ones: the posts panel and the notifications list are app
        screens, and the scene button sat in the middle of the post cards and over the caption. */
-    const other = ['posts', 'notifs', 'leads'].some(function(id){
+    const other = ['posts', 'notifs', 'leads', 'drawer'].some(function(id){
       const el = document.getElementById(id);
       return !!(el && el.classList.contains('open'));
     });
@@ -12694,7 +12694,7 @@ try {
   setInterval(function(){
     try {
       const v = document.getElementById('v5');
-      const now = !!(v && v.querySelector('.v5-scr')) || ['leads', 'posts', 'notifs'].some(function(id){
+      const now = !!(v && v.querySelector('.v5-scr')) || ['leads', 'posts', 'notifs', 'drawer'].some(function(id){
         const el = document.getElementById(id); return !!(el && el.classList.contains('open'));
       });
       if (String(now) !== __fabState){ __fabState = String(now); leadsFabsSync(); }
@@ -16427,7 +16427,9 @@ async function shareChatFile(id){
       /* «تعديل» IS A CONVERSATION, NOT A TEXT BOX. He said the edit has to happen with the person who made the
          post, in the chat, and come back into the same post — not in a field inside the card. The button opens
          that conversation, and it is only drawn when the row names its author. */
-      (pcAuthorOf(r) ? '<button class="pc-btn edit" data-act="pc-chat" data-id="' + E(id) + '" data-pid="' + E(pcAuthorOf(r)) + '"' + (busy ? ' disabled' : '') + '>تعديل</button>' : '') +
+      /* THE BUTTON SAYS WHAT IT DOES. It was labelled «تعديل» and it opened the author's chat, so he looked for a
+         «الشات» button and found none. The label is now the action. */
+      (pcAuthorOf(r) ? '<button class="pc-btn edit" data-act="pc-chat" data-id="' + E(id) + '" data-pid="' + E(pcAuthorOf(r)) + '"' + (busy ? ' disabled' : '') + '>الشات</button>' : '') +
       '<button class="pc-btn bad' + (pan && pan.mode === 'rejected' ? ' on' : '') + '" data-act="pc-reject" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>رفض</button></div>';
     /* the approved card carries the one action that is left to take */
     /* ONLY A CARD THAT SHOWS NOTHING MISSING GETS THE TAP. The gate reads the same `miss` list the card prints,
