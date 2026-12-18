@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0600-v6cast306';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0630-v6cast307';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -17663,12 +17663,30 @@ $('#leads').addEventListener('click', e => {
   /* THE TAP ON «ابعت على واتساب» IS THE RECORD. The link opens WhatsApp by itself; this only starts the
      write, and it is deliberately NOT awaited, because the navigation must not wait on the network or he
      will tap twice. If the write fails the row goes back and the card says so. */
-  /* ===== EVERY WHATSAPP BUTTON RECORDS THE SEND =====
-     The card's button is `a.ld2-b.wa[data-wa]` and the sheet's is `a.ld-wa[data-wa]`; only the second was matched
-     here, so a tap on the card opened WhatsApp and wrote nothing at all. The match is on the attribute now, and
-     there is no preventDefault: the browser still opens the link while the send is recorded. */
+  /* ===== THE RECORD COMES BEFORE THE NAVIGATION =====
+     The browser follows the wa.me link immediately, and a request that starts on the way out is cancelled with the
+     page — which is why lead_wa_log stayed empty while the tap itself worked. So the tap is held: the send is
+     recorded first, then the link is opened. A blank window is opened synchronously (still inside the gesture, so no
+     popup blocker) and pointed at the link once the write comes back; if the browser gives no window — an installed
+     app — the location is set directly after the write. A slow network never holds him hostage: the open happens
+     after 1.5 s at the latest. */
   const wa = e.target.closest('a[data-wa]');
-  if (wa){ leadMarkWhatsApp(wa.getAttribute('data-wa')); return; }
+  if (wa){
+    const href = wa.getAttribute('href');
+    const id = wa.getAttribute('data-wa');
+    e.preventDefault();
+    let win = null;
+    try { win = window.open('', '_blank'); } catch(err){ win = null; }
+    const open = function(){
+      try {
+        if (win && !win.closed){ win.location.href = href; }
+        else if (href){ location.href = href; }
+      } catch(err){ try { location.href = href; } catch(e2){} }
+    };
+    const done = Promise.resolve().then(function(){ return leadMarkWhatsApp(id); }).catch(function(){});
+    Promise.race([done, new Promise(function(r){ setTimeout(r, 1500); })]).then(open, open);
+    return;
+  }
   /* past the cap: the second button. It opens the same link and records the same way — the only difference is
      that it took a deliberate tap to get here. */
   const wf = e.target.closest('[data-waforce]');
