@@ -1359,3 +1359,9 @@ body.bb-on #topbar{background:#0a1420}
 /* filter chips stop cutting a word in half */
 #convo .cv-chip{max-width:38vw}
 #convo .cv-chip .nm{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ===== WHICH BUILD IS ON THIS PHONE =====
+   Tonight's whole detour was «which build is he on?» answered by guessing. One line at the foot of every drawer
+   settles it in a glance: he opens the menu and reads v6cast380. */
+#drawer[data-build]::after{content:attr(data-build);display:block;text-align:center;font:10px/1 ui-monospace,monospace;
+  color:#5b6b80;padding:14px 0 18px;letter-spacing:.4px}

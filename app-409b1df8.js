@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast379';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast380';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6186,6 +6186,9 @@ function assistMount(){
 
 /* ---------- drawer ---------- */
 function openDrawer(t){
+  /* THE BUILD NUMBER, WHERE HE CAN READ IT. Tonight's whole detour was «which build is on his phone?» answered by
+     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast380. */
+  try { const _dr = document.getElementById('drawer'); if (_dr) _dr.setAttribute('data-build', BUILD); } catch(e){}
   if (t != null) drTab = t;
   layerOpen($('#drawer'), 'drawer');
   try { $('#btn-menu').setAttribute('aria-expanded', 'true'); } catch(e){}
@@ -10229,7 +10232,12 @@ async function healWorkerOnce(srv){
        runs, which is a loop; an old page is the smaller fault. */
     try { localStorage.setItem(key, String(Date.now())); } catch(e){ return false; }
     try { const ks = await caches.keys(); await Promise.all(ks.map(function(k){ return caches.delete(k); })); } catch(e){}
-    try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(function(r){ return r.unregister(); })); } catch(e){}
+    /* ===== THE REGISTRATION STAYS =====
+       This used to unregister every worker. Measured: after that, `getRegistration()` reported active, waiting and
+       installing all false — the phone was left with no worker at all, which is worse than an old one: nothing can
+       push it forward and every later deploy has to fight the same hole. The caches are the stale part, so the
+       caches go and the registration asks the server again instead. */
+    try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(function(r){ return (r.update ? r.update() : null); })); } catch(e){}
     /* NO NAVIGATION HERE, EVER. This used to reload with a changed query to shake off an old worker, and it ran
        from the build check that fires when he comes back from the background — so every return could restart the
        app under him. The ground is cleared (caches + worker) and the bar is left for him to press; the next load
@@ -10250,7 +10258,8 @@ async function buildResetOnce(){
     if (seen === BUILD) return false;
     try { localStorage.setItem(KEY, BUILD); } catch(e){ return false; }    /* the mark first, always */
     try { const ks = await caches.keys(); await Promise.all(ks.map(function(k){ return caches.delete(k); })); } catch(e){}
-    try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(function(r){ return r.unregister(); })); } catch(e){}
+    /* same rule as the heal: the caches are what go stale, the registration is how the next build arrives */
+    try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(function(r){ return (r.update ? r.update() : null); })); } catch(e){}
     /* NO RELOAD. A new build on this device used to replace the page on the spot; he asked for the opposite —
        "it was already running, don't start it over" — so the caches and the worker are cleared here and the
        update bar carries the new build. The page he is on keeps running until he taps it. */
@@ -10270,6 +10279,25 @@ async function checkBuild(){
     try { const reg = await navigator.serviceWorker.getRegistration(); if (reg && reg.update) reg.update(); } catch(e){}
     /* ONE MOVE PER BUILD, and the record has to survive closing the tab, so localStorage — sessionStorage empties
        on every open on a phone, which is exactly how the old guard kept letting the reload through. */
+    /* ===== THE BAR WAS THE WHOLE PROBLEM =====
+       Measured on a phone-like run: the page knows the new build (version.json), heals the ground, and then shows
+       «فيه نسخة جديدة — اضغط للتحديث» and waits. Nothing moves until he taps it — so a phone can sit on a build
+       from hours earlier with the fix already on the server, which is exactly what happened tonight.
+       A tap is no longer required, but nothing restarts under his finger either: while he is LOOKING at the app
+       the bar stays; the moment the app goes to the background (which is every time he leaves it) the new build is
+       loaded by itself, once per build. */
+    try {
+      const autoKey = 'mjAuto-' + String(srv || '');
+      let autoDone = 0;
+      try { autoDone = Number(localStorage.getItem(autoKey) || 0) || 0; } catch(e){ autoDone = 0; }
+      if (document.hidden && !autoDone){
+        try { localStorage.setItem(autoKey, String(Date.now())); } catch(e){}
+        const u = new URL(location.href);
+        u.searchParams.set('b', String(Date.now()));
+        try { location.replace(u.href); } catch(e){}
+        return;
+      }
+    } catch(e){}
     const retry = !updSeen(srv);
     if (!retry) return;
     updBar(srv);
@@ -16245,6 +16273,50 @@ async function leadDetailLoad(id){
     return false;
   }
 }
+/* ===== فتح الليد نداء واحد =====
+   كان بيعمل تلات: lead_detail، وlead_events، وlead_history. التلاتة كانوا بيمشوا مع بعض (متوازيين)، فالرحلة
+   كانت واحدة أصلاً — اللي بيتشال دلوقتي هو تكرارها: تلات تحليلات على السيرفر، تلات هيدرز، وتلات ردود
+   بتترتب. الرد بقى واحد فيه الليد والتايم لاين مع بعض، والصف بيترسم من صف الليستة في نفس اللحظة زي الأول.
+   لو الدالة مش موجودة على السيرفر (بناء قديم)، بيرجع للطريق القديم بدل ما الشيت يبقى فاضي. */
+async function leadSheetLoad(id){
+  const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  const nowMs = function(){ return Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0); };
+  let d = null;
+  try {
+    const r = await SB.rpc('lead_sheet', { p_lead_id: String(id) });
+    if (r && r.error) throw r.error;
+    d = (r && r.data) || null;
+    if (Array.isArray(d)) d = d[0] || null;
+  } catch(e){ d = null; }
+  if (!d || (!d.lead && !d.events && !d.history)){
+    /* the old way, so an older database still opens a lead */
+    try { leadDetailLoad(id); } catch(e){}
+    leadEventsLoad(id);
+    return false;
+  }
+  const row = d.lead || null;
+  if (row && row.id){
+    const rows = leadsState.rows || [];
+    const i = rows.findIndex(function(x){ return x && String(x.id) === String(id); });
+    if (i >= 0) rows[i] = Object.assign({}, rows[i], row);
+    if (String(LS.id) === String(id)) LS.row = (i >= 0 ? rows[i] : row);
+  }
+  LS.evErr = '';
+  let evs = Array.isArray(d.events) ? d.events : [];
+  try {
+    const hist = Array.isArray(d.history) ? d.history : [];
+    if (hist.length) evs = evs.concat(hist.map(leFromHistory));
+  } catch(e){}
+  try {
+    evs.sort(function(a, b){ return (Date.parse(String((b && b.occurred_at) || '')) || 0) - (Date.parse(String((a && a.occurred_at) || '')) || 0); });
+  } catch(e){}
+  LS.events = evs;
+  leadPerfSet('detailMs', nowMs());
+  leadPerfSet('eventsMs', nowMs());
+  leadPerfSet('rttMs', leadRtt());
+  if (String(LS.id) === String(id)) leadSheetRender();
+  return true;
+}
 function leadSheetOpen(id){
   /* «لما باجي أفتح الرقم بيدخلني على طول على السجل — أنا عايزه يفتح على التفاصيل». The sheet opens on the
      details tab, and it is the first tab from the right. The timeline is one tap away, and a notification that
@@ -16259,8 +16331,7 @@ function leadSheetOpen(id){
   leadPerfSet('paintMs', Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - tOpen));
   /* THE HEAVY COLUMNS ARRIVE WHEN THE LEAD IS OPENED, NOT WITH THE LIST. One call for the row the sheet is
      showing; until it lands the sheet draws what the list already carried, then fills in. */
-  try { leadDetailLoad(id); } catch(e){}
-  leadEventsLoad(id);
+  try { leadSheetLoad(id); } catch(e){}
   if (LS.tab === 'msg') leadMsgsLoad();
 }
 /* ===== THE LEAD'S OWN TIMELINE =====
@@ -18870,7 +18941,16 @@ async function shareChatFile(id){
           try { last = Number(sessionStorage.getItem('mj.sw.reload') || 0); } catch(e){ last = 0; }
           if (Date.now() - last < 30000) return;     /* already reloaded for this build */
           try { sessionStorage.setItem('mj.sw.reload', String(Date.now())); } catch(e){}
-          try { location.reload(); } catch(e){}
+          /* ===== A RELOAD IS NOT ENOUGH WHEN THE DOCUMENT ITSELF IS CACHED =====
+             Measured: the page reloaded itself the moment the new worker took over and came back on the SAME old
+             build, because the navigation was answered from the browser's copy of index.html. A URL that has never
+             been requested cannot be answered from a cache, so the reload carries a one-shot query. The app ignores
+             parameters it does not know, and the address bar is never on screen in this shell. */
+          try {
+            const u = new URL(location.href);
+            u.searchParams.set('b', String(Date.now()));
+            location.replace(u.href);
+          } catch(e){ try { location.reload(); } catch(e2){} }
         });
       }
     } catch(e){}
