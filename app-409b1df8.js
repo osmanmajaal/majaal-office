@@ -507,7 +507,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast367';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast368';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11744,9 +11744,16 @@ function workCardHTML(p, last){
     /* A QUEUED REQUEST IS A CARD, NOT A WAIT. The card used to disappear five minutes after the request, which
        is exactly when an employee who has been queued has nothing to show yet. While the order is queued or
        running the card stays; only an order with no state at all falls back to the old window. */
+    /* ===== THE CARD LEAVES WHEN THE WORK ENDS, NOT WHEN A CLOCK RUNS OUT =====
+       This hid the card five minutes after the request unless an order row was `queued`/`started` — so a man
+       waiting on a design watched the work disappear from the thread while the employee was still on it, which is
+       the same «المكتب بينسى» he complains about everywhere else. The rule now is the order's state, not the time:
+       the card stays while the order is open, and it goes only when the order is finished or cancelled. With no
+       order state to read at all it stays too, on its last known stage — an absent row is not a finished job. */
     const _wo = woOf(c);
-    const _live = !!(_wo && (_wo.status === 'queued' || _wo.status === 'started'));
-    if (!_live && Date.now() - Number(c.at || 0) > 5 * 60 * 1000) return '';
+    const _st = String((_wo && _wo.status) || '').toLowerCase();
+    const _closed = ['done', 'finished', 'complete', 'completed', 'cancelled', 'canceled', 'failed', 'error', 'refunded'].indexOf(_st) >= 0;
+    if (_closed) return '';
     const pct = workStagePct(c);
     const _line = c.woErr ? 'مش قادر أقرا حالة الشغل' : workStageText(c);
     return '<div class="wwork gen" data-wwork="' + esc(key) + '" data-type="' + esc(type) + '" style="--war:' + ar + '">' +
