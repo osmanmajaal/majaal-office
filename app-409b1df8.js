@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1040-v6cast227';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1110-v6cast228';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1270,6 +1270,11 @@ function clockNow(){
 }
 function planChangeText(it, from, to){
   const unit = it.k === 'ads' ? ' جنيه' : '';
+  /* a missing side is a missing side, not the word «undefined» and not a placeholder sentence in the log */
+  const has = function(v){ return v !== null && v !== undefined && String(v).trim() !== ''; };
+  if (!has(from) && !has(to)) return whoLabel() + ' عدّل ' + it.l;
+  if (!has(from)) return whoLabel() + ' حدّد ' + it.l + ' على ' + to + unit;
+  if (!has(to)) return whoLabel() + ' شال ' + it.l;
   return whoLabel() + ' عدّل ' + it.l + ' من ' + from + ' لـ ' + to + unit;
 }
 function lastChg(a){
@@ -5639,7 +5644,7 @@ function dvItemLanded(it){
 const INV_ST_AR = { draft:'مسودة', sent:'متبعتة', partial:'مدفوع جزء', paid:'مدفوعة', overdue:'فات ميعادها', void:'ملغية' };
 const INV_ST_COLOR = { draft:'#93a8c2', sent:'#4f8df0', partial:'#e6b64c', paid:'#2fbf71', overdue:'#e2564a', void:'#5f7a94' };
 const INV_METHOD_AR = { cash:'كاش', bank:'تحويل بنكي', instapay:'إنستاباي', cheque:'شيك', card:'كارت', other:'تاني' };
-const INV = { rows:null, loading:false, err:'', open:'', mode:'', items:[], pays:[], msg:'', busy:false, draft:null };
+const INV = { rows:null, loading:false, err:'', open:'', mode:'', items:[], pays:[], msg:'', busy:false, draft:null, t0:0 };
 function invToday(){ const d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth()+1) + '-' + pad2(d.getDate()); }
 function invNum(n){ const v = Number(n || 0); return (isFinite(v) ? v : 0).toLocaleString('en-US', { minimumFractionDigits:0, maximumFractionDigits:2 }); }
 function invEGP(n){ return invNum(n) + ' ج'; }
@@ -5667,14 +5672,16 @@ function invSum(){
 async function invLoad(force){
   if (INV.loading) return;
   if (INV.rows && !force) return;
-  INV.loading = true; INV.err = '';
+  INV.loading = true; INV.err = ''; INV.t0 = Date.now();
   try {
     const r = await SB.from('invoices').select('*').order('issue_date', { ascending:false }).limit(300);
     if (r && r.error) INV.err = errText(r.error);
     INV.rows = (r && r.data) || [];
   } catch(e){ INV.err = (e && e.message) || 'مش قادر أجيب الفواتير'; INV.rows = INV.rows || []; }
   INV.loading = false;
-  if (drTab === 'invoices') renderDrawer();
+  /* THE REPORTS TAB READS THE SAME ROWS, so it has to be repainted too: without this the money line sat on
+     «الفواتير بتتحمّل…» for ever even though the read had already come back. */
+  if (drTab === 'invoices' || drTab === 'reports') renderDrawer();
 }
 async function invOpen(id){
   INV.open = id; INV.items = []; INV.pays = []; INV.msg = '';
@@ -5899,13 +5906,21 @@ function viewReports(){
     let money = null;
     if (boss){
       const inv = (INV.rows || []).filter(function(r){ return r && r.client_id === a.id && r.status !== 'void'; });
-      money = { fee: clientFee(a),
+      /* ZERO IS A VALUE, NULL IS ABSENCE. clients.fee = 0 means «we agreed on nothing yet» and prints 0; a missing
+         column prints «مفيش تعاقد مسجل». The two must never be the same sentence. */
+      const rawFee = a.fee;
+      const hasFee = rawFee !== null && rawFee !== undefined && rawFee !== '' && isFinite(Number(rawFee));
+      /* and «بيتحمّل» has a deadline: an answer that never comes is a failure, not a state to sit in */
+      const stalled = !INV.loading && INV.t0 && (Date.now() - INV.t0) > 10000;
+      money = { hasFee: hasFee, fee: hasFee ? Number(rawFee) : 0,
                 billed: inv.reduce(function(n, r){ return n + (Number(r.total) || 0); }, 0),
                 paid: inv.reduce(function(n, r){ return n + (Number(r.paid_amount) || 0); }, 0),
-                n: inv.length, loaded: INV.rows !== null };
+                n: inv.length, loaded: INV.rows !== null,
+                failed: !INV.rows && (!!INV.err || stalled) };
     }
     const log = (function(){ try { return planLogOf(a).slice(-3).reverse(); } catch(e){ return []; } })();
-    return { a: a, rows: rows, planned: planned, delivered: delivered, late: late, remaining: remaining,
+    const draftItems = (function(){ try { return planOf(a).length; } catch(e){ return 0; } })();
+    return { a: a, rows: rows, draftItems: draftItems, planned: planned, delivered: delivered, late: late, remaining: remaining,
              approved: approved.length, avgDays: avgDays, withDays: withDays.length,
              published: published, notPublished: notPublished, money: money, log: log };
   });
@@ -5916,17 +5931,27 @@ function viewReports(){
   /* ONE NUMBER, ONE UNIT. The header mixed counts of clients («1 من غير بلان») with counts of items («4 بند»)
      in one sentence, so «1» could be either. Every number now carries its own unit and they are grouped by what
      they count: clients first, items second. */
-  const withPlan = accs.length - noPlan;
-  let h = '<div class="dv-top"><b>' + accs.length + ' عميل</b><span>· ' + withPlan + ' عنده بلان' +
-    (noPlan ? ' · ' + noPlan + ' من غير بلان' : '') + ' · ' + totPlanned + ' بند مخطط · ' + totDeliv + ' بند اتسلّم</span></div>';
+  /* three buckets, because the cards below now tell three different stories: a published plan, a plan that
+     exists and was never published, and no plan at all. The header counts the same three, so it cannot say
+     «من غير بلان» over a card that says «بلان موجود». */
+  const draftOnly = cards.filter(function(c){ return !c.planned && c.draftItems > 0; }).length;
+  const none = cards.filter(function(c){ return !c.planned && !c.draftItems; }).length;
+  const withPlan = cards.filter(function(c){ return !!c.planned; }).length;
+  let h = '<div class="dv-top"><b>' + accs.length + ' عميل</b><span>· ' + withPlan + ' عنده بلان منشور' +
+    (draftOnly ? ' · ' + draftOnly + ' بلان مسودة' : '') + (none ? ' · ' + none + ' من غير بلان' : '') +
+    ' · ' + totPlanned + ' بند مخطط · ' + totDeliv + ' بند اتسلّم</span></div>';
   if (boss && INV.rows === null){ try { invLoad(); } catch(e){} }
 
   cards.forEach(function(c){
     const a = c.a;
     h += '<div class="card" data-act="rep-open" data-id="' + esc(a.id) + '"><div class="hd"><b>' + esc(a.name) + '</b>' +
       '<i>' + (a.contentPlan && a.contentPlan.month ? esc(arMonth(a.contentPlan.month)) : 'مفيش بلان') + '</i></div>';
-    if (!c.planned){
-      h += '<p>مفيش بلان منشور — مفيش أرقام تتحسب.</p>';
+    /* THREE STATES, NOT TWO. «مفيش بلان منشور» was printed for a client whose `plan` exists but whose content
+       plan was never published — a plan that is there and a plan that does not exist are different facts. */
+    if (!c.planned && !c.draftItems){
+      h += '<p>مفيش بلان — مفيش أرقام تتحسب.</p>';
+    } else if (!c.planned){
+      h += '<p>بلان موجود (' + c.draftItems + ' بند) ولسه ما اتنشرش — فمفيش أرقام تنفيذ.</p>';
     } else {
       h += '<p>' + c.planned + ' بند · ' + c.delivered + ' اتسلّم · ' + c.late + ' متأخر · ' + c.remaining + ' لسه</p>';
       h += '<div class="rp-line">' +
@@ -5941,10 +5966,11 @@ function viewReports(){
     }
     if (c.money){
       /* every figure sits next to its own name, in the same order: label first, number second */
-      h += '<div class="rp-line"><span>' + (c.money.fee ? 'متعاقد عليه ' + invEGP(c.money.fee) : 'مفيش تعاقد مسجل') + '</span>' +
-        '<span>' + (c.money.loaded ? (c.money.n ? (c.money.n + ' فاتورة بإجمالي ' + invEGP(c.money.billed) + ' · مدفوع ' + invEGP(c.money.paid))
-                                                       : 'مفيش فواتير')
-                                   : 'الفواتير بتتحمّل…') + '</span></div>';
+      const feeTxt = c.money.hasFee ? 'متعاقد عليه ' + invEGP(c.money.fee) : 'مفيش تعاقد مسجل';
+      const invTxt = c.money.loaded
+        ? (c.money.n ? (c.money.n + ' فاتورة بإجمالي ' + invEGP(c.money.billed) + ' · مدفوع ' + invEGP(c.money.paid)) : 'مفيش فواتير')
+        : (c.money.failed ? 'مش قادر أجيب الفواتير' : 'بجيب الفواتير…');
+      h += '<div class="rp-line"><span>' + feeTxt + '</span><span>' + invTxt + '</span></div>';
     }
     if (c.log.length){
       /* «3:00 م» IS NOT A DATE. The log is the client's history, so an entry says which day it happened:
@@ -5960,9 +5986,20 @@ function viewReports(){
           const p = iso.split('-'); return p[2] + '/' + p[1];
         } catch(e){ return ''; }
       };
+      /* A PLACEHOLDER IS NOT HISTORY. Rows written by an older build carry «— المعلوم غير متوفّر» inside the
+         sentence, and printing it puts a system error message in a client's record. The clause is dropped and the
+         rest of the line stands. */
+      const cleanLog = function(t){
+        return String(t || '')
+          .replace(/\s*[—–-]\s*المعلوم غير متوفّ?ر\s*/g, ' ')
+          .replace(/المعلوم غير متوفّ?ر/g, ' ')
+          .replace(/\s{2,}/g, ' ').trim();
+      };
       h += c.log.map(function(e){
         const d = dayOf(e.ts);
-        return '<div class="rp-rep"><span>' + esc(e.text) + '</span><span class="st">' +
+        const txt = cleanLog(e.text);
+        if (!txt) return '';
+        return '<div class="rp-rep"><span>' + esc(txt) + '</span><span class="st">' +
           esc((d ? d + ' ' : '') + (e.clock || '')) + '</span></div>';
       }).join('');
     }
