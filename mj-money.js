@@ -206,9 +206,9 @@
 
   function tabs() {
     var t = [['over', 'نظرة'], ['ledger', 'الدفتر'], ['wallet', 'المحفظة'], ['sal', 'مرتبات'], ['rec', 'المتكرر'], ['exp', 'مصروفات'], ['con', 'تعاقدات']];
-    return '<div style="display:flex;gap:6px;margin:0 0 10px">' + t.map(function (x) {
+    return '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:1px">' + t.map(function (x) {
       var on = S.tab === x[0];
-      return '<button data-mm="tab" data-id="' + x[0] + '" style="flex:1;padding:8px 6px;border-radius:10px;font:inherit;font-size:12px;cursor:pointer;border:1px solid ' +
+      return '<button data-mm="tab" data-id="' + x[0] + '" style="flex:0 0 auto;white-space:nowrap;padding:8px 10px;border-radius:10px;font:inherit;font-size:12px;cursor:pointer;border:1px solid ' +
         (on ? 'rgba(230,182,76,.55)' : 'rgba(255,255,255,.12)') + ';background:' + (on ? 'rgba(230,182,76,.16)' : 'rgba(255,255,255,.04)') +
         ';color:' + (on ? '#e6b64c' : '#93a8c2') + '">' + esc(x[1]) + '</button>';
     }).join('') + '</div>';

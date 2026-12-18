@@ -1334,3 +1334,20 @@ body.pv-on .topbar, body.pv-on #top { top: 44px; }
   #cv-composer button:not(#cv-send):not(#cv-attach){display:none}
   #cv-in{min-width:0}
 }
+
+/* the header is a surface, not a tint: at .97 alpha a hairline of the 3D office showed along the top edge */
+body.bb-on #topbar{background:#0a1420}
+
+/* ===== THE NOTICE THAT MADE THE CHAT LOOK STOPPED =====
+   «إشعارات مصطفى حسن مقفولة — مش هتعرف غير لما تفتح» sat INSIDE the composer and covered the field, so the
+   chat read as broken. It now says what it is («التنبيهات متوقفة»), sits as one thin line under the header,
+   and is gone five seconds after it appears. It also never takes the composer's height again. */
+/* under the app header AND under the conversation's own bar, never over either of them */
+#cv-pushnote{position:fixed; top:calc(env(safe-area-inset-top,0px) + 60px + 94px); inset-inline:8px; z-index:60;
+  margin:0; padding:7px 12px; border-radius:10px; font-size:11.5px; color:#e0a24a;
+  background:rgba(224,162,74,.12); border:1px solid rgba(224,162,74,.35); direction:rtl;
+  animation:cvnote 5s ease forwards}
+@keyframes cvnote{0%{opacity:0}8%{opacity:1}85%{opacity:1}100%{opacity:0;visibility:hidden}}
+/* filter chips stop cutting a word in half */
+#convo .cv-chip{max-width:38vw}
+#convo .cv-chip .nm{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

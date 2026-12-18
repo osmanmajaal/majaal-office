@@ -601,3 +601,10 @@ body.convo-open #backbar{display:none}
 .v5-nav button{min-height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .v5-nav button > span{pointer-events:none}
 .v5-nav button .ic{pointer-events:none}
+
+/* ===== THE ONE GOLD ACTION ON THE SCREEN =====
+   «+ محادثة جديدة نص عادي — مش زرار». It was a link with no surface. One primary action per screen, and this
+   is the conversations screen's: 48px, filled gold, dark label, the + a real glyph. */
+.v5-newchat{height:48px; border-radius:12px; background:#e6b64c; color:#20160a; border:1px solid #e6b64c;
+  font-size:14px; font-weight:800; box-shadow:0 3px 12px rgba(0,0,0,.28); margin:0 0 6px}
+.v5-newchat:active{background:#b98c2c}

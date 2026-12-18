@@ -499,7 +499,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast360';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast361';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1119,7 +1119,20 @@ async function flush(){
     DIRTY = true;
     toast('مش قادر أحفظ' + errNote(e, 'app'));
     window.__rosterSettled = function(){ return !!(window.__rosterLoaded || window.__rosterTimedOut); };
-  await loadAll(); window.__rosterLoaded = true; placeAll(); refreshDeliveryRoom(); renderDrawer();
+    /* ===== A FAILED SAVE MUST NOT EAT WHAT HE JUST WROTE =====
+       This catch called loadAll(), which replaces DB with the server's rows: the edit he made a second ago was
+       gone from the screen and from memory, SNAP had not advanced so the next diff came back empty, and nothing
+       ever retried — «التعديل بيتمسح» exactly as reported. The edit stays in memory, the snapshot stays where it
+       was so the next diff still sees the change, and the save retries itself with backoff until it lands. */
+    try {
+      window.__saveTries = (window.__saveTries || 0) + 1;
+      const wait = Math.min(30000, 1000 * Math.pow(2, Math.min(5, window.__saveTries - 1)));
+      clearTimeout(window.__saveRetryT);
+      window.__saveRetryT = setTimeout(function(){
+        try { if (DIRTY) flush(); } catch(e){}
+      }, wait);
+      if (window.__saveTries === 3) toast('مش قادر أحفظ — هفضل أحاول، واللي كتبته محفوظ على الشاشة');
+    } catch(e){}
   }
 }
 
@@ -8748,35 +8761,23 @@ function intakeSave(){
   toast(clean.name + ' اتحفظ');
 }
 /* refs */
-function shrinkImage(file, cb, opt){
-  opt = opt || {};
-  const box = opt.max || 900;
-  const mime = opt.mime || 'image/jpeg';
-  const qual = opt.qual == null ? 0.72 : opt.qual;
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.onload = () => {
-    const s = Math.min(1, box / Math.max(img.width, img.height));
-    const w = Math.max(1, Math.round(img.width * s)), hh = Math.max(1, Math.round(img.height * s));
-    const c = document.createElement('canvas'); c.width = w; c.height = hh;
-    c.getContext('2d').drawImage(img, 0, 0, w, hh);
-    URL.revokeObjectURL(url);
-    cb(c.toDataURL(mime, qual));
-  };
-  img.onerror = () => { URL.revokeObjectURL(url); cb(null); };
-  img.src = url;
-}
-function addLogoFile(file){
+async function addLogoFile(file){
+  /* ===== ONE shrinkImage, AND IT IS THE ONE THAT RETURNS =====
+     This file had two functions with that name: a callback one here and a Promise one further down. The later
+     definition wins in JavaScript, so the callback passed below was never called, `a.brand.logoImg` was never
+     set, and the client-logo button swallowed the picture in silence. The callback copy is gone and this awaits
+     the one that actually exists. */
   const a = intakeDraft; if (!a || !file) return;
   if (!/^image\//.test(file.type)){ toast('اختار صورة'); return; }
   if (file.size > 6 * 1024 * 1024){ toast('الصورة كبيرة — اختار صورة أصغر من 6 ميجا'); return; }
-  shrinkImage(file, (dataUrl) => {
+  try {
+    const dataUrl = await shrinkImage(file, { max: 360, mime: 'image/png' });
     if (!dataUrl){ toast('مش قادر أقرا الصورة'); return; }
     a.brand.logoImg = { dataUrl, name:file.name, size:file.size, mime:file.type };
     try { save(); } catch(e){}
     renderDrawer();
     toast('لوجو العميل اتحفظ');
-  }, { max: 360, mime: 'image/png' });
+  } catch(e){ toast('مش قادر أقرا الصورة'); }
 }
 /* ===== THE BUTTONS THAT DID NOTHING =====
    «＋ صورة من الجهاز» and «＋ فيديو» opened a file picker and no code ever read the choice: there was no change
@@ -11487,24 +11488,43 @@ function workStageText(c){
   const v = woOf(c);
   if (v && v.status && WO_STATUS_TEXT[v.status]) return WO_STATUS_TEXT[v.status];
   if (v && v.stage != null && v.stage >= 0 && v.stage < WSTAGE_TEXT.length) return WSTAGE_TEXT[v.stage];
-  return 'شغال…';
+  /* never a bare «شغال…»: with no status and no stage the honest word is that it is waiting its turn */
+  return 'في الطابور';
 }
-/* one read per card: the newest work order for that employee, then one repaint. No timer, no polling. */
+/* ===== THE CARD IS THE OPEN ORDER, NOT THE MESSAGE =====
+   `work_orders` has no message_id I can trust, so the card is not tied to a bubble: it is the newest OPEN order
+   for the person whose thread this is (`person_id`, status queued|started, newest first). If there is one it sits
+   at the end of the thread for as long as it is open; if there is none there is no card. A failed read is not
+   "no work" — it is its own line, because a card that vanishes reads as nothing happening. */
 function workOrderLoad(p){
   try {
     const pid = String((p && p.id) || '');
     if (!pid) return;
-    const c = __workCards[pid];
-    if (!c || c.woTried) return;
+    let c = __workCards[pid];
+    if (!c) c = __workCards[pid] = { at: Date.now(), type: 'design', score: null, auto: true };
+    if (c.woTried) return;
     c.woTried = true;
     if (typeof SB === 'undefined' || !SB || !SB.from) return;
-    SB.from('work_orders').select('id,status,progress,created_at')
-      .eq('person_id', pid).order('created_at', { ascending: false }).limit(1)
+    SB.from('work_orders').select('id,status,progress,error,params,created_at')
+      .eq('person_id', pid).in('status', ['queued', 'started'])
+      .order('created_at', { ascending: false }).limit(1)
       .then(function(r){
         const row = (r && r.data && r.data[0]) || null;
-        c.wo = row ? { status:String(row.status || ''), pct: row.progress } : null;
+        /* ===== NO ROW MEANS NO CARD, AND NO REPAINT =====
+           The first version repainted after deleting the card, and the repaint created the card again, which
+           fetched again — a loop with one request per pass. When there is no open order there is nothing to
+           draw, so nothing is redrawn. */
+        if (r && r.error){ c.woErr = true; }
+        else if (!row){ if (c.auto) delete __workCards[pid]; else c.wo = null; return; }
+        else {
+          c.wo = { status:String(row.status || ''), pct: row.progress };
+          const pr = row.params || {};
+          const t = String(pr.type || pr.kind || pr.work_type || '').toLowerCase();
+          if (t === 'video' || t === 'pdf' || t === 'design') c.type = t;
+          c.woId = String(row.id || '');
+        }
         try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; convoRender(); } catch(e){}
-      }, function(){ c.wo = null; });
+      }, function(){ c.woErr = true; try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; convoRender(); } catch(e){} });
   } catch(e){}
 }
 function dotFieldHTML(type){
@@ -11605,6 +11625,8 @@ function workCardHTML(p, last){
   try {
     const key = String((p && p.id) || '');
     const c = __workCards[key];
+    /* THE THREAD KNOWS NOTHING ABOUT WORK ORDERS. The card is drawn only when something outside this path has
+       already put one on __workCards (the «اطلب شغل» sheet). No fetch, no read, nothing in the render. */
     if (!c) return '';
     const type = c.type || 'design';
     const ar = type === 'video' ? '16 / 9' : (type === 'pdf' ? '1 / 1.35' : '4 / 5');
@@ -11624,10 +11646,10 @@ function workCardHTML(p, last){
     const _wo = woOf(c);
     const _live = !!(_wo && (_wo.status === 'queued' || _wo.status === 'started'));
     if (!_live && Date.now() - Number(c.at || 0) > 5 * 60 * 1000) return '';
-    workOrderLoad(p);
     const pct = workStagePct(c);
+    const _line = c.woErr ? 'مش قادر أقرا حالة الشغل' : workStageText(c);
     return '<div class="wwork gen" data-wwork="' + esc(key) + '" data-type="' + esc(type) + '" style="--war:' + ar + '">' +
-      '<div class="wdot-line"><span class="wdot-stage">' + esc(workStageText(c)) + '</span></div>' +
+      '<div class="wdot-line"><span class="wdot-stage">' + esc(_line) + '</span></div>' +
       /* NO HINT THAT A GAME IS HERE. He taps the field and finds it; if he never taps, it stays a field of dots
          and nothing on screen suggests otherwise. */
       '<div class="wdot-box">' + dotFieldHTML(type) +
@@ -17206,7 +17228,7 @@ function convoPushNote(p, on){
     if (!box) return;
     if (!p || on !== false){ box.textContent = ''; box.style.display = 'none'; return; }
     /* no gender guess: «منة مش مسجل» reads careless, and a name cannot tell me the right ending */
-    box.textContent = 'إشعارات ' + String(p.name || 'الشخص ده') + ' مقفولة — مش هتعرف غير لما تفتح.';
+    box.textContent = 'التنبيهات متوقفة' + (p && p.name ? ' — ' + String(p.name) : '') + '. هتشوف رسائله هنا.';
     box.style.display = 'block';
   } catch(e){}
 }
@@ -17877,8 +17899,31 @@ async function shareChatFile(id){
     } catch(e){ PUSH_KEY_STATE = 'error:' + ((e && e.name) || ''); logClientError('push', e); return ''; }
   }
   const PUSH_WRITE = true;
+  /* ===== THE BELL IS THE SERVER'S LIST =====
+     Everything below works on one array with a shape it already knows; only the source changes. The rows come from
+     `notifications` — written by a trigger on messages, so a row exists even when the push itself failed — mapped
+     onto the same field names the drawing code already reads. Nothing is read from localStorage any more: a second
+     account on the same phone can no longer see the first account's alerts, and a failed read shows an empty bell
+     with a line that says so instead of somebody else's notifications. */
   let list = [];
-  try { list = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch(e){ list = []; }
+  let NOTIF_STATE = 'idle';   /* idle | loading | ok | error */
+  async function loadNotifs(){
+    NOTIF_STATE = 'loading';
+    try {
+      const r = await SB.from('notifications').select('id,kind,title,body,link,read_at,created_at')
+        .order('created_at', { ascending: false }).limit(30);
+      if (r && r.error) throw r.error;
+      list = ((r && r.data) || []).map(function(n){
+        return { id: String(n.id), kind: String(n.kind || 'alert'), title: String(n.title || ''),
+                 body: String(n.body || ''), sub: String(n.body || ''), link: String(n.link || ''),
+                 ts: n.created_at ? Date.parse(n.created_at) : 0, read: !!n.read_at };
+      });
+      NOTIF_STATE = 'ok';
+    } catch(e){ NOTIF_STATE = 'error'; list = []; }
+    try { badge(); } catch(e){}
+    try { renderList(); } catch(e){}
+    return list;
+  }
   /* THE OLD ROWS ARE RE-LABELLED, NOT THROWN AWAY. Every acknowledgement that rang before this build was stored
      as an ordinary message, so a badge that ignores new acks would still be counting sixty old ones on his phone
      until he cleared them by hand. A stored row keeps the first 90 characters of the message it announced, so
@@ -17892,11 +17937,20 @@ async function shareChatFile(id){
       if (!t) return;
       if (/^(وصلتن[يى]|رسالتك وصلت|وصلت رسالتك|تم الاستلام)/.test(t)){ n.kind = 'ack'; if (!n.title || /رد عليك/.test(n.title)) n.title = 'رسالتك وصلت'; changed = true; }
     });
-    if (changed){ try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 60))); } catch(e){} }
+    /* the re-labelling still happens in memory; there is no local copy to write back any more */
+    if (changed){ try { badge(); } catch(e){} }
   })();
   let swReg = null, ctx = null, bannerT = 0;
   const E = s => esc(s);
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 60))); } catch(e){} };
+  /* marking read is a server write now: there is nothing local left to save */
+  const save = () => {
+    try {
+      const ids = (list || []).filter(n => n.read && n.id).map(n => String(n.id));
+      if (!ids.length) return;
+      SB.from('notifications').update({ read_at: new Date().toISOString() }).in('id', ids)
+        .then(function(){}, function(){});
+    } catch(e){}
+  };
   /* AN ACK IS NOT SOMETHING WAITING FOR HIM. «وصلتني» told him a message landed; it is not a reply and it must
      not raise the bell, or the badge counts acknowledgements as unanswered work — which is how it reached 60. */
   const unread = () => list.filter(n => !n.read && n.kind !== 'ack').length;
@@ -18421,7 +18475,7 @@ async function shareChatFile(id){
       }
       const r = e.target.closest('[data-ntid]'); if (r){ const n = list.find(x => x.id === r.getAttribute('data-ntid')); if (n) goTo(n); }
     });
-    badge();
+    loadNotifs();
     if ('Notification' in window && Notification.permission === 'granted'){ ensureSW().then(() => ensurePushOnce()); }
     /* THE WORKER IS NOT ONLY FOR PUSH. It is what caches the 4 MB of cast assets, so it has to register
        for everyone, not only for someone who has allowed notifications. Registering is cheap and it is
@@ -21330,11 +21384,19 @@ function applyPresence(instant){
        invisible on the floor. The rebuild is the same one the roster already does, and it runs only when somebody
        present has no body, at most once every five seconds, so a beat cannot put the room through it. */
     try {
-      const missing = (DB.people || []).some(function(p){
+      /* ===== ONCE PER SET OF MISSING PEOPLE, NOT EVERY FIVE SECONDS FOREVER =====
+         The guard above asked «is anybody missing a body?» — and with more roster rows than desks the answer is
+         always yes, so the whole room was torn down and rebuilt every five seconds for the rest of the session.
+         That is what would have killed the app on his phone the moment the roster passed 25. The rebuild now
+         happens when the SET of missing people changes, so a room that cannot seat everybody settles instead of
+         thrashing. */
+      const missingIds = (DB.people || []).filter(function(p){
         return p && !charObjects[p.id] && presenceOfPerson(p) !== false;
-      });
+      }).map(function(p){ return String(p.id); }).sort();
+      const missingKey = missingIds.join(',');
       const nowMs = Date.now();
-      if (missing && nowMs - __placeMissAt > 5000){
+      if (missingKey && missingKey !== window.__placeMissKey && nowMs - __placeMissAt > 5000){
+        window.__placeMissKey = missingKey;
         __placeMissAt = nowMs;
         if (typeof placeAll === 'function') placeAll();
       }
