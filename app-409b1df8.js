@@ -466,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0245-v6cast208wa';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0255-v6cast208wa';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12321,7 +12321,10 @@ function leadsChrome(all, rows){
        السطر اللي فوق — بشرط إن مفيش فلتر شغال، عشان «الكل» يفضل يعني الكل. */
     /* الترتيب مهم: في العرض الافتراضي «الكل» = نفس رقم السطر اللي فوق بالحرف، مش استعلام تاني.
        الفاكتس بتبقى للعرض المفلتر بس (وهي كمان هتتصلّح على السيرفر تستثني المصطنع). */
-    const tot = (leadsActiveFilterCount() === 0 && leadsTotalNum() != null) ? leadsTotalNum()
+    /* ===== رقم واحد، في أي حالة =====
+       «الكل» بيتبع رقم السطر اللي فوق بالحرف — بحث، فلتر، أو عادي. مفيش حالة بيعدّ فيها الجدول من نفسه،
+       عشان محمد مايشوفش رقمين مختلفين على نفس الشاشة (شتم على ده مرة في كل اتجاه). */
+    const tot = (leadsTotalNum() != null) ? leadsTotalNum()
       : ((LEAD_FACETS_NEW && leadsFacetNum(LEAD_FACETS_NEW.total) != null) ? leadsFacetNum(LEAD_FACETS_NEW.total) : facetsTotal());
     /* the server's total when it answered, whatever the local flag says: a manager with an odd caps row was
        reading «الكل» as the number of rows that happened to be loaded */
@@ -12341,6 +12344,11 @@ function leadsChrome(all, rows){
     /* the per-person chips are for an account that can see more than itself; a staff account's only person is
        itself, and a chip repeating «الكل» under a name adds nothing */
     if (showPeople) list.forEach(function(p){ h += chip(p.key, p.name, p.n, leadsState.person === p.key); });
+    /* ===== البحث بيشيل شيبس الموظفين =====
+       على شاشة فيها نتيجة واحدة، شيبس «محمد ٤٠ · وليد ٦٠ · اسلام ٦٠» أرقام مش بتاعة اللي قدامه وبتشتت.
+       البحث شغّال على السيرفر، فالشيبس بتتشال خالص وهو بيدوّر، وبترجع أول ما يمسح الكلمة. */
+    if (String(leadsState.q || '').trim()){ ppl.innerHTML = ''; ppl.style.display = 'none'; return; }
+    ppl.style.display = '';
     ppl.innerHTML = h;
   }
   const shown = $('#ld-shown');
