@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1110-v6cast228';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1135-v6cast229';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5993,6 +5993,10 @@ function viewReports(){
         return String(t || '')
           .replace(/\s*[—–-]\s*المعلوم غير متوفّ?ر\s*/g, ' ')
           .replace(/المعلوم غير متوفّ?ر/g, ' ')
+          /* A MISSING VALUE IS NOT A VALUE. Old rows carry «لـ «X»» and «لـ «»» where the writer had nothing;
+             the clause goes and the line keeps the part that is true. */
+          .replace(/\s*(لـ|إلى)\s*«\s*(?:[Xx]|[؟?]|[-—–])?\s*»/g, ' ')
+          .replace(/\s*من\s*«\s*(?:[Xx]|[؟?]|[-—–])?\s*»/g, ' ')
           .replace(/\s{2,}/g, ' ').trim();
       };
       h += c.log.map(function(e){
