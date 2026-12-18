@@ -49,10 +49,27 @@
   /* ---------------- المسجّل ---------------- */
   var beating = false, timer = null;
 
+  /* ===== WHOSE SESSION IS IT =====
+     Every attendance row was written with `user_id` only, so `employee_id` was NULL in all of them and nothing
+     could say which member of staff a session belonged to — the office could not tell who was in, and the reports
+     could not attribute an hour. The auth id is on the session; the employee id is on the app's own profile list
+     (the same rows the office already trusts for a person's name and role), so it is resolved here and written
+     with the row. A session that cannot be resolved is still recorded — an unknown id is better than a lost day. */
+  function employeeIdOf(authId) {
+    try {
+      var P = (window.__app && window.__app.PROFILES) || [];
+      for (var i = 0; i < P.length; i++) {
+        if (P[i] && String(P[i].id) === String(authId)) return P[i].personId || null;
+      }
+    } catch (e) {}
+    return null;
+  }
+
   function openNew() {
     var s = sess(); if (!s || !s.user) return Promise.resolve();
     return rest('attendance', { method: 'POST', body: [{
-      user_id: s.user.id, created_at: nowIso(), last_seen_at: nowIso(),
+      user_id: s.user.id, employee_id: employeeIdOf(s.user.id),
+      created_at: nowIso(), last_seen_at: nowIso(),
       device: (navigator.userAgent || '').slice(0, 120)
     }] });
   }

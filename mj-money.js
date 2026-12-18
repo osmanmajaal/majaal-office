@@ -76,12 +76,11 @@
     S.loading = true; S.err = '';
     var c;
     try { c = db(); } catch (e) { S.loading = false; S.err = (e && e.message) || ''; return Promise.resolve(false); }
-    /* ===== FIFTEEN READS, AND EVERY ONE OF THEM HAS TO BE HEARD =====
-       Two things were wrong with one line here. The error scan only looked at indexes 0..6, so a failure in any of
-       the eight newer reads — the wallet, the expense views, the cashbook, the tax view — was swallowed and its
-       tab simply showed nothing, which reads as «مفيش حركات» instead of «مش قادر أقرا». And one read that never
-       answers holds the whole promise open, leaving the screen on «بجهّز الحسابات…» with no error and nothing to
-       act on. Each read now names itself and has a six-second ceiling, and the scan covers all of them. */
+    /* ===== EVERY READ IS HEARD, AND NONE OF THEM CAN HANG =====
+       Two habits in this file cost the screen its truth. The error scan only looked at indexes 0..6, so a failure
+       in any newer read was swallowed and its tab showed empty — «مفيش» instead of «مش قادر أقرا». And one read
+       that never answers holds the whole promise open, leaving «بجهّز الحسابات…» forever with nothing to act on.
+       Each read now names itself and has a six-second ceiling, and the scan walks all of them. */
     var SLOW_MS = 6000;
     function guard(q, label) {
       return Promise.race([
@@ -106,7 +105,7 @@
       guard(c.from('expense_instances').select('id,item_id,period,seq,amount,status,paid_on').order('period', { ascending: false }).limit(300), 'expense_instances'),
       guard(c.from('v_client_wallet').select('*'), 'v_client_wallet'),
       guard(c.from('v_cashbook').select('*').order('on_date', { ascending: false }).limit(120), 'v_cashbook'),
-      guard(c.from('v_tax_liability').select('*'), 'v_tax_liability')
+      guard(c.from('v_tax_liability').select('*'), 'v_tax_liability'),
     ]).then(function (r) {
       var e1 = null;
       (r || []).forEach(function (x) { if (x && x.error && !e1) e1 = x.error; });
@@ -190,6 +189,56 @@
     }).join('') + '</div>';
   }
 
+  function newClientForm() {
+    var people = S.emp.filter(function (e) { return e.kind === 'human'; }).map(function (e) {
+      return '<option value="' + esc(e.id) + '">' + esc(e.name) + '</option>';
+    }).join('');
+    return '<div class="card" style="margin:0 0 10px;border-color:rgba(230,182,76,.35)">' +
+      '<div style="font-size:11.5px;color:#e6b64c;font-weight:700;margin-bottom:8px">عميل جديد</div>' +
+      field('text', 'nc_name', 'الاسم') +
+      field('number', 'nc_fee', 'الإدارة الشهرية (جنيه)') +
+      field('number', 'nc_sales', 'نسبة السيلز ٪', '10') +
+      field('number', 'nc_ops', 'نسبة الأوبريشن ٪', '10') +
+      '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">مين جاب العميل</div>' +
+      '<select data-f="nc_person" style="' + SELST + ';margin-bottom:8px"><option value="">—</option>' + people + '</select>' +
+      '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">بياخد فاتورة إلكترونية؟</div>' +
+      '<select data-f="nc_tax" style="' + SELST + ';margin-bottom:8px">' +
+      '<option value="0">لأ — من غير ضريبة إدارة</option>' +
+      '<option value="1">أيوه — ضريبة ١٤٪ بتتضاف على الإدارة</option></select>' +
+      field('date', 'nc_start', 'بدأ من', today()) +
+      '<button class="btn" data-mm="save-client" style="width:100%">سجّل العميل</button>' +
+      '<div style="font-size:10.5px;color:#93a8c2;margin-top:6px">التعاقد والمحفظة وأول سطر في السجل بيتعملوا لوحدهم. السقف ٣٠٪ قيد في الداتابيز.</div></div>';
+  }
+
+  function saveNewClient(root) {
+    if (S.busy) return;
+    var name = val(root, 'nc_name');
+    var fee = Number(val(root, 'nc_fee'));
+    if (!name) { S.msg = 'اكتب اسم العميل'; paint(); return; }
+    if (!(fee >= 0)) { S.msg = 'اكتب الإدارة الشهرية'; paint(); return; }
+    S.busy = true; S.msg = '';
+    db().rpc('mj_new_client', {
+      p_name: name, p_fee: fee,
+      p_sales_pct: Number(val(root, 'nc_sales') || 10),
+      p_ops_pct: Number(val(root, 'nc_ops') || 10),
+      p_sales_person: val(root, 'nc_person') || null,
+      p_mgmt_tax_on: val(root, 'nc_tax') === '1',
+      p_starts_on: val(root, 'nc_start') || today()
+    }).then(function (r) {
+      S.busy = false;
+      if (r && r.error) {
+        S.msg = (r.error.code === '23514')
+          ? 'السيرفر رفض النسب: مجموع السيلز والأوبريشن أكتر من السقف المسجل.'
+          : 'مش قادر أسجل: ' + (r.error.message || '');
+        paint(); return;
+      }
+      var d = (r && r.data) || {};
+      if (window.toast) { try { toast('اتسجل: ' + name + ' · عمولة ' + num(d.commission) + ' · ضريبة إدارة ' + num(d.mgmt_tax)); } catch (e) {} }
+      S.form = '';
+      load(true).then(paint);
+    }, function (e) { S.busy = false; S.msg = 'مش قادر: ' + ((e && e.message) || ''); paint(); });
+  }
+
   function overviewView() {
     var m = monthRow();
     var collected = m ? Number(m.collected || 0) : 0;
@@ -205,6 +254,10 @@
       (m && Number(m.commission || 0) ? ' · عمولات ' + egp(m.commission) : '') + '</div>' +
       (open ? '<div style="font-size:11px;color:#93a8c2;margin-top:2px">مستحق ' + egp(open) + (late ? ' · منهم متأخر ' + egp(late) : '') + '</div>' : '') +
       '</div>';
+
+    h += '<button class="btn" data-mm="form" data-id="newclient" style="width:100%;margin:0 0 10px">' +
+      (S.form === 'newclient' ? 'إلغاء' : '＋ عميل جديد') + '</button>';
+    if (S.form === 'newclient') h += newClientForm();
 
     /* محتاج قرار */
     var need = [];
@@ -803,6 +856,7 @@
     if (a === 'back') { S.tab = 'over'; S.form = ''; S.msg = ''; paint(); return; }
     if (a === 'tab') { S.tab = id; S.form = ''; S.msg = ''; paint(); return; }
     if (a === 'form') { S.form = (S.form === id) ? '' : id; S.msg = ''; paint(); return; }
+    if (a === 'save-client') { saveNewClient(root); return; }
     if (a === 'do-deposit') { doDeposit(root); return; }
     if (a === 'save-walset') { saveWalSet(root); return; }
     if (a === 'save-ledger') { saveLedger(root); return; }
