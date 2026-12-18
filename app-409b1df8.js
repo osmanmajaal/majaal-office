@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1015-v6cast226';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1040-v6cast227';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5913,8 +5913,12 @@ function viewReports(){
   const totPlanned = cards.reduce(function(n, c){ return n + c.planned; }, 0);
   const totDeliv = cards.reduce(function(n, c){ return n + c.delivered; }, 0);
   const noPlan = cards.filter(function(c){ return !c.planned; }).length;
-  let h = '<div class="dv-top"><b>' + accs.length + ' عميل</b><span>· ' + totPlanned + ' بند مخطط · ' + totDeliv +
-    ' اتسلّم' + (noPlan ? ' · ' + noPlan + ' من غير بلان' : '') + '</span></div>';
+  /* ONE NUMBER, ONE UNIT. The header mixed counts of clients («1 من غير بلان») with counts of items («4 بند»)
+     in one sentence, so «1» could be either. Every number now carries its own unit and they are grouped by what
+     they count: clients first, items second. */
+  const withPlan = accs.length - noPlan;
+  let h = '<div class="dv-top"><b>' + accs.length + ' عميل</b><span>· ' + withPlan + ' عنده بلان' +
+    (noPlan ? ' · ' + noPlan + ' من غير بلان' : '') + ' · ' + totPlanned + ' بند مخطط · ' + totDeliv + ' بند اتسلّم</span></div>';
   if (boss && INV.rows === null){ try { invLoad(); } catch(e){} }
 
   cards.forEach(function(c){
@@ -5936,14 +5940,30 @@ function viewReports(){
       }
     }
     if (c.money){
-      h += '<div class="rp-line"><span>' + (c.money.fee ? invEGP(c.money.fee) + ' متعاقد عليه' : 'مفيش تعاقد مسجل') + '</span>' +
-        '<span>' + (c.money.loaded ? (c.money.n ? (c.money.n + ' فاتورة · ' + invEGP(c.money.billed) + ' · مدفوع ' + invEGP(c.money.paid))
+      /* every figure sits next to its own name, in the same order: label first, number second */
+      h += '<div class="rp-line"><span>' + (c.money.fee ? 'متعاقد عليه ' + invEGP(c.money.fee) : 'مفيش تعاقد مسجل') + '</span>' +
+        '<span>' + (c.money.loaded ? (c.money.n ? (c.money.n + ' فاتورة بإجمالي ' + invEGP(c.money.billed) + ' · مدفوع ' + invEGP(c.money.paid))
                                                        : 'مفيش فواتير')
                                    : 'الفواتير بتتحمّل…') + '</span></div>';
     }
     if (c.log.length){
+      /* «3:00 م» IS NOT A DATE. The log is the client's history, so an entry says which day it happened:
+         النهاردة / امبارح / the date, then the clock. */
+      const dayOf = function(ts){
+        try {
+          const d = new Date(Number(ts) || 0);
+          const iso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year:'numeric', month:'2-digit', day:'2-digit' }).format(d);
+          if (iso === today) return 'النهاردة';
+          const y = new Date(Date.now() - 86400000);
+          const isoY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year:'numeric', month:'2-digit', day:'2-digit' }).format(y);
+          if (iso === isoY) return 'امبارح';
+          const p = iso.split('-'); return p[2] + '/' + p[1];
+        } catch(e){ return ''; }
+      };
       h += c.log.map(function(e){
-        return '<div class="rp-rep"><span>' + esc(e.text) + '</span><span class="st">' + esc(e.clock || '') + '</span></div>';
+        const d = dayOf(e.ts);
+        return '<div class="rp-rep"><span>' + esc(e.text) + '</span><span class="st">' +
+          esc((d ? d + ' ' : '') + (e.clock || '')) + '</span></div>';
       }).join('');
     }
     h += '</div>';
