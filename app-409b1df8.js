@@ -159,6 +159,11 @@ const ROLES = {
   media:      { label:'ميديا باير',              short:'ميديا باير',    color:0x4f8df0, dept:'الأداء' },
   social:     { label:'سوشيال ميديا سبيشياليست', short:'سوشيال',        color:0x8bc34a, dept:'الأداء' },
   reception:  { label:'استقبال',                short:'استقبال',       color:0x4aa3c9, dept:'التشغيل' },
+  /* A ROW WITH NO JOB TITLE IS STILL A PERSON. role_key 'staff' had no entry, so roleOf fell through to
+     a blank line and the header under the name read as a gap. The generic word is filled here and its
+     gender ending comes from the roster's own gender column (see roleOf), never from the name. */
+  staff:      { label:'موظف',                  short:'موظف',          color:0x8899aa },
+
   buffet:     { label:'بوفيه',                  short:'بوفيه',         color:0xc98b4a, dept:'التشغيل' }
 };
 const ROLE_KEYS = Object.keys(ROLES);
@@ -179,6 +184,26 @@ function roleOf(p){
     if (!ar && p && p.role === 'manager' && p._dept && !isCompanyManager(p)){
       const dn = deptName(p._dept);
       if (dn){ label = 'مدير ' + dn; short = 'مدير ' + dn; }
+    }
+  } catch(e){}
+  /* «موظفة» UNDER وليد. The generic word takes the ending of the person himself, from the roster's gender
+     column — not from his name (a name cannot tell me the ending) and not from a stale role_ar that says
+     «موظفة» about a man. A real job title (مدير مبيعات، مصمم، كونتنت كريتور) is left exactly as written,
+     because its ending is the record's business, not mine. No gender in the row: keep the word as it came
+     and print nothing I cannot support. */
+  try {
+    const g = String((p && p.gender) || '').toLowerCase().trim();
+    const fem  = (g === 'f' || g === 'female' || g === 'أنثى' || g === 'انثى');
+    const male = (g === 'm' || g === 'male'   || g === 'ذكر');
+    if (fem || male){
+      const norm = w => String(w || '').replace(/[\u064B-\u0652\u0640]/g, '').trim();
+      const GENERIC = { 'موظف':'موظف', 'موظفة':'موظف', 'عضو':'عضو', 'عضوة':'عضو', 'مستخدم':'مستخدم', 'مستخدمة':'مستخدم' };
+      const base = GENERIC[norm(label)];
+      if (base){
+        const w2 = fem ? (base === 'عضو' ? 'عضوة' : base + 'ة') : base;
+        label = w2;
+        if (GENERIC[norm(short)]) short = w2;
+      }
     }
   } catch(e){}
   return { label: label, short: short, color: (r && r.color) || 0x8899aa };
@@ -474,7 +499,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast358';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast359';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
