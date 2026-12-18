@@ -170,9 +170,18 @@
   function backRow() {
     return '<button data-mm="back" style="display:flex;align-items:center;gap:6px;background:none;border:0;color:#93a8c2;font:inherit;font-size:12.5px;padding:4px 2px 10px;cursor:pointer">‹ القايمة</button>';
   }
-  function field(type, key, label, val) {
+  function field(type, key, label, val, ph) {
     return '<div style="margin-bottom:8px"><div style="font-size:11px;color:#93a8c2;margin-bottom:4px">' + esc(label) + '</div>' +
-      '<input data-f="' + key + '" type="' + type + '" value="' + esc(val || '') + '" style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;color:inherit;font:inherit;box-sizing:border-box"></div>';
+      '<input data-f="' + key + '" type="' + type + '" value="' + esc(val || '') + '"' +
+      (ph ? ' placeholder="' + esc(ph) + '"' : '') +
+      ' style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;color:inherit;font:inherit;box-sizing:border-box"></div>';
+  }
+  function uuid() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (ch) {
+      var r = Math.random() * 16 | 0, v = ch === 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
   }
   var SELST = 'width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;color:inherit;font:inherit;box-sizing:border-box';
 
@@ -951,16 +960,16 @@
 
     if (S.cform === 'inv') {
       h += '<div class="card" style="margin:0 0 10px">' +
-        field('text', 'ci_title', 'البند (إدارة / إعلانات / تصميم / غيرها)') +
-        field('number', 'ci_amount', 'المبلغ') +
+        field('text', 'ci_title', 'البند (إدارة / إعلانات / تصميم / غيرها)', '', 'إدارة شهر ديسمبر') +
+        field('number', 'ci_amount', 'المبلغ', '', '18000') +
         field('date', 'ci_on', 'التاريخ', today()) +
         '<div style="font-size:10.5px;color:#93a8c2;margin:-2px 0 8px">دي فاتورة زيادة. الإدارة الشهرية بتتولد لوحدها من التعاقد.</div>' +
         '<button class="btn" data-mm="save-cinv" style="width:100%">حفظ الفاتورة</button></div>';
     }
     if (S.cform === 'exp') {
       h += '<div class="card" style="margin:0 0 10px">' +
-        field('text', 'ce_title', 'على إيه') +
-        field('number', 'ce_amount', 'المبلغ') +
+        field('text', 'ce_title', 'على إيه', '', 'تصوير ريلز') +
+        field('number', 'ce_amount', 'المبلغ', '', '500') +
         '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">النوع</div>' +
         '<select data-f="ce_cat" style="' + SELST + ';margin-bottom:8px">' +
         '<option value="client_ads">إعلانات العميل</option><option value="daily">يومية</option>' +
@@ -978,7 +987,7 @@
           '<select data-f="cp_inv" style="' + SELST + ';margin-bottom:8px">' + openInv.map(function (r) {
             return '<option value="' + esc(r.id) + '">' + esc(r.number || 'فاتورة') + ' · باقي ' + num(r.rest) + '</option>';
           }).join('') + '</select>' +
-          field('number', 'cp_amount', 'المبلغ المحصّل') +
+          field('number', 'cp_amount', 'المبلغ المحصّل', '', '500') +
           '<div style="font-size:11px;color:#93a8c2;margin-bottom:4px">الطريقة</div>' +
           '<select data-f="cp_method" style="' + SELST + ';margin-bottom:8px">' +
           '<option value="cash">كاش</option><option value="bank">تحويل بنكي</option>' +
@@ -1150,7 +1159,8 @@
           paint(); return;
         }
         /* المسار الاحتياطي: كتابة مباشرة */
-        c.from('invoices').insert({ client_id: id, issue_date: on, due_date: on, status: 'draft', tax_rate: 0 })
+        /* id صريح uuid: عمود invoices.id نوعه uuid، وأي بادئة نصية زي inv- بترفض من السيرفر */
+        c.from('invoices').insert({ id: uuid(), client_id: id, issue_date: on, due_date: on, status: 'draft', tax_rate: 0 })
           .select('id').single().then(function (ins) {
             if (ins && ins.error) {
               S.busy = false;
