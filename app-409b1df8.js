@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1200-v6cast272';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1330-v6cast275';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5121,8 +5121,19 @@ function setNav(name){
 }
 
 /* ---------- person sheet ---------- */
+/* ===== A PERSON HE MAY NOT TALK TO IS STILL A PERSON IN THE ROOM =====
+   He walks past them, sees them, and when he taps one the app says why nothing opened instead of doing nothing. */
+function personBlockedNote(p){
+  try {
+    if (!p || mayChatWith(p)) return false;
+    toast('مش مسموح لك تكلم ' + String(p.name || ''));
+    return true;
+  } catch(e){ return false; }
+}
 function selectPerson(id, fly){
   const p = P(id); if (!p) return;
+  /* the sheet opens for anyone; the conversation inside it is what the permission decides, and it says so */
+  if (personBlockedNote(p)){ /* still select them, so the room shows who he tapped */ }
   if (selectedId && charObjects[selectedId]) charObjects[selectedId].ring.visible = false;
   selectedId = id; faceCamId = id; methodEdit = false; sheetNewTask = false;
   const c = charObjects[id];
@@ -12215,7 +12226,12 @@ function capsOf(){
   if (c && typeof c === 'object') CAP_KEYS.forEach(function(k){ if (typeof c[k] === 'boolean') out[k] = c[k]; });
   /* the owner keeps the permissions screen and the office even if a row says otherwise: a switch that can lock
      him out of the only screen that turns switches back on is not a feature */
-  if (pid === CAP_OWNER_PID){ out.team = true; out.office = true; out.leads_view = true; out.leads_all = true; }
+  /* ===== THE OFFICE IS OPEN TO EVERYONE =====
+     «كل الناس تقدر تشوف المكتب والموظفين… لكن الشات والأكشنز تكون حسب الصلاحية.» Walking the room, seeing the
+     desks and who is online is not a permission — only talking to a character is. So `office` is true for every
+     account no matter what its row says, and the chat is what `chat_teams` / `chat_kinds` decide. */
+  out.office = true;
+  if (pid === CAP_OWNER_PID){ out.team = true; out.leads_view = true; out.leads_all = true; }
   /* ===== THREE KEYS THAT ARE NOT AREAS =====
      «أنس شريكي. أنس كل حاجة» — the partner is the owner except for two things: he does not change permissions and
      he does not change anybody's password. So the partner's caps are the owner's minus those two, and the chat log
@@ -15047,6 +15063,9 @@ function restoreVideos(th, vids){
   } catch(e){}
 }
 function openConvo(personId){
+  /* the door is locked here too, not only in the list: a call from the sheet, a card or the office all pass through
+     this one function, and a refused conversation must say so rather than open an empty thread */
+  try { const who = P(personId); if (who && !mayChatWith(who)){ toast('مش مسموح لك تكلم ' + String(who.name || '')); return; } } catch(e){}
   cvPerson = personId || null;
   try { const cv = $('#convo'); if (cv){ cv.setAttribute('data-act', 'convo'); cv.setAttribute('data-pid', String(personId || '')); } } catch(e){}
   cvProj = ''; cvNewProj = false;
@@ -18461,7 +18480,17 @@ function sheetPerms(p){
    only for the owner account: no cap turns it on for anybody else, not even the partner. */
 function viewChatLog(){
   if (!capOn('chatlog')) return '<div class="empty"><b>مش متاح</b>السجل ده لمحمد وأنس.</div>';
-  const people = staffSort((DB.people || []).filter(function(p){ return p && (p.chat || []).length; }));
+  /* ===== EVEN THE PARTNER DOES NOT READ THE OWNER'S CONVERSATIONS =====
+     «سجل المحادثات ما عدا أنا — ما يقدرش يشوفني أنا.» The owner sees every thread including his own; anyone else
+     with the log — the partner included — sees every thread except the owner's. This is the screen's half of the
+     rule; the database needs the same rule on the messages table (RLS), because a hidden row in a list is not a
+     closed door. */
+  const viewerIsOwner = isOwnerAccount();
+  const people = staffSort((DB.people || []).filter(function(p){
+    if (!p || !(p.chat || []).length) return false;
+    if (!viewerIsOwner && String(p.id) === CAP_OWNER_PID) return false;
+    return true;
+  }));
   const total = people.reduce(function(n, p){ return n + (p.chat || []).length; }, 0);
   let h = '<div class="sec"><b>سجل المحادثات</b><span>' + people.length + ' محادثة · ' + total + ' رسالة</span></div>';
   if (!people.length) return h + '<div class="empty"><b>مفيش محادثات لسه</b>أول ما يحصل كلام مع حد، هيتسجل هنا.</div>';
