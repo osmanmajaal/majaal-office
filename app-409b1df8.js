@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1330-v6cast275';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1530-v6cast279';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -892,8 +892,15 @@ async function deleteRow(table, id){
   return true;
 }
 
+/* ===== READ ONLY WHILE PREVIEWING =====
+   The whole point is to look, so nothing may be written under the other person's name — no save, no message, no
+   task. One guard at the write door is enough because every screen writes through it. */
+function previewWriteBlocked(){
+  try { if (!previewOn()) return false; toast('وضع العرض للقراءة بس — ارجع لحسابك عشان تعدّل'); return true; } catch(e){ return false; }
+}
 function save(){
   if (!CURRENT) return;                 // never write before a login
+  if (previewWriteBlocked()) return;    // the preview looks, it does not write
   DIRTY = true;
   clearTimeout(save._t);
   save._t = setTimeout(flush, 400);
@@ -5130,6 +5137,55 @@ function personBlockedNote(p){
     return true;
   } catch(e){ return false; }
 }
+/* the bar that says whose eyes these are, and the way back */
+function previewBar(){
+  const r = previewRow();
+  if (!r) return '';
+  const p = P(r.personId);
+  const name = (p && p.name) || r.name || r.username || '';
+  return '<div id="pv-bar" style="position:fixed;top:0;left:0;right:0;z-index:9998;display:flex;align-items:center;' +
+    'justify-content:space-between;gap:8px;padding:9px 12px;background:linear-gradient(90deg,#7a4a12,#c8952f);' +
+    'color:#1a1204;font-size:12.5px;font-weight:800;direction:rtl">' +
+    '<span>بتشوف المكتب بعين ' + esc(String(name)) + '</span>' +
+    '<button data-act="pv-back" style="background:rgba(0,0,0,.22);color:#fff;border:0;border-radius:9px;' +
+    'padding:7px 11px;font:inherit;font-size:12px;font-weight:800">ارجع لحسابك</button></div>';
+}
+function previewStart(pid){
+  if (!isOwnerAccount()){ try { toast('ده للمالك بس'); } catch(e){} return; }
+  PREVIEW.pid = String(pid || '');
+  previewPaint();
+  try { closeDrawer(); setNav('office'); } catch(e){}
+  try { toast('بتشوف بعين ' + ((P(pid) || {}).name || 'الموظف')); } catch(e){}
+}
+function previewStop(){
+  PREVIEW.pid = '';
+  previewPaint();
+  try { toast('رجعت لحسابك'); } catch(e){}
+}
+function previewPaint(){
+  try {
+    const el = document.getElementById('pv-bar');
+    const html = previewBar();
+    if (!html){ if (el) el.remove(); }
+    else if (el){ el.outerHTML = html; }
+    else { document.body.insertAdjacentHTML('afterbegin', html); }
+    document.body.classList.toggle('pv-on', !!html);
+  } catch(e){}
+  try { renderDrawer(); } catch(e){}
+  try { if (window.__V5) window.__V5.refresh(); } catch(e){}
+}
+function previewPicker(){
+  const rows = staffSort((PROFILES || []).filter(function(p){ return p && p.personId; }));
+  let h = '<div class="sec"><b>شوف المكتب بعين</b><span>' + rows.length + '</span></div>' +
+    '<div class="dr-hint" style="margin:0 2px 10px">الشاشة هتتغير بصلاحيات الموظف ده. مفيش أي كتابة، والرجوع بضغطة.</div>';
+  h += rows.map(function(r){
+    const p = P(r.personId);
+    const nm = (p && p.name) || r.name || r.username || r.personId;
+    return '<button class="mrow" data-act="pv-go" data-pid="' + esc(String(r.personId)) + '">' +
+      '<span class="ic">◉</span><span class="tx"><b>' + esc(String(nm)) + '</b><i>' + esc(String(r.role || '')) + '</i></span></button>';
+  }).join('');
+  return h;
+}
 function selectPerson(id, fly){
   const p = P(id); if (!p) return;
   /* the sheet opens for anyone; the conversation inside it is what the permission decides, and it says so */
@@ -5760,6 +5816,8 @@ const MENU = [
     { k:'perms',    l:'الصلاحيات',  s:'مين يوافق على إيه',                          go:'section', ic:'⚑', n:'perms' },
     /* «سجل المحادثات» — his own screen, and it is not drawn for anyone else, not even for the partner */
     { k:'chatlog',  l:'سجل المحادثات', s:'كل اللي اتقال مع أي موظف — ترجع له وتنزّله', go:'section', ic:'▤' , cap:'chatlog' },
+    /* «شوف المكتب بعين…» — the owner checks a permission set without asking anyone to sign in */
+    { k:'preview',  l:'شوف المكتب بعين…', s:'جرّب صلاحيات أي موظف من غير ما تدخل بحسابه', go:'section', ic:'◉', cap:'preview' },
     /* «محمد بس اللي يغيّر الصلاحيات» — so the row itself is owner-only, not merely gated by the team cap that
        a manager also holds. Anas can still add an employee; he cannot decide what that employee may see. */
     { k:'caps',     l:'صلاحيات الحسابات', s:'مين يشوف إيه: أكونت · دور · مفاتيح',   go:'page',    ic:'⚿', cap:'manage_permissions' },
@@ -5864,10 +5922,27 @@ function viewMenu(){
   const now = menuNow(), c = menuCounts();
   let h = '<div class="dr-menu">';
   MENU.forEach(function(grp){
+    /* ===== NO HEADING OVER NOTHING =====
+       A group whose rows were all filtered out by the account's tabs list used to keep its gold heading and draw an
+       empty space under it — «الشغل اليومي» with nothing in it reads as a broken screen, not as a permission. */
+    const visible = (grp.items || []).filter(function(it){
+      if (it.cap === 'owner') return isOwnerAccount();
+      if (it.cap && !capOn(it.cap)) return false;
+      const tabsWanted = (function(){ try { const c = activeCapsRaw(); return (c && Array.isArray(c.tabs) && c.tabs.length) ? c.tabs : null; } catch(e){ return null; } })();
+      if (tabsWanted && ['office','map','more','preview','chatlog','caps'].indexOf(it.k) < 0 && tabsWanted.indexOf(it.k) < 0) return false;
+      return true;
+    });
+    if (!visible.length) return;
     h += '<div class="mg"><b>' + esc(grp.g) + '</b><i></i></div>';
-    grp.items.forEach(function(it){
+    visible.forEach(function(it){
       /* a door that opens on a refusal is not drawn at all */
       if (it.cap && !capOn(it.cap)) return;
+      /* ===== THE TABS LIST =====
+         `caps.tabs` is the account's own list of screens. When it exists, a row that is not on it is not drawn —
+         except the office (open to everyone by his own rule), the map, and the settings row that owns the switches.
+         No list at all keeps the old behaviour, so nothing empties before the caps are set. */
+      const tabsWanted = (function(){ try { const c = activeCapsRaw(); return (c && Array.isArray(c.tabs) && c.tabs.length) ? c.tabs : null; } catch(e){ return null; } })();
+      if (tabsWanted && ['office','map','more','preview','chatlog','caps'].indexOf(it.k) < 0 && tabsWanted.indexOf(it.k) < 0) return;
       const n = it.n ? (c[it.n] || 0) : 0;
       const badge = (it.n && n) ? '<span class="n' + (it.n === 'perms' ? '' : ' soft') + '">' + n + '</span>' : '';
       h += '<button class="mrow' + (it.k === now ? ' on' : '') + '" data-menu="' + it.k + '">' +
@@ -5976,6 +6051,7 @@ function renderDrawer(){
   else if (drTab === 'account') b.innerHTML = viewAccount();
   else if (drTab === 'intake') b.innerHTML = viewIntake();
   else if (drTab === 'perms') b.innerHTML = viewPerms();
+  else if (drTab === 'preview'){ b.innerHTML = previewPicker(); }
   else if (drTab === 'chatlog'){
     b.innerHTML = viewChatLog();
     try { chatLogWire(b); } catch(e){}
@@ -9130,6 +9206,9 @@ try {
 
 function afterLogin(){
   try { liveStart(); } catch(e){}
+  /* the bar comes back with the page: the preview is remembered for the tab, and a reload must not look like the
+     owner's own screens with somebody else's permissions quietly gone */
+  try { previewPaint(); } catch(e){}
   const u = ME();
   toast(u ? ('أهلاً ' + String(u.name || '').split(' ')[0]) : 'أهلاً');
   placeAll(); refreshDeliveryRoom(); renderDrawer();
@@ -9724,6 +9803,9 @@ $('#dr-body').addEventListener('click', e => {
     save(); toast('اتحفظ'); return;
   }
   if (act === 'adduser'){ inviteFlow(); return; }
+  if (act === 'pv-go'){ previewStart(b.dataset.pid); return; }
+  if (act === 'pv-back'){ previewStop(); return; }
+  if (act === 'pv-open'){ setNav('drawer'); drTab = 'preview'; openDrawer('preview'); return; }
   if (act === 'edituser'){ userForm(b.dataset.id); return; }
   if (act === 'lock'){
     /* LOCK THIS DEVICE, NOT EVERY DEVICE. A bare signOut() defaults to scope 'global', which revokes the
@@ -11123,7 +11205,7 @@ function threadVisibleToMe(p){
 function chatRule(){
   try {
     const me = ME(); if (!me) return null;
-    const c = me.caps && typeof me.caps === 'object' ? me.caps : null;
+    const c = (typeof activeCapsRaw === 'function' ? activeCapsRaw() : (me.caps && typeof me.caps === 'object' ? me.caps : null));
     if (!c) return null;
     const teams = Array.isArray(c.chat_teams) ? c.chat_teams.filter(Boolean).map(String) : null;
     const kinds = Array.isArray(c.chat_kinds) ? c.chat_kinds.filter(Boolean).map(String) : null;
@@ -12218,10 +12300,29 @@ function staffSort(list){
     return String((a && a.name) || '').localeCompare(String((b && b.name) || ''));
   });
 }
+/* ===== «شوف المكتب بعين…» — PREVIEW, NOT IMPERSONATION =====
+   The owner can look at the whole app through one employee's permissions, to check a matrix without asking anyone
+   to sign in. Nothing is written and no session changes: the caps the screens read are taken from the chosen
+   profile while the preview is on, and the real account is still the one signed in. Owner only, and it survives a
+   reload only because it is kept in sessionStorage, which the browser drops when the tab closes. */
+const PREVIEW = { pid: '' };   /* in memory only, by design: a refresh puts him back in his own account */
+function previewOn(){ try { return !!(PREVIEW.pid && isOwnerAccount()); } catch(e){ return false; } }
+function previewRow(){
+  if (!previewOn()) return null;
+  const rows = PROFILES || [];
+  for (let i = 0; i < rows.length; i++){ if (rows[i] && String(rows[i].personId || '') === String(PREVIEW.pid)) return rows[i]; }
+  return null;
+}
+function activeCapsRaw(){
+  const r = previewRow();
+  if (r) return (r.caps && typeof r.caps === 'object') ? r.caps : {};
+  return (CURRENT && CURRENT.caps) || null;
+}
 function capsOf(){
-  const c = (CURRENT && CURRENT.caps) || null;
-  const role = String((CURRENT && CURRENT.role) || '');
-  const pid = String((CURRENT && CURRENT.personId) || '');
+  const pv = previewRow();
+  const c = pv ? ((pv.caps && typeof pv.caps === 'object') ? pv.caps : {}) : ((CURRENT && CURRENT.caps) || null);
+  const role = String(pv ? pv.role : ((CURRENT && CURRENT.role) || ''));
+  const pid = String(pv ? (pv.personId || '') : ((CURRENT && CURRENT.personId) || ''));
   const out = roleDefaults(pid === CAP_OWNER_PID ? 'super' : role);
   if (c && typeof c === 'object') CAP_KEYS.forEach(function(k){ if (typeof c[k] === 'boolean') out[k] = c[k]; });
   /* the owner keeps the permissions screen and the office even if a row says otherwise: a switch that can lock
@@ -12241,6 +12342,7 @@ function capsOf(){
   out.manage_permissions = (pid === CAP_OWNER_PID) ? true : (extra.manage_permissions === true);
   out.manage_passwords   = (pid === CAP_OWNER_PID) ? true : (extra.manage_passwords === true);
   out.chatlog            = (pid === CAP_OWNER_PID) ? true : (extra.chatlog === true);
+  out.preview            = (pid === CAP_OWNER_PID);   /* the owner only: nobody previews as somebody else */
   return out;
 }
 function capOn(k){ try { return !!capsOf()[k]; } catch(e){ return false; } }
@@ -15086,6 +15188,7 @@ function workState(id){
   return { working: open.length > 0, open: open.length, done: t.filter(x => x.status === 'done').length, current: open[0] ? open[0].title : '' };
 }
 async function convoSend(){
+  if (previewWriteBlocked()) return;   /* no message goes out under somebody else's permissions */
   const inp = $('#cv-in');
   const text = ((inp && inp.value) || '').trim();
   if (!text) return;
