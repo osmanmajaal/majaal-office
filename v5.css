@@ -330,3 +330,8 @@ body.v5-on #bottomnav{display:none}
 /* the state chips wrap onto a second line instead of being clipped: «لسه بي» was a chip cut in half */
 .v5-sec{overflow:visible}
 .v5-sec .v5-pill{flex:0 0 auto;white-space:nowrap}
+
+/* the breadcrumb under a page title: small, quiet, and it never competes with the heading */
+.v5-crumb{display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:2px 0 6px;
+  color:var(--mut);font:inherit;font-size:12px;cursor:pointer}
+.v5-crumb:active{color:var(--txt)}

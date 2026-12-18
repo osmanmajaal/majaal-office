@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1325-v6cast232';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1350-v6cast233';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -644,6 +644,29 @@ let V5_ROUTE = 'scene';
 async function v5LoadCards(){
   try { const r = await SB.from('v_post_cards').select('*'); V5_CARDS = (r && !r.error && r.data) ? r.data : []; }
   catch(e){ V5_CARDS = []; }
+  /* THE CAPTION AND THE AUTHOR COME FROM THE DELIVERY ROWS, IN MEMORY. The post screen read `caption` and
+     `captions` off the view, and a post whose words were written on the delivery row opened as an image with
+     nothing under it. Nothing is written here: the cards handed to the screens are filled from the deliveries
+     already loaded, and a card that already has a caption keeps it. Same for the person, so the screen can offer
+     «الشات» only when there is somebody real to open. */
+  try {
+    const byItem = {};
+    (DB.deliveries || []).forEach(function(d){
+      if (!d || !d.itemId) return;
+      const cap = (d.copy && d.copy.caption) || d.caption || '';
+      const pid = d.personId || '';
+      const slot = byItem[d.itemId] || (byItem[d.itemId] = { cap: '', pid: '' });
+      if (cap && !slot.cap) slot.cap = String(cap);
+      if (pid && !slot.pid) slot.pid = String(pid);
+    });
+    V5_CARDS.forEach(function(card){
+      if (!card || !card.item_id) return;
+      const hit = byItem[card.item_id]; if (!hit) return;
+      const hasCaps = card.captions && Object.keys(card.captions).length;
+      if (hit.cap && !card.caption && !hasCaps) card.caption = hit.cap;
+      if (hit.pid && !card.person_id) card.person_id = hit.pid;
+    });
+  } catch(e){}
   return V5_CARDS;
 }
 async function v5Boot(){

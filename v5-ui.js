@@ -176,14 +176,18 @@
     const brands = {};
     all.forEach(function (e) { const nm = (e.a && e.a.name) || ''; if (nm) brands[nm] = 1; });
     const brandN = Object.keys(brands).length;
-    const backBar = '<button class="v5-back" data-lbclient="" style="margin:2px 0 8px">› كل العملاء</button>' +
+    /* a breadcrumb is a quiet line under the page title, not a second heading fighting it */
+    const backBar = '<button class="v5-crumb" data-lbclient="">‹ كل العملاء</button>' +
       (whoName ? '<div class="v5-sec">' + esc(whoName) + '<span class="ln"></span><span class="n">' + num(all.length) + ' شغل</span></div>' : '');
     const noState = all.filter(function (e) { return !e.state; }).length;
+    /* A CARD THAT COUNTS ZERO DOES NOT DESCRIBE WORK. «مطلوب تعديل 0 — راجع للفريق» described a queue that is
+       empty; the line under a zero says there is nothing there. */
+    const sub = (v, text, zero) => v ? text : (zero || '');
     let out = backBar + '<div class="v5-kpis">' +
       kpi('في المكتبة', all.length, brandN + ' براند') +
-      kpi('اتعمد', n('approved'), 'قراره اتاخد') +
-      kpi('مستني كلمتك', n('waiting'), 'محتاج رأيك') +
-      kpi('مطلوب تعديل', n('changes'), 'راجع للفريق') +
+      kpi('اتعمد', n('approved'), sub(n('approved'), 'قراره اتاخد', 'مفيش معتمد')) +
+      kpi('مستني كلمتك', n('waiting'), sub(n('waiting'), 'محتاج رأيك', 'مفيش حاجة مستنياك')) +
+      kpi('مطلوب تعديل', n('changes'), sub(n('changes'), 'راجع للفريق', 'مفيش حاجة راجعة')) +
       '</div>';
     /* the chips are a partition of the same rows: their sum is «الكل», always */
     const chips = [['', 'الكل', all.length]].concat(LB_ORDER.map(function (k) { return [k, LB_LABEL[k] || k, n(k)]; }));
@@ -205,7 +209,10 @@
     out += '<div class="v5-rows">' + all.map(function (e) {
       const brand = (e.a && e.a.name) || '';
       const when = String(e.date || '').split('-').reverse().join('/');
-      const sub = [brand, e.label || '', when].filter(Boolean).join(' · ');
+      /* the versions are already grouped upstream; the row says how many times the piece was revised, so a post
+         that went back and forth reads as one post with a history, not as several posts */
+      const revs = (e.versions && e.versions.length > 1) ? ('اتعدّل ' + num(e.versions.length - 1) + ' ' + (e.versions.length === 2 ? 'مرة' : 'مرات')) : '';
+      const sub = [brand, e.label || '', when, revs].filter(Boolean).join(' · ');
       return row(e.title || e.label || 'بدون عنوان', sub, 'post:' + (e.id || ''), LB_CLASS[e.state] || 'grey', LB_LABEL[e.state] || '');
     }).join('') + '</div>';
     return out;
@@ -1143,6 +1150,9 @@
       out += '<div class="v5-shot-wrap">' +
         '<div class="v5-shot" data-shot="' + esc(card.item_id) + '" style="aspect-ratio:' + shotRatio(card) + '">' +
         '<span class="v5-shot-msg">بيحمّل التصميم…</span></div>' +
+        /* the way back to the person who made it: only when the row names one, because a button that opens the
+           wrong conversation is worse than no button */
+        ((card.person_id || card.personId) ? '<button class="v5-dl" data-v5chat="' + esc(card.person_id || card.personId) + '">الشات</button>' : '') +
         '<button class="v5-dl" data-v5dl="' + esc(card.item_id) + '" data-lbl="تحميل" ' +
         'aria-label="نزّل الملف على الموبايل">تحميل</button></div>';
     } else {
@@ -1512,6 +1522,8 @@
       if (ps) { openPerson(ps.getAttribute('data-person')); return; }
       const lbc = ev.target.closest('[data-lbclient]');
       if (lbc){ lbClient = lbc.getAttribute('data-lbclient') || ''; try { render(); } catch(e){} return; }
+      const chat = ev.target.closest('[data-v5chat]');
+      if (chat){ try { if (EXT.openPerson) EXT.openPerson(chat.getAttribute('data-v5chat')); } catch(e){} return; }
       const dl = ev.target.closest('[data-v5dl]');
       if (dl) { v5Download(dl.getAttribute('data-v5dl'), dl); return; }
       const sd = ev.target.closest('[data-send]');
