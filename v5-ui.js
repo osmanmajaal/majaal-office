@@ -201,7 +201,7 @@
        approve anything, so it can sit on the delivery row itself. Approve and send stay where they are — one
        action, one place. */
     const dl = x => '<button class="v5-dl" data-v5dl="' + esc(x.card.item_id) + '" data-lbl="تحميل" ' +
-      'aria-label="نزّل التصميم">⤓ تحميل</button>';
+      'aria-label="نزّل التصميم">تحميل</button>';
     const line = x => {
       const miss = (x.missing || []).length ? 'ناقص: ' + x.missing.join(' و ') : 'جاهز';
       return '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + miss, 'post:' + x.card.item_id,
@@ -1070,7 +1070,7 @@
         '<div class="v5-shot" data-shot="' + esc(card.item_id) + '" style="aspect-ratio:' + shotRatio(card) + '">' +
         '<span class="v5-shot-msg">بيحمّل التصميم…</span></div>' +
         '<button class="v5-dl" data-v5dl="' + esc(card.item_id) + '" data-lbl="تحميل" ' +
-        'aria-label="نزّل الملف على الموبايل">⤓ تحميل</button></div>';
+        'aria-label="نزّل الملف على الموبايل">تحميل</button></div>';
     } else {
       out += '<div class="v5-blocker"><div class="hd">مفيش صورة — العنصر مش هينشر</div>' +
         '<div class="tx">مفيش تصميم على العنصر ده. مهما كان الكابشن مكتوب، مفيش حاجة بتتسلم من غير صورة، ' +

@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0640-v6cast216';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0700-v6cast217';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6564,12 +6564,19 @@ function viewTeam(){
 }
 function viewTasks(){
   const all = scopedTasks().slice().sort((a, b) => (a.status === 'done' ? 1 : 0) - (b.status === 'done' ? 1 : 0) || String(a.due || '').localeCompare(String(b.due || '')));
-  let h = '<div class="sec"><b>' + all.length + ' تاسك</b><span>' + all.filter(isOpen).length + ' مفتوح</span></div>';
+  /* TWO NUMBERS THAT DID NOT ADD UP. The header said «58 تاسك» on one side and «46 مفتوح» on the other with
+     nothing saying which contained which, so the two read as a disagreement. They are a partition — every task
+     is either open or closed — and the header now shows it as one: 46 + 12 = 58. */
+  const openN = all.filter(isOpen).length, closedN = all.length - openN;
+  let h = '<div class="sec"><b>' + all.length + ' تاسك</b><span>' + openN + ' مفتوح · ' + closedN + ' مقفول</span></div>';
   if (!all.length) return h + '<div class="empty"><b>مفيش مهام لسه</b>أول تاسك بيتولد من محادثة مع موظف، أو من تاب المهام في ملفه.</div>';
   all.forEach(t => {
     const p = P(t.person), a = A(t.account), st = STATUS.find(s => s.k === t.status) || STATUS[0];
+    /* «جديد» WAS ON EVERY ROW. A task is new before anyone touches it, so the gold pill repeated the same word
+       down the whole list and told him nothing about any one of them. The pill now appears only when the task
+       has actually moved — شغال، مراجعة، خلص — and a row with no pill is a task nobody has started. */
     h += '<div class="card" data-act="task" data-id="' + (p ? p.id : '') + '"><div class="hd"><b>' + esc(t.title) + '</b>' +
-      '<i style="color:' + st.c + '">' + st.l + '</i></div><p>' + (p ? esc(p.name) : 'بدون موظف') + (a ? ' · ' + esc(a.name) : '') +
+      (t.status && t.status !== 'new' ? '<i style="color:' + st.c + '">' + st.l + '</i>' : '') + '</div><p>' + (p ? esc(p.name) : 'بدون موظف') + (a ? ' · ' + esc(a.name) : '') +
       ' · <span style="color:' + (isLate(t) ? '#ff9b91' : '#93a8c4') + '">' + fmtDay(t.due) + '</span></p></div>';
   });
   return h;
