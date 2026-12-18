@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-2315-v6cast249';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-2345-v6cast250';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1219,32 +1219,28 @@ function normalize(){
      sitting there leaves it), أنس into the manager's office, and وليد into the seat أنس was in. The last one is
      resolved from where أنس actually was a moment ago, because that seat is not a fixed id — it is whichever desk
      the room gave him. */
-  const SEAT_PINS = { 'p-mj-esl': 'd-acc', 'p-mj-anas': 'd-wld' };
-  const SEAT_INHERIT = { 'p-mj-wld': 'p-mj-anas' };
-  const prevSeat = {};
-  DB.people.forEach(function(p){ if (p && p.id && p.deskId) prevSeat[p.id] = p.deskId; });
-  DB.people.forEach(function(p){
-    if (!p || !SEAT_PINS[p.id]) return;
-    const want = SEAT_PINS[p.id];
-    DB.people.forEach(function(q){ if (q && q !== p && q.deskId === want) q.deskId = null; });
-    p.deskId = want;
-  });
-  DB.people.forEach(function(p){
-    if (!p || !SEAT_INHERIT[p.id]) return;
-    const from = prevSeat[SEAT_INHERIT[p.id]];
-    if (!from || from === p.deskId) return;
-    DB.people.forEach(function(q){ if (q && q !== p && q.deskId === from) q.deskId = null; });
-    p.deskId = from;
-  });
-  /* who already has a seat, before anybody without one is placed */
+  const SEAT_PINS = { 'p-mj-esl': 'd-acc', 'p-mj-anas': 'd-wld', 'p-mj-owner': 'd-mgr' };
+  /* ===== THE ROW IS THE AUTHORITY =====
+     A seat written in the database is the truth; a pin here is only what the room does when the row says nothing.
+     It used to be the other way round: the pins were written over every row, so the owner of the office was
+     pushed off his own desk by whoever the code had named there. And the pins may only land on a FREE chair — a
+     pin that displaces somebody is the same bug wearing a different hat. */
   const takenSeats = {};
-  DB.people.forEach(p => { if (p && p.deskId) takenSeats[p.deskId] = true; });
+  DB.people.forEach(function(p){ if (p && p.deskId) takenSeats[p.deskId] = true; });
+  DB.people.forEach(function(p){
+    if (!p || p.deskId || !SEAT_PINS[p.id]) return;
+    const want = SEAT_PINS[p.id];
+    if (takenSeats[want]) return;                 /* somebody's row already owns it: the pin does not evict */
+    p.deskId = want; takenSeats[want] = true;
+  });
+  /* everybody the rows did not seat: the first free desk in their own department, and nobody is dropped */
   DB.people.forEach(p => {
     if (!Array.isArray(p.chat)) p.chat = [];
     if (!Array.isArray(p.method) || !p.method.length) p.method = defaultMethod(p.role);
     if (!p.deskId){
       const seat = pickSeatFor(p, takenSeats);
       if (seat){ p.deskId = seat; takenSeats[seat] = true; }
+      else { try { (window.__seatUnseated = window.__seatUnseated || []).push(p.name || p.id); } catch(e){} }
     }
     if (p.age == null) p.age = '';
     if (p.bio == null) p.bio = '';
@@ -3066,7 +3062,11 @@ STATIONS.forEach(st => {
    placed by luck, and luck moved him when the cast table changed. These two are pinned by employee id,
    checked before the role match, so no reordering of the cast, the roster or the plan moves them again.
    If a pinned person is not in the list the seat falls back to its role and nothing breaks. */
-const SEAT_PIN = { 'd-mgr': 'p-mj-owner', 'd-wld': 'p-mj-wld' };
+/* the two seats that belong to a named person, kept in step with the assignment above: the owner sits in the
+   manager's office and أنس takes the second desk there. This map is what the scene draws; the room's own
+   assignment is `SEAT_PINS` in the normalize pass. When the two disagreed, the drawing put a man on a seat the
+   roster had given to somebody else — the conflict it logged said exactly that. */
+const SEAT_PIN = { 'd-mgr': 'p-mj-owner', 'd-wld': 'p-mj-anas' };
 function placeAll(){
   Object.keys(charObjects).forEach(k => {
     const c = charObjects[k];
