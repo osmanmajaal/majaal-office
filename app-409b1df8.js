@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2230-v6cast338';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast339';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6080,6 +6080,8 @@ function viewMenu(){
 }
 /* one level down, never two: a section opens inside the drawer, and the head's arrow goes back up */
 function openSection(tab){
+  /* one history entry per section: the phone's back leaves the section, not the app */
+  try { backPush('drawer'); } catch(e){}
   drTab = tab;
   if (tab === 'perms'){ try { loadPerms().then(function(){ renderDrawer(); }, function(){}); } catch(e){} }
   /* THE CLIENTS SCREEN READS THE TABLE WHEN IT OPENS. It drew from DB.accounts, which is filled once at login —
@@ -7385,7 +7387,18 @@ function viewClients(){
   accs.forEach(a => {
     const tasks = DB.tasks.filter(t => t.account === a.id);
     const cols = (a.brand && a.brand.colors || []).filter(c => c.hex);
-    h += '<div class="card" data-act="openacc" data-id="' + a.id + '"><div class="hd"><b>' + esc(a.name) + '</b><i>' + esc(a.status || '') + '</i></div>' +
+    /* ===== A CLIENT IS A CARD WITH ITS LOGO, NOT A LINE OF DATA =====
+       The library already drew a brand as a card with the logo biggest thing on it; this screen drew a text row with
+       the name and a status word. Same idea here: the logo (or its first letter when there is none), the name, and
+       what is inside it. */
+    const _logo = (function(){ try { return (a.brand && (a.brand.logoImg || a.brand.logo)) || a.logo || ''; } catch(e){ return ''; } })();
+    const _n = (function(){ try { return (DB.tasks || []).filter(function(t){ return t && t.account === a.id; }).length; } catch(e){ return 0; } })();
+    h += '<button class="ac-card" data-act="openacc" data-id="' + esc(a.id) + '">' +
+      (_logo ? '<span class="ac-logo" style="background-image:url(\'' + esc(_logo) + '\')"></span>'
+             : '<span class="ac-logo t">' + esc(String(a.name || '?').trim().charAt(0)) + '</span>') +
+      '<span class="ac-body"><b>' + esc(a.name) + '</b><i>' + esc(a.status || '') + (_n ? ' · ' + _n + ' مهمة' : '') + '</i></span>' +
+      '<span class="ac-go">‹</span></button>';
+    const _old = '<div class="card" data-act="openacc" data-id="' + a.id + '"><div class="hd"><b>' + esc(a.name) + '</b><i>' + esc(a.status || '') + '</i></div>' +
       '<p>' + (a.platforms || []).join(' · ') + '</p>' +
       (baseLine(a) ? '<p style="margin-top:3px">' + esc(baseLine(a)) + '</p>' : '') +
       '<div class="kit">' + cols.map(c => '<span class="sw"><i style="background:' + c.hex + '"></i>' + esc(c.name || c.hex) + '</span>').join('') + '</div>' +
@@ -12843,6 +12856,76 @@ try {
   document.addEventListener('pointerdown', askOnce, { once: true, passive: true });
   document.addEventListener('keydown', askOnce, { once: true });
 } catch(e){}
+
+/* ===== ONE BACK, IN THE SAME PLACE, ON EVERY SCREEN =====
+   «رجوع في كل صفحة» and «مش عايز حد يطلع بره التطبيق بالغلط». The bar is a fixed strip at the top of whatever is on
+   screen, drawn only when there is somewhere to go back to, and it closes the topmost layer in the order a person
+   expects: a conversation, then a sheet, then a drawer section, then a v5 screen. Nothing here navigates the browser
+   away — every step is inside the app. */
+function backTarget(){
+  try {
+    const cv = document.getElementById('convo');
+    if (cv && cv.classList.contains('open')) return { kind:'convo', title:'محادثة' };
+  } catch(e){}
+  try {
+    const sheet = document.getElementById('sheet');
+    if (sheet && sheet.classList.contains('open')) return { kind:'sheet', title:'' };
+  } catch(e){}
+  try {
+    const d = document.getElementById('drawer');
+    if (d && d.classList.contains('open') && drTab && drTab !== 'menu') return { kind:'drawer', title: (MENU_TITLE && MENU_TITLE[drTab]) || '' };
+  } catch(e){}
+  try {
+    const tr = document.getElementById('training');
+    if (tr && tr.classList.contains('open')) return { kind:'training', title:'مكتبة التدريب' };
+  } catch(e){}
+  try {
+    const caps = document.getElementById('caps');
+    if (caps && caps.classList.contains('open')) return { kind:'caps', title:'الصلاحيات' };
+  } catch(e){}
+  try {
+    const v5 = window.__V5;
+    if (v5 && v5.route && v5.route !== 'scene') return { kind:'v5', title:'' };
+  } catch(e){}
+  return null;
+}
+function backBarPaint(){
+  try {
+    const bar = document.getElementById('backbar');
+    if (!bar) return;
+    const t = backTarget();
+    const on = !!t;
+    bar.classList.toggle('on', on);
+    document.body.classList.toggle('has-backbar', on);
+    const ttl = document.getElementById('bb-title');
+    if (ttl) ttl.textContent = on ? (t.title || '') : '';
+  } catch(e){}
+}
+function goBackOne(){
+  const t = backTarget();
+  if (!t) return false;
+  try {
+    if (t.kind === 'convo'){ closeConvo(); backBarPaint(); return true; }
+    if (t.kind === 'sheet'){ closeSheet(); backBarPaint(); return true; }
+    if (t.kind === 'training'){ closeTraining(); backBarPaint(); return true; }
+    if (t.kind === 'caps'){ try { capsClose(); } catch(e){} backBarPaint(); return true; }
+    if (t.kind === 'drawer'){ drawerUp(); backBarPaint(); return true; }
+    if (t.kind === 'v5'){ try { if (window.__V5 && window.__V5.back) window.__V5.back(); } catch(e){} backBarPaint(); return true; }
+  } catch(e){}
+  return false;
+}
+try {
+  const bb = document.getElementById('bb-btn');
+  if (bb) bb.addEventListener('click', function(e){ e.preventDefault(); goBackOne(); });
+} catch(e){}
+/* ===== THE PHONE'S OWN BACK BUTTON =====
+   Without a history entry per step, Android's back leaves the app from any screen. One entry is pushed when a layer
+   opens; `popstate` then closes that layer instead of exiting, and a second press (with nothing open) is allowed to
+   leave, which is what a person expects at the front door. */
+/* the layer stack and its own popstate handler already exist above (`backPush` / `closeTopLayer`), and they cover
+   conversations, sheets, the drawer and the v5 screens. This bar presses the same handler by hand, and the only
+   thing added here is the age repaint so the bar appears and disappears with the screen. */
+setInterval(function(){ try { backBarPaint(); } catch(e){} }, 700);
 
 /* ===== THE BAR AT THE BOTTOM IS HIS OWN, NOT EVERYONE'S =====
    The same five seats sat under every account: an office and leads for someone who does quality control, money for

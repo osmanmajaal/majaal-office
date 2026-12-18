@@ -366,10 +366,10 @@ body.v5-on #bottomnav{display:none}
 
 /* ===== THE ONLINE DOT, LIKE THE ONE HE KNOWS ===== */
 .v5-avw{position:relative; display:inline-flex; flex:0 0 auto}
-.v5-dot{position:absolute; bottom:-2px; inset-inline-start:-2px; width:14px; height:14px; border-radius:50%;
+.v5-dot{position:absolute; bottom:-2px; inset-inline-start:-2px; width:19px; height:19px; border-radius:50%;
   border:2.5px solid #0b1420; box-sizing:content-box}
-.v5-dot.on{background:#25d366; box-shadow:0 0 0 1px rgba(37,211,102,.4)}
-.v5-dot.off{background:#5f7a94}
+.v5-dot.on{background:#1877f2; box-shadow:0 0 0 2px rgba(8,18,32,.9), 0 0 0 3px rgba(24,119,242,.45)}
+.v5-dot.off{background:#8a99ab; box-shadow:0 0 0 2px rgba(8,18,32,.9)}
 
 /* ===== THE v5 BAR, SAME FIVE SEATS, SAME RAISED-DISC LOOK ===== */
 .v5-nav{padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
@@ -458,3 +458,28 @@ body.v5-on #bottomnav{display:none}
   margin:0 0 12px;direction:rtl;cursor:pointer;font:inherit}
 .v5-presbar b{font-size:11.5px;color:#b9c8da;font-weight:700}
 .v5-presbar i{font-size:10.5px;color:#7d8fa6;font-style:normal}
+
+/* ===== THE BACK BAR =====
+   One fixed strip above every screen, in the same place, instead of a small icon inside a drawer header that he
+   never found. It is drawn only when there is somewhere to go back to. */
+#backbar{position:fixed;top:0;inset-inline:0;height:46px;z-index:9000;display:none;align-items:center;
+  padding:0 10px;background:rgba(8,16,26,.96);border-bottom:1px solid rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);direction:rtl}
+#backbar.on{display:flex}
+#backbar button{display:flex;align-items:center;gap:7px;min-height:36px;padding:0 12px;border-radius:11px;
+  border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#e7eef7;font:inherit;
+  font-size:12.5px;font-weight:700;cursor:pointer}
+#backbar button svg{width:15px;height:15px}
+#backbar .bb-title{flex:1;text-align:center;font-size:12px;color:#93a8c2;font-weight:700;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.has-backbar{padding-top:46px}
+
+/* كارت العميل: اللوجو أكبر حاجة فيه */
+.ac-card{display:flex;align-items:center;gap:12px;width:100%;text-align:right;padding:13px;border-radius:16px;
+  border:1px solid rgba(255,255,255,.08);background:#131c29;margin-bottom:9px;cursor:pointer;font:inherit;direction:rtl}
+.ac-logo{flex:0 0 auto;width:52px;height:52px;border-radius:13px;background-size:cover;background-position:center;
+  background-color:#1b2634;display:grid;place-items:center;font-size:20px;font-weight:800;color:#e6b64c}
+.ac-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.ac-body b{font-size:14px;color:#eaf1f9;font-weight:800}
+.ac-body i{font-size:11.5px;color:#8fa2b8;font-style:normal}
+.ac-go{flex:0 0 auto;color:#5d6b7d;font-size:18px}
