@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1700-v6cast327';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1800-v6cast329';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -678,10 +678,16 @@ function itemMissing(row, kind){
   try {
     if (!row) return ['مفيش صف'];
     if (kind === 'task'){
+      /* ===== A FIELD IS MISSING ONLY IF IT IS REALLY MISSING =====
+         The rows carry `person` and the check read `personId`; the dates arrive as `date`, `due_date` or `due`. A
+         task with an owner and a date was therefore «ناقص» and dropped from every working list — fifty-eight tasks
+         on the screen and none of them complete. Both names are read now. */
       const m = [];
+      const who = row.personId || row.person || row.person_id || row.employee_id;
+      const when = row.date || row.due_date || row.due || row.due_at;
       if (!String(row.title || '').trim()) m.push('مفيش عنوان');
-      if (!row.personId) m.push('مفيش مسؤول');
-      if (!row.date) m.push('مفيش ميعاد');
+      if (!who) m.push('مفيش مسؤول');
+      if (!when) m.push('مفيش ميعاد');
       return m;
     }
     const m = [];
@@ -7141,7 +7147,12 @@ function viewLibrary(){
         esc(st.l) + (n ? ' <i>' + n + '</i>' : '') + '</button>';
     }).join('') +
     '<button class="lb-tab" style="flex:0 0 auto" data-act="lb-tab" data-id="deliv">التسليمات</button></div>';
-  if (!shown.length) return h + '<div class="empty"><b>مفيش حاجة بالفلتر ده</b>جرّب كلمة تانية أو «الكل».</div>';
+  if (!shown.length){
+    /* a filter that hides everything and a library with nothing in it are not the same sentence */
+    const filtered = !!(String(LB.q || '').trim() || (LB.one && LB.one !== 'all'));
+    if (filtered) return h + '<div class="empty"><b>مفيش حاجة بالفلتر ده</b>جرّب كلمة تانية أو «الكل».</div>';
+    return h + emptyWhy('library', 'library', { ownOnly: !seesAllWork('clients') });
+  }
   h += '<div class="lb-list">' + shown.slice(0, CAP).map(lbRowHTML).join('') + '</div>';
   if (shown.length > CAP) h += '<div class="lb-note">فيه ' + (shown.length - CAP) + ' كمان — ضيّق البحث أو اختار حالة.</div>';
   return h;
@@ -7305,6 +7316,30 @@ function viewTeam(){
   }
   return h;
 }
+/* ===== AN EMPTY SCREEN MUST SAY WHY IT IS EMPTY =====
+   «مفيش مهام لسه» was printed whether the account had none assigned, the switch was closed, the data was still
+   loading, or the read failed — four different situations wearing one sentence, and the wrong one reads as a bug.
+   This picks the true one, and a failure is drawn as a failure. */
+function emptyWhy(kind, key, opt){
+  const o = opt || {};
+  const label = { tasks:'مهام', clients:'عملاء', library:'شغل في المكتبة', deliv:'تسليمات', posts:'بوستات', reports:'تقارير' }[kind] || 'حاجة';
+  try {
+    if (key && !capOn(key)){
+      return '<div class="empty"><b>مش من صلاحياتك</b>الشاشة دي مقفولة على حسابك. كلّم المدير لو محتاجها.</div>';
+    }
+    if (o.failed){
+      return '<div class="empty bad"><b>القراءة فشلت</b>' + esc(String(o.failed).slice(0, 140)) +
+        '<button class="btn ghost sm" style="margin-top:8px" data-mm-reload="1">جرّب تاني</button></div>';
+    }
+    if (o.loading){
+      return '<div class="empty"><b>بجيب ال' + label + '…</b>لحظة واحدة.</div>';
+    }
+    if (o.ownOnly){
+      return '<div class="empty"><b>مفيش شغل مسند لك</b>الحساب ده بيشوف شغله هو بس، ومفيش ' + label + ' مسندة له دلوقتي.</div>';
+    }
+    return '<div class="empty"><b>مفيش حاجة هنا لسه</b>مفيش ' + label + ' في الداتا. أول ما تيجي، بتظهر هنا.</div>';
+  } catch(e){ return '<div class="empty"><b>مفيش حاجة هنا لسه</b></div>'; }
+}
 function viewTasks(){
   const all = scopedTasks().slice().sort((a, b) => (a.status === 'done' ? 1 : 0) - (b.status === 'done' ? 1 : 0) || String(a.due || '').localeCompare(String(b.due || '')));
   /* TWO NUMBERS THAT DID NOT ADD UP. The header said «58 تاسك» on one side and «46 مفتوح» on the other with
@@ -7312,7 +7347,13 @@ function viewTasks(){
      is either open or closed — and the header now shows it as one: 46 + 12 = 58. */
   const openN = all.filter(isOpen).length, closedN = all.length - openN;
   let h = '<div class="sec"><b>' + all.length + ' تاسك</b><span>' + openN + ' مفتوح · ' + closedN + ' مقفول</span></div>';
-  if (!all.length) return h + '<div class="empty"><b>مفيش مهام لسه</b>أول تاسك بيتولد من محادثة مع موظف، أو من تاب المهام في ملفه.</div>';
+  if (!all.length){
+    return h + emptyWhy('tasks', 'tasks', {
+      ownOnly: !seesAllWork('tasks'),
+      loading: !!(window.__tasksLoading),
+      failed: (function(){ try { return window.__tasksErr || ''; } catch(e){ return ''; } })()
+    });
+  }
   all.forEach(t => {
     const p = P(t.person), a = A(t.account), st = STATUS.find(s => s.k === t.status) || STATUS[0];
     /* «جديد» WAS ON EVERY ROW. A task is new before anyone touches it, so the gold pill repeated the same word
@@ -7338,7 +7379,7 @@ async function refreshClients(){
 function viewClients(){
   let h = '';
   const accs = scopedAccounts();
-  if (!accs.length) return '<div class="empty" style="margin-top:6px"><b>مفيش عملاء لسه</b>ضيف أول عميل، وبعده كل شغل المكتب بيتنسب له.</div>' +
+  if (!accs.length) return emptyWhy('clients', 'clients', { ownOnly: !seesAllWork('clients') }) +
     '<button class="btn" data-act="addclient" style="margin-top:8px">＋ ضيف أول عميل</button>';
   h += '<div class="sec"><b>' + accs.length + ' عميل</b><span>اضغط على العميل تفتح كارت البراند</span></div>';
   accs.forEach(a => {
@@ -9099,14 +9140,29 @@ function ownerFirstName(){
 }
 function scopedPeople(){ return isSuper() ? DB.people : DB.people.filter(p => p.id === myPersonId()); }
 /* the working lists carry finished work only; the unfinished ones live in «ناقص», which is the owner's screen */
+/* ===== WHO SEES ALL THE WORK IS THE WORK'S OWN SWITCH =====
+   These read `isSuper()`, which is `office && leads_all` — a LEADS permission. The day leads were taken away from an
+   account that does not sell, the tasks screen, the deliveries and the client list all collapsed to «mine only», and
+   her fifty-eight tasks read as zero. The switch that decides is the screen's own: tasks for the task list, deliveries
+   for the deliveries, clients for the clients — with `office` still meaning «sees the company». */
+/* «مين يشوف شغل مين» is its own switch (`work_all`), separate from «الشاشة تتفتح ولا لأ» (`tasks`/`clients`/
+   `deliveries`). Both have to be true for a screen to be full: the screen key opens it, and this one decides whether
+   it shows the office's work or only his own. */
+function seesAllWork(key){
+  try {
+    if (!capOn('office')) return false;
+    if (isSuper() || capOn('work_all')) return true;
+    return false;
+  } catch(e){ return false; }
+}
 function scopedTasks(){
-  const mine = isSuper() ? DB.tasks : DB.tasks.filter(t => t.person === myPersonId());
+  const mine = seesAllWork('tasks') ? DB.tasks : DB.tasks.filter(t => t.person === myPersonId());
   return mine.filter(function(t){ return isCompleteRow(t, 'task'); });
 }
-function scopedTasksAll(){ return isSuper() ? DB.tasks : DB.tasks.filter(t => t.person === myPersonId()); }
-function scopedDeliv(){ if (isSuper()) return delivList(); const me = myPersonId(); return delivList().filter(d => d.personId === me); }
+function scopedTasksAll(){ return seesAllWork('tasks') ? DB.tasks : DB.tasks.filter(t => t.person === myPersonId()); }
+function scopedDeliv(){ if (seesAllWork('deliveries')) return delivList(); const me = myPersonId(); return delivList().filter(d => d.personId === me); }
 function scopedAccounts(){
-  if (isSuper()) return DB.accounts;
+  if (seesAllWork('clients')) return DB.accounts;
   const me = myPersonId();
   return DB.accounts.filter(a => (a.team || []).indexOf(me) >= 0 || DB.tasks.some(t => t.account === a.id && t.person === me));
 }
@@ -12504,7 +12560,8 @@ function leadsSeeAll(){
    else. The old five keys stay exactly as they were (the server already enforces `leads_view` and `money`), and the
    new ones cover the screens that had no switch at all. `team` is still the owner's alone. */
 const CAP_KEYS = ['office', 'map', 'leads_view', 'leads_all', 'leads_assign', 'deliveries', 'money', 'team',
-                  'tasks', 'posts', 'clients', 'library', 'results', 'pricing', 'reports', 'training', 'attendance'];
+                  'tasks', 'posts', 'clients', 'library', 'results', 'pricing', 'reports', 'training', 'attendance',
+                  'work_all'];
 /* ===== WHAT IS A LOCK AND WHAT IS ONLY A CURTAIN =====
    These are the keys the database itself reads (the 96 policies on the server). Everything else in the list hides a
    button and nothing more: the data behind it stays readable to anyone with a token. The screen says which is which,
@@ -19563,7 +19620,7 @@ const CAP_LBL = [['office','المكتب'],['map','الخريطة'],['leads_view
                  ['leads_assign','يعيّن ليد لحد'],['deliveries','التسليمات'],['money','الحسابات'],
                  ['tasks','المهام'],['posts','البوستات'],['clients','العملاء'],['library','مكتبة الأعمال'],
                  ['results','نتائج العملاء'],['pricing','التسعير'],['reports','تقارير العملاء'],
-                 ['training','مكتبة التدريب'],['attendance','الحضور'],['team','إدارة الفريق']];
+                 ['training','مكتبة التدريب'],['attendance','الحضور'],['work_all','شغل المكتب كله'],['team','إدارة الفريق']];
 const CAPS_UI = { pid:'', adding:false };
 function capsProfile(pid){ return (PROFILES || []).filter(function(p){ return p && String(p.id) === String(pid); })[0] || null; }
 function capsIsMe(p){ return !!(CURRENT && p && String(p.id) === String(CURRENT.id)); }
