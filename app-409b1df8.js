@@ -466,7 +466,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0235-v6cast208wa';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0245-v6cast208wa';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12044,7 +12044,7 @@ function leadsCssOnce(){
     '.lf-search{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid rgba(0,0,0,.14);font:inherit;margin:6px 0;background:#fff}',
     '.lf-hint{opacity:.6;font-size:12px;padding:6px 2px}',
     '.ld2-note{display:block;font-size:12px;opacity:.72;margin-top:2px;line-height:1.5}',
-    '.ld2-warn{display:inline-block;font-size:11px;margin-top:3px;padding:1px 7px;border-radius:8px;background:#fdecec;color:#a32121}',
+    '.ld2-warn{display:inline-block;font-style:normal;font-size:9.5px;line-height:15px;margin-inline-start:6px;padding:0 5px;border-radius:7px;background:#fdecec;color:#a32121;vertical-align:middle;white-space:nowrap}',
     '.ld2-tag{display:inline-block;font-size:11px;margin-top:3px;padding:1px 7px;border-radius:8px;background:rgba(255,255,255,.10);color:inherit;opacity:.8}',
     '.ls-pages{display:flex;flex-wrap:wrap;gap:8px}',
     '.ls-pg{display:inline-flex;flex-direction:column;gap:1px;padding:9px 12px;border-radius:12px;background:#eef4ff;color:#12386e;text-decoration:none;font-weight:700;font-size:13px;max-width:100%}',
@@ -12293,8 +12293,9 @@ function leadsChrome(all, rows){
        that used to merge counts here was dead: when facets answered, fpNow was an array so fp was null, and when
        they did not, facetsPeople() was null again. Deleted, not left as a third path. */
     const fpNow = facetsPeople();
+    /* الرقم الغلط أسوأ من مفيش رقم: لو الفاكتس ماوصلتش أو مافيهاش عدد، الشيب بيبقى بالاسم بس. */
     const facetList = (Array.isArray(fpNow) ? fpNow : []).filter(function(x){ return x && x.id; }).map(function(x){
-      return { key: String(x.id), name: String(x.short || x.name || ''), n: facetNum(x.count) || 0 };
+      return { key: String(x.id), name: String(x.short || x.name || ''), n: facetNum(x.count) };
     });
     const list = facetList.length ? facetList : leadsPeopleList(leadsSeeAll() ? all : rows);
     /* a single person chip under «الكل» adds nothing on an account whose only person is itself, so one chip is
@@ -12302,8 +12303,9 @@ function leadsChrome(all, rows){
     const showPeople = leadsSeeAll() || list.length > 1;
     const chip = function(k, nm, n, on){
       const ini = k === '' ? '★' : String(nm || '?').trim().charAt(0);
+      const nOk = (n !== null && n !== undefined && n !== '' && isFinite(Number(n)));
       return '<button class="ld2-p' + (on ? ' on' : '') + '" data-lperson="' + esc(k) + '">' +
-        '<span class="av">' + esc(ini) + '</span><b>' + esc(nm) + '</b><i>' + esc(String(n)) + '</i></button>';
+        '<span class="av">' + esc(ini) + '</span><b>' + esc(nm) + '</b>' + (nOk ? '<i>' + esc(String(n)) + '</i>' : '') + '</button>';
     };
     let h = '';
     /* «الكل» IS ON EVERY ACCOUNT, and on a sales account it means «ليدزي أنا». The strip used to start with the
@@ -12334,7 +12336,7 @@ function leadsChrome(all, rows){
     if (leadsSeeAll() || (unNow != null && Number(unNow) > 0)){
       const un = leadsState.unassigned;
       h += '<button class="ld2-p none' + (leadsState.person === '__none__' ? ' on' : '') + '" data-lperson="__none__">' +
-        '<span class="av ico">؟</span><b>غير معيّن</b><i>' + (un == null ? '—' : String(un)) + '</i></button>';
+        '<span class="av ico">؟</span><b>غير معيّن</b>' + (un == null ? '' : '<i>' + String(un) + '</i>') + '</button>';
     }
     /* the per-person chips are for an account that can see more than itself; a staff account's only person is
        itself, and a chip repeating «الكل» under a name adds nothing */
@@ -12453,7 +12455,8 @@ function leadCardHTML(l){
       '<span class="ld2-av">' + esc(ini) + '</span>' +
       /* THE NAME IS THE DOOR: the whole name block is a real <button> that opens the lead. */
       '<div class="ld2-nm"><button class="ld2-name" data-ld2x="' + esc(l.id) + '"><b>' + esc(l.name || '') + '</b></button>' +
-        '<span class="ld2-ph">' + esc(String(l.phone || '').trim() || 'مفيش رقم') + '</span>' +
+        '<span class="ld2-ph">' + esc(String(l.phone || '').trim() || 'مفيش رقم') +
+          (l.name_match === false ? ' <em class="ld2-warn">⚠ الصفحة مش صفحة النشاط ده</em>' : '') + '</span>' +
         (String(l.note_short || l.note || '').trim() ? '<span class="ld2-note">' + esc(String(l.note_short || l.note).trim()) + '</span>' : '') +
         (l.phone_on_page === false ? '<span class="ld2-warn">الرقم مش على صفحته</span>' : '') +
         /* ===== الكارت لازم يقول الحقيقة قبل ما يتبعت لأى حد =====
@@ -12461,7 +12464,6 @@ function leadCardHTML(l){
            «صفحة من غير بوستات»: عنده صفحة بس مفيش عليها ولا بوست — محمد بيبعت على أساس إن فيه شغل.
            «مفيش بيانات لسه»: ٨٥٪ من الليدز من غير متابعين ولا صفحات — كارت فاضي كان بيبان كارت كامل.
            `page_status` = unavailable / login_required مش ⚠: دي «مفيش صفحة»، مش «صفحة غلط». */
-        (l.name_match === false ? '<span class="ld2-warn">⚠ الصفحة مش صفحة النشاط ده</span>' : '') +
         (l.name_match !== false && l.no_posts === true ? '<span class="ld2-tag">صفحة من غير بوستات</span>' : '') +
         (leadNoData(l) ? '<span class="ld2-tag">مفيش بيانات لسه</span>' : '') +
         '<i>' + (holder ? 'مخصص لـ: ' + esc(holder) : 'مش مخصص لحد') + '</i></div>' +
