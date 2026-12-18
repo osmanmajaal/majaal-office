@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1210-v6cast230';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1300-v6cast231';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -2331,8 +2331,14 @@ function floorName(text, x, z, w, col){
 }
 
 /* ---------- furniture pieces used across rooms ---------- */
+/* EVERY TABLE IS AN OBSTACLE, AND IT SAYS SO WHERE IT IS DRAWN. The walking graph only knew about desks, so the
+   big table in the middle of the office (plan 16.1,10.45) sat across the corridor and people walked over it. The
+   furniture now registers itself, in world coordinates, at the moment it is built: one list the pathfinder reads,
+   and nothing to keep in sync by hand. */
+const FURN = [];
 function tableTop(w, d, x, z, color, legCol, h){
   h = h || 0.74;
+  try { FURN.push({ x: wx(x), z: wz(z), hw: w / 2, hd: d / 2 }); } catch(e){}
   box(w, 0.07, d, color, wx(x), h, wz(z));
   const lc = legCol || 0x2b374a;
   [[-w / 2 + 0.09, -d / 2 + 0.09], [w / 2 - 0.09, -d / 2 + 0.09], [-w / 2 + 0.09, d / 2 - 0.09], [w / 2 - 0.09, d / 2 - 0.09]]
@@ -3278,6 +3284,157 @@ const CHAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness:
 /* skin and hair get their own material: lower roughness so light rolls off a face and a hand,
    while cloth keeps the chalky matte it should have */
 const SKIN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.0 });
+/* ===== THE WALK GRID =====
+   The node graph was a hand-drawn corridor plus edges, and its only obstacle test was «is this near a desk». A
+   table is not a desk, a partition is not a desk, and a straight edge between two legal nodes can still cross
+   both — so people walked over the big table and through the middle of the office. This is a real grid: cells
+   over the floor, blocked by every table (FURN), every desk (DESKS), and every wall run (PLAN_RUNS, which already
+   records its own door gaps). A* finds the path, and a line-of-sight pass straightens it. The door stays the only
+   way in and out, because the outer walls are runs like any other and their gaps are the doors. */
+const NAVGRID = (function(){
+  const CELL = 0.25, PAD = 0.32;          /* half a shoulder of clearance around every obstacle */
+  let mask = null, minX = 0, minZ = 0, nx = 0, nz = 0;
+  function planToWorldX(x){ return wx(x); }
+  function planToWorldZ(z){ return wz(z); }
+  function build(){
+    /* bounds from the walls themselves: the building is exactly what the runs enclose */
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    PLAN_RUNS.forEach(r => {
+      const a = Math.min(r.x1, r.x2), b = Math.max(r.x1, r.x2);
+      const c = Math.min(r.z1, r.z2), d = Math.max(r.z1, r.z2);
+      x0 = Math.min(x0, a); x1 = Math.max(x1, b); z0 = Math.min(z0, c); z1 = Math.max(z1, d);
+    });
+    if (!isFinite(x0)) return false;
+    const wx0 = planToWorldX(x0), wx1 = planToWorldX(x1);
+    const wz0 = planToWorldZ(z1), wz1 = planToWorldZ(z0);
+    minX = Math.min(wx0, wx1); minZ = Math.min(wz0, wz1);
+    nx = Math.ceil(Math.abs(wx1 - wx0) / CELL) + 1;
+    nz = Math.ceil(Math.abs(wz1 - wz0) / CELL) + 1;
+    mask = new Uint8Array(nx * nz);      /* 1 = blocked */
+    const cx = i => minX + (i + 0.5) * CELL;
+    const cz = j => minZ + (j + 0.5) * CELL;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const x = cx(i), z = cz(j);
+      let blocked = false;
+      for (let k = 0; k < FURN.length && !blocked; k++){
+        const f = FURN[k];
+        if (Math.abs(x - f.x) <= f.hw + PAD && Math.abs(z - f.z) <= f.hd + PAD) blocked = true;
+      }
+      for (let k = 0; k < DESKS.length && !blocked; k++){
+        const d = DESKS[k];
+        if (Math.abs(x - d.x) <= 0.80 + PAD && Math.abs(z - d.z) <= 0.42 + PAD) blocked = true;
+      }
+      /* walls: a run is a line in plan space with door gaps along it */
+      for (let k = 0; k < PLAN_RUNS.length && !blocked; k++){
+        const r = PLAN_RUNS[k];
+        const horiz = Math.abs(r.z2 - r.z1) < 1e-6;
+        const along = horiz ? (x - minX) : (z - minZ);
+        const across = horiz ? (planToWorldZ(r.z1) - z) : (planToWorldX(r.x1) - x);
+        if (Math.abs(across) > WT / 2 + PAD) continue;
+        const p1 = horiz ? planToWorldX(Math.min(r.x1, r.x2)) : planToWorldZ(Math.max(r.z1, r.z2));
+        const p2 = horiz ? planToWorldX(Math.max(r.x1, r.x2)) : planToWorldZ(Math.min(r.z1, r.z2));
+        const lo = Math.min(p1, p2), hi = Math.max(p1, p2);
+        const at = horiz ? x : z;
+        if (at < lo - CELL || at > hi + CELL) continue;
+        /* inside a door gap? then this cell is a doorway, not a wall */
+        let inGap = false;
+        (r.gaps || []).forEach(g => {
+          if (!Array.isArray(g) || g.length < 2) return;
+          const ga = horiz ? planToWorldX(g[0]) : planToWorldZ(g[1]);
+          const gb = horiz ? planToWorldX(g[1]) : planToWorldZ(g[0]);
+          const gLo = Math.min(ga, gb) + PAD, gHi = Math.max(ga, gb) - PAD;
+          if (at >= gLo && at <= gHi) inGap = true;
+        });
+        if (!inGap) blocked = true;
+      }
+      mask[j * nx + i] = blocked ? 1 : 0;
+    }
+    return true;
+  }
+  const cellOf = (x, z) => {
+    const i = Math.round((x - minX) / CELL - 0.5), j = Math.round((z - minZ) / CELL - 0.5);
+    return (i < 0 || j < 0 || i >= nx || j >= nz) ? null : [i, j];
+  };
+  const free = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz && !mask[j * nx + i];
+  /* the nearest free cell, so a start that is exactly on a blocked cell (a chair, a doorway edge) still walks */
+  function nearestFree(i, j, r){
+    if (free(i, j)) return [i, j];
+    for (let rad = 1; rad <= (r || 8); rad++){
+      for (let di = -rad; di <= rad; di++) for (let dj = -rad; dj <= rad; dj++){
+        if (Math.max(Math.abs(di), Math.abs(dj)) !== rad) continue;
+        if (free(i + di, j + dj)) return [i + di, j + dj];
+      }
+    }
+    return null;
+  }
+  function find(x1, z1, x2, z2){
+    try {
+      if (!mask && !build()) return null;
+      const s0 = cellOf(x1, z1), g0 = cellOf(x2, z2);
+      if (!s0 || !g0) return null;
+      const s = nearestFree(s0[0], s0[1]), g = nearestFree(g0[0], g0[1]);
+      if (!s || !g) return null;
+      const N = nx * nz, open = [s], came = new Int32Array(N).fill(-1), cost = new Float32Array(N).fill(Infinity);
+      const si = s[1] * nx + s[0], gi = g[1] * nx + g[0];
+      cost[si] = 0;
+      const hx = (i, j) => Math.hypot(i - g[0], j - g[1]);
+      const f = new Float32Array(N).fill(Infinity); f[si] = hx(s[0], s[1]);
+      const seen = new Uint8Array(N);
+      while (open.length){
+        let bi = 0, bf = Infinity;
+        for (let k = 0; k < open.length; k++){
+          const c0 = open[k], ci = c0[1] * nx + c0[0];
+          if (f[ci] < bf){ bf = f[ci]; bi = k; }
+        }
+        const cur = open.splice(bi, 1)[0], ci = cur[1] * nx + cur[0];
+        if (ci === gi) break;
+        seen[ci] = 1;
+        for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++){
+          if (!di && !dj) continue;
+          const ni = cur[0] + di, nj = cur[1] + dj;
+          if (!free(ni, nj)) continue;
+          /* no cutting a corner between two blocked cells */
+          if (di && dj && (!free(cur[0] + di, cur[1]) || !free(cur[0], cur[1] + dj))) continue;
+          const nIdx = nj * nx + ni;
+          if (seen[nIdx]) continue;
+          const step = (di && dj) ? Math.SQRT2 : 1;
+          const nc = cost[ci] + step;
+          if (nc < cost[nIdx]){
+            cost[nIdx] = nc; came[nIdx] = ci;
+            f[nIdx] = nc + hx(ni, nj);
+            if (!open.some(p => p[1] * nx + p[0] === nIdx)) open.push([ni, nj]);
+          }
+        }
+      }
+      if (came[gi] < 0 && gi !== si) return null;
+      const cells = [];
+      for (let at = gi; at >= 0; at = came[at]){ cells.push([at % nx, Math.floor(at / nx)]); if (at === si) break; }
+      cells.reverse();
+      const pts = cells.map(([i, j]) => ({ x: minX + (i + 0.5) * CELL, z: minZ + (j + 0.5) * CELL }));
+      /* straighten: keep a corner only when the line to the next kept point would cross a blocked cell */
+      const clearLine = (a, b) => {
+        const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / (CELL * 0.5)));
+        for (let k = 0; k <= steps; k++){
+          const u = k / steps, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u;
+          const c1 = cellOf(x, z); if (!c1 || !free(c1[0], c1[1])) return false;
+        }
+        return true;
+      };
+      const out = [pts[0]];
+      let k = 0;
+      while (k < pts.length - 1){
+        let j2 = pts.length - 1;
+        while (j2 > k + 1 && !clearLine(pts[k], pts[j2])) j2--;
+        out.push(pts[j2]); k = j2;
+      }
+      out[0] = { x: x1, z: z1 };
+      out.push({ x: x2, z: z2 });
+      return out;
+    } catch(e){ return null; }
+  }
+  return { find: find, build: build, _debug: () => ({ nx: nx, nz: nz, blocked: mask ? mask.reduce((n, v) => n + v, 0) : -1 }) };
+})();
+
 const CHAR_Y = new THREE.Vector3(0, 1, 0);
 
 /* ---- bake a list of {geo,color,matrix} into one geometry with vertex colours ---- */
@@ -3979,7 +4136,16 @@ const MOTION = {
   },
   goTo(c, node, onArrive){
     const from = c.node;
-    const p = NAV.path(from, node);
+    /* THE GRID DECIDES THE ROUTE; the graph is only the fallback for a point it cannot place (outside the floor,
+       or a doorway the grid could not resolve). A walk never crosses a table because the table's cells are
+       blocked, not because a hand-drawn edge happened to miss it. */
+    const tgt = (function(){ try { return NAV.node(node); } catch(e){ return null; } })();
+    let p = null;
+    try {
+      const here = c.group ? c.group.position : null;
+      if (here && tgt) p = NAVGRID.find(here.x, here.z, tgt.x, tgt.z);
+    } catch(e){ p = null; }
+    if (!p || p.length < 2) p = NAV.path(from, node);
     if (!p || p.length < 2) return false;
     c.path = p; c.pi = 1; c.onArrive = onArrive || null; c.destNode = node;
     c.state = 'walk';
