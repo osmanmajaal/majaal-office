@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1600-v6cast280';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1800-v6cast283';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5153,12 +5153,41 @@ function previewStart(pid){
   try { closeDrawer(); setNav('office'); } catch(e){}
   try { toast('بتشوف بعين ' + ((P(pid) || {}).name || 'الموظف')); } catch(e){}
 }
+/* the bar's button, caught on the document: the bar is redrawn on every paint, so a listener on the element is a
+   listener that disappears with it. This is a click handler, not a touch handler — it never cancels a gesture. */
+document.addEventListener('click', function(e){
+  try {
+    if (e.target && e.target.closest && e.target.closest('[data-act="pv-back"]')){ e.preventDefault(); previewStop(); }
+  } catch(err){}
+}, true);
+
 function previewStop(){
   PREVIEW.pid = '';
-  previewPaint();
+  /* the whole screen is rebuilt, not just the drawer: the tabs, the chat list and the bar all read the caps, and
+     leaving any of them behind would leave him in somebody else's office. A reload is the last resort, only if
+     something is still on screen after the redraw. */
+  try { previewPaint(); } catch(e){}
+  try { renderDrawer(); } catch(e){}
+  try { if (window.__V5) window.__V5.refresh(); } catch(e){}
+  try { leadsRender(); } catch(e){}
+  try { if (typeof paintScene === 'function') paintScene(); } catch(e){}
   try { toast('رجعت لحسابك'); } catch(e){}
+  setTimeout(function(){
+    try { if (document.getElementById('pv-bar')) location.reload(); } catch(e){}
+  }, 250);
 }
 function previewPaint(){
+  /* the bar is outside the drawer, so the drawer's click router never sees its button: the listener goes on the
+     bar itself, and it is attached every time the bar is drawn because the bar is replaced on each paint */
+  try {
+    const bar = document.getElementById('pv-bar');
+    if (bar && !bar.__pvWired){
+      bar.__pvWired = true;
+      bar.addEventListener('click', function(ev){
+        if (ev.target && ev.target.closest('[data-act="pv-back"]')){ ev.preventDefault(); ev.stopPropagation(); previewStop(); }
+      });
+    }
+  } catch(e){}
   try {
     const el = document.getElementById('pv-bar');
     const html = previewBar();
@@ -11164,7 +11193,7 @@ function threadVisibleToMe(p){
   try {
     if (!p) return false;
     const me = ME(); if (!me) return false;
-    if (isOwnerAccount()) return true;
+    if (!previewOn() && isOwnerAccount()) return true;
     const myPid = myPersonId();
     if (myPid && String(p.id) === String(myPid)) return true;
     const uid = String(me.id || '');
@@ -11184,6 +11213,15 @@ function threadVisibleToMe(p){
    accident. The owner is not filtered. */
 function chatRule(){
   try {
+    /* the preview answers first, and it does not need a signed-in person: the chosen profile IS the rule */
+    if (previewRow()){
+      const pc = activeCapsRaw();
+      if (!pc) return null;
+      const pt = Array.isArray(pc.chat_teams) ? pc.chat_teams.filter(Boolean).map(String) : null;
+      const pk = Array.isArray(pc.chat_kinds) ? pc.chat_kinds.filter(Boolean).map(String) : null;
+      if (!pt && !pk) return null;
+      return { teams: pt, kinds: pk };
+    }
     const me = ME(); if (!me) return null;
     const c = (typeof activeCapsRaw === 'function' ? activeCapsRaw() : (me.caps && typeof me.caps === 'object' ? me.caps : null));
     if (!c) return null;
@@ -11195,7 +11233,11 @@ function chatRule(){
 }
 function mayChatWith(p){
   if (!p) return false;
-  if (isOwnerAccount()) return true;
+  /* ===== THE PREVIEW IS NOT THE OWNER =====
+     These two early exits said «the owner may talk to everyone», which is true — and which is exactly why the
+     preview showed him the whole office: he was signed in as the owner while looking through somebody else's caps,
+     so the owner rule answered first and the filter never ran. In preview the caps are the only voice. */
+  if (!previewOn() && isOwnerAccount()) return true;
   const rule = chatRule();
   if (!rule) return threadVisibleToMe(p);
   const dept = String(p._dept || p.deptId || p.department_id || '');
