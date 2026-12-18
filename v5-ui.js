@@ -123,7 +123,7 @@
         'الرقم ده بيحسب ' + esc(w.scope) + ' — واتساب لسه مش داخل فيه.</div>' +
         '<div class="v5-seats" style="margin-top:10px">' + w.list.slice(0, 3).map(x =>
           seatHTML(x.personId, avatarHTML({ id: x.personId, name: x.name }) +
-          '<span class="nm"><b>' + esc(x.name) + '</b><span>' + esc(x.text) + '</span></span>' +
+          '<span class="nm"><b>' + esc(x.name) + '</b>' + aiTag(x.personId) + '<span>' + esc(x.text) + '</span></span>' +
           '<span class="st">' + esc(U.ago(x.minutes)) + '</span>' +
           '<span class="go" aria-hidden="true"></span>')).join('') +
         '</div></div>';
@@ -300,7 +300,12 @@
       if (d) return d;
       return String(b.date || '').localeCompare(String(a.date || ''));
     });
-    out += '<div class="v5-rows">' + all.map(function (e) {
+    /* ===== A PAGE, NOT THE WHOLE LIBRARY =====
+       The chip row above already counts every row, so the list under it does not have to build every row: seventy
+       entries is a few thousand nodes in one innerHTML on a phone. Thirty at a time, then «وريهم كمان» with what
+       is left — the counts above never change with the depth. */
+    const _libPage = all.slice(0, v5Shown('library'));
+    out += '<div class="v5-rows">' + _libPage.map(function (e) {
       const brand = (e.a && e.a.name) || '';
       const when = String(e.date || '').split('-').reverse().join('/');
       /* the versions are already grouped upstream; the row says how many times the piece was revised, so a post
@@ -309,6 +314,7 @@
       const sub = [brand, e.label || '', when, revs].filter(Boolean).join(' · ');
       return row(e.title || e.label || 'بدون عنوان', sub, 'post:' + (e.id || ''), LB_CLASS[e.state] || 'grey', LB_LABEL[e.state] || '');
     }).join('') + '</div>';
+    out += v5MoreHTML('library', all.length - _libPage.length);
     return out;
   }
 
@@ -462,7 +468,7 @@
       const open = c.tasks.filter(t => t && t.status !== 'done' && t.status !== 'canceled' && t.person === p.id).length;
       const w = h.waiting.list.find(x => x.personId === p.id);
       return seatHTML(p.id, avatarHTML(p) +
-        '<span class="nm"><b>' + esc(p.name) + '</b><span>' + (cur.title ? esc(cur.title) : (open ? open + ' شغل مفتوح' : 'مفيش شغل مفتوح')) + '</span></span>' +
+        '<span class="nm"><b>' + esc(p.name) + '</b>' + aiTag(p.id) + '<span>' + (cur.title ? esc(cur.title) : (open ? open + ' شغل مفتوح' : 'مفيش شغل مفتوح')) + '</span></span>' +
         '<span class="st">' + (w ? '<span class="v5-pill warn">مستني ' + esc(U.ago(w.minutes)) + '</span>' : '') + '</span>' +
         '<span class="go" aria-hidden="true"></span>');
     }).join('') || '<div class="why" style="padding:8px 0">مفيش حد متسجل في القسم ده.</div>') + '</div></div>';
@@ -480,7 +486,7 @@
     out += dWait.length
       ? '<div class="v5-card gold">' + dWait.slice(0, 4).map(x =>
           seatHTML(x.personId, avatarHTML({ id: x.personId, name: x.name }) +
-          '<span class="nm"><b>' + esc(x.name) + '</b><span>' + esc(x.text) + '</span></span>' +
+          '<span class="nm"><b>' + esc(x.name) + '</b>' + aiTag(x.personId) + '<span>' + esc(x.text) + '</span></span>' +
           '<span class="st">' + esc(U.ago(x.minutes)) + '</span><span class="go" aria-hidden="true"></span>')).join('') + '</div>'
       : '<div class="v5-card"><div class="why">مفيش حد في القسم ده مستني رد منك.</div></div>';
 
@@ -683,7 +689,7 @@
       const when = r.minutes == null ? '' : U.ago(r.minutes);
       const line = r.text || (r.hasFile ? 'ملف' : '');
       const inner = avatarHTML({ id: r.personId, name: r.name }) +
-        '<span class="nm"><b>' + esc(r.name) + (role ? ' · ' + esc(role) : '') + '</b>' +
+        '<span class="nm"><b>' + esc(r.name) + (role ? ' · ' + esc(role) : '') + '</b>' + aiTag(r.personId) +
         '<span>' + (line ? (r.mine ? 'إنت: ' : '') + esc(line) : 'مفيش رسائل') + '</span></span>' +
         '<span class="st">' + (r.unread > 0 ? '<span class="v5-pill warn">' + r.unread + ' ما اتقرتش</span>'
           : (r.waiting ? '<span class="v5-pill warn">مستني ردك</span>' : '<span class="st-when">' + esc(when) + '</span>')) + '</span>' +
@@ -990,7 +996,7 @@
   /* `presenceOf` was missing from this list, so `dotHTML` asked a key that did not exist, got null for everyone and
      every face in the app wore the same «unk» dot while the presence table was answering perfectly. The list is the
      contract: a helper the screens ask for has to be named here or it is never handed over. */
-  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, roleOf: null, profiles: null, saveMedia: null, presenceOf: null };
+  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, roleOf: null, profiles: null, saveMedia: null, presenceOf: null, isAi: null };
   function safeDB() { try { if (EXT.db) return EXT.db(); return DB; } catch (e) { return null; } }
   function safeSB() { try { return SB; } catch (e) { return null; } }
 
@@ -1120,7 +1126,24 @@
     } catch (e) {}
     return '';
   }
+  /* AN AI EMPLOYEE IS NOT ONLINE OR OFFLINE, IT IS STAFF THAT NEVER LEAVES. A blue dot beside it means nothing,
+     and it costs the blue dot its meaning beside a real person. It gets a tag instead — and the tag sits next to
+     the name, where a reader looks for who this is. */
+  /* one pager for the v5 lists, kept in memory for this session only */
+  const V5_SHOWN = {};
+  function v5Shown(key){ const n = V5_SHOWN[key]; return (n && n > 0) ? n : 30; }
+  function v5MoreHTML(key, left){
+    if (!(left > 0)) return '';
+    return '<button class="v5-more" data-v5more="' + esc(key) + '">وريهم كمان · فاضل ' + left + '</button>';
+  }
+  function isAi(pid){
+    try { return !!(EXT.isAi && pid && EXT.isAi(pid)); } catch(e){ return false; }
+  }
+  function aiTag(pid){
+    return isAi(pid) ? '<span class="v5-ai">AI</span>' : '';
+  }
   function dotHTML(p){
+    try { if (p && isAi(p.id)) return ''; } catch(e){}
     let on = null;
     try { if (EXT.presenceOf && p && p.id) on = EXT.presenceOf(p.id); } catch(e){ on = null; }
     /* «مش عارف» gets a faint dot of its own. Leaving it blank made an unknown state look like a missing feature,
@@ -1467,6 +1490,7 @@
     EXT.profiles = typeof o.profiles === 'function' ? o.profiles : null;
     EXT.saveMedia = typeof o.saveMedia === 'function' ? o.saveMedia : null;
     EXT.presenceOf = typeof o.presenceOf === 'function' ? o.presenceOf : null;
+    EXT.isAi = typeof o.isAi === 'function' ? o.isAi : null;
     EXT.render = null;
     /* the app replaces its DB object on every load, so the data comes through getters */
     const getDB = typeof o.DB === 'function' ? o.DB : function () { return o.DB; };
@@ -1734,6 +1758,8 @@
       if (ps) { openPerson(ps.getAttribute('data-person')); return; }
       const bk = ev.target.closest('[data-v5back]');
       if (bk){ back(); return; }
+      const vm = ev.target.closest('[data-v5more]');
+      if (vm){ const k = vm.getAttribute('data-v5more'); V5_SHOWN[k] = v5Shown(k) + 30; try { render(); } catch(e){} return; }
       const lbc = ev.target.closest('[data-lbclient]');
       if (lbc){ lbClient = lbc.getAttribute('data-lbclient') || ''; try { render(); } catch(e){} return; }
       const chat = ev.target.closest('[data-v5chat]');

@@ -495,3 +495,39 @@ body.has-backbar{padding-top:46px}
 .pdot.unk{background:transparent; box-shadow:0 0 0 1.5px rgba(190,205,225,.55) inset; opacity:.75}
 .avw{position:relative; display:inline-flex; flex:0 0 auto}
 .avw > .pdot{position:absolute; bottom:-2px; inset-inline-start:-2px; margin:0}
+
+/* ===== BUTTONS AND TABS, ONE HAND =====
+   They were three different shapes: a gold slab with an 11px radius and 11px padding, a dashed ghost, and tabs that
+   were bare text until one of them turned gold. On a phone the primary action has to be a target a thumb can hit,
+   and the two states of a tab have to look like the same control. One radius, one height, one weight. */
+.btn{min-height:46px; border-radius:13px; padding:12px 14px; font-size:13px; font-weight:800; letter-spacing:0;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  transition:transform .12s ease, background .12s ease, border-color .12s ease}
+.btn:active{transform:scale(.97)}
+.btn.ghost{background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.16); color:#e8eef7}
+.btn.sm{min-height:36px; padding:7px 12px; border-radius:10px; font-size:12px; width:auto}
+.tabs button, .sh-tabs button{min-height:34px; padding:0 13px; border-radius:999px; font-size:12px; font-weight:700;
+  border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.05); color:#cfdcee; white-space:nowrap;
+  transition:background .12s ease, color .12s ease, border-color .12s ease}
+.tabs button.on, .sh-tabs button.on{background:linear-gradient(150deg,var(--gold),var(--gold2)); color:#1a1204;
+  border-color:transparent; font-weight:800}
+.v5-seg button{min-height:34px; padding:0 13px; border-radius:999px; font-size:12px; font-weight:700;
+  border:1px solid rgba(255,255,255,.10); background:rgba(255,255,255,.04); color:var(--mut);
+  transition:background .12s ease, color .12s ease, border-color .12s ease}
+.v5-seg button.on{background:rgba(230,182,76,.16); color:var(--gold); border-color:rgba(230,182,76,.45); font-weight:800}
+.v5-seg button:active, .tabs button:active, .sh-tabs button:active{transform:scale(.97)}
+
+/* ===== «وريهم كمان» =====
+   The same button in both layers, so the tables end the same way wherever he is. */
+.pg-more, .v5-more{display:block; width:100%; margin:10px 0 4px; padding:12px; border-radius:13px;
+  border:1px dashed rgba(147,168,194,.42); background:rgba(255,255,255,.04); color:#cfdcee;
+  font:800 12.5px/1 inherit; cursor:pointer; transition:background .12s ease, transform .12s ease}
+.pg-more:active, .v5-more:active{transform:scale(.985); background:rgba(255,255,255,.07)}
+
+/* ===== the «AI» tag =====
+   A gold tag, never a dot: an employee with no phone is always in the room, so «online» beside it would be a
+   signal that means nothing — and a signal that means nothing is how a real one stops being trusted. */
+.ai-chip, .v5-ai{display:inline-block; margin-inline-start:6px; padding:1px 6px; border-radius:6px;
+  font-size:9.5px; font-weight:800; letter-spacing:.4px; line-height:1.5; color:#1a1204;
+  background:linear-gradient(150deg,#e6b64c,#b98c2c); vertical-align:1px}
+.v5-ai{font-size:9px; padding:0 5px}

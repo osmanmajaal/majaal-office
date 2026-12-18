@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast340';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast341';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -522,6 +522,34 @@ const mapClient = r => {
 };
 /* the one place a client's money is read: the column, and only when it is a positive number */
 function clientFee(a){ const n = Number(a && a.fee); return (isFinite(n) && n > 0) ? n : 0; }
+/* ===== A TABLE DRAWS A PAGE, NOT THE WHOLE TABLE =====
+   The leads list has drawn thirty at a time since it was built; every other table still built every row it had
+   in one innerHTML, so a long list of invoices or team members was thousands of nodes on a phone. One helper,
+   one button, the same wording everywhere: what is on the screen, then «وريهم كمان» with what is left.
+   The number shown is kept per screen for this session only — never localStorage, because two accounts share
+   a phone and one must not inherit the other's depth. */
+const PAGE_N = 30;
+const PAGE_SHOWN = {};
+function pageShown(key){ const n = PAGE_SHOWN[key]; return (n && n > 0) ? n : PAGE_N; }
+function pageGrow(key){ PAGE_SHOWN[key] = pageShown(key) + PAGE_N; try { renderDrawer(); } catch(e){} }
+function pageMoreHTML(key, left){
+  if (!(left > 0)) return '';
+  return '<button class="pg-more" data-pg="' + esc(key) + '">وريهم كمان · فاضل ' + left + '</button>';
+}
+document.addEventListener('click', function(e){
+  const b = e.target && e.target.closest ? e.target.closest('[data-pg]') : null;
+  if (!b) return;
+  e.preventDefault();
+  pageGrow(b.getAttribute('data-pg'));
+});
+/* ===== THE SEPARATE MODULES READ THROUGH THE SAME CLIENT =====
+   mj-money / mj-results / mj-docs are their own files, and `SB` lives in this script's scope, so a module that
+   asks `typeof SB` gets undefined and builds a second Supabase client of its own — one that starts with no
+   session. The signed-in client is handed over once, here, so every module reads with the user's own session and
+   the database's own policies answer for it. The publishable key is already in the bundle the browser downloaded;
+   putting it on window changes nothing about who can read what. */
+try { window.SB = SB; window.SB_URL = SB_URL; window.SB_KEY = SB_KEY; } catch(e){}
+
 /* ===== A CLIENT'S LOGO IS AN OBJECT, NOT A URL =====
    `clients.brand.logoImg` is written by the upload as { dataUrl, name, size, mime }, and `brand.logo` is the
    optional DESCRIPTION of the mark ("دايرة ذهبية بحرف M"), not a link. The card read whichever came first and
@@ -801,6 +829,9 @@ async function v5Boot(){
       openLeads: function(){ try { openLeads(); } catch(e){} },
       /* the room's own answer about who is here, asked from the screens: true, false, or null when it cannot tell */
       presenceOf: function(pid){ try { const p = P(pid); return presenceOfPerson(p); } catch(e){ return null; } },
+      /* who is a robot. The screens need it to keep the presence dot off an AI row and to tag it instead: an
+         employee with no phone is always «in», so a blue dot beside it would be a signal that means nothing. */
+      isAi: function(pid){ try { return isAiPerson(P(pid)); } catch(e){ return false; } },
       /* the third box on the conversations screen opens the unread list, both kinds in one list */
       openUnread: openUnreadList,
       roleOf: roleOf,
@@ -5955,7 +5986,7 @@ function closeDrawer(){
    THE SIDE MENU — the pages he actually opens, in four groups.
    The team list is one door in it, never the thing that opens first.
    ============================================================ */
-const MENU_TITLE = { results:'نتائج العملاء', money:'الحسابات', invoices:'الحسابات', caps:'صلاحيات الحسابات', team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
+const MENU_TITLE = { docs:'المستندات', results:'نتائج العملاء', money:'الحسابات', invoices:'الحسابات', caps:'صلاحيات الحسابات', team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
   reports:'التقارير', perms:'الصلاحيات', more:'الإعدادات', account:'كارت العميل', intake:'عميل جديد' };
 const MENU_BACK = { account:'clients', intake:'clients' };
 const MENU = [
@@ -5975,7 +6006,10 @@ const MENU = [
        «نتائج العملاء» (mj-results.js), no fields and nothing typed by hand. «CRM» is gone: the leads are the CRM. */
     { k:'results',  l:'نتائج العملاء', s:'اللي اتعمل لكل عميل، أوتوماتيك', go:'section', ic:'▦', cap:'results' },
     /* the pricing calculator is a page of its own; this row frames it, it does not rebuild it */
-    { k:'pricing',  l:'التسعير',   s:'احتياجات العميل → عرض سعر جاهز',               go:'page',    ic:'₤', cap:'pricing' }
+    { k:'pricing',  l:'التسعير',   s:'احتياجات العميل → عرض سعر جاهز',               go:'page',    ic:'₤', cap:'pricing' },
+    /* the documents department: contract, quote, operating plan, buyer proposal, paid-ads plan. Its own file
+       (mj-docs.js) like the money screens, so it never touches the office code. */
+    { k:'docs',     l:'المستندات', s:'عقد · عرض سعر · خطة تشغيل · باير بروبوزال · إعلانات', go:'section', ic:'▤', cap:'money' }
   ]},
   { g:'الفلوس', items:[
     /* ONE SCREEN CALLED «الحسابات». Two of them sat side by side — the invoices screen from an earlier round and
@@ -6149,6 +6183,7 @@ function drawerUp(){
   /* a CRM form is one level inside the screen: back closes the form, not the drawer */
   try { if (drTab === 'money' && window.MJ_MONEY && window.MJ_MONEY.back && window.MJ_MONEY.back()) return true; } catch(e){}
   try { if (drTab === 'results' && window.MJ_RESULTS && window.MJ_RESULTS.back && window.MJ_RESULTS.back()) return true; } catch(e){}
+  try { if (drTab === 'docs' && window.MJ_DOCS && window.MJ_DOCS.back && window.MJ_DOCS.back()) return true; } catch(e){}
   if (!drTab || drTab === 'menu') return false;
   drTab = MENU_BACK[drTab] || 'menu';
   renderDrawer();
@@ -6252,6 +6287,10 @@ function renderDrawer(){
        data arrived or the read failed. Setting it here is the whole connection. */
     try { if (window.MJ_MONEY){ window.__mjMoneyRoot = b; window.MJ_MONEY.mount(b); window.MJ_MONEY.ensure(); } } catch(e){}
   }
+  else if (drTab === 'docs'){
+    b.innerHTML = (window.MJ_DOCS ? window.MJ_DOCS.render() : '<div class="empty">بجيب المستندات…</div>');
+    try { if (window.MJ_DOCS){ window.MJ_DOCS.mount(b); window.MJ_DOCS.ensure(); } } catch(e){}
+  }
   else if (drTab === 'results'){
     /* same contract as the money screen: the module repaints through a root the app has to hand it */
     b.innerHTML = (window.MJ_RESULTS ? window.MJ_RESULTS.render() : '<div class="empty">بجيب النتائج…</div>');
@@ -6342,7 +6381,8 @@ function viewInvoices(){
     '<button class="btn" data-act="inv-new" style="margin-top:10px;width:100%">+ فاتورة جديدة</button></div>';
   if (!INV.rows.length) return h + '<div class="empty"><b>مفيش فواتير لسه</b>الفاتورة بتتعمل من احتياجات العميل، والسعر من محرك التسعير.</div>';
   h += '<div class="sec"><b>الفواتير</b><span>' + INV.rows.length + '</span></div>';
-  h += INV.rows.map(function(r){
+  const _invPage = INV.rows.slice(0, pageShown('invoices'));
+  h += _invPage.map(function(r){
     const st = invState(r);
     return '<div class="card" data-act="inv-open" data-id="' + esc(r.id) + '" style="margin:0 0 8px;cursor:pointer">' +
       '<div style="display:flex;align-items:center;gap:8px">' +
@@ -6353,6 +6393,7 @@ function viewInvoices(){
       '<div style="margin-top:6px;font-size:11px"><span style="font-weight:700;color:' + (INV_ST_COLOR[st] || '#93a8c2') + '">' + (INV_ST_AR[st] || st) + '</span>' +
       (invRest(r) > 0 ? '<span style="color:#93a8c2"> · باقي ' + invEGP(invRest(r)) + '</span>' : '') + '</div></div>';
   }).join('');
+  h += pageMoreHTML('invoices', INV.rows.length - _invPage.length);
   return h;
 }
 function viewInvoice(){
@@ -7276,7 +7317,7 @@ function viewTeam(){
         const dept = DEPT_AR[p.dept] || p.dept || '';
         h += '<div class="card" data-act="person" data-id="' + esc(p.id) + '"><div class="hd">' +
           '<span class="avw"><div class="av" data-pid="' + esc(p.id) + '" style="width:32px;height:32px;border-radius:50%;font-size:13px;background:linear-gradient(150deg,' + hexCss(r.color) + ',' + hexCss(r.color) + '99)">' + esc(String(p.name || '').charAt(0)) + '</div>' + presenceDot(p) + '</span>' +
-          '<b>' + esc(p.name) + '</b><i>' + esc(r.short || r.label) + '</i></div>' +
+          '<b>' + esc(p.name) + '</b>' + aiChip(p) + '<i>' + esc(r.short || r.label) + '</i></div>' +
           '<p>' + (dept ? 'قسم ' + esc(dept) : '') + '</p></div>';
       });
       return h;
@@ -7291,6 +7332,8 @@ function viewTeam(){
     return da.localeCompare(db2) || String(a.name).localeCompare(String(b.name));
   });
   let h = '';
+  /* the header counts the whole list; only the drawing is a page */
+  const _teamAll = people.slice(0, pageShown('team'));
   h += '<div class="sec"><b>' + people.length + ' موظف</b><span>' + (mine ? 'حسابك' : 'كل الفريق') + '</span></div>';
   /* HE WILL LOOK FOR «أضيف واحد» HERE, not in الإعدادات ← المستخدمين, which hosting needed minutes to find.
      It is the SAME door: data-act="adduser" is the branch the drawer already routes to inviteFlow(), so there
@@ -7303,7 +7346,7 @@ function viewTeam(){
   }
   /* SAME SPLIT AS المحادثات, and for the same reason: he asked for it on both surfaces. Same guard too —
      with nobody marked human, one list is drawn rather than an empty section that looks like lost staff. */
-  const _humans2 = people.filter(isHumanPerson);
+  const _humans2 = _teamAll.filter(isHumanPerson);
   if (_humans2.length){
     h += '<div class="sec"><b>الفريق الحقيقي · ' + _humans2.length + '</b><span>حساباتهم على المكتب</span></div>';
     if (_humans2.some(p => !(p.chat || []).length))
@@ -7329,19 +7372,20 @@ function viewTeam(){
     const where = seatId ? (dept ? 'قسم ' + dept : '') : (dept ? 'قسم ' + dept + ' · مكتبه لسه ما اتحددش' : 'مكتبه لسه ما اتحددش');
     h += '<div class="card" data-act="person" data-id="' + p.id + '"><div class="hd">' +
       '<span class="avw"><div class="av" data-pid="' + esc(p.id) + '" style="width:32px;height:32px;border-radius:50%;font-size:13px;background:linear-gradient(150deg,' + hexCss(r.color) + ',' + hexCss(r.color) + '99)">' + esc(String(p.name || '').charAt(0)) + '</div>' + presenceDot(p) + '</span>' +
-      '<b>' + esc(p.name) + '</b><i>' + esc(personRoleLabel(p)) + '</i></div>' +
+      '<b>' + esc(p.name) + '</b>' + aiChip(p) + '<i>' + esc(personRoleLabel(p)) + '</i></div>' +
       '<p>' + (where ? esc(where) + ' · ' : '') + op + ' مفتوح' + (lt ? ' · <span style="color:#ff9b91">' + lt + ' متأخر</span>' : '') + ' · ' +
         (hasLogin(p.id) ? (p.chat.length ? 'فيه محادثة' : 'مفيش محادثة')
                         : '<span style="color:#e0705f">مالوش حساب</span>') + '</p></div>';
   };
   if (_humans2.length){
     _humans2.forEach(_renderPerson);
-    const _bots2 = people.filter(p => !isHumanPerson(p));
+    const _bots2 = _teamAll.filter(p => !isHumanPerson(p));
     h += '<div class="sec"><b>موظفين المكتب · ' + _bots2.length + '</b><span>شغل بيتم لوحده</span></div>';
     _bots2.forEach(_renderPerson);
   } else {
-    people.forEach(_renderPerson);
+    _teamAll.forEach(_renderPerson);
   }
+  h += pageMoreHTML('team', people.length - _teamAll.length);
   /* desks nobody sits at: these are genuinely free, and naming one is the right action there */
   /* A SLOT IS A ROLE, NOT A DESK ID. Matching on desk_id listed eight of his own people as
      «مكتب من غير حد» — مصطفى, دينا, ياسمين, عمر, كريم, زياد, هالة, سارة — and invited him to hire
@@ -7411,35 +7455,59 @@ function viewTasks(){
       failed: (function(){ try { return window.__tasksErr || ''; } catch(e){ return ''; } })()
     });
   }
-  all.forEach(t => {
-    const p = P(t.person), a = A(t.account), st = STATUS.find(s => s.k === t.status) || STATUS[0];
-    /* «جديد» WAS ON EVERY ROW. A task is new before anyone touches it, so the gold pill repeated the same word
-       down the whole list and told him nothing about any one of them. The pill now appears only when the task
-       has actually moved — شغال، مراجعة، خلص — and a row with no pill is a task nobody has started. */
-    h += '<div class="card" data-act="task" data-id="' + (p ? p.id : '') + '"><div class="hd"><b>' + esc(t.title) + '</b>' +
-      (t.status && t.status !== 'new' ? '<i style="color:' + st.c + '">' + st.l + '</i>' : '') + '</div><p>' + (p ? presenceDot(p) + esc(p.name) : 'بدون موظف') + (a ? ' · ' + esc(a.name) : '') +
-      ' · <span style="color:' + (isLate(t) ? '#ff9b91' : '#93a8c4') + '">' + fmtDay(t.due) + '</span></p></div>';
+  /* ===== المهام بتاعة العميل، ومين شغال عليها =====
+     He asked for it in his own words: «المهام تكون مقسمة مهام عملاء، ومين شغال على إيه». One flat list of sixty
+     rows answered neither half — the person was named on every row but nothing grouped them, so «مين شغال على
+     دريم» meant reading sixty lines. One section per client, the people on that client named under its heading,
+     the rows underneath. A task with no client keeps its own section at the end rather than disappearing. */
+  const groups = [], byId = {};
+  all.forEach(function(t){
+    const k = String(t.account || '');
+    if (!byId[k]){ byId[k] = { id:k, rows:[], people:{} }; groups.push(byId[k]); }
+    byId[k].rows.push(t);
+    if (t.person) byId[k].people[t.person] = 1;
   });
+  groups.forEach(function(g){
+    g.a = A(g.id);
+    g.open = g.rows.filter(isOpen).length;
+    g.who = Object.keys(g.people).map(function(pid){ const p = P(pid); return p ? p.name : ''; }).filter(Boolean);
+  });
+  /* the client with the most open work first: that is the one he is behind on */
+  groups.sort(function(x, y){ return (y.open - x.open) || String((x.a && x.a.name) || '~').localeCompare(String((y.a && y.a.name) || '~')); });
+  const shown = pageShown('tasks');
+  let drawn = 0;
+  groups.forEach(function(g){
+    if (drawn >= shown) return;
+    h += '<div class="sec"><b>' + esc(g.a ? g.a.name : 'من غير عميل') + '</b><span>' + g.rows.length + ' تاسك · ' + g.open + ' مفتوح</span></div>';
+    if (g.who.length){
+      h += '<p style="margin:-4px 0 8px;font-size:11.5px;color:#93a8c4">شغال عليه: ' +
+        esc(g.who.slice(0, 6).join(' · ')) + (g.who.length > 6 ? ' +' + (g.who.length - 6) : '') + '</p>';
+    }
+    g.rows.forEach(function(t){
+      if (drawn >= shown) return;
+      drawn++;
+      const p = P(t.person), st = STATUS.find(function(s){ return s.k === t.status; }) || STATUS[0];
+      /* «جديد» WAS ON EVERY ROW. A task is new before anyone touches it, so the gold pill repeated the same word
+         down the whole list and told him nothing about any one of them. The pill now appears only when the task
+         has actually moved — شغال، مراجعة، خلص — and a row with no pill is a task nobody has started. */
+      h += '<div class="card" data-act="task" data-id="' + (p ? p.id : '') + '"><div class="hd"><b>' + esc(t.title) + '</b>' +
+        (t.status && t.status !== 'new' ? '<i style="color:' + st.c + '">' + st.l + '</i>' : '') + '</div><p>' +
+        (p ? presenceDot(p) + esc(p.name) + aiChip(p) : 'بدون موظف') +
+        ' · <span style="color:' + (isLate(t) ? '#ff9b91' : '#93a8c4') + '">' + fmtDay(t.due) + '</span></p></div>';
+    });
+  });
+  h += pageMoreHTML('tasks', all.length - drawn);
   return h;
 }
-/* one read, straight from the table, mapped the same way login maps it */
-async function refreshClients(){
-  try {
-    const r = await SB.from('clients').select('*');
-    if (r && r.error) throw r.error;
-    const rows = (r && r.data) || [];
-    DB.accounts = rows.map(mapClient);
-    try { if (window.__V5) window.__V5.refresh(); } catch(e){}
-    return rows.length;
-  } catch(e){ return -1; }
-}
+
 function viewClients(){
   let h = '';
   const accs = scopedAccounts();
   if (!accs.length) return emptyWhy('clients', 'clients', { ownOnly: !seesAllWork('clients') }) +
     '<button class="btn" data-act="addclient" style="margin-top:8px">＋ ضيف أول عميل</button>';
   h += '<div class="sec"><b>' + accs.length + ' عميل</b><span>اضغط على العميل تفتح كارت البراند</span></div>';
-  accs.forEach(a => {
+  const _shownAcc = accs.slice(0, pageShown('clients'));
+  _shownAcc.forEach(a => {
     const tasks = DB.tasks.filter(t => t.account === a.id);
     const cols = (a.brand && a.brand.colors || []).filter(c => c.hex);
     /* ===== A CLIENT IS A CARD WITH ITS LOGO, NOT A LINE OF DATA =====
@@ -7462,6 +7530,7 @@ function viewClients(){
       (linksCount(a) ? linksCount(a) + ' روابط · ' : '') +
       ((a.publish && a.publish.days && a.publish.days.length) ? 'نشر ' + a.publish.days.join(' و') : 'مفيش جدول نشر') + '</p>' + lastChg(a) + '</div>';
   });
+  h += pageMoreHTML('clients', accs.length - _shownAcc.length);
   if (isSuper()) h += '<button class="btn ghost" data-act="addclient" style="margin-top:4px">＋ ضيف عميل جديد</button>';
   return h;
 }
@@ -18227,10 +18296,19 @@ async function shareChatFile(id){
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 
-/* ---------- bottom nav ---------- */
-$$('#bottomnav .nav').forEach(b => {
-  b.addEventListener('click', () => {
-    const n = b.dataset.nav;
+/* ---------- bottom nav ----------
+   ===== THE BAR IS REDRAWN, SO THE LISTENER LIVES ON THE BAR =====
+   `navRender()` builds the bar from the account's caps and does it by replacing `#bottomnav.innerHTML` — so every
+   button that was there is thrown away. The click handlers were bound to those buttons, once, at startup, which
+   means the moment the bar was drawn from caps every tab in it became a picture of a button: visible, enabled,
+   `display:flex`, and wired to nothing. His report is exact: «الزرار ظاهر وضغطته مش بتعمل حاجة». One listener on
+   the container survives every redraw, and it is the only thing about the bar that has to. */
+document.addEventListener('click', function(e){
+  const b = e.target && e.target.closest ? e.target.closest('#bottomnav .nav[data-nav]') : null;
+  if (!b) return;
+  navTap(b.dataset.nav);
+});
+function navTap(n){
     closeSheet(); closeDrawer();
     /* «المكتب» MEANS THE ROOM, AND THE RULE IS ABOUT THE CAMERA, NOT THE BUTTON. The first attempt at
        this read the lit class on the nav button, which is not a reliable statement of where he is: the
@@ -18276,8 +18354,7 @@ $$('#bottomnav .nav').forEach(b => {
       openConvo();
       try { if (!cvWS) cvWS = homeWS(); listOpen(cvWS ? 2 : 1); } catch(e){ try { listOpen(); } catch(e2){} }
     }
-  });
-});
+}
 ($('#cv-board') || { addEventListener(){} }).addEventListener('click', e => {
   const b = e.target.closest('[data-act="leads"]');
   if (b){ openLeads(); }
@@ -19981,18 +20058,30 @@ function lastSeenOf(p){
 }
 function presenceOfPerson(p){
   if (!p) return null;
-  if (!isHumanPerson(p)) return true;                 /* an AI employee is always there, it has no phone */
-  if (!__presenceReadAt) return null;                 /* never read the table yet: draw everyone */
+  /* AN AI EMPLOYEE HAS NO PHONE, SO IT IS ALWAYS IN THE ROOM — that is a fact about the room, not a presence
+     signal. The dot is not drawn for one at all (see presenceDot); it carries an «AI» tag instead. */
+  if (!isHumanPerson(p)) return true;
+  /* ===== I AM HERE =====
+     The app is open on this phone and this account is signed in. That IS «online», and it must not depend on a
+     table read that can fail or on a profile row that may not carry the link. His rule: «لو محمد فتح المكتب
+     وشاف نفسه رمادي، ده باچ». */
+  try { const me = myPersonId(); if (me && String(p.id) === String(me)) return true; } catch(e){}
+  if (!__presenceReadAt) return null;                 /* the table was never read: nobody's state is known */
   const uid = presenceUidOf(p.id);
   /* ===== NO LINK IS NOT AN ANSWER =====
      `presenceUidOf` reads PROFILES. On the first load PROFILES can still be empty, every uid comes back '', and every
      person was drawn as offline for the second before the profiles landed. Unknown is its own answer: a pale dot,
      never grey. */
-  if (!uid) return null;                              /* no auth row for this person: not ours to judge */
+  /* ===== NO LINK IS «NOT HERE», NOT «UNKNOWN» =====
+     A person with no auth row has no way into the app, so they cannot be beating anywhere. The old answer here
+     was a pale «I cannot tell» ring, and a screen where every colleague wore one read as a feature that does
+     not work — he said it plainly. Grey is the honest answer for somebody who cannot sign in: they are not
+     online. Unknown is kept for the one case that really is unknown, a presence table that was never read. */
+  if (!uid) return false;
   const at = __presenceRows[uid];
   if (!at) return false;                              /* they have never beaten: not in the room */
   const t = Date.parse(at) || 0;
-  if (!t) return null;
+  if (!t) return false;
   return (Date.now() - t) <= PRESENCE_STALE_MS;
 }
 
@@ -20000,7 +20089,13 @@ function presenceOfPerson(p){
    The conversations screen asks the same question through v5; the app's own screens ask it here, so a face and a
    name carry the same answer everywhere. 19 px, Facebook blue #1877f2 when the room says he is here, grey #8a99ab
    when it says he is not, and a pale ring when the app cannot tell — an unknown person is not drawn as offline. */
+function aiChip(p){
+  try { return (p && !isHumanPerson(p)) ? '<span class="ai-chip">AI</span>' : ''; } catch(e){ return ''; }
+}
 function presenceDot(p){
+  /* NO DOT ON AN AI EMPLOYEE. «Online» beside a robot is not information, and worse, it teaches him that blue is
+     approximate — after which he stops trusting it beside a real person. It gets a tag that says what it is. */
+  try { if (p && !isHumanPerson(p)) return ''; } catch(e){}
   let on = null;
   try { on = presenceOfPerson(p); } catch(e){ on = null; }
   if (on === null || on === undefined) return '<i class="pdot unk" title="مش معروف"></i>';
