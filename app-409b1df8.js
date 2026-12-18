@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1445-v6cast235';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1510-v6cast236';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12436,7 +12436,13 @@ function leadsFabsSync(){
        scene controls step aside. */
     const v5 = document.getElementById('v5');
     const v5List = !!(v5 && v5.querySelector('.v5-scr'));
-    const open = !!(lv && lv.classList.contains('open')) || v5List;
+    /* ANY FULL-SCREEN LIST COUNTS, not just the v5 ones: the posts panel and the notifications list are app
+       screens, and the scene button sat in the middle of the post cards and over the caption. */
+    const other = ['posts', 'notifs', 'leads'].some(function(id){
+      const el = document.getElementById(id);
+      return !!(el && el.classList.contains('open'));
+    });
+    const open = !!(lv && lv.classList.contains('open')) || v5List || other;
     const all = document.querySelectorAll('button');
     for (let i = 0; i < all.length; i++){
       const x = all[i];
@@ -12469,7 +12475,9 @@ try {
   setInterval(function(){
     try {
       const v = document.getElementById('v5');
-      const now = !!(v && v.querySelector('.v5-scr')) || !!(document.getElementById('leads') && document.getElementById('leads').classList.contains('open'));
+      const now = !!(v && v.querySelector('.v5-scr')) || ['leads', 'posts', 'notifs'].some(function(id){
+        const el = document.getElementById(id); return !!(el && el.classList.contains('open'));
+      });
       if (String(now) !== __fabState){ __fabState = String(now); leadsFabsSync(); }
     } catch(e){}
   }, 1200);
