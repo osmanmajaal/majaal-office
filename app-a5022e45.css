@@ -1362,6 +1362,6 @@ body.bb-on #topbar{background:#0a1420}
 
 /* ===== WHICH BUILD IS ON THIS PHONE =====
    Tonight's whole detour was «which build is he on?» answered by guessing. One line at the foot of every drawer
-   settles it in a glance: he opens the menu and reads v6cast380. */
+   settles it in a glance: he opens the menu and reads the build id. */
 #drawer[data-build]::after{content:attr(data-build);display:block;text-align:center;font:10px/1 ui-monospace,monospace;
   color:#5b6b80;padding:14px 0 18px;letter-spacing:.4px}
