@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-2345-v6cast250';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0045-v6cast252';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1457,10 +1457,14 @@ const slotPerson = deskId => {
     const pinned = (DB.people || []).find(p => p.id === d.person);
     if (pinned) return pinned;
   }
-  /* A SEAT'S PERSON IS THE PERSON THE DESK PINS. There is deliberately no fallback to a stored
-     desk_id: his rows carry d-1..d-7 and d-s2, which are not seats, so matching on desk_id put a
-     name at somebody else's seat and gave six of sixteen the wrong job. */
-  return null;
+  /* ===== AND THEN THE PERSON WHO ACTUALLY SITS THERE =====
+     The pin above is a hardcoded id, and on the live table nobody has those ids: the employees are real UUIDs,
+     so every one of the sixteen desks found nobody and the office rendered as furniture — the session was fine,
+     the twenty-five rows were there, and the room was empty. The fallback is the seat itself: whoever the roster
+     says sits at this desk. It is safe now that the normalize pass only ever writes a real seat id (d-mgr, x-dsg,
+     …) — the old objection was about rows carrying d-1..d-7, which are not desks and never reach this line. */
+  const bySeat = (DB.people || []).find(function(p){ return p && p.deskId === deskId; });
+  return bySeat || null;
 };
 function personTasks(id){ return DB.tasks.filter(t => t.person === id); }
 function openTasks(id){ return personTasks(id).filter(isOpen); }
@@ -3081,7 +3085,12 @@ function placeAll(){
     let pinned = null;
     if (pinId){ try { pinned = ((DB && DB.people) || []).find(x => x && x.id === pinId) || null; } catch(e){} }
     const p = pinned || slotPerson(d.id);
-    if (p){ buildCharacter(p, d); hidePrimParts(charObjects[p.id]); }
+    /* THE BODY THAT WAS JUST BUILT IS NOT A PLACEHOLDER. `hidePrimParts` turns every mesh in the group
+       invisible — it is meant for the old primitive stand-ins — and it was being called on the freshly built
+       character at all sixteen plan desks. So the room had twenty-five people in the data, twenty-five
+       character objects in memory, and not one body on screen: the name tags hung over empty chairs. The
+       character is built complete here, so there is nothing to hide. */
+    if (p){ buildCharacter(p, d); }
     else if (o.empty){ o.empty.label.visible = true; o.empty.plus.visible = true; }
   });
   /* ---------- everyone the app loads is in the office ----------
@@ -18695,6 +18704,12 @@ function capsClick(e){
   const kk = t.closest('[data-capkey]'); if (kk){ const k = kk.getAttribute('data-capkey'); capsSetCap(p, k, !capsOfProfile(p)[k]); return; }
 }
 
+/* ===== THE STANDALONE SCREENS ASK FOR THE PERMISSIONS ON `window` =====
+   mj-money.js and mj-crm.js both gate themselves with `window.capOn && capOn('money')`. `capOn` lived inside this
+   script's scope, so `window.capOn` was undefined, the guard short-circuited, and both screens said «مش متاح
+   للحساب ده» to everybody — including the owner, whose caps row says money: true. It reads the live caps on every
+   call, so a permission change shows up without a reload. */
+try { window.capOn = capOn; window.capsOf = capsOf; } catch(e){}
 window.__app = {
   deleteRow, zones: deptZones,
   ROLES, ROLE_KEYS, DEPT_AR,
