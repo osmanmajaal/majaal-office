@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1330-v6cast321';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1400-v6cast322';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5912,7 +5912,7 @@ const MENU = [
     { k:'library',  l:'مكتبة الأعمال', s:'كل اللي اتعمل لكل براند — اتعتمد، اترفض، أو من غير رد', go:'section', ic:'▤', n:'library' },
     /* NOT A CRM. These clients already bought; the page reads the work that exists and says what happened —
        «نتائج العملاء» (mj-results.js), no fields and nothing typed by hand. «CRM» is gone: the leads are the CRM. */
-    { k:'results',  l:'نتائج العملاء', s:'اللي اتعمل لكل عميل، أوتوماتيك', go:'section', ic:'▦' },
+    { k:'results',  l:'نتائج العملاء', s:'اللي اتعمل لكل عميل، أوتوماتيك', go:'section', ic:'▦', cap:'money' },
     /* the pricing calculator is a page of its own; this row frames it, it does not rebuild it */
     { k:'pricing',  l:'التسعير',   s:'احتياجات العميل → عرض سعر جاهز',               go:'page',    ic:'₤', cap:'money' }
   ]},
@@ -5920,14 +5920,14 @@ const MENU = [
     /* ONE SCREEN CALLED «الحسابات». Two of them sat side by side — the invoices screen from an earlier round and
        the monthly money screen from this one — and he read the pair as «ليه بتفتح صفحتين لنفس الحاجة». The older
        row leaves the menu; the screen itself still exists and still opens from a client or an invoice link. */
-    { k:'money',    l:'الحسابات', s:'الإدارة والمصروف والمرتبات وصافي كل عميل', go:'section', ic:'▤' },
-    { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥' }
+    { k:'money',    l:'الحسابات', s:'الإدارة والمصروف والمرتبات وصافي كل عميل', go:'section', ic:'▤', cap:'money' },
+    { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥', cap:'money' }
   ]},
   { g:'الإدارة', items:[
     /* three rows that all sounded like «permissions». Each one now says what it does in the first words:
        who is on the team, what is waiting for a decision, and who can see what. */
-    { k:'team',     l:'الموظفين',   s:'الفريق ومكاتبهم · ضيف موظف جديد',           go:'section', ic:'☰', n:'team' },
-    { k:'perms',    l:'الصلاحيات',  s:'مين يوافق على إيه',                          go:'section', ic:'⚑', n:'perms' },
+    { k:'team',     l:'الموظفين',   s:'الفريق ومكاتبهم · ضيف موظف جديد',           go:'section', ic:'☰', n:'team', cap:'team' },
+    { k:'perms',    l:'الصلاحيات',  s:'مين يوافق على إيه',                          go:'section', ic:'⚑', n:'perms', cap:'team' },
     /* «سجل المحادثات» — his own screen, and it is not drawn for anyone else, not even for the partner */
     { k:'chatlog',  l:'سجل المحادثات', s:'كل اللي اتقال مع أي موظف — ترجع له وتنزّله', go:'section', ic:'▤' , cap:'chatlog' },
     /* «شوف المكتب بعين…» — the owner checks a permission set without asking anyone to sign in */
@@ -5938,8 +5938,8 @@ const MENU = [
        a manager also holds. Anas can still add an employee; he cannot decide what that employee may see. */
     { k:'caps',     l:'صلاحيات الحسابات', s:'مين يشوف إيه: أكونت · دور · مفاتيح',   go:'page',    ic:'⚿', cap:'manage_permissions' },
     { k:'staffrep', l:'الحضور والتقارير', s:'بصمة الفريق · ساعات الشغل · شغل الأجنتس', go:'page', ic:'⏱', cap:'attendance' },
-    { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧' },
-    { k:'more',     l:'الإعدادات',  s:'بيانات الشركة والحساب والنسخة الاحتياطية',  go:'section', ic:'⚙' }
+    { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧', cap:'office' },
+    { k:'more',     l:'الإعدادات',  s:'بيانات الشركة والحساب والنسخة الاحتياطية',  go:'section', ic:'⚙', cap:'team' }
   ]},
   { g:'المكتب', items:[
     { k:'office',   l:'المكتب',     s:'ارجع لشاشة المكتب',                         go:'office',  ic:'◉' },
@@ -6127,6 +6127,14 @@ function closePricing(){
 }
 function menuGo(k){
   const it = menuItem(k); if (!it) return;
+  /* ===== THE DOOR IS CHECKED HERE TOO, NOT ONLY IN THE DRAWER =====
+     A row can be hidden and the screen still reachable — a saved last-screen, a deep link, a tap from a card. So the
+     cap is asked at the door as well, and a refusal says why instead of opening an empty screen. Unknown is closed. */
+  if (it.cap === 'owner' ? !isOwnerAccount() : (it.cap && !capOn(it.cap))){
+    closeDrawer();
+    try { toast('«' + (it.l || 'الشاشة دي') + '» مش من صلاحياتك'); } catch(e){}
+    return;
+  }
   if (k === 'pricing'){ closeDrawer(); setNav(null); openPricing(); return; }
 
   if (k === 'staffrep'){ closeDrawer(); setNav(null); if (window.__rep) window.__rep.open(); else toast('شاشة التقارير لسه بتحمّل'); return; }
@@ -7220,7 +7228,7 @@ function viewTeam(){
      It is the SAME door: data-act="adduser" is the branch the drawer already routes to inviteFlow(), so there
      is one invite flow in the app and not two. Adding a person to the room and giving them an account are
      still different things; this button only does the account. */
-  h += '<button class="btn ghost" data-act="adduser" style="margin:0 0 10px">＋ ضيف حساب</button>';
+  if (capOn('team')) h += '<button class="btn ghost" data-act="adduser" style="margin:0 0 10px">＋ ضيف حساب</button>';
   if (!people.length){
     h += '<div class="empty"><b>مفيش موظفين لسه</b>لما الفريق يتسجل، كل واحد بيظهر هنا بمكتبه وقسمه.</div>';
     return h;
@@ -8160,7 +8168,7 @@ function viewMore(){
       h += '<div class="card" data-act="edituser" data-id="' + u.id + '"><div class="hd"><b>' + esc(u.name) + '</b><i>' + (ROLE_LBL[u.role] || u.role) + (u.active === false ? ' · موقوف' : '') + '</i></div>' +
         '<p>' + esc(u.username) + (p ? ' · ' + esc(p.name) : ' · مش مربوط بموظف') + '</p></div>';
     });
-    h += '<button class="btn ghost" data-act="adduser" style="margin-bottom:4px">＋ ضيف مستخدم</button>';
+    if (capOn('team')) h += '<button class="btn ghost" data-act="adduser" style="margin-bottom:4px">＋ ضيف مستخدم</button>';
   }
   h += '<div class="sec"><b>خروج</b><span>يقفل المكتب على الجهاز ده</span></div><div class="card">' +
     '<p>بيخرج من الحساب، ويمسح الجلسة من الجهاز، ويرجّعك لشاشة الدخول.</p>' +
@@ -9824,6 +9832,7 @@ $('#dr-body').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'apyes' || act === 'apno'){
+    if (!capOn('team')){ toast('مش من صلاحياتك — القرار للمدير'); return; }
     PERM.decide(b.dataset.id, act === 'apyes').then(function(ok){
       if (ok){ renderDrawer(); toast(act === 'apyes' ? 'وافقت — الشغل هيكمّل' : 'رفضت'); } });
     return;
@@ -9978,7 +9987,7 @@ $('#dr-body').addEventListener('click', e => {
     DB.agency.name = $('#ag-name').value; DB.agency.tagline = $('#ag-tag').value; DB.agency.phone = $('#ag-phone').value;
     save(); toast('اتحفظ'); return;
   }
-  if (act === 'adduser'){ inviteFlow(); return; }
+  if (act === 'adduser'){ if (!capOn('team')){ toast('مش من صلاحياتك — إضافة الحسابات للمدير'); return; } inviteFlow(); return; }
   if (act === 'pv-go'){ previewStart(b.dataset.pid); return; }
   if (act === 'pv-back'){ previewStop(); return; }
   if (act === 'pv-open'){ setNav('drawer'); drTab = 'preview'; openDrawer('preview'); return; }
@@ -19190,9 +19199,11 @@ function viewPerms(){
       (txt ? '<div class="apbody">' + esc(String(txt).slice(0, 400)) + '</div>' : '') +
       (canDecide
         ? '<div class="row" style="gap:6px;margin-top:8px">' +
-          '<button class="btn sm" data-act="apyes" data-id="' + a.id + '">موافق</button>' +
-          '<button class="btn ghost sm" data-act="apno" data-id="' + a.id + '">لأ</button>' +
-          (a.permission === 'approve.as_user' ? '' : '<button class="btn ghost sm" data-act="apstand" data-id="' + a.id + '">وافق دائمًا</button>') +
+          (capOn('team') ? (
+            '<button class="btn sm" data-act="apyes" data-id="' + a.id + '">موافق</button>' +
+            '<button class="btn ghost sm" data-act="apno" data-id="' + a.id + '">لأ</button>' +
+            (a.permission === 'approve.as_user' ? '' : '<button class="btn ghost sm" data-act="apstand" data-id="' + a.id + '">وافق دائمًا</button>')
+          ) : '<span class="why" style="font-size:11px">مش من صلاحياتك — القرار للمدير</span>') +
           '</div>'
         : '<p style="margin-top:7px">الموافقة دي بتاعتك إنت — بتظهر وتتقرر من حسابك.</p>') +
       '</div></div>';
