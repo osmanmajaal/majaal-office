@@ -4,6 +4,11 @@
 (function (root) {
   'use strict';
   const U = root.V5.util;
+  /* ===== A PREVIEW IS A SECOND, SMALLER OBJECT — AND MOST FILES DO NOT HAVE ONE YET =====
+     The library draws a 96 px card and was pulling the full design to do it. Every new upload now writes a
+     sibling preview, and the card asks for it first. An older file has none, so a refused signed URL is
+     remembered for this session and never asked for again: one probe per path, not one per repaint. */
+  const THUMB_MISS = Object.create(null);
 
   const esc = s => String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1130,7 +1135,21 @@
       if (q && paths.indexOf(q) === -1) paths.push(q);
     });
     if (path && paths.indexOf(path) === -1) paths.unshift(path);
-    return { path: path, paths: paths, name: fname, mime: byMime, kind: kindOf(byMime) };
+    /* the display tries the small copy first; `path` stays the original so download and share still give the
+       real file, at full quality, under its own name */
+    let shown = paths;
+    if (kindOf(byMime) === 'image' && paths.length){
+      /* BOTH EXTENSIONS, IN THE ORDER THEY CAN EXIST: the browser that made the preview named it by what it could
+         encode, so a phone that cannot write webp wrote .thumb.jpg. A refused one is remembered, not retried. */
+      const prev = [];
+      paths.forEach(function(pp){
+        if (!pp || THUMB_MISS[pp]) return;
+        prev.push(pp + '.thumb.webp');
+        prev.push(pp + '.thumb.jpg');
+      });
+      if (prev.length) shown = prev.concat(paths);
+    }
+    return { path: path, paths: shown, name: fname, mime: byMime, kind: kindOf(byMime) };
   }
 
   function freshSignedUrl(path) {
@@ -1651,7 +1670,13 @@
           const cands = (v.paths && v.paths.length) ? v.paths : [v.path];
           let url = '', lastErr = '';
           for (let ci = 0; ci < cands.length; ci++){
-            try { url = await freshSignedUrl(cands[ci]); break; } catch (e) { lastErr = (e && e.message) || 'refused'; url = ''; }
+            try { url = await freshSignedUrl(cands[ci]); break; }
+            catch (e) {
+              lastErr = (e && e.message) || 'refused'; url = '';
+              /* a file with no preview is the normal case for anything uploaded before today: remember it so
+                 the next repaint does not ask again */
+              if (/\.thumb\.(webp|jpg)$/.test(cands[ci])) THUMB_MISS[cands[ci].replace(/\.thumb\.(webp|jpg)$/, '')] = 1;
+            }
           }
           if (!url) {
             /* the path is there but no signed URL came back: say that, not «الصورة مش بتفتح» */
@@ -1665,20 +1690,30 @@
             return;
           }
           if (kind === 'video') {
-            const vd = document.createElement('video');
-            vd.className = 'v5-shot-vid';
-            vd.controls = true; vd.playsInline = true; vd.preload = 'metadata';
-            vd.onerror = function () {
-              if (attempt < 2) { setTimeout(load, 300); return; }
-              if (box.isConnected) say('الفيديو مش بيفتح');
-            };
-            vd.src = url;
-            box.innerHTML = '';
-            box.appendChild(vd);
+            /* ===== THE SAME TILE THE CHAT AND THE DRAWER USE =====
+               One component, three screens. It is drawn by CSS, so opening an item costs nothing until he taps:
+               24 of the 38 files are video and they are 96% of everything in the bucket. */
+            const tile = root.__mjVideoTile ? root.__mjVideoTile() : '';
+            box.innerHTML = tile || '<button type="button" class="v5-shot-play" data-vtile="1">' +
+              '<span class="v5-shot-play-ic">▶</span><span class="v5-shot-play-t">فيديو · اضغط تشغله</span></button>';
+            const btn = box.querySelector('[data-vtile]');
+            if (btn) btn.addEventListener('click', function(){
+              if (root.__mjVideoPlay) { root.__mjVideoPlay(box, url); return; }
+              const vd = document.createElement('video');
+              vd.className = 'v5-shot-vid';
+              vd.controls = true; vd.playsInline = true; vd.preload = 'none';
+              vd.setAttribute('playsinline', '');
+              vd.onerror = function () { if (box.isConnected) say('الفيديو مش بيفتح'); };
+              vd.src = url;
+              box.innerHTML = '';
+              box.appendChild(vd);
+              const pr = vd.play(); if (pr && pr.catch) pr.catch(function(){});
+            });
             return;
           }
           await new Promise(function (resolve, reject) {
             const im = new Image();
+            try { im.decoding = 'async'; im.loading = 'lazy'; } catch (e) {}
             im.onload = function () {
               if (!box.isConnected) return resolve();
               box.innerHTML = '';

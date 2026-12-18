@@ -297,6 +297,23 @@ body.v5-on #bottomnav{display:none}
 .v5-shot-msg{font-size:12px; color:var(--mut2); padding:0 16px; text-align:center; line-height:1.6}
 
 .v5-shot-vid{width:100%; height:100%; object-fit:contain; display:block; background:#0a1420}
+/* ===== A VIDEO CARD IS A PICTURE UNTIL HE TOUCHES IT =====
+   24 of the 38 files in the bucket are video and they are 96% of the bytes. The card used to load every one of
+   them to draw a still frame. This tile is drawn by CSS, so opening the library costs nothing until a tap. */
+/* the parent is a grid with no height of its own, so the tile brings its own: 100% here would collapse to nothing */
+.v5-shot-play{width:100%; aspect-ratio:4 / 5; min-height:180px; max-height:300px; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:7px; border:0; cursor:pointer; font:inherit; color:#dfe7f2;
+  background:linear-gradient(150deg,#12213a 0%,#0a1420 60%,#0d1a2c 100%)}
+.v5-shot-play-ic{width:58px; height:58px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  background:rgba(230,182,76,.18); border:1px solid rgba(230,182,76,.6); color:#e6b64c; font-size:21px;
+  padding-inline-start:4px; box-shadow:0 0 0 9px rgba(230,182,76,.06)}
+.v5-shot-play-t{font-size:11.5px; color:#9fb3cc; letter-spacing:.2px}
+.v5-shot-play:active{background:#132444}
+/* the same tile in a box that already has its own height (the chat bubble) or none (the drawer row) */
+.v5-shot-play.vt-fill{height:100%; aspect-ratio:auto; min-height:0; max-height:none; border-radius:0}
+.v5-shot-play.vt-wide{aspect-ratio:16 / 9; min-height:150px; max-height:230px}
+/* in a chat bubble the tile must not eat the screen: a fixed 180 px strip, the decisions still visible under it */
+.v5-shot-play.vt-chat{height:180px; min-height:180px; max-height:180px; aspect-ratio:auto; border-radius:0}
 
 /* the notes on an item: his voice is a gold card, the other side is plain */
 .v5-notes{padding:6px 14px}

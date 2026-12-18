@@ -507,7 +507,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast368';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast378';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -7179,6 +7179,12 @@ function lbEntries(a){
     });
     out.push({ kind:'delivery', a:a, id:cur.id, row:cur, versions:list, date:(cur.date || ''),
       label:(cur.title || delivTypeLabel(cur)), title:(cur.title || ''),
+      /* ===== WORK THAT NEVER GOT A TASK IS STILL WORK =====
+         Thirty of the fifty-four delivery rows carry `task_id = null`. They are the old work, and the library is
+         the place a brand's whole history lives — so they stay, they count, and the row says plainly what they are
+         instead of pretending to a task that does not exist. Nothing is linked by guesswork: a wrong link puts a
+         design under somebody else's job, which is worse than an honest label. */
+      noTask: !cur.taskId,
       state:st.state, src:st.src, note:st.note, wasChanges:!!st.wasChanges });
   });
   return out.concat(lbChatEntries(a));
@@ -7258,6 +7264,17 @@ function lbMonthOf(e){ return e.date ? String(e.date).slice(0, 7) : ''; }
 function lbDate(e){ return e.date ? String(e.date).split('-').reverse().join('/') : ''; }
 function lbHay(e){
   const bits = [e.a && e.a.name, e.label, e.title, e.state, lbStateMeta(e.state).l];
+  /* ===== THE WORDS ON THE ROW ARE SEARCHABLE =====
+     The title of a content row is now the first line of the copy he wrote, so searching «خلص» has to find it — a
+     title he can read but not search is a title that only looks right. The whole caption is indexed, not just the
+     sixty characters the row shows. */
+  try {
+    const dat = (e && e.row && e.row.data) || {};
+    const cp = dat.copy || {};
+    bits.push(cp.caption, cp.headline);
+    const caps = cp.captions || {};
+    ['facebook', 'instagram', 'tiktok'].forEach(function(k){ bits.push(caps[k] && caps[k].text); });
+  } catch(err){}
   /* اسم اللي عملها كمان: هو بيدوّر بـ«حاجة مصطفى» زي ما بيدوّر باسم البراند */
   const pid = lbPersonId(e);
   if (pid){ const pn = (P(pid) || {}); bits.push(pn.name, pn.short, pn.role); }
@@ -7402,9 +7419,70 @@ function lbCardHTML(e, showBrand){
    the state in one word at the edge, and the tap opens the thing. Everything the old screen could reach is still
    reachable - the rows use the same lb-open / lb-openchat actions the old rows used.
    ============================================================ */
+const LB_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+function lbDateAr(v){
+  const t = String(v == null ? '' : v).trim();
+  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return t;
+  const mo = LB_MONTHS[Number(m[2]) - 1] || '';
+  return Number(m[3]) + ' ' + mo + ' ' + m[1];
+}
+/* ===== THE LIBRARY SHOULD SPEAK IN HIS OWN WORDS =====
+   The copy of every post is in the row: `data.copy.captions.facebook.text` (then instagram, then tiktok), and some
+   rows carry a short `data.copy.caption` or `headline`. «خلص الترم الأول…» is a better title than «محتوى» nineteen
+   times over, because it is the sentence he wrote. A short caption wins when it exists; otherwise the first sixty
+   characters of the platform text, and the platform is named next to the date so he knows whose words these are. */
+function lbCopyOf(e){
+  try {
+    const row = (e && e.row) || {};
+    const dat = (row && row.data) || {};
+    const cp = dat.copy || {};
+    const cut = function(t){ const x = String(t || '').trim().split('\n')[0].trim(); return x.length > 60 ? x.slice(0, 60).trim() + '…' : x; };
+    const short = String(cp.caption || cp.headline || dat.caption || dat.headline || '').trim();
+    if (short) return { title: cut(short), plat: '' };
+    const caps = cp.captions || dat.captions || {};
+    const order = [['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'], ['tiktok', 'تيك توك']];
+    for (let i = 0; i < order.length; i++){
+      const t = String((caps[order[i][0]] && caps[order[i][0]].text) || '').trim();
+      if (t) return { title: cut(t), plat: order[i][1] };
+    }
+    return { title: '', plat: '' };
+  } catch(err){ return { title: '', plat: '' }; }
+}
 function lbRowTitle(e){
-  return String(e.label || e.title || (e.it && e.it.title) || (e.row && e.row.title) ||
-    (e.msg && (e.msg.fileName || e.msg.body)) || 'بدون عنوان');
+  const raw = String(e.label || e.title || (e.it && e.it.title) || (e.row && e.row.title) ||
+    (e.msg && (e.msg.fileName || e.msg.body)) || '').trim();
+  /* ===== A TITLE THAT IS THE BRAND AND AN ID IS NOT A TITLE =====
+     Sixteen content rows are stored as «<brand> — pi-dream-07». On a 360 px row that truncates to «…am Ideal
+     Education School — pi-dream-07», which names the brand twice and the work not at all. The brand is already
+     the section header, so the row says what the row IS — «محتوى · pi-dream-07» — and keeps the stored text when
+     it is a real title. */
+  try {
+    const brand = String((e && e.a && e.a.name) || '').trim();
+    const isPlaceholder = !!raw && (
+      (brand && raw.indexOf(brand) === 0 && /\s[—–-]\s/.test(raw)) ||
+      /^[^\s]+\s[—–-]\s(pi-|d-|p-)[A-Za-z0-9-]+$/.test(raw)
+    );
+    if (isPlaceholder){
+      const row = (e && e.row) || {};
+      /* ===== WHAT HE WOULD CALL THE THING, NOT WHAT THE ROW IS CALLED =====
+         The stored title of a content row is «<brand> — pi-dream-07», and printing the id put `pi-dream-08` on a
+         screen a client-facing man reads. No internal id belongs on the screen. The caption he wrote is the best
+         title there is — «آه دي الحاجة اللي كتبناها عن المدرسة» — so the first line of it, cut at forty characters,
+         comes first; with no text the row says what it is: the kind of work and the brand. */
+      const copy = lbCopyOf(e);
+      if (copy.title) return copy.title;
+      /* ===== THE DATE IS WHAT MAKES NINETEEN ROWS DIFFERENT =====
+         «محتوى Dream Ideal» nineteen times over is a list that reads as duplicates — worse than the id, because the
+         id at least said they were different things. The brand is the section header and is not repeated in the
+         title; the day is, because that is the only thing that tells one row from the next. */
+      const ty = (typeof TYPES !== 'undefined' && TYPES[String(row.type || (e && e.type) || '')]) || 'شغل';
+      const dm = String((e && e.date) || row.date || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      const short = dm ? (Number(dm[3]) + ' ' + (LB_MONTHS[Number(dm[2]) - 1] || '')) : '';
+      return ty + (short ? ' ' + short : '');
+    }
+  } catch(err){}
+  return raw || 'بدون عنوان';
 }
 function lbRowPartId(e){
   try {
@@ -7417,11 +7495,51 @@ function lbRowPartId(e){
   } catch(x){}
   return '';
 }
-function lbRowHTML(e){
+/* ===== THE LABEL NAMES THE WORK, NOT ONE KIND OF IT =====
+   The first version said «تصميم قديم» on every unlinked row, and a video row read as a design — the kind of small
+   wrong detail he catches instantly, and a wrong word is worse than a missing one. Each type gets its own phrase,
+   in its own grammar («إعلانات قديمة», not «إعلانات قديم»), and anything the app cannot name says «شغل» rather than
+   guessing a craft. */
+/* ===== A ROW WITH NO FILE SAYS SO =====
+   Sixteen of the library's rows are the copy of a post: text that was written, never a file. They are real work and
+   they are not deleted, but a row that shows nothing and explains nothing reads as broken. The row now carries
+   «ناقص ملف» — a fact about the row, not a verdict on the work. */
+function lbHasFile(e){
+  try {
+    if (!e) return false;
+    const r = e.row || {};
+    const f = r._file || {};
+    if (f.path) return true;
+    if (e.versions && e.versions.length){
+      for (let i = 0; i < e.versions.length; i++){
+        const v = e.versions[i] || {};
+        if ((v._file && v._file.path)) return true;
+      }
+    }
+    if (e.parts && e.parts.length){
+      for (let i = 0; i < e.parts.length; i++){
+        const v = e.parts[i] || {};
+        if ((v._file && v._file.path)) return true;
+      }
+    }
+    return false;
+  } catch(err){ return false; }
+}
+const LB_OLD_LBL = { design:'تصميم قديم', video:'فيديو قديم', report:'تقرير قديم', copy:'محتوى قديم',
+  content:'محتوى قديم', ads:'إعلانات قديمة', plan:'بلان قديم', other:'شغل قديم' };
+function lbOldLabel(e){
+  try {
+    const k = String((e && e.row && e.row.type) || (e && e.type) || '');
+    return (LB_OLD_LBL[k] || 'شغل قديم') + ' — مش مربوط بتاسك';
+  } catch(err){ return 'شغل قديم — مش مربوط بتاسك'; }
+}
+function lbRowHTML(e, quietNoTask){
   const st = lbStateMeta(e.state);
   const kind = LB_KIND_L[lbTypeKey(e)] || '';
   const who = (e.a && e.a.name) || '';
-  const date = e.date ? String(e.date).split('-').reverse().join('/') : '';
+  /* A BARE NUMBER IS NOT INFORMATION: «31/12/2026» on its own says nothing about what it dates. The month is
+     written out and the line is named, so the row reads as a sentence. */
+  const date = lbDateAr(e.date);
   const isChat = e.kind === 'chat';
   const partId = lbRowPartId(e);
   const msgId = isChat ? String((e.msg && e.msg.id) || '') : '';
@@ -7433,10 +7551,33 @@ function lbRowHTML(e){
     '<div style="display:flex;align-items:center;gap:8px">' +
     '<div style="flex:1;min-width:0">' +
     '<div style="font-size:12.8px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(lbRowTitle(e)) + '</div>' +
-    '<div style="font-size:10.8px;color:#93a8c2;margin-top:2px">' + esc(who) + (kind ? ' · ' + esc(kind) : '') + (date ? ' · ' + esc(date) : '') + '</div>' +
+    /* the brand is the section header: repeating it under every row inside its own section is noise. What is left
+       is the platform whose words these are and the date. */
+    (function(){
+      /* the fallback title already says the day («محتوى 31 ديسمبر»), so the line under it must not say it again */
+      const _p = lbCopyOf(e).plat;
+      const _titleHasDate = /\d{1,2}\s+\S+$/.test(String(lbRowTitle(e)).trim());
+      const _bits = [];
+      if (_p) _bits.push(_p);
+      if (!_titleHasDate){
+        if (!_p && kind) _bits.push(kind);
+        if (date) _bits.push(date);
+      }
+      return _bits.length ? '<div style="font-size:10.8px;color:#93a8c2;margin-top:2px">' + esc(_bits.join(' · ')) + '</div>' : '';
+    })() +
     '</div>' +
+    /* THE CHIP SITS ON THE TITLE LINE, NOT UNDER IT. A third line per row cost a fifth of the screen: five rows
+       visible instead of eight. The row is a line of text, a line of detail, and nothing else unless something has
+       to be said. */
+    (e && e.kind !== 'chat' && !lbHasFile(e)
+      ? '<span class="lb-nofile" style="font-size:9.8px;font-weight:700;color:#93a8c2;background:rgba(147,168,194,.12);border:1px solid rgba(147,168,194,.35);border-radius:6px;padding:1px 6px;white-space:nowrap">مستني تصميم</span>'
+      : '') +
     '<span style="font-size:10.8px;font-weight:700;color:' + esc(st.c || '#93a8c2') + ';white-space:nowrap">' + esc(st.l) + '</span>' +
-    '</div></div>';
+    '</div>' +
+    (e && e.kind === 'delivery' && e.noTask && !quietNoTask
+      ? '<div class="lb-old" style="margin-top:5px;font-size:10.4px;font-weight:700;color:#e6b64c;background:rgba(230,182,76,.12);border:1px solid rgba(230,182,76,.35);border-radius:7px;padding:2px 7px;display:inline-block">' + esc(lbOldLabel(e)) + '</div>'
+      : '') +
+    '</div>';
 }
 function viewLibrary(){
   const all = lbAllCached();
@@ -7476,7 +7617,47 @@ function viewLibrary(){
     if (filtered) return h + '<div class="empty"><b>مفيش حاجة بالفلتر ده</b>جرّب كلمة تانية أو «الكل».</div>';
     return h + emptyWhy('library', 'library', { ownOnly: !seesAllWork('clients') });
   }
-  h += '<div class="lb-list">' + shown.slice(0, CAP).map(lbRowHTML).join('') + '</div>';
+  /* ===== A LIBRARY IS ORGANISED BY BRAND, NOT ONE LONG LIST =====
+     His words: «تكون موجودة منظمة وجميلة وبشكل احترافي — مش لستة عشوائية». The rows were sorted by date across every
+     client, so one brand's work sat between two other brands' and the screen read as a feed, not as a library. The
+     filter and the search still run first — what they keep is then grouped under the brand it belongs to, and the
+     brands keep the order their newest row puts them in. */
+  const _groups = [], _seen = {};
+  shown.slice(0, CAP).forEach(function(e){
+    const key = String((e && e.a && e.a.id) || '');
+    if (!_seen[key]){ _seen[key] = { a:e.a, rows:[] }; _groups.push(_seen[key]); }
+    _seen[key].rows.push(e);
+  });
+  h += '<div class="lb-list">' + _groups.map(function(g){
+    const nm = String((g.a && g.a.name) || 'بدون براند');
+    /* ===== A BADGE ON EVERY ROW IS A WALL, NOT A SIGNAL =====
+       Fifteen yellow «مش مربوط بتاسك» chips stacked down the screen is noise he will not read, and a badge only
+       means something when it marks the exception. When the whole brand is in that state the fact moves to one line
+       under the group header; a badge comes back only for the rows that differ from their neighbours. */
+    /* WORK THAT EXISTS COMES FIRST. A man opening his library wants to see what was made before what is still
+       waiting, so inside each brand the rows with a file sit on top and the ones still waiting go under them. */
+    g.rows.sort(function(a, b){
+      const ha = lbHasFile(a) ? 0 : 1, hb = lbHasFile(b) ? 0 : 1;
+      if (ha !== hb) return ha - hb;
+      return String((b && b.date) || '').localeCompare(String((a && a.date) || ''));
+    });
+    const _noFile = g.rows.filter(function(r){ return r && r.kind !== 'chat' && !lbHasFile(r); }).length;
+    const _noTask = g.rows.filter(function(r){ return r && r.kind === 'delivery' && r.noTask; }).length;
+    const _allNoTask = _noTask > 0 && _noTask === g.rows.length;
+    return '<div class="lb-group">' +
+      '<div class="lb-ghead" style="display:flex;align-items:center;gap:8px;margin:14px 0 7px">' +
+        '<b style="font-size:12.6px;color:#e6b64c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%">' + esc(nm) + '</b>' +
+        '<span style="flex:1;height:1px;background:rgba(147,168,194,.25)"></span>' +
+        '<i style="font-size:10.6px;color:#93a8c2;font-style:normal;white-space:nowrap">' + g.rows.length + ' حاجة</i>' +
+      '</div>' +
+      (function(){
+        const bits = [];
+        if (_allNoTask) bits.push('كل الشغل هنا مش مربوط بتاسك (' + _noTask + ')');
+        if (_noFile) bits.push(_noFile + ' مستنيين تصميم');
+        return bits.length ? '<div style="font-size:10.4px;color:#93a8c2;margin:-2px 0 8px">' + esc(bits.join(' · ')) + '</div>' : '';
+      })() +
+      g.rows.map(function(r){ return lbRowHTML(r, _allNoTask); }).join('') + '</div>';
+  }).join('') + '</div>';
   if (shown.length > CAP) h += '<div class="lb-note">فيه ' + (shown.length - CAP) + ' كمان — ضيّق البحث أو اختار حالة.</div>';
   return h;
 }
@@ -7938,8 +8119,7 @@ function delivMediaHTML(d){
       '<span class="dv-loading">بيحمّل الصورة…</span>' +
       '<img data-dvimg="' + esc(path) + '" alt="" style="display:none"></button>', d);
   if (kind === 'video' && path)
-    return dvWrap('<div class="dv-media"><span class="dv-loading">بيحمّل الفيديو…</span>' +
-      '<video data-dvvid="' + esc(path) + '" controls playsinline preload="metadata" style="display:none"></video></div>', d);
+    return dvWrap('<div class="dv-media" data-dvv="' + esc(path) + '">' + videoTileHTML('vt-wide') + '</div>', d);
   if (kind === 'text' && path)
     return dvWrap('<div class="dv-paper"><span class="dv-tag">نص — مش تصميم</span>' +
       '<pre data-dvtext="' + esc(path) + '">…</pre>' +
@@ -8462,23 +8642,42 @@ async function hydrateDelivMedia(){
   const root = $('#dr-body'); if (!root) return;
   root.querySelectorAll('[data-dvimg]').forEach(async el => {
     const path = el.getAttribute('data-dvimg'); if (!path) return;
+    /* ===== THE SMALL COPY DRAWS THE THUMBNAIL, THE ORIGINAL IS STILL ONE TAP AWAY =====
+       Every upload now writes a preview next to it, and this tile is the width of a thumb: it was pulling the
+       whole design to fill it. The preview is asked for first, and a file that has none (anything uploaded
+       before today) falls straight back to the original, so nothing new goes missing. */
+    let url = '';
+    try { url = await delivSignedUrl(path + '.thumb.webp', 600); } catch(e){ url = ''; }
+    if (!url) { try { url = await delivSignedUrl(path + '.thumb.jpg', 600); } catch(e){ url = ''; } }
+    if (!url) { try { url = await delivSignedUrl(path, 600); } catch(e){
+      el.parentNode.innerHTML = '<div class="dv-none">مش قادر أعرض الصورة — ' + esc((e && e.message) || '') + '</div>';
+      return;
+    } }
     try {
-      const url = await delivSignedUrl(path, 600);
       el.src = url; el.style.display = 'block';
       const l = el.parentNode.querySelector('.dv-loading'); if (l) l.remove();
     } catch(e){
       el.parentNode.innerHTML = '<div class="dv-none">مش قادر أعرض الصورة — ' + esc((e && e.message) || '') + '</div>';
     }
   });
-  root.querySelectorAll('[data-dvvid]').forEach(async el => {
-    const path = el.getAttribute('data-dvvid'); if (!path) return;
-    try {
-      const url = await delivSignedUrl(path, 600);
-      el.src = url; el.style.display = 'block';
-      const l = el.parentNode.querySelector('.dv-loading'); if (l) l.remove();
-    } catch(e){
-      el.parentNode.innerHTML = '<div class="dv-none">مش قادر أعرض الفيديو — ' + esc((e && e.message) || '') + '</div>';
-    }
+  /* THE DRAWER'S VIDEO IS A TILE TOO, and its link is minted at the tap: minting one per row on every render was
+     a request per delivery for a file nobody had asked to watch. */
+  root.querySelectorAll('[data-dvv]').forEach(el => {
+    const path = el.getAttribute('data-dvv'); if (!path) return;
+    const tile = el.querySelector('[data-vtile]');
+    if (!tile || tile.__wired) return;
+    tile.__wired = 1;
+    tile.addEventListener('click', async function(){
+      if (tile.__busy) return; tile.__busy = 1;
+      try {
+        const url = await delivSignedUrl(path, 600);
+        const v = videoTilePlay(el, url);
+        if (v) v.onerror = function(){ el.innerHTML = '<div class="dv-none">مش قادر أعرض الفيديو</div>'; };
+      } catch(e){
+        tile.__busy = 0;
+        el.innerHTML = '<div class="dv-none">مش قادر أعرض الفيديو — ' + esc((e && e.message) || '') + '</div>';
+      }
+    });
   });
   root.querySelectorAll('[data-dvtext]').forEach(async el => {
     const path = el.getAttribute('data-dvtext'); if (!path) return;
@@ -8905,10 +9104,9 @@ async function uploadAccountRefs(files, kind){
       for (let attempt = 1; attempt <= 3 && !done; attempt++){
         try {
           const path = uid0 + '/' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 8) + '-' + safeName(f.name || ('file-' + i));
-          const up = await SB.storage.from('office-files').upload(path, f, { contentType: f.type || 'application/octet-stream' });
-          if (up && up.error) throw srvErr(up.error, 'upload failed');
+          const up = await uploadWithThumb('office-files', path, f);
           a.refs.push({ id: uid('r'), kind: kind || (/^video\//.test(f.type) ? 'video' : 'image'),
-            name: f.name || '', size: Number(f.size) || 0, mime: f.type || '', note: '', path: path, dataUrl: null, url: '' });
+            name: f.name || '', size: Number(f.size) || 0, mime: f.type || '', note: '', path: path, previewPath: up.previewPath, dataUrl: null, url: '' });
           done = true;
         } catch(e){
           why = String((e && (e.message || e.details || e.hint)) || e || 'خطأ').slice(0, 120);
@@ -11068,9 +11266,8 @@ async function retryFailed(id){
   for (const f of files){
     try {
       const path = uid0 + '/' + Date.now() + '-' + safeName(f.name || 'file');
-      const up = await SB.storage.from(CHAT_BUCKET).upload(path, f, { contentType: f.type || 'application/octet-stream' });
-      if (up && up.error) throw srvErr(up.error, 'upload failed');
-      m.files = (m.files || []).concat([{ path: path, name: f.name || '', mime: f.type || '', size: f.size || 0, state: 'ok' }]);
+      const up = await uploadWithThumb(CHAT_BUCKET, path, f);
+      m.files = (m.files || []).concat([{ path: path, previewPath: up.previewPath, name: f.name || '', mime: f.type || '', size: f.size || 0, state: 'ok' }]);
       m.filesDone = m.files.length;
     } catch(e){ still.push(f.name || 'ملف'); }
   }
@@ -11163,6 +11360,15 @@ function attIcon(kind, name){
 /* one card for every file, and the same card is the fallback when a picture will not open */
 function fileCardHTML(m, path, name, size, kind, tf){
   const nm = name || (m && m.fileName) || 'ملف', mid = esc((m && m.id) || '');
+  /* ===== A VIDEO IS NEVER A FILE CARD =====
+     This card is the catch-all every path lands on, and a reel that reached it drew «MP4 · ملف» with
+     open/download/share — a work card with three buttons around a video, and a tap on «افتح» pulled the whole
+     reel down. Video is answered here, once, with the same tile the drawer and the item card use; the download
+     stays beside it. Anything that is not video keeps the card it had. */
+  if (kind === 'video' || /\.(mp4|webm|mov|m4v)$/i.test(String(nm))){
+    return '<div class="cv-mwrap"><div class="cv-media" data-media-kind="video" data-media-path="' + esc(path || '') +
+      '" data-msg="' + mid + '">' + videoTileHTML('vt-chat') + '</div>';
+  }
   return '<div class="att" data-file-path="' + esc(path || '') + '"><b><span class="fi">' + attIcon(kind, nm) +
     '</span> ' + esc(nm) + ' · ' + fileSizeLabel(size || (m && m.fileSize)) + '</b><div class="row">' +
     '<button data-act="fopen" data-msg="' + mid + '">افتح</button>' +
@@ -11175,14 +11381,49 @@ function mediaDL(m, path){
   return '<button class="cv-dl" data-act="fdown" data-msg="' + esc(m.id) + '" data-path="' + esc(path) +
     '" data-lbl="تحميل" aria-label="نزّل الملف على الموبايل">⤓ تحميل' + (nm ? ' <small>' + nm + '</small>' : '') + '</button>';
 }
+/* ===== ONE VIDEO TILE, THREE SCREENS =====
+   24 of the 38 files are video and they are 96% of the bytes: 207 MB against 8 MB of pictures. Every screen that
+   showed a video used to set its source, and Chrome answers `preload="metadata"` by downloading the whole file
+   (measured: a 20.7 MB reel pulled 20.7 MB in 182 requests). So the video is a still tile until he taps it, and
+   the tile is written ONCE here — the chat bubble, the deliveries drawer and the item card all call this, because
+   three hand-written copies drift apart the first time one of them changes. */
+function videoTileHTML(variant, label){
+  const cls = 'v5-shot-play' + (variant ? ' ' + variant : '');
+  return '<button type="button" class="' + cls + '" data-vtile="1" aria-label="شغّل الفيديو">' +
+    '<span class="v5-shot-play-ic">▶</span>' +
+    '<span class="v5-shot-play-t">' + esc(label || 'فيديو · اضغط تشغله') + '</span></button>';
+}
+/* the tile becomes a real player, once, at the tap. Nothing is fetched before this runs. */
+function videoTilePlay(host, url){
+  if (!host || !url) return null;
+  const vd = document.createElement('video');
+  vd.className = 'v5-shot-vid';
+  vd.controls = true; vd.playsInline = true; vd.preload = 'none';
+  vd.setAttribute('playsinline', '');
+  vd.src = url;
+  host.innerHTML = '';
+  host.appendChild(vd);
+  try { const pr = vd.play(); if (pr && pr.catch) pr.catch(function(){}); } catch(e){}
+  return vd;
+}
+try { window.__mjVideoTile = videoTileHTML; window.__mjVideoPlay = videoTilePlay; } catch(e){}
 function mediaHTML(m, path, kind, dl){
-  const p = esc(path);
+  /* NO PATH, NO BOX. An empty media block is a grey rectangle with nothing in it — the same «فاضي» he objected to
+     in the library. The caller gets nothing and the message shows what it actually has. */
+  if (!path) return '';
+  /* ===== THE PREVIEW IS WHAT GETS DOWNLOADED, THE FILE IS WHAT GETS OPENED =====
+     A design shown in a chat bubble was fetched at full size — every scroll through a thread pulled megabytes of
+     egress to draw a 300 px box, and the project ran into its transfer limit. When the row carries a preview, that
+     is what the box loads; the download button keeps the real path, so «تحميل» still gives the original. */
+  const shown = String((m && (m.previewPath || m.preview_path)) || path);
+  const p = esc(shown);
   const hit = MEDIA_CACHE[path];
   const fresh = hit && (Date.now() - hit.at) < MEDIA_TTL;
   if (kind === 'video'){
+    /* THE TILE IS THE POSTER. A video box that waits for a file is a black rectangle reading 0:00, so the tile is
+       drawn here and the file is not asked for until he taps it. */
     return '<div class="cv-mwrap"><div class="cv-media" data-media-kind="video" data-media-path="' + p + '">' +
-      (fresh ? '<video controls playsinline preload="metadata" src="' + esc(hit.url) + '"></video>'
-             : '<span class="ph">الفيديو بيتحمّل…</span>') + '</div>' + mediaDL(m, dl || path) + '</div>';
+      videoTileHTML('vt-chat') + '</div>' + mediaDL(m, dl || path) + '</div>';
   }
   return '<div class="cv-mwrap"><div class="cv-media" data-media-kind="image" data-media-path="' + p + '" data-act="media" data-msg="' + esc(m.id) + '">' +
     (fresh ? '<img alt="' + esc(m.fileName || 'التصميم') + '" src="' + esc(hit.url) + '">'
@@ -11267,23 +11508,49 @@ async function hydrateChat(){
         el.outerHTML = fileCardHTML({ id: mm.id || el.getAttribute('data-msg'), fileName: mm.fileName, fileSize: mm.fileSize }, path, mm.fileName, mm.fileSize, kind);
       } catch(e){}
     };
+    /* ===== A SPINNER WITH NO END IS A BROKEN SCREEN =====
+       «بتفتح…» stayed on the card for ever when the signed link never came back — the promise simply never
+       resolved, so neither `onload` nor `onerror` ever fired and nothing replaced the line. Two and a half seconds
+       is enough for a phone on a normal connection; after that the block becomes the file card it always could be:
+       the name, the kind, the size and a download button. Nothing that can hang forever is left on his screen. */
+    if (ph){
+      setTimeout(function(){
+        try {
+          if (!el.isConnected) return;
+          if (!el.querySelector('.ph')) return;             /* it loaded: nothing to do */
+          if (el.querySelector('img, video, [data-vtile]')) return;
+          toCard();
+        } catch(e){}
+      }, 2500);
+    }
     if (!path){ toCard(); return; }
     let url = '';
     try { url = await chatMediaUrl(path); }
     catch(e){ toCard(); return; }
     if (kind === 'video'){
       if (el.querySelector('video')) return;
-      const v = document.createElement('video');
-      v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('playsinline', '');
-      v.onloadedmetadata = () => { if (ph) ph.remove(); };
-      v.onerror = () => { toCard(); };
-      v.src = url;
-      el.appendChild(v);
+      let tile = el.querySelector('[data-vtile]');
+      if (!tile){ el.insertAdjacentHTML('beforeend', videoTileHTML('vt-chat')); tile = el.querySelector('[data-vtile]'); }
+      if (ph){ try { ph.remove(); } catch(e){} }
+      if (tile && !tile.__wired){
+        tile.__wired = 1;
+        tile.addEventListener('click', async function(){
+          if (tile.__busy) return; tile.__busy = 1;
+          let u = '';
+          /* minted at the tap, not at the paint: a signed link made earlier is a link that may have expired */
+          try { u = await chatMediaUrl(path); } catch(e){ u = ''; }
+          if (!u){ tile.__busy = 0; toCard(); return; }
+          const v = videoTilePlay(el, u);
+          if (v) v.onerror = function(){ toCard(); };
+        });
+      }
       return;
     }
     if (el.querySelector('img')) return;
     const img = document.createElement('img');
     img.alt = '';
+    /* a list of pictures must not fetch all of them at once, and must not fetch any that nobody is looking at */
+    try { img.loading = 'lazy'; img.decoding = 'async'; img.setAttribute('loading', 'lazy'); } catch(e){}
     img.onload = () => { if (ph) ph.remove(); };
     img.onerror = () => { toCard(); };
     img.src = url;
@@ -13345,6 +13612,16 @@ function convoThreadHTML(p){
          the app, because a .sql must not send him to a Downloads folder he will never go looking in. And
          when there is no path, or the link cannot be minted, the card says which of the two it is instead
          of returning silently. */
+      /* ===== A VIDEO ATTACHMENT IS A TILE, NOT A FILE CARD =====
+         A single video arrives as filePath, not as m.files, so it never reached mediaHTML: the bubble drew
+         «MP4 · ملف» with open/download/share, and the moment he tapped open the whole reel came down. The tile is
+         the same component the drawer and the item card use; hydrateChat wires it and the download stays beside it. */
+      if (kindOfMime(m.fileMime || m.mime || m.file_mime, m.fileName || m.file_name) === 'video'){
+        inner = inner + '<div class="cv-mwrap"><div class="cv-media" data-media-kind="video" data-media-path="' +
+          esc(m.filePath) + '" data-msg="' + esc(m.id) + '">' + videoTileHTML('vt-chat') + '</div>' +
+          mediaDL(m, m.filePath) + '</div>';
+        const tfv = null;
+      } else {
       const tf = isTextFile(m.fileName, m.fileMime);
       /* the first page is made where the document is made: the chat only shows a PNG, no library, no extra bytes */
       const pv = String(m.previewPath || m.preview_path || (m.data && m.data.preview_path) || '');
@@ -13356,6 +13633,7 @@ function convoThreadHTML(p){
                    : '<span class="ph">' + esc(m.fileName || 'PDF') + '</span>') +
            '</div>' + mediaDL(m, m.filePath) + '</div>')
         : fileCardHTML(m, m.filePath, m.fileName, m.fileSize, kindOfMime(m.fileMime, m.fileName), tf);
+      }
     }
     /* A delivery is resolved from the rows that exist, not from a column nobody writes: the message's
        attachment_path is matched against deliveries.file_path, then its attachment_name against
@@ -15726,7 +16004,7 @@ function trainingOpen(id, url){
   const sum = String((item && item.summary) || '').trim();
   el.innerHTML = '<div class="trp-wrap"><div class="trp-head"><b>' + esc(title) + '</b>' +
     '<button data-trclose="1" aria-label="قفل">✕</button></div>' +
-    (k === 'video' ? '<video src="' + esc(u) + '" controls playsinline preload="metadata"></video>'
+    (k === 'video' ? '<video src="' + esc(u) + '" controls playsinline preload="none"></video>'
                    : '<audio src="' + esc(u) + '" controls preload="metadata"></audio>') +
     (sum ? '<p class="trp-sum">' + esc(sum) + '</p>' : '') +
     '<a class="trp-open" href="' + esc(u) + '" target="_blank" rel="noopener">افتح في تاب</a></div>';
@@ -16326,8 +16604,22 @@ function leadSheetPaint(l, body){
       if (v && urls.indexOf(v) < 0) urls.push(v);
     });
     const fol = nf(l.followers), rate = nf(l.google_rating), rev = nf(l.google_reviews);
-    const lpd = String(l.last_post_date || l.fb_last_post || '').trim();
+    /* ===== A NUMBER SAYS WHERE IT CAME FROM =====
+       Three columns can answer «آخر بوست»: fb_last_post, ig_last_post, and the generic last_post_date. The screen
+       took whichever existed first and printed it under the bare label «آخر بوست», so a generic date read as a
+       Facebook one (Vine Nail: 2026-12-14 generic against fb_last_post 2026-10-12) and a real Facebook date was
+       never shown as its own field at all (Arak: fb_last_post 2025-02-28 sat inside the analysis text). Each value
+       is now printed with the platform that owns it, and the generic one says it is generic. */
+    const _d = function(v){
+      const t = String(v == null ? '' : v).trim();
+      if (!t) return '';
+      const m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? (m[3] + '/' + m[2] + '/' + m[1]) : t;
+    };
+    const lpdFb = _d(l.fb_last_post), lpdIg = _d(l.ig_last_post);
+    const lpdGen = _d(l.last_post_date || l.last_post || '');
     const lpt = String(l.last_post_type || '').trim();
+    const folFb = nf(l.fb_followers), folIg = nf(l.ig_followers);
     const ver = (l.verified === true);
     const ana = String(l.analysis || '').trim(), first = String(l.wa_message || '').trim();
     const ph = String(l.phone || '').trim();
@@ -16354,7 +16646,7 @@ function leadSheetPaint(l, body){
       h += findHTML;
     }
     h += '</div>';
-    if (fol != null || rate != null || lpd){
+    if (fol != null || folFb != null || folIg != null || rate != null || lpdFb || lpdIg || lpdGen){
       h += '<div class="ls-sec"><label>أرقام الصفحة</label><div class="ls-num">';
       /* المتابعين رقم مؤكد بس لما `name_match` = true. غير كده متخزّن مش متأكد، وبيتعرض بالكلمة دي. */
       /* THREE STATES, NOT TWO. true = the activity's own page, the number stands alone. null = nobody
@@ -16363,11 +16655,19 @@ function leadSheetPaint(l, body){
          The row says what is true instead and the count does not appear. The card's red warning is untouched. */
       if (l.name_match === false){
         h += '<div class="n"><b>—</b><i>الصفحة مش صفحة النشاط</i></div>';
-      } else if (fol != null){
-        h += '<div class="n"><b>' + esc(fol.toLocaleString('en-US')) + '</b><i>متابعين' + (l.name_match === true ? '' : ' · غير مؤكد') + '</i></div>';
+      } else {
+        /* per-platform when the row has it, the general number only as «إجمالي» — never «على فيسبوك» */
+        if (folFb != null) h += '<div class="n"><b>' + esc(folFb.toLocaleString('en-US')) + '</b><i>متابعين فيسبوك' + (l.name_match === true ? '' : ' · غير مؤكد') + '</i></div>';
+        if (folIg != null) h += '<div class="n"><b>' + esc(folIg.toLocaleString('en-US')) + '</b><i>متابعين إنستجرام' + (l.name_match === true ? '' : ' · غير مؤكد') + '</i></div>';
+        if (folFb == null && folIg == null && fol != null){
+          h += '<div class="n"><b>' + esc(fol.toLocaleString('en-US')) + '</b><i>متابعين (إجمالي)' + (l.name_match === true ? '' : ' · غير مؤكد') + '</i></div>';
+        }
       }
       if (rate != null) h += '<div class="n"><b>' + esc(String(rate)) + '</b><i>تقييم جوجل' + (rev != null ? ' · ' + esc(String(rev)) + ' مراجعة' : '') + '</i></div>';
-      if (lpd) h += '<div class="n"><b>' + esc(lpd) + '</b><i>آخر بوست' + (lpt ? ' · ' + esc(lpt) : '') + '</i></div>';
+      if (lpdFb) h += '<div class="n"><b>' + esc(lpdFb) + '</b><i>آخر بوست على فيسبوك' + (lpt ? ' · ' + esc(lpt) : '') + '</i></div>';
+      if (lpdIg) h += '<div class="n"><b>' + esc(lpdIg) + '</b><i>آخر بوست على إنستجرام' + (lpt ? ' · ' + esc(lpt) : '') + '</i></div>';
+      if (lpdGen && !lpdFb && !lpdIg) h += '<div class="n"><b>' + esc(lpdGen) + '</b><i>آخر بوست (مش محدد على أنهي منصة)' + (lpt ? ' · ' + esc(lpt) : '') + '</i></div>';
+      else if (lpdGen && (lpdFb || lpdIg)) h += '<div class="n"><b>' + esc(lpdGen) + '</b><i>آخر بوست (تاريخ عام — مش منصة محددة)</i></div>';
       h += '</div></div>';
     }
     if (ph){
@@ -17499,15 +17799,81 @@ async function myUid(){
 function safeName(name){
   return String(name || 'file').replace(/[^\w.\-\u0600-\u06FF]+/g, '_').slice(-80);
 }
+/* ===== A SMALL COPY FOR THE SCREEN, THE ORIGINAL FOR THE FILE =====
+   The library and the thread were loading the delivered PNG to draw a 96 px card: 744 kB average, 183 MB of
+   images in the bucket, on a 5 GB monthly egress. Every NEW upload now gets a sibling preview next to it, and
+   only the preview is drawn. Nothing existing is re-processed, the original is never touched, and a failure to
+   build a preview must never fail the upload. */
+const THUMB_MAX = 192;
+const THUMB_Q = 0.72;
+const THUMB_SKIP_BYTES = 40 * 1024;      /* already smaller than a preview would be */
+/* THE BROWSER'S OWN ANSWER, NEVER ASSUMED: Safari's canvas refuses webp and quietly hands back a PNG. A file
+   named .thumb.webp holding PNG bytes breaks when a signed URL serves it with the wrong type, so the extension
+   and the content type come from the blob the browser actually produced. */
+function thumbKind(blob){
+  const t = String((blob && blob.type) || '').toLowerCase();
+  if (t === 'image/webp') return { ext: '.thumb.webp', mime: 'image/webp' };
+  if (t === 'image/jpeg') return { ext: '.thumb.jpg', mime: 'image/jpeg' };
+  return null;
+}
+function canvasBlob(cv, type, q){
+  return new Promise(function(res){ try { cv.toBlob(function(b){ res(b || null); }, type, q); } catch(e){ res(null); } });
+}
+async function makeThumb(file){
+  try {
+    if (!file || !/^image\//.test(file.type || '')) return null;   /* video/pdf: no preview, icon instead */
+    if (Number(file.size) && file.size <= THUMB_SKIP_BYTES) return null;
+    /* ORIENTATION IS ASKED FOR, NOT HOPED FOR. A phone photo carries its rotation in EXIF, and the default used
+       to be to ignore it: a preview drawn sideways is worse than no preview at all. */
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch(e){ bmp = await createImageBitmap(file); }
+    if (!bmp) return null;
+    const scale = Math.min(1, THUMB_MAX / Math.max(bmp.width, bmp.height));
+    if (!(scale < 1)){ try { bmp.close && bmp.close(); } catch(e){} return null; }
+    const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    let blob = await canvasBlob(cv, 'image/webp', THUMB_Q);
+    let k = thumbKind(blob);
+    if (!k){
+      /* the encoder answered with something else (Safari gives PNG for webp): ask for jpeg on white instead */
+      const cv2 = document.createElement('canvas'); cv2.width = w; cv2.height = h;
+      const cx2 = cv2.getContext('2d');
+      cx2.fillStyle = '#fff'; cx2.fillRect(0, 0, w, h); cx2.drawImage(cv, 0, 0);
+      blob = await canvasBlob(cv2, 'image/jpeg', THUMB_Q); k = thumbKind(blob);
+    }
+    try { bmp.close && bmp.close(); } catch(e){}
+    if (!k || !blob) return null;
+    if (!(blob.size < Number(file.size))) return null;    /* no gain: keep the original */
+    return { blob: blob, ext: k.ext, mime: k.mime, w: w, h: h };
+  } catch(e){ return null; }   /* never let a preview stop the upload */
+}
+/* upload the original, then its preview next to it. Returns the original path and, when it worked, the preview path. */
+async function uploadWithThumb(bucket, path, file){
+  const up = await SB.storage.from(bucket).upload(path, file, { contentType: file.type || 'application/octet-stream' });
+  if (up && up.error) throw srvErr(up.error, 'upload failed');
+  let previewPath = null;
+  try {
+    const th = await makeThumb(file);
+    if (th){
+      const pp = path + th.ext;
+      const tu = await SB.storage.from(bucket).upload(pp, th.blob, { contentType: th.mime });
+      if (!(tu && tu.error)) previewPath = pp;
+    }
+  } catch(e){ /* preview is best-effort */ }
+  return { path: path, previewPath: previewPath };
+}
 async function uploadChatFile(file){
   if (!file) return null;
   if (file.size > CHAT_MAX){ toast('الملف أكبر من 50 ميجا — جرّب فيديو أقصر'); return null; }
   const uid = await myUid();
   if (!uid){ toast('مش عارف أتأكد من الحساب — جرّب تاني'); return null; }
   const path = uid + '/' + Date.now() + '-' + safeName(file.name);
-  const up = await SB.storage.from(CHAT_BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream' });
-  if (up && up.error){ toast('الرفع فشل' + errNote(up.error, 'upload')); return null; }
-  return { path: path, name: file.name, mime: file.type || '', size: file.size };
+  let up;
+  try { up = await uploadWithThumb(CHAT_BUCKET, path, file); }
+  catch(e){ toast('الرفع فشل' + errNote(e, 'upload')); return null; }
+  return { path: path, previewPath: up.previewPath, name: file.name, mime: file.type || '', size: file.size };
 }
 /* ===== a batch of pictures, one message row =====
    He asked for a hundred at once. The limits are refused BEFORE a byte moves, and the row is written before
@@ -17642,9 +18008,8 @@ async function uploadBatch(files, p, taskId){
            two files with the same name in the same tick asked for the same path and the second was refused as a
            duplicate. The index and a random suffix make every path its own. */
         const path = uid0 + '/' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 8) + '-' + safeName(f.name || ('file-' + i));
-        const up = await SB.storage.from(CHAT_BUCKET).upload(path, f, { contentType: f.type || 'application/octet-stream' });
-        if (up && up.error) throw srvErr(up.error, 'upload failed');
-        got.push({ path: path, name: f.name || '', mime: f.type || '', size: f.size || 0, state: 'ok' });
+        const up = await uploadWithThumb(CHAT_BUCKET, path, f);
+        got.push({ path: path, previewPath: up.previewPath, name: f.name || '', mime: f.type || '', size: f.size || 0, state: 'ok' });
         if (got.length % 5 === 0 || got.length + failed.length === payload.length) await save(false);
       } catch(e){
         /* THE REASON TRAVELS WITH THE NAME. A list of names says «fifty-two failed» and nothing about why;
@@ -19204,7 +19569,7 @@ async function shareChatFile(id){
         const kind = delivFileKind(path || link);
         const url = await delivSignedUrl(path, 600);
         if (kind === 'video'){
-          slot.innerHTML = '<video controls preload="metadata" playsinline src="' + E(url) + '" style="width:100%;display:block;border-radius:12px"></video>';
+          slot.innerHTML = '<video controls preload="none" playsinline src="' + E(url) + '" style="width:100%;display:block;border-radius:12px"></video>';
           const v = slot.querySelector('video');
           if (v) v.onerror = function(){ slot.innerHTML = '<span class="pc-load bad">الفيديو مش بيفتح</span>'; };
           continue;
