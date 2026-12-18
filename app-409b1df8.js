@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1900-v6cast240';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1930-v6cast241';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -13162,10 +13162,15 @@ function leadsGap(){
   if (!el) return 0;
   return el.scrollHeight - el.scrollTop - el.clientHeight;
 }
+let LEADS_SCROLLED = false;
 async function leadsAutoMore(){
   /* ONLY WHILE HE IS LOOKING AT THE LIST. A closed or hidden screen has a zero-height list, and a zero gap on a
      zero-height list would read as «at the bottom» and pull pages he never asked for. */
   const scr = document.getElementById('leads');
+  /* AND ONLY AFTER HE HAS SCROLLED. The screen used to fire a second full page on open, because the first page
+     is 30 rows against a total of thousands and the gap test read that as «near the bottom». The next page is
+     what scrolling is for; opening the screen is not scrolling. */
+  if (!LEADS_SCROLLED) return;
   if (!scr || !scr.classList.contains('open')) return;
   if (!leadsState.rows || !(leadsState.rows || []).length) return;
   if (leadsState.more || leadsState.moreEnd || leadsState.moreFail) return;
@@ -13180,6 +13185,7 @@ document.addEventListener('scroll', function(e){
   const t = e.target;
   const list = document.getElementById('ld-list');
   if (!t || !list || !t.contains || !t.contains(list)) return;
+  LEADS_SCROLLED = true;      /* the next page is earned by a scroll, not by opening the screen */
   leadsScrollKick();
 }, true);
 /* HOW MANY ARE STILL BEHIND THE BUTTON. The rows in memory are one page of thirty now, so «what is left» is the
@@ -14198,6 +14204,7 @@ async function openLeads(){
     const cl = document.getElementById('ld-close');
     if (cl) top.insertBefore(b, cl); else top.appendChild(b);
   }
+  LEADS_SCROLLED = false;     /* a fresh open has not been scrolled yet */
   const hadRows = !!(leadsState.rows && leadsState.rows.length);
   if (!hadRows && LEADS_PAGE_CACHE.rows.length){
     /* STALE FIRST, THEN THE TRUTH. The last page he saw is on screen in the same frame the screen opens,
