@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1610-v6cast238';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1740-v6cast239';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -16025,10 +16025,27 @@ async function shareChatFile(id){
   }
   /* WHO MADE THIS CARD. The delivery rows behind the item know the person; a card whose author is unknown gets no
      chat button at all, because a button that opens the wrong conversation is worse than no button. */
-  function pcAuthorOf(itemId){
+  /* THE CARD KNOWS ITS OWN DELIVERY ROWS. Matching on `item_id` alone missed every card whose design row does not
+     carry one — the card row itself names `design_id` and `content_id`, so those are asked for by id first, and
+     `item_id` stays as the fallback. That is why the button was missing on a card that had both an item and a
+     person: the lookup was reading the wrong key. */
+  function pcAuthorOf(card){
     try {
-      const hit = (DB.deliveries || []).filter(function(d){ return d && d.itemId === itemId && d.personId; })[0];
-      return hit ? String(hit.personId) : '';
+      const rows = DB.deliveries || [];
+      const ids = [];
+      if (card && typeof card === 'object'){
+        if (card.design_id) ids.push(String(card.design_id));
+        if (card.content_id) ids.push(String(card.content_id));
+      } else if (card){
+        ids.push(String(card));
+      }
+      for (let i = 0; i < ids.length; i++){
+        const hit = rows.filter(function(d){ return d && String(d.id) === ids[i] && d.personId; })[0];
+        if (hit) return String(hit.personId);
+      }
+      const itemId = (card && typeof card === 'object') ? card.item_id : card;
+      const byItem = rows.filter(function(d){ return d && itemId && d.itemId === itemId && d.personId; })[0];
+      return byItem ? String(byItem.personId) : '';
     } catch(e){ return ''; }
   }
   function clientTiles(){
@@ -16132,7 +16149,7 @@ async function shareChatFile(id){
     /* the design, from the outside */
     if (r.current_file_name){
       h += '<div class="pc-img"><span class="pc-load">بيحمّل التصميم…</span>' +
-           '<img data-pcimg="' + E(r.design_id) + '" alt="" style="display:none"></div>';
+           '<div data-pcshot="' + E(r.design_id) + '" class="pc-shot"></div></div>';
     } else {
       h += '<div class="pc-img empty"><span>لسه مفيش تصميم</span></div>';
     }
@@ -16192,7 +16209,7 @@ async function shareChatFile(id){
       /* «تعديل» IS A CONVERSATION, NOT A TEXT BOX. He said the edit has to happen with the person who made the
          post, in the chat, and come back into the same post — not in a field inside the card. The button opens
          that conversation, and it is only drawn when the row names its author. */
-      (pcAuthorOf(id) ? '<button class="pc-btn edit" data-act="pc-chat" data-id="' + E(id) + '" data-pid="' + E(pcAuthorOf(id)) + '"' + (busy ? ' disabled' : '') + '>تعديل</button>' : '') +
+      (pcAuthorOf(r) ? '<button class="pc-btn edit" data-act="pc-chat" data-id="' + E(id) + '" data-pid="' + E(pcAuthorOf(r)) + '"' + (busy ? ' disabled' : '') + '>تعديل</button>' : '') +
       '<button class="pc-btn bad' + (pan && pan.mode === 'rejected' ? ' on' : '') + '" data-act="pc-reject" data-id="' + E(id) + '"' + (busy ? ' disabled' : '') + '>رفض</button></div>';
     /* the approved card carries the one action that is left to take */
     /* ONLY A CARD THAT SHOWS NOTHING MISSING GETS THE TAP. The gate reads the same `miss` list the card prints,
@@ -16423,10 +16440,15 @@ async function shareChatFile(id){
     } catch(e){}
   }
 
+  /* ===== THE DESIGN IS WHATEVER THE FILE IS =====
+     The card drew every design into an <img>. A design that is a video (or a PDF) cannot load into an image, so the
+     browser fired onerror and the card said «الصورة مش بتفتح» — the picture was fine, the element was wrong. The
+     file kind is decided once, from the same helper the deliveries screen uses, and the card then draws a picture,
+     a video, or a file row. */
   async function hydrate(){
-    const imgs = root().querySelectorAll('img[data-pcimg]');
-    for (const img of imgs){
-      const did = img.getAttribute('data-pcimg');
+    const slots = root().querySelectorAll('[data-pcshot]');
+    for (const slot of slots){
+      const did = slot.getAttribute('data-pcshot');
       try {
         /* the same mechanism the deliveries screen uses: the delivery's link gives the storage path,
            and a fresh signed URL is minted from it. */
@@ -16439,11 +16461,26 @@ async function shareChatFile(id){
         }
         const path = delivPathOf(link, own);
         if (!path) throw new Error('no file path');
+        const kind = delivFileKind(path || link);
         const url = await delivSignedUrl(path, 600);
-        img.onload = function(){ img.setAttribute('data-nw', String(img.naturalWidth)); const l = img.parentNode.querySelector('.pc-load'); if (l) l.remove(); img.style.display = 'block'; };
-        img.onerror = function(){ img.parentNode.innerHTML = '<span class="pc-load bad">الصورة مش بتفتح</span>'; };
+        if (kind === 'video'){
+          slot.innerHTML = '<video controls preload="metadata" playsinline src="' + E(url) + '" style="width:100%;display:block;border-radius:12px"></video>';
+          const v = slot.querySelector('video');
+          if (v) v.onerror = function(){ slot.innerHTML = '<span class="pc-load bad">الفيديو مش بيفتح</span>'; };
+          continue;
+        }
+        if (kind !== 'image'){
+          /* a PDF or a document: name it and open it, never pretend it is a picture */
+          slot.innerHTML = '<div class="pc-file"><b>' + E(delivFileName(path || link) || 'ملف') + '</b>' +
+            '<a href="' + E(url) + '" target="_blank" rel="noopener">افتح</a></div>';
+          continue;
+        }
+        slot.innerHTML = '<img alt="" style="display:none">';
+        const img = slot.querySelector('img');
+        img.onload = function(){ img.setAttribute('data-nw', String(img.naturalWidth)); img.style.display = 'block'; };
+        img.onerror = function(){ slot.innerHTML = '<span class="pc-load bad">الصورة مش بتفتح</span>'; };
         img.src = url;
-      } catch(e){ const box = img.parentNode; if (box) box.innerHTML = '<span class="pc-load bad">مش قادر أعرض التصميم — ' + E((e && e.message) || '') + '</span>'; }
+      } catch(e){ if (slot) slot.innerHTML = '<span class="pc-load bad">مش قادر أعرض التصميم — ' + E((e && e.message) || '') + '</span>'; }
     }
   }
 
