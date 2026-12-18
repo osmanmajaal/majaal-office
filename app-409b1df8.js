@@ -265,7 +265,14 @@ const EXTRA_SEATS = [
      2.7 exactly as x=8 and x=12 do. No furniture moves and no wall is touched, which is the only kind
      of seat to add to a room somebody has already approved. */
   { id:'x-own',   x: 10.0, z: -0.1, rot:0,            room:'lab',    role:'manager'  },
-  { id:'x-wld',   x: 10.0, z:  2.7, rot:Math.PI,      room:'lab',    role:'manager'  }
+  { id:'x-wld',   x: 10.0, z:  2.7, rot:Math.PI,      room:'lab',    role:'manager'  },
+  /* ===== THE TWENTY-FIFTH =====
+     The lab is a grid of three columns (x = 8, 10, 12) by three rows (z = -1.9, -0.1, 2.7). Every slot was taken
+     except one: x = 12, z = 2.7 — between the desk at 10, 2.7 and the security desk at 14, 2.7, the same column
+     spacing as its neighbours, the same facing as the two desks on its row, no wall and no corridor in the way.
+     With twenty-four chairs the roster's twenty-fifth row had no place and stood on the floor, which is the same
+     complaint as having no desk at all. One chair more, in the grid the room was already built on. */
+  { id:'x-lab9',  x: 12.0, z:  2.7, rot:Math.PI,      room:'lab',    role:'manager'  }
 ];
 EXTRA_SEATS.forEach(d => DESKS.push(d));
 /* ---------- the two counters that must never be empty ----------
@@ -499,7 +506,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast363';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2300-v6cast364';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
