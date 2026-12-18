@@ -117,7 +117,15 @@ function errNote(err, op){ if (!errText(err)) logClientError(op, err); return er
 /* keep the server's code and details on the way up: `new Error(r.error.message)` throws them away, and the
    log row then has nothing to identify the failure with */
 function srvErr(err, fallback){
-  const e = new Error(errRaw(err) || fallback || 'error');
+  /* NO RAW SERVER TEXT EVER REACHES THE SCREEN. A view or an RPC that refuses prints something like
+     «permission denied for view v_post_cards», and that sentence went straight into the page under a retry
+     button — English, next to Arabic, naming an internal view. Every page throws through here, so this is the
+     one place to stop it: the message becomes one short Arabic sentence (or the mapped Arabic for a known
+     code), and the raw text goes to the console for whoever is debugging. */
+  const raw = errRaw(err) || fallback || 'error';
+  try { console.error('[server]', raw); } catch(x){}
+  const e = new Error(errText(err) || 'مش قادر أجيب البيانات دلوقتي — جرّب تاني');
+  e.raw = raw;
   try { e.code = (err && err.code) || ''; e.details = (err && err.details) || ''; e.hint = (err && err.hint) || ''; } catch(x){}
   return e;
 }
@@ -466,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0355-v6cast210';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0425-v6cast211';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -13360,7 +13368,15 @@ function leadSheetPaint(l, body){
     if (fol != null || rate != null || lpd){
       h += '<div class="ls-sec"><label>أرقام الصفحة</label><div class="ls-num">';
       /* المتابعين رقم مؤكد بس لما `name_match` = true. غير كده متخزّن مش متأكد، وبيتعرض بالكلمة دي. */
-      if (fol != null) h += '<div class="n"><b>' + esc(fol.toLocaleString('en-US')) + '</b><i>متابعين' + (l.name_match === true ? '' : ' · غير مؤكد') + '</i></div>';
+      /* THREE STATES, NOT TWO. true = the activity's own page, the number stands alone. null = nobody
+         checked, so the number shows with «· غير مؤكد» — unchanged. false = we KNOW the page belongs to
+         someone else: then it is not a number about this client, and printing it invites him to quote it.
+         The row says what is true instead and the count does not appear. The card's red warning is untouched. */
+      if (l.name_match === false){
+        h += '<div class="n"><b>—</b><i>الصفحة مش صفحة النشاط</i></div>';
+      } else if (fol != null){
+        h += '<div class="n"><b>' + esc(fol.toLocaleString('en-US')) + '</b><i>متابعين' + (l.name_match === true ? '' : ' · غير مؤكد') + '</i></div>';
+      }
       if (rate != null) h += '<div class="n"><b>' + esc(String(rate)) + '</b><i>تقييم جوجل' + (rev != null ? ' · ' + esc(String(rev)) + ' مراجعة' : '') + '</i></div>';
       if (lpd) h += '<div class="n"><b>' + esc(lpd) + '</b><i>آخر بوست' + (lpt ? ' · ' + esc(lpt) : '') + '</i></div>';
       h += '</div></div>';
