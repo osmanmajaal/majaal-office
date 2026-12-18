@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1930-v6cast332';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2000-v6cast333';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -9318,6 +9318,11 @@ async function afterAuth(){
     loadAll().catch(function(){ return false; }),
     loadPerms().catch(function(){ return false; })
   ]);
+  /* ===== THE LINK ARRIVES WITH THE PROFILES =====
+     Presence needs `profiles.employee_id` to know which auth user is which person. The first pull can land before
+     that map exists, and then every colleague is «no link» until the next tick thirty seconds later. The pull runs
+     again the moment the profiles are in, and the room is redrawn from the answer. */
+  try { if (typeof presencePull === 'function'){ presencePull().then(function(){ try { applyPresence(); } catch(e){} }, function(){}); } } catch(e){}
   if (!ok){ CURRENT = null; return 'مش قادر أجيب بيانات المكتب — جرّب تاني'; }
   lkHide();
   afterLogin();
@@ -19633,6 +19638,10 @@ function presenceOfPerson(p){
   if (!isHumanPerson(p)) return true;                 /* an AI employee is always there, it has no phone */
   if (!__presenceReadAt) return null;                 /* never read the table yet: draw everyone */
   const uid = presenceUidOf(p.id);
+  /* ===== NO LINK IS NOT AN ANSWER =====
+     `presenceUidOf` reads PROFILES. On the first load PROFILES can still be empty, every uid comes back '', and every
+     person was drawn as offline for the second before the profiles landed. Unknown is its own answer: a pale dot,
+     never grey. */
   if (!uid) return null;                              /* no auth row for this person: not ours to judge */
   const at = __presenceRows[uid];
   if (!at) return false;                              /* they have never beaten: not in the room */
