@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1740-v6cast239';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1900-v6cast240';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11700,7 +11700,7 @@ async function loadLeadsFacets(){
    window.__leadsRes and returns it. */
 function leadsPerfCapture(){
   try {
-    const want = ['leads_boot', 'leads_facets_new', 'leads_page_g', 'rpc/leads'];
+    const want = ['leads_boot_slim', 'leads_facets_new', 'leads_page_g', 'rpc/leads'];
     const rows = performance.getEntriesByType('resource')
       .filter(function(e){ return want.some(function(n){ return e.name.indexOf(n) >= 0; }); })
       .map(function(e){
@@ -11795,7 +11795,7 @@ async function loadLeads(){
        list is already a single light call. This records how long that call takes and what came back, so the
        question «is it the server or the drawing» is answered by a measurement instead of a guess. */
     const __t0 = (window.performance && performance.now) ? performance.now() : Date.now();
-    const r = await SB.rpc('leads_boot', leadsBootArgs(args));
+    const r = await SB.rpc('leads_boot_slim', leadsBootArgs(args));
     try {
       const __ms = Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - __t0);
       const __rows = (r && r.data && ((r.data.rows || r.data.data || r.data.items || r.data.results) || r.data)) || [];
@@ -13058,7 +13058,7 @@ async function loadLeadsMore(){
     const total = leadsTotalNum();
     if (typeof total === 'number' && have >= total){ leadsState.moreEnd = true; return false; }
     const args = leadsPageArgs(have);
-    const r = await SB.rpc('leads_boot', leadsBootArgs(args));
+    const r = await SB.rpc('leads_boot_slim', leadsBootArgs(args));
     if (r && r.error){ leadsState.moreFail = true; toast('مش قادر أجيب باقي الليدز' + errNote(r.error, 'query')); return false; }
     const payload = (r && r.data) || {};
     const rows = Array.isArray(payload) ? payload : (payload.rows || []);
