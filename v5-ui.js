@@ -568,20 +568,26 @@
         /* «مش مظبوطة… جرّب تاني» was two dead ends in one line: it named no cause and offered a retry that could not
            change anything, because in the installed app the permission lives in the phone's settings, not the page.
            Say where the switch is, and put the steps one tap away. */
-        return '<div class="v5-notif"><b>الإشعارات مقفولة للتطبيق ده.</b>' +
-          '<span class="v5-notif-why">المكتب شغال عادي، بس التنبيه مش هيوصل. الإذن بيتفتح من إعدادات الموبايل: التطبيقات ← مجال ← الإشعارات ← سماح.</span>' +
-          '<button data-notif-how="1">الخطوات بالتفصيل</button></div>';
+        /* HIS WORDS ARE THE HEADLINE: «التنبيهات متوقفة». Everything the long version explained lives one tap
+           away in the steps sheet, where it belongs — a banner is a state, not a manual. */
+        return '<div class="v5-notif"><b>التنبيهات متوقفة</b>' +
+          '<span class="v5-notif-why">المكتب شغال عادي، بس مش هيوصلك تنبيه.</span>' +
+          '<button data-notif-how="1">إزاي أشغّلها؟</button></div>';
       }
       /* Chrome stops asking once the question has been dismissed twice. Asking again does nothing — so in `denied`
          the button explains instead of re-asking. */
       if (perm === 'denied'){
         /* the button sat welded to the end of the sentence, so the line read as one broken sentence:
            «الإشعارات مقفولة من إعدادات كروم. إزاي أسمح؟». Two lines, and the action says what it does. */
-        return '<div class="v5-notif bad"><b>الإشعارات مقفولة من إعدادات كروم.</b>' +
-          '<span class="v5-notif-why">المكتب مش يقدر يفتحها لوحده — لازم تفتحها من هناك.</span>' +
+        /* ===== THE BANNER IS A STATE, NOT A PARAGRAPH =====
+           This said «الإشعارات مقفولة من إعدادات كروم» and then explained itself in a second line. محمد asked for
+           one sentence and named it himself: «التنبيهات متوقفة». The cause and the fix are still one tap away. */
+        return '<div class="v5-notif bad"><b>التنبيهات متوقفة</b>' +
+          '<span class="v5-notif-why">بتتفتح من إعدادات كروم.</span>' +
           '<button data-notif-how="1">إزاي أفتحها؟</button></div>';
       }
-      return '<div class="v5-notif"><b>الإشعارات مقفولة — مش هتعرف إن حد بعتلك.</b>' +
+      return '<div class="v5-notif"><b>التنبيهات متوقفة</b>' +
+        '<span class="v5-notif-why">هتشوف الرسايل هنا لما تفتح المكتب.</span>' +
         '<button data-notif-on="1">شغّلها</button></div>';
     } catch(e){ return ''; }
   }
