@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0945-v6cast225';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1015-v6cast226';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5860,39 +5860,93 @@ async function invCreate(){
 }
 
 function viewReports(){
+  /* ===== تقرير لكل عميل، مش عدّاد =====
+     The page counted plan items and stopped there: no period, no late, no approval, no publish, no money, no
+     history. Everything below is read from the client's own rows — the plan items, the delivery rows behind
+     them, their reviewed_at and published_at, the client log, and the invoice columns. Every number on a card
+     is a partition of the rows the same card lists, and a client with no published plan says so instead of
+     printing zeros. */
   const accs = scopedAccounts();
   if (!accs.length) return '<div class="empty"><b>مفيش عملاء لسه</b>لما يبقى فيه عميل وبلان محتوى، التقرير بيتبني من شغله.</div>';
-  let items = 0, landed = 0, reps = 0, repsOk = 0;
+  const boss = (function(){ try { return isOwnerAccount(); } catch(e){ return false; } })();
+  const today = invToday();
+  const day = (v) => { const t = Date.parse(String(v || '')); return isNaN(t) ? null : t; };
+
   const cards = accs.map(function(a){
-    const all = dvClientItems(a);
-    const c = { post:0, reel:0, story:0, report:0 };
-    all.forEach(function(i){ if (c[i.type] != null) c[i.type]++; });
-    const done = all.filter(dvItemLanded).length;
-    const gaps = planGaps(a, c);
-    const rl = all.filter(function(i){ return i && i.type === 'report'; }).map(function(i){
-      const ok = dvItemLanded(i);
-      if (ok) repsOk++;
-      return { t: i.title || 'تقرير', d: i.date || '', ok: ok };
+    const items = dvClientItems(a);
+    const rows = items.map(function(it){
+      const parts = dvPartsOfItem(it).parts || [];
+      const pick = dvPick(parts) || {};
+      const landed = dvItemLanded(it);
+      const rev = pick.visual && pick.visual.reviewed_at ? day(pick.visual.reviewed_at)
+                : pick.content && pick.content.reviewed_at ? day(pick.content.reviewed_at) : null;
+      const pub = pick.visual && pick.visual.published_at ? day(pick.visual.published_at)
+                : pick.content && pick.content.published_at ? day(pick.content.published_at) : null;
+      const planDate = it.date ? day(it.date) : null;
+      return { it: it, landed: landed, late: !!(it.date && String(it.date).slice(0,10) < today && !landed),
+               rev: rev, pub: pub, planDate: planDate };
     });
-    items += all.length; landed += done; reps += rl.length;
-    return { a:a, cp:a.contentPlan, c:c, done:done, n:all.length, gaps:gaps, reps:rl };
+    const planned = rows.length;
+    const delivered = rows.filter(function(r){ return r.landed; }).length;
+    const late = rows.filter(function(r){ return r.late; }).length;
+    const remaining = Math.max(0, planned - delivered - late);
+    const approved = rows.filter(function(r){ return r.rev; });
+    const withDays = approved.filter(function(r){ return r.planDate && r.rev >= r.planDate; });
+    const avgDays = withDays.length ? withDays.reduce(function(n, r){ return n + (r.rev - r.planDate) / 86400000; }, 0) / withDays.length : null;
+    const published = approved.filter(function(r){ return r.pub; }).length;
+    const notPublished = approved.filter(function(r){ return !r.pub; }).map(function(r){ return r.it.title || r.it.type || 'بند'; });
+    /* money is the owner's: not hidden with CSS, never built for anyone else */
+    let money = null;
+    if (boss){
+      const inv = (INV.rows || []).filter(function(r){ return r && r.client_id === a.id && r.status !== 'void'; });
+      money = { fee: clientFee(a),
+                billed: inv.reduce(function(n, r){ return n + (Number(r.total) || 0); }, 0),
+                paid: inv.reduce(function(n, r){ return n + (Number(r.paid_amount) || 0); }, 0),
+                n: inv.length, loaded: INV.rows !== null };
+    }
+    const log = (function(){ try { return planLogOf(a).slice(-3).reverse(); } catch(e){ return []; } })();
+    return { a: a, rows: rows, planned: planned, delivered: delivered, late: late, remaining: remaining,
+             approved: approved.length, avgDays: avgDays, withDays: withDays.length,
+             published: published, notPublished: notPublished, money: money, log: log };
   });
-  let h = '<div class="dv-top"><b>' + items + ' بند في بلانات الشهر</b><span>· ' + landed + ' اتسلّم · ' +
-    reps + ' تقرير' + (reps ? ' (' + repsOk + ' تمام)' : '') + '</span></div>';
-  cards.forEach(function(r){
-    h += '<div class="card" data-act="rep-open" data-id="' + esc(r.a.id) + '"><div class="hd"><b>' + esc(r.a.name) + '</b>' +
-      '<i>' + (r.cp && r.cp.month ? esc(arMonth(r.cp.month)) : 'مفيش بلان') + '</i></div>' +
-      '<p>' + r.n + ' بند · ' + r.done + ' اتسلّم' + (r.n && !r.done ? ' · الباقي لسه' : '') + '</p>' +
-      '<div class="rp-line">' +
-        '<span>بوستات ' + r.c.post + '</span><span>ريلز ' + r.c.reel + '</span>' +
-        '<span>ستوريز ' + r.c.story + '</span><span>تقارير ' + r.c.report + '</span>' +
-      '</div>' +
-      (r.gaps.length ? '<div class="rp-line">' + r.gaps.map(function(g){ return '<span class="gap">' + esc(g) + '</span>'; }).join('') + '</div>' : '') +
-      r.reps.map(function(x){
-        return '<div class="rp-rep"><span>' + esc(x.t) + '</span>' +
-          '<span class="st' + (x.ok ? ' ok' : '') + '">' + (x.ok ? 'تمام' : 'لسه') + '</span></div>';
-      }).join('') +
-      '</div>';
+
+  const totPlanned = cards.reduce(function(n, c){ return n + c.planned; }, 0);
+  const totDeliv = cards.reduce(function(n, c){ return n + c.delivered; }, 0);
+  const noPlan = cards.filter(function(c){ return !c.planned; }).length;
+  let h = '<div class="dv-top"><b>' + accs.length + ' عميل</b><span>· ' + totPlanned + ' بند مخطط · ' + totDeliv +
+    ' اتسلّم' + (noPlan ? ' · ' + noPlan + ' من غير بلان' : '') + '</span></div>';
+  if (boss && INV.rows === null){ try { invLoad(); } catch(e){} }
+
+  cards.forEach(function(c){
+    const a = c.a;
+    h += '<div class="card" data-act="rep-open" data-id="' + esc(a.id) + '"><div class="hd"><b>' + esc(a.name) + '</b>' +
+      '<i>' + (a.contentPlan && a.contentPlan.month ? esc(arMonth(a.contentPlan.month)) : 'مفيش بلان') + '</i></div>';
+    if (!c.planned){
+      h += '<p>مفيش بلان منشور — مفيش أرقام تتحسب.</p>';
+    } else {
+      h += '<p>' + c.planned + ' بند · ' + c.delivered + ' اتسلّم · ' + c.late + ' متأخر · ' + c.remaining + ' لسه</p>';
+      h += '<div class="rp-line">' +
+        '<span>اتعتمد ' + c.approved + (c.avgDays != null ? ' · متوسط ' + (Math.round(c.avgDays * 10) / 10) + ' يوم' : '') + '</span>' +
+        '<span>اتنشر ' + c.published + ' من ' + c.approved + '</span>' +
+        '</div>';
+      if (c.notPublished.length){
+        h += '<div class="rp-line"><span class="gap">معتمد ولسه مانزلش: ' +
+          esc(c.notPublished.slice(0, 3).join(' · ')) + (c.notPublished.length > 3 ? ' و' + (c.notPublished.length - 3) + ' غيرهم' : '') +
+          '</span></div>';
+      }
+    }
+    if (c.money){
+      h += '<div class="rp-line"><span>' + (c.money.fee ? invEGP(c.money.fee) + ' متعاقد عليه' : 'مفيش تعاقد مسجل') + '</span>' +
+        '<span>' + (c.money.loaded ? (c.money.n ? (c.money.n + ' فاتورة · ' + invEGP(c.money.billed) + ' · مدفوع ' + invEGP(c.money.paid))
+                                                       : 'مفيش فواتير')
+                                   : 'الفواتير بتتحمّل…') + '</span></div>';
+    }
+    if (c.log.length){
+      h += c.log.map(function(e){
+        return '<div class="rp-rep"><span>' + esc(e.text) + '</span><span class="st">' + esc(e.clock || '') + '</span></div>';
+      }).join('');
+    }
+    h += '</div>';
   });
   return h;
 }
