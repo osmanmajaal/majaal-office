@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0915-v6cast223';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0930-v6cast224';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -17525,7 +17525,11 @@ function sheetPerms(p){
   const canEdit = isSuper() || (ME() || {}).role === 'manager';
   let h = '<div class="pcard"><b>' + esc((roleOf(p)).label || '') + '</b>' +
     (dname ? '<span>' + esc(dname) + '</span>' : '') +
-    '<p>' + permCount(on) + ' من ' + PERM_KEYS.length + ' مفتوح · مفيش حاجة بتطلع منه برّه المكتب من غير موافقتك</p></div>';
+    '<p>' + permCount(on) + ' من ' + PERM_KEYS.length + ' مفتوح · مفيش حاجة بتطلع منه برّه المكتب من غير موافقتك</p>' +
+    /* THE SCREEN PROMISED ENFORCEMENT AND NOTHING ENFORCED IT. The switches below are stored, and no action in
+       this build reads them, so a key he turns off today changes nothing except the row. Saying that here is the
+       difference between a control and the feeling of one; wiring it is his decision, not a silent change. */
+    '<p style="color:#e6b64c;margin-top:4px">الصلاحيات دي مسجلة، ولسه مش مفعّلة على الأفعال الخارجة.</p></div>';
   h += '<div class="sec"><b>أكشنات</b><span>' + (canEdit ? 'تقدر تغيّرها' : 'للمدير بس') + '</span></div><div class="plist">';
   PERM_KEYS.filter(function(x){ return x.g === 'action'; }).forEach(function(x){ h += permToggleHTML(p, x, on); });
   h += '</div>';
