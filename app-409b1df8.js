@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1510-v6cast236';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1540-v6cast237';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11658,14 +11658,35 @@ function facetsPeople(){
 }
 function facetsTotal(){ const v = LEAD_FACETS && facetNum(LEAD_FACETS.total); return (v == null) ? null : v; }
 function facetNum(v){ const n = Number(v); return isFinite(n) ? n : null; }
+/* ===== THE CHIPS DO NOT CHANGE EVERY SECOND =====
+   The facets answer is a list of categories and areas for the chips. It was fetched on every open of the screen,
+   in parallel with the page, so the chips waited on a second round trip for data that had not changed since the
+   last time. It is now kept on the device and shown at once, and the fresh copy replaces it when it lands. */
+const FACETS_KEY = 'mj_leads_facets_v1';
+function facetsCached(){
+  try {
+    const raw = localStorage.getItem(FACETS_KEY);
+    if (!raw) return null;
+    const j = JSON.parse(raw);
+    if (!j || !j.at || (Date.now() - j.at) > 6 * 3600 * 1000) return null;
+    return j.d || null;
+  } catch(e){ return null; }
+}
+function facetsRemember(d){
+  try { localStorage.setItem(FACETS_KEY, JSON.stringify({ at: Date.now(), d: d })); } catch(e){}
+}
 async function loadLeadsFacets(){
+  if (!LEAD_FACETS){
+    const c = facetsCached();
+    if (c){ LEAD_FACETS = c; try { const un = facetNum(c.unassigned != null ? c.unassigned : c.unassigned_count); if (un != null) leadsState.unassigned = un; } catch(e){} }
+  }
   try {
     const r = await SB.rpc('leads_facets');
     if (r && r.error) return false;
     let d = (r && r.data) || null;
     if (Array.isArray(d)) d = d[0] || null;
     if (!d || typeof d !== 'object') return false;
-    LEAD_FACETS = d;
+    LEAD_FACETS = d; facetsRemember(d);
     /* the unassigned count the «غير معيّن» chip reads has always lived here; keep one source */
     const un = facetNum(d.unassigned != null ? d.unassigned : (d.unassigned_count != null ? d.unassigned_count : null));
     if (un != null) leadsState.unassigned = un;
@@ -13157,7 +13178,17 @@ function leadsRender(){
   leadsFabsSync();
   leadsChrome(all, rows);
   leadsShownPaint(rows);
-  if (!leadsState.rows) { list.innerHTML = '<div class="empty"><b>بجيب الليدز…</b></div>'; return; }
+  /* ===== THE SCREEN IS NOT EMPTY WHILE IT WAITS =====
+     The header, the search and the chips are drawn from state and need no network, so they are already on screen
+     before the first byte arrives. What was missing was the shape of the list: a single line of text that read as
+     «nothing here». Six skeleton rows hold the place the cards will take, so the screen looks like a screen from
+     the first frame and fills in underneath. No spinner in the middle of nothing. */
+  if (!leadsState.rows) {
+    list.innerHTML = '<div class="ld-skel">' + new Array(6).join() .split(',').map(function(){
+      return '<div class="ld-skel-row"><span class="a"></span><span class="b"></span><span class="c"></span></div>';
+    }).join('') + '</div>';
+    return;
+  }
   /* AN EMPTY SCREEN HAS TO SAY WHY IT IS EMPTY. An unassigned lead is invisible to everyone but him and أنس,
      so a staff account with nothing handed to it yet is the normal state of a fresh account, not a fault —
      and «مفيش ليدز في الجدول» would have told him his table was empty when it is full. The staff message
@@ -14125,6 +14156,8 @@ async function openLeads(){
      otherwise swallow the lead id for the rest of the session. */
   setTimeout(function(){ try { if (!document.getElementById('leadsheet').classList.contains('open')) openLeadFromUrl(); } catch(e){} }, 0);
   layerOpen($('#leads'), 'leads');
+  /* the frame first: header, search, chips and the skeleton are painted before the first request is made */
+  leadsState.loaded = !!leadsState.loaded;
   leadsRender();
   /* the way into the send queue, next to the close button */
   const top = $('#ld-top');
