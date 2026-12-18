@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1540-v6cast237';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1610-v6cast238';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11700,7 +11700,7 @@ async function loadLeadsFacets(){
    window.__leadsRes and returns it. */
 function leadsPerfCapture(){
   try {
-    const want = ['leads_page_g', 'leads_facets', 'leads_facets_new', 'lead_notifications', 'rpc/leads'];
+    const want = ['leads_boot', 'leads_facets_new', 'leads_page_g', 'rpc/leads'];
     const rows = performance.getEntriesByType('resource')
       .filter(function(e){ return want.some(function(n){ return e.name.indexOf(n) >= 0; }); })
       .map(function(e){
@@ -11720,6 +11720,24 @@ function leadsPerfCapture(){
     window.__leadsRes = rows;
     return rows;
   } catch(e){ return []; }
+}
+/* THE SIGNATURE IS FIXED, SO EVERY CALL SENDS EVERY PARAMETER. An unused parameter goes as null rather than
+   being dropped, so the call always matches the function's shape. */
+function leadsBootArgs(base){
+  const a = base || {};
+  return {
+    p_limit: a.p_limit == null ? LEAD_PAGE : a.p_limit,
+    p_offset: a.p_offset == null ? 0 : a.p_offset,
+    p_q: a.p_q || null,
+    p_stage: a.p_stage || null,
+    p_person: a.p_person || null,
+    p_priority: a.p_priority || null,
+    p_categories: a.p_categories || null,
+    p_areas: a.p_areas || null,
+    p_trades: a.p_trades || null,
+    p_contact: a.p_contact || null,
+    p_verified: a.p_verified || null
+  };
 }
 function leadsPageArgs(offset){
   const a = { p_limit: LEAD_PAGE, p_offset: offset || 0 };
@@ -11753,8 +11771,7 @@ async function refreshLeadsQuiet(){
   if ((leadsState.rows || []).length > LEAD_PAGE) return false;
   const sc = (function(el){ while (el && el !== document.body){ if (el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el; el = el.parentElement; } return null; })(document.getElementById('ld-list'));
   const keep = sc ? sc.scrollTop : 0;
-  await loadLeadsFacets();
-  await loadLeads();
+  await loadLeads();          /* the boot call brings the facets with the page */
   leadsRender();
   if (sc && keep) sc.scrollTop = keep;
   return true;
@@ -11778,7 +11795,7 @@ async function loadLeads(){
        list is already a single light call. This records how long that call takes and what came back, so the
        question «is it the server or the drawing» is answered by a measurement instead of a guess. */
     const __t0 = (window.performance && performance.now) ? performance.now() : Date.now();
-    const r = await SB.rpc('leads_page_g', args);
+    const r = await SB.rpc('leads_boot', leadsBootArgs(args));
     try {
       const __ms = Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - __t0);
       const __rows = (r && r.data && ((r.data.rows || r.data.data || r.data.items || r.data.results) || r.data)) || [];
@@ -11792,6 +11809,15 @@ async function loadLeads(){
        accepted, and what actually arrived is kept on the window so the shape can be read off a live session
        instead of guessed at. */
     const rows = Array.isArray(payload) ? payload : (payload.rows || payload.data || payload.items || payload.results || []);
+    /* ONE CALL CARRIES THE WHOLE SCREEN: the page, the total, the facets and the person's notifications. */
+    try {
+      if (payload && payload.facets && typeof payload.facets === 'object'){
+        LEAD_FACETS = payload.facets; facetsRemember(payload.facets);
+        const un = facetNum(payload.facets.unassigned != null ? payload.facets.unassigned : payload.facets.unassigned_count);
+        if (un != null) leadsState.unassigned = un;
+      }
+      if (payload && Array.isArray(payload.notifs)) LEAD_NOTIFS = payload.notifs;
+    } catch(e){}
     try { window.__leadsShape = { keys: Object.keys(payload || {}), rows: rows.length, total: (payload && payload.total_count) }; } catch(e){}
     leadsState.rows = rows;
     leadsState.loaded = true;
@@ -13032,7 +13058,7 @@ async function loadLeadsMore(){
     const total = leadsTotalNum();
     if (typeof total === 'number' && have >= total){ leadsState.moreEnd = true; return false; }
     const args = leadsPageArgs(have);
-    const r = await SB.rpc('leads_page_g', args);
+    const r = await SB.rpc('leads_boot', leadsBootArgs(args));
     if (r && r.error){ leadsState.moreFail = true; toast('مش قادر أجيب باقي الليدز' + errNote(r.error, 'query')); return false; }
     const payload = (r && r.data) || {};
     const rows = Array.isArray(payload) ? payload : (payload.rows || []);
@@ -13173,7 +13199,10 @@ function leadsRender(){
   if (c) c.textContent = leadsCountText(rows.length);
   const f = $('#ld-filters'); if (f) f.innerHTML = leadsFiltersHTML();
   leadsFiltersBadge();
-  leadsFacetsEnsure();
+  if (!LEAD_FACETS_NEW && !leadsRender._facetsQueued){
+    leadsRender._facetsQueued = true;
+    setTimeout(function(){ leadsRender._facetsQueued = false; try { leadsFacetsEnsure(); } catch(e){} }, 2500);
+  }
   leadsCssOnce();
   leadsFabsSync();
   leadsChrome(all, rows);
@@ -14182,21 +14211,23 @@ async function openLeads(){
     /* THE TWO CALLS GO OUT TOGETHER. They were awaited one after the other — 1.7s then 1.7s on his line — and
        neither needs the other: the facets draw the chips, the page draws the cards. Each repaints as it lands,
        so the chips appear while the cards are still coming. */
-    return Promise.all([
-      (async function(){ await loadLeads(); leadsState.loaded = true; try { leadsRender(); } catch(e){} })(),
-      (async function(){ try { await loadLeadsFacets(); } catch(e){} try { leadsRender(); } catch(e){} })()
-    ]).then(function(){ leadsState.stale = false; try { leadsRender(); } catch(e){} });
+    /* ONE CALL. `leads_boot` carries the page, the total, the facets and the notifications, so there is nothing
+       left to run beside it — the three separate round trips are gone. */
+    return (async function(){
+      await loadLeads();
+      leadsState.loaded = true;
+      try { leadsRender(); } catch(e){}
+    })().then(function(){ leadsState.stale = false; try { leadsRender(); } catch(e){} });
   };
   if (hadRows || LEADS_PAGE_CACHE.rows.length){
     /* something is already on screen: refresh behind it and say so, instead of a blank six seconds */
     leadsState.stale = true;
     try { leadsRender(); } catch(e){}
     fresh();
-    if (!LEAD_NOTIFS.length){ try { await loadLeadNotifs(); leadsRender(); } catch(e){} }
+    /* the notifications came with the boot call */
     return;
   }
   await fresh();
-  try { await loadLeadNotifs(); } catch(e){}
   leadsRender();
   try { leadsPerfCapture(); } catch(e){}
 }
