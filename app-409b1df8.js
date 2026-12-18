@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0315-v6cast256';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0400-v6cast257';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -689,6 +689,8 @@ async function v5Boot(){
       portraitOf: portraitOf,
       /* the conversation opener lives in this script's scope, not on window: hand it over like the rest */
       openPerson: openConvo,
+      /* the v5 bar has a leads tab now, and the leads screen lives in this script */
+      openLeads: function(){ try { openLeads(); } catch(e){} },
       /* the room's own answer about who is here, asked from the screens: true, false, or null when it cannot tell */
       presenceOf: function(pid){ try { const p = P(pid); return presenceOfPerson(p); } catch(e){ return null; } },
       /* the third box on the conversations screen opens the unread list, both kinds in one list */
@@ -5683,32 +5685,37 @@ const MENU_TITLE = { crm:'الـCRM', money:'الحسابات الشهرية', i
   reports:'التقارير', perms:'الصلاحيات', more:'الإعدادات', account:'كارت العميل', intake:'عميل جديد' };
 const MENU_BACK = { account:'clients', intake:'clients' };
 const MENU = [
-  { g:'العمل والشغل', items:[
+  /* ===== ORDERED BY HOW OFTEN IT IS OPENED, NOT BY ALPHABET =====
+     Five groups, the daily work first and the weekly things at the bottom, because a menu is a queue of
+     intentions and the first group is the one he reads. «التقارير» and «المكاتب» are not on the bottom bar any
+     more — they live here, where the once-a-week screens belong. */
+  { g:'الشغل اليومي', items:[
     { k:'leads',    l:'الليدز',    s:'الليدز اللي المبيعات جابتها · اتصال وواتساب', go:'page',    ic:'★', n:'leads' },
-    { k:'clients',  l:'العملاء',   s:'كل عميل وكارت البراند بتاعه',                go:'section', ic:'▣', n:'clients' },
     { k:'tasks',    l:'المهام',    s:'الشغل المفتوح على الفريق',                   go:'section', ic:'✓', n:'tasks' },
+    { k:'posts',    l:'البوستات',  s:'البوستات اللي مستنية قرار',                  go:'page',    ic:'✎' }
+  ]},
+  { g:'العملاء', items:[
+    { k:'clients',  l:'العملاء',   s:'كل عميل وكارت البراند بتاعه',                go:'section', ic:'▣', n:'clients' },
     { k:'library',  l:'مكتبة الأعمال', s:'كل اللي اتعمل لكل براند — اتعتمد، اترفض، أو من غير رد', go:'section', ic:'▤', n:'library' },
-    { k:'posts',    l:'البوستات',  s:'البوستات اللي مستنية قرار',                  go:'page',    ic:'✎' },
     /* the CRM screen is its own file (mj-crm.js) and this row is the whole of the drawer's part in it */
     { k:'crm',      l:'CRM',       s:'سجل كل عميل: مكالمات، مواعيد، والخطوة الجاية', go:'section', ic:'◎' },
     /* the pricing calculator is a page of its own; this row frames it, it does not rebuild it */
     { k:'pricing',  l:'التسعير',   s:'احتياجات العميل → عرض سعر جاهز',               go:'page',    ic:'₤', cap:'money' }
   ]},
-  { g:'التقارير', items:[
-    { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥' },
-    { k:'invoices', l:'الحسابات', s:'الفواتير والمدفوعات', go:'section', ic:'▤', n:'invoices' },
-    /* the money screen is its own file (mj-money.js); the label differs from «الحسابات» above on purpose —
+  { g:'الفلوس', items:[
+    /* the money screen is its own file (mj-money.js); the label differs from «الحسابات» below on purpose —
        two rows with the same name in one group is a guess, not a menu */
-    { k:'money',    l:'الحسابات الشهرية', s:'الإدارة الشهرية والمصروف وصافي كل عميل', go:'section', ic:'▤' }
+    { k:'money',    l:'الحسابات الشهرية', s:'الإدارة الشهرية والمصروف وصافي كل عميل', go:'section', ic:'▤' },
+    { k:'invoices', l:'الحسابات', s:'الفواتير والمدفوعات', go:'section', ic:'▤', n:'invoices' },
+    { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥' }
   ]},
   { g:'الإدارة', items:[
     { k:'team',     l:'الموظفين',   s:'الفريق والمكاتب',                           go:'section', ic:'☰', n:'team' },
     { k:'perms',    l:'الصلاحيات',  s:'اللي مستني موافقتك',                        go:'section', ic:'⚑', n:'perms' },
     { k:'caps',     l:'صلاحيات الحسابات', s:'مين يشوف إيه — أكونت ودور ومفاتيح',    go:'page',    ic:'⚿', cap:'team' },
-    { k:'more',     l:'الإعدادات',  s:'بيانات الشركة والحساب والنسخة الاحتياطية',  go:'section', ic:'⚙' },
+    { k:'staffrep', l:'الحضور والتقارير', s:'بصمة الفريق · ساعات الشغل · شغل الأجنتس', go:'page', ic:'⏱', cap:'attendance' },
     { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧' },
-    /* the screen is its own file (reports.js); this row only opens it, and the same cap gates both */
-    { k:'staffrep', l:'الحضور والتقارير', s:'بصمة الفريق · ساعات الشغل · شغل الأجنتس', go:'page', ic:'⏱', cap:'attendance' }
+    { k:'more',     l:'الإعدادات',  s:'بيانات الشركة والحساب والنسخة الاحتياطية',  go:'section', ic:'⚙' }
   ]},
   { g:'المكتب', items:[
     { k:'office',   l:'المكتب',     s:'ارجع لشاشة المكتب',                         go:'office',  ic:'◉' },
@@ -16085,7 +16092,7 @@ async function shareChatFile(id){
   }
   window.__ntWatch = watch;
   window.__ntNavBadge = function(n){
-    ['posts'].forEach(k => { const b = document.querySelector('#bottomnav [data-nav="' + k + '"]'); if (!b) return; let i = b.querySelector('.nav-n'); if (!i){ i = document.createElement('u'); i.className = 'nav-n'; b.appendChild(i); } i.textContent = n > 99 ? '99+' : String(n); i.style.display = n ? 'grid' : 'none'; });
+    ['today'].forEach(k => { const b = document.querySelector('#bottomnav [data-nav="' + k + '"]'); if (!b) return; let i = b.querySelector('.nav-n'); if (!i){ i = document.createElement('u'); i.className = 'nav-n'; b.appendChild(i); } i.textContent = n > 99 ? '99+' : String(n); i.style.display = n ? 'grid' : 'none'; });
   };
   const ntFast = /[?&]__ntfast=1/.test(location.search);
   const startW = setInterval(() => { if (mjCurrent()){ clearInterval(startW); setTimeout(watch, ntFast ? 1500 : 4000); setInterval(watch, ntFast ? 8000 : 30 * 60 * 1000); } }, 500);
@@ -16907,7 +16914,7 @@ async function shareChatFile(id){
       render();
     });
     document.getElementById('pc-close').addEventListener('click', window.closePosts);
-    const nb = document.querySelector('#bottomnav [data-nav="posts"]');
+    const nb = document.querySelector('#bottomnav [data-nav="today"]');
     if (nb) nb.addEventListener('click', function(ev){ ev.preventDefault(); open(); });
     /* test and measurement hooks: they read, they never write */
     window.__pc = function(){ const g = groups(); return { total: (S.rows || []).length, shown: g.shown.length, typeTotal: g.typeTotal, typeCount: g.typeCount,
@@ -16951,6 +16958,11 @@ $$('#bottomnav .nav').forEach(b => {
       if (!atOverview){ try { PRESETS.overview(); } catch(e){} }
     }
     if (n === 'map'){ setNav('map'); PRESETS.map(); }
+    /* the three screens that carry the day: leads, deliveries, today. They come from the app and from the v5
+       layer, so each one goes through whichever of the two owns it. */
+    if (n === 'leads'){ setNav('leads'); try { openLeads(); } catch(e){} return; }
+    if (n === 'deliv'){ setNav('deliv'); if (window.__V5 && window.__V5.go){ try { window.__V5.go('deliv'); return; } catch(e){} } openLibrary('deliv'); return; }
+    if (n === 'today'){ setNav('today'); if (window.__V5 && window.__V5.go){ try { window.__V5.go('today'); return; } catch(e){} } openLibrary('all'); return; }
     if (n === 'library'){
       /* THE LIBRARY IS A SCREEN NOW, not a drawer section: same seat as the chat and the leads. The drawer
          section stays as the fallback if the v5 layer has not mounted yet. */

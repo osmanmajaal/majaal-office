@@ -1249,13 +1249,16 @@
   }
 
   /* ---------- shell ---------- */
+  /* ===== FIVE, IN THE ORDER THEY ARE USED =====
+     Six tabs, two of which he opens once a week, and the one he opens all day (the leads) was not among them.
+     The bar is now the working day: the room, the conversations, the leads, the deliveries, today. «المكاتب» and
+     «التقارير» did not disappear — they live in the drawer, where the weekly things belong. */
   const SEATS = [
     { k: 'scene',  l: 'المكتب',    ic: '⌂' },
-    { k: 'today',  l: 'النهاردة',  ic: '☀' },
+    { k: 'chats',  l: 'المحادثات', ic: '✉' },
+    { k: 'leads',  l: 'الليدز',    ic: '★' },
     { k: 'deliv',  l: 'التسليمات', ic: '⇪' },
-    { k: 'depts',  l: 'المكاتب',   ic: '⌗' },
-    { k: 'reports',l: 'التقارير',  ic: '▤' },
-    { k: 'chats',  l: 'المحادثات', ic: '✉' }
+    { k: 'today',  l: 'النهاردة',  ic: '☀' }
   ];
 
   function build(o) {
@@ -1555,6 +1558,9 @@
       if (ub){ if (o.openUnread) { try { o.openUnread(); } catch(e){} } return; }
       const b = ev.target.closest('[data-go]');
       if (!b) return;
+      /* «الليدز» is the app's screen, not a v5 route: the bar asks the office to open it rather than routing to
+         a screen v5 does not have */
+      if (b.getAttribute('data-go') === 'leads'){ try { if (EXT.openLeads) EXT.openLeads(); } catch(e){} return; }
       go(b.getAttribute('data-go'));
     });
 

@@ -1057,3 +1057,27 @@ body.sheet-open #sheet-back{display:block}
 .cv-dl small{opacity:.6;font-size:10px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cv-dl.sm{padding:7px 10px;min-height:32px}
 .cv-dl-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+
+/* ===== THE BOTTOM BAR IS THE WORKING DAY =====
+   Five seats, and the one he opens all day — the leads — is finally one of them. The look: a quiet bar, the
+   active seat marked by the gold icon and a short gold line under it, no heavy block behind it, and the count
+   as a small dark chip instead of a red disc that shouts. */
+#bottomnav{gap:2px;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));border-radius:20px}
+#bottomnav .nav{padding:8px 2px 7px;border-radius:14px;font-size:10px;font-weight:600;letter-spacing:.1px;color:#8fa3bd}
+#bottomnav .nav span{font-size:18px;line-height:1;transition:transform .18s}
+#bottomnav .nav.on{background:transparent;color:#fff}
+#bottomnav .nav.on span{color:var(--gold);transform:translateY(-1px)}
+#bottomnav .nav.on::after{content:'';display:block;width:16px;height:3px;border-radius:2px;background:var(--gold);
+  margin-top:3px;opacity:.95}
+#bottomnav .nav-n{top:4px;inset-inline-end:12px;background:#12263f;color:#e9f1fa;border:1px solid rgba(230,182,76,.45);
+  font-size:9px;min-width:15px;height:15px;border-radius:8px}
+
+/* ---------- variant B: the active seat is a raised disc ---------- */
+body.nav-b #bottomnav{padding:8px 10px calc(10px + env(safe-area-inset-bottom,0px));border-radius:24px}
+body.nav-b #bottomnav .nav{padding:6px 2px 4px;font-size:9.5px;font-weight:700;color:#7d90aa}
+body.nav-b #bottomnav .nav span{font-size:17px;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;
+  transition:background .2s,color .2s,transform .2s}
+body.nav-b #bottomnav .nav.on{color:#fff;background:transparent}
+body.nav-b #bottomnav .nav.on span{background:rgba(230,182,76,.16);color:var(--gold);
+  box-shadow:0 0 0 1px rgba(230,182,76,.55) inset;transform:translateY(-3px)}
+body.nav-b #bottomnav .nav.on::after{display:none}
