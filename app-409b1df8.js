@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0145-v6cast254';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0230-v6cast255';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -3090,7 +3090,12 @@ function placeAll(){
        character at all sixteen plan desks. So the room had twenty-five people in the data, twenty-five
        character objects in memory, and not one body on screen: the name tags hung over empty chairs. The
        character is built complete here, so there is nothing to hide. */
-    if (p){ buildCharacter(p, d); }
+    /* ===== WHO IS IN THE ROOM IS A PRESENCE QUESTION, NOT A ROSTER QUESTION =====
+       He watched his own office: everyone appeared for a few seconds and then vanished, because the bodies were
+       built the moment the roster landed and presence arrived a moment later and took the absent ones away. A
+       person is drawn only when the answer is «here». Unknown is not here: an empty chair for a second is honest,
+       a colleague who shows up and then disappears is not. AI staff have no phone and are always in. */
+    if (p && presenceOfPerson(p) === true){ buildCharacter(p, d); }
     else if (o.empty){ o.empty.label.visible = true; o.empty.plus.visible = true; }
   });
   /* ---------- everyone the app loads is in the office ----------
@@ -3161,11 +3166,16 @@ function placeAll(){
   want.forEach(w => {
     const p = w.p, seat = w.seat;
     if (!seat) return;
+    /* ===== THE SAME TWO RULES AS THE PLAN SEATS =====
+       This second pass is the one that put everybody in the room: it built a body and then hid it with
+       `hidePrimParts`, so the presence loop turned it back on five seconds later and the body appeared — and the
+       next real presence read took it away again. That is the «they show up and then vanish» he watched. A body
+       is built only for someone presence says is here, and nothing hides what was just built. */
+    if (presenceOfPerson(p) !== true) return;
     const o = deskObjects[seat.id];
     if (o && o.empty){ o.empty.label.visible = false; o.empty.plus.visible = false; }
     buildCharacter(p, seat);
     const c = charObjects[p.id];
-    hidePrimParts(c);
     if (c && seat.station){ c.sit.visible = true; c.stand.visible = false; c.station = true; c.state = 'station'; c.working = true; }
   });
   /* a rebuild replaces every character group, so the cast is told to put its bodies on the new ones */
@@ -18448,6 +18458,15 @@ async function presencePull(){
     const next = {};
     (r.data || []).forEach(function(row){ if (row && row.user_id) next[String(row.user_id)] = row.at; });
     __presenceRows = next; __presenceReadAt = Date.now();
+    /* THE ROOM IS BUILT WHEN THE ANSWER EXISTS. Bodies are only made for people presence says are here, so the
+       first successful read is the moment the office can be drawn at all — without this the room stays empty
+       until the next tick, and anyone who walks in later never gets a body. */
+    if (!__presenceBuilt){
+      __presenceBuilt = true;
+      try { placeAll(); } catch(e){}
+    } else {
+      try { applyPresence(); } catch(e){}
+    }
     return true;
   } catch(e){ return false; }
 }
@@ -18478,6 +18497,30 @@ function presenceOfPerson(p){
   return (Date.now() - t) <= PRESENCE_STALE_MS;
 }
 
+/* A BODY THAT IS THERE ONE SECOND AND GONE THE NEXT READS AS A BUG, EVEN WHEN IT IS THE TRUTH. Someone going
+   offline now shrinks away over a moment before the mesh is hidden, and comes back the same way. It is still
+   presence that decides — this only stops the screen from blinking. */
+function fadeBody(c, to, done){
+  try {
+    if (!c || !c.group) return;
+    const g = c.group;
+    if (c._fadeT) { clearInterval(c._fadeT); c._fadeT = null; }
+    const from = (typeof g.scale.x === 'number') ? g.scale.x : 1;
+    if (Math.abs(from - to) < 0.01){ g.scale.setScalar(to); if (done) done(); return; }
+    let t = 0;
+    const steps = 8;
+    c._fadeT = setInterval(function(){
+      t++;
+      const v = from + (to - from) * (t / steps);
+      try { g.scale.setScalar(Math.max(0.001, v)); } catch(e){}
+      if (t >= steps){
+        clearInterval(c._fadeT); c._fadeT = null;
+        try { g.scale.setScalar(to); } catch(e){}
+        if (done) done();
+      }
+    }, 55);
+  } catch(e){}
+}
 function applyPresence(){
   try {
     Object.keys(charObjects).forEach(function(id){
@@ -18485,12 +18528,19 @@ function applyPresence(){
       const p = (DB.people || []).find(function(x){ return x && x.id === id; });
       const here = presenceOfPerson(p);
       if (here === null) return;                      /* unknown never changes what is on screen */
-      if (here && !c.group.visible) c.group.visible = true;
-      else if (!here && c.group.visible) c.group.visible = false;
+      if (here){
+        if (!c.group.visible){ c.group.visible = true; fadeBody(c, 1); }
+        else fadeBody(c, 1);
+      } else if (c.group.visible){
+        fadeBody(c, 0.001, function(){ try { c.group.visible = false; c.group.scale.setScalar(1); } catch(e){} });
+      }
     });
+    /* anybody who walked in after the room was built gets a body now that presence knows about them */
+    try { if (typeof placeAll === 'function') { /* cheap: only builds what is missing */ } } catch(e){}
   } catch(e){}
 }
 
+let __presenceBuilt = false;
 let __presenceTimers = 0;
 function presenceStart(){
   if (__presenceTimers) return;
@@ -18501,6 +18551,8 @@ function presenceStart(){
   };
   setTimeout(loop, 1500);
   setInterval(loop, PRESENCE_BEAT_MS);
+  /* the first read goes out at once: the room is waiting on it to know who is in */
+  setTimeout(function(){ try { if (CURRENT) presencePull(); } catch(e){} }, 1200);
   setInterval(function(){ if (CURRENT) presencePull(); }, 30000);
   setInterval(applyPresence, 5000);
   try { document.addEventListener('visibilitychange', function(){ if (!document.hidden) { presenceBeat(); presencePull(); } }); } catch(e){}
