@@ -1419,7 +1419,10 @@
       const onScene = route === 'scene';
       el.innerHTML =
         '<div class="v5-top' + (onScene ? ' on-scene' : '') + '">' +
-          (onScene ? '' : '<button class="v5-back" data-go="' + (route.indexOf(':') > 0 ? 'reports' : 'scene') + '">›</button>') +
+          /* ONE BACK CONTROL, AND IT KNOWS WHERE «BACK» IS. The old target was guessed from whether the route
+             had a colon, so a post went to «التقارير» and a department went to «التقارير» too. It now asks the
+             route's parent. */
+          (onScene ? '' : '<button class="v5-back" data-v5back="1" aria-label="رجوع">›</button>') +
           '<div class="grow"><h1>' + esc(tp.t) + '</h1>' + (tp.sub ? '<div class="sub">' + esc(tp.sub) + '</div>' : '') + '</div>' +
           (onScene ? '<button class="v5-act" data-go="today">النهاردة ‹</button>' : '') +
         '</div>' +
@@ -1520,6 +1523,8 @@
       if (seg) { capPick = seg.getAttribute('data-cap'); capTouched = true; render(); return; }
       const ps = ev.target.closest('[data-person]');
       if (ps) { openPerson(ps.getAttribute('data-person')); return; }
+      const bk = ev.target.closest('[data-v5back]');
+      if (bk){ back(); return; }
       const lbc = ev.target.closest('[data-lbclient]');
       if (lbc){ lbClient = lbc.getAttribute('data-lbclient') || ''; try { render(); } catch(e){} return; }
       const chat = ev.target.closest('[data-v5chat]');
@@ -1556,18 +1561,43 @@
       } catch (e) { say(idle, false); }
     }
 
-    function go(r) {
-      route = r || 'scene';
+    /* ===== EVERY SCREEN HAS A WAY BACK, AND THE PHONE'S OWN BACK WORKS =====
+       `go()` changed the screen without telling the browser, so on Android the hardware back left the app from
+       any sub-screen: a post, a department, a report. Now each route change is a history entry, and the app's
+       own back control and the phone's back key walk the same path. The root screen pushes nothing, so a press
+       on the floor still leaves the app — that one is his to make. */
+    function go(r, fromHistory) {
+      const next = r || 'scene';
+      const prev = route;
+      route = next;
+      if (!fromHistory && next !== 'scene' && next !== prev){
+        try { history.pushState({ mj: 'v5', route: next }, ''); } catch(e){}
+      }
       if (o.onRoute) o.onRoute(route);
       render();
       const sc = el.querySelector('.v5-scr');
       if (sc) sc.scrollTop = 0;
     }
+    /* the parent of a route: where «رجوع» goes when nothing else is open */
+    function parentOf(r){
+      const s = String(r || '');
+      if (s.indexOf(':') > 0) return s.split(':')[0] === 'post' ? 'today' : (s.split(':')[0] === 'dept' ? 'depts' : 'reports');
+      if (s === 'today' || s === 'deliv' || s === 'late' || s === 'depts' || s === 'reports' || s === 'library') return 'scene';
+      return 'scene';
+    }
+    function back() {
+      const r = route;
+      if (!r || r === 'scene') return false;
+      /* a client inside the library steps back to the client list before it steps back to the floor */
+      if (r === 'library' && lbClient){ lbClient = ''; render(); return true; }
+      go(parentOf(r));
+      return true;
+    }
 
     function refresh() { built = build(snap()); c = built.c; h = built.h; render(); }
 
     render();
-    return { go, render, refresh, get ctx() { return c; }, get data() { return h; }, get route() { return route; } };
+    return { go, back, render, refresh, get ctx() { return c; }, get data() { return h; }, get route() { return route; } };
   }
 
   root.V5UI = { mount, ladderHTML, scrToday, scrDeliv, scrLate, scrDepts, scrDept, scrReports, scrReport, scrPost };

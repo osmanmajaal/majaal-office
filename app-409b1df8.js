@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1930-v6cast241';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1945-v6cast242';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5596,6 +5596,14 @@ function closeTopLayer(){
 }
 window.addEventListener('popstate', function(){
   if (closeTopLayer()) return;
+  /* the v5 screens are their own stack: a post, a department, a report and a client all step back to their
+     parent instead of letting the press leave the app */
+  try {
+    if (window.__V5 && typeof window.__V5.back === 'function'){
+      const r = window.__V5.route;
+      if (r && r !== 'scene'){ if (window.__V5.back()) return; }
+    }
+  } catch(e){}
   if (BACK.stale > 0){ BACK.stale--; return; }   /* an entry already spent by a ✕ close */
   /* nothing open: he is on the floor, and the press leaves the app */
 });
