@@ -100,3 +100,13 @@
 .mh-door i{display:block; font-style:normal; font-weight:400; font-size:11.5px; color:#93a8c2; margin-top:3px}
 .mh-door:active{background:rgba(230,182,76,.22)}
 body.mh-open #bottomnav, body.mh-open #cam-reset{opacity:0; pointer-events:none}
+
+/* the account step inside the hire card: one field, one button, and the link he sends on WhatsApp */
+.mh-acct{margin-top:14px;padding:12px;border-radius:14px;background:rgba(216,178,90,.07);border:1px solid rgba(216,178,90,.28)}
+.mh-acct-t{display:block;font-size:13.5px;color:#f0d79a;margin-bottom:5px}
+.mh-acct-s{font-size:11.5px;line-height:1.7;color:#9fb0c6;margin-bottom:9px}
+.mh-acct-row{display:flex;gap:8px;align-items:stretch}
+.mh-acct-row .mh-in{flex:1 1 auto;min-width:0;margin:0}
+.mh-acct-row .mh-go{flex:0 0 auto;width:auto;padding:0 14px;margin:0}
+.mh-acct-e{margin-top:8px;font-size:11.5px;color:#e0705f}
+.mh-acct .mh-soft{margin-top:8px}

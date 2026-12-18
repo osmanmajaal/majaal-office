@@ -65,7 +65,8 @@
   var root = null;
 
   function reset() {
-    S = { step: 1, name: '', role: '', dept: '', gender: '', photo: '', bio: '', phone: '', busy: false, err: '', made: null, desk: null };
+    S = { step: 1, name: '', role: '', dept: '', gender: '', photo: '', bio: '', phone: '', busy: false, err: '', made: null, desk: null,
+          acct: { busy: false, err: '', link: '', user: '' } };
   }
   reset();
 
@@ -73,6 +74,8 @@
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   };
+
+  function app_toast(msg) { try { var a = A(); if (a.toast) a.toast(msg); } catch (e) {} }
 
   function rid() {
     var h = '';
@@ -243,8 +246,63 @@
           '</div>' +
         '</div>' +
         '<p class="mh-hint">دلوقتي تقدر تفتحه من الفريق، تبعتله شغل من الشات، وتظبط صلاحياته من تاب الصلاحيات.</p>' +
+        acctBox() +
       '</div>' +
       '<div class="mh-foot"><button class="mh-back" data-mh="again">ضيف كمان واحد</button><button class="mh-go" data-mh="show">شوفه في المكتب</button></div>';
+  }
+
+  /* ---- the second half of «ضيف موظف»: the account ------------------------
+     The hire wrote the person and stopped at «بقى في المكتب». He was in the office and had no way in — no
+     login, no chat, no tasks — and the screen that gives him one lives somewhere else entirely. So the same
+     card now finishes the job: a username here, the app's own invite function behind it, and the link he
+     sends on WhatsApp. The invite is the SAME door the app uses (super-worker, action:'invite'), so there is
+     still one way to create an account, not two. Nothing about the account is written by this file. */
+  function acctBox() {
+    var a = S.acct || {};
+    if (a.link) {
+      return '<div class="mh-acct">' +
+        '<b class="mh-acct-t">حسابه جاهز — ابعتله اللينك</b>' +
+        '<div class="mh-acct-s">اللينك بيشتغل مرة واحدة وبينتهي بعد ساعة. هو اللي يكتب كلمة السر، ومحدش يشوفها.</div>' +
+        '<textarea id="mh-acct-link" readonly rows="3" class="mh-in mh-ta" style="direction:ltr;text-align:left">' + esc(a.link) + '</textarea>' +
+        '<button class="mh-soft" data-mh="copylink">انسخ اللينك</button>' +
+        '</div>';
+    }
+    return '<div class="mh-acct">' +
+      '<b class="mh-acct-t">ناقص حساب واحد</b>' +
+      '<div class="mh-acct-s">من غير حساب، ' + esc((S.made && S.made.name) || 'الموظف') + ' مش هيقدر يدخل ولا يشوف شغله. ' +
+        'اكتب اسم مستخدم بالإنجليزي وأنا أعمل الدعوة — أو سيبها لبعدين، وهيظهر في الفريق بعلامة «مالوش حساب».</div>' +
+      '<div class="mh-acct-row">' +
+        '<input class="mh-in" id="mh-acct-user" value="' + esc(a.user || '') + '" placeholder="yasmin" ' +
+          'autocomplete="off" style="direction:ltr;text-align:left">' +
+        '<button class="mh-go' + (a.busy ? ' busy' : '') + '" data-mh="makeacct">' + (a.busy ? 'بيعمل…' : 'اعمل حسابه') + '</button>' +
+      '</div>' +
+      (a.err ? '<div class="mh-acct-e">' + esc(a.err) + '</div>' : '') +
+      '</div>';
+  }
+
+  async function makeAccount() {
+    var app = A(), SB = app.SB, a = S.acct;
+    var el = root.querySelector('#mh-acct-user');
+    var un = String((el && el.value) || '').trim().toLowerCase();
+    a.user = un; a.err = '';
+    if (!/^[a-z0-9._-]{3,32}$/.test(un)) { a.err = 'اسم المستخدم بحروف إنجليزي وأرقام، من 3 لـ 32 حرف.'; paint(); return; }
+    if (!SB || !S.made) { a.err = 'مفيش اتصال بالسيرفر.'; paint(); return; }
+    a.busy = true; paint();
+    try {
+      var s = await SB.auth.getSession();
+      var tok = s && s.session && s.session.access_token;
+      if (!tok) { a.busy = false; a.err = 'الجلسة انتهت — سجّل دخول تاني.'; paint(); return; }
+      var base = String(SB.supabaseUrl || '').replace(/\/+$/, '');
+      var res = await fetch(base + '/functions/v1/super-worker', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'invite', person_id: S.made.id, username: un })
+      });
+      var j = await res.json().catch(function () { return {}; });
+      a.busy = false;
+      if (!res.ok || !j.link) { a.err = j.error || 'مش قادر أعمل الحساب دلوقتي.'; paint(); return; }
+      a.link = j.link; paint();
+    } catch (e) { a.busy = false; a.err = 'حصلت مشكلة في الاتصال.'; paint(); }
   }
 
   function paint() {
@@ -343,6 +401,14 @@
       S.step = Math.min(3, S.step + 1); S.err = ''; paint(); return;
     }
     if (act === 'create') { create(); return; }
+    if (act === 'makeacct') { makeAccount(); return; }
+    if (act === 'copylink') {
+      var ta = root.querySelector('#mh-acct-link'); var link = (S.acct && S.acct.link) || '';
+      var done = function () { try { app_toast('اتنسخ — ابعتهوله على واتساب'); } catch (e) {} };
+      if (navigator.clipboard && link) { navigator.clipboard.writeText(link).then(done, function () { if (ta) { ta.focus(); ta.select(); } }); }
+      else if (ta) { ta.focus(); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} }
+      return;
+    }
     if (act === 'again') { reset(); paint(); return; }
     if (act === 'show') {
       var id = S.made && S.made.id;

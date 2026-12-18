@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0825-v6cast221';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0855-v6cast222';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6534,6 +6534,14 @@ function viewTeam(){
     if (_humans2.some(p => !(p.chat || []).length))
       h += '<div class="empty" style="padding:12px"><b>الحسابات بتتعمل</b>دول الناس بتوعك — أول ما حساب كل واحد يشتغل هتلاقي محادثته هنا.</div>';
   }
+  /* A HIRE THAT STOPPED HALFWAY MUST SHOW. Adding a person and giving them an account are two steps in two
+     different screens, so a hire could sit in the office for days with no way in and nothing on his row to say
+     why he never answers. The row now says «مالوش حساب» in red, and it says it instead of the chat state —
+     a person who cannot sign in has no chat to report on. */
+  const hasLogin = (pid) => {
+    try { return (typeof PROFILES !== 'undefined' ? PROFILES : []).some(x => x && x.personId === pid); }
+    catch(e){ return true; }   /* an unreadable profile list must not mark the whole team as accountless */
+  };
   const _renderPerson = (p) => {
     const r = roleOf(p);
     const op = openTasks(p.id).length, lt = personTasks(p.id).filter(isLate).length;
@@ -6547,7 +6555,9 @@ function viewTeam(){
     h += '<div class="card" data-act="person" data-id="' + p.id + '"><div class="hd">' +
       '<div class="av" data-pid="' + esc(p.id) + '" style="width:32px;height:32px;border-radius:50%;font-size:13px;background:linear-gradient(150deg,' + hexCss(r.color) + ',' + hexCss(r.color) + '99)">' + esc(String(p.name || '').charAt(0)) + '</div>' +
       '<b>' + esc(p.name) + '</b><i>' + esc(personRoleLabel(p)) + '</i></div>' +
-      '<p>' + (where ? esc(where) + ' · ' : '') + op + ' مفتوح' + (lt ? ' · <span style="color:#ff9b91">' + lt + ' متأخر</span>' : '') + ' · ' + (p.chat.length ? 'فيه محادثة' : 'مفيش محادثة') + '</p></div>';
+      '<p>' + (where ? esc(where) + ' · ' : '') + op + ' مفتوح' + (lt ? ' · <span style="color:#ff9b91">' + lt + ' متأخر</span>' : '') + ' · ' +
+        (hasLogin(p.id) ? (p.chat.length ? 'فيه محادثة' : 'مفيش محادثة')
+                        : '<span style="color:#e0705f">مالوش حساب</span>') + '</p></div>';
   };
   if (_humans2.length){
     _humans2.forEach(_renderPerson);
