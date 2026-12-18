@@ -1133,3 +1133,7 @@ body.sheet-open #sheet-back{display:block}
 /* the owner's door to the unfinished work */
 .pc-chip.miss{border-color:rgba(179,38,30,.5);color:#ffd9d3}
 .pc-chip.miss.on{background:rgba(179,38,30,.22);border-color:rgba(179,38,30,.7);color:#ffd9d3;font-weight:800}
+
+/* the preview bar sits above everything, so the header moves down instead of disappearing under it */
+body.pv-on #app, body.pv-on .hdr, body.pv-on #hdr, body.pv-on #scene { padding-top: 44px; }
+body.pv-on .topbar, body.pv-on #top { top: 44px; }

@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1900-v6cast285';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2100-v6cast289';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -670,6 +670,52 @@ async function v5LoadCards(){
   } catch(e){}
   return V5_CARDS;
 }
+/* ===== WHAT COUNTS AS WORK AT ALL =====
+   «أنا مش عايز أشوف حاجة غير كاملة.» One test, used by the posts screen, the v5 deliveries, today's figures and
+   the drawer counts, so a number can never include a row the list refuses to draw. A card is complete when the view
+   says so and nothing is listed as missing; a task is complete when it has a title, someone to do it and a date. */
+function itemMissing(row, kind){
+  try {
+    if (!row) return ['مفيش صف'];
+    if (kind === 'task'){
+      const m = [];
+      if (!String(row.title || '').trim()) m.push('مفيش عنوان');
+      if (!row.personId) m.push('مفيش مسؤول');
+      if (!row.date) m.push('مفيش ميعاد');
+      return m;
+    }
+    const m = [];
+    if (!row.current_file_name) m.push('مفيش تصميم');
+    /* ===== THREE CAPTIONS, AND THE STORY IS THE ONE EXCEPTION =====
+       «الستوري مالهاش كابشن» — the plan itself says so, so a story is complete when its design is ready and the
+       words are inside it. Everything else needs the three platforms and hashtags; one caption is not a caption
+       set, and «captions» holding one key is not three. */
+    const isStory = /story|ستوري/i.test(String(row.item_type || '') + ' ' + String(row.type_label || ''));
+    if (!isStory){
+      const caps = (row.captions && typeof row.captions === 'object' && !Array.isArray(row.captions)) ? row.captions : {};
+      const txt = function(k){
+        const c = caps[k];
+        if (c && typeof c === 'object') return String(c.text || '').trim();
+        return '';
+      };
+      const have = ['facebook','instagram','tiktok'].filter(function(k){ return txt(k); });
+      if (have.length < 3){
+        if (!txt('facebook')) m.push('مفيش كابشن فيسبوك');
+        if (!txt('instagram')) m.push('مفيش كابشن إنستجرام');
+        if (!txt('tiktok')) m.push('مفيش كابشن تيك توك');
+      }
+      const tags = row.hashtags;
+      const tagN = Array.isArray(tags) ? tags.length : (typeof tags === 'string' ? tags.split(/\s+/).filter(Boolean).length : 0);
+      if (!tagN) m.push('مفيش هاشتاجات');
+    }
+    if (row.is_complete === false) m.push('الـview بيقول ناقص');
+    return m;
+  } catch(e){ return ['مش قادر أتحقق']; }
+}
+function isCompleteRow(row, kind){ return itemMissing(row, kind).length === 0; }
+function completeCards(){ try { return (V5_CARDS || []).filter(function(r){ return isCompleteRow(r, 'card'); }); } catch(e){ return V5_CARDS || []; } }
+function incompleteCards(){ try { return (V5_CARDS || []).filter(function(r){ return !isCompleteRow(r, 'card'); }); } catch(e){ return []; } }
+
 async function v5Boot(){
   if (typeof V5UI === 'undefined') return;
   if (window.__V5){ try { window.__V5.refresh(); } catch(e){} return; }
@@ -679,7 +725,7 @@ async function v5Boot(){
   if (!DB.depts || !DB.depts.length) { try { await loadShell(); } catch(e){} }
   try {
     window.__V5 = V5UI.mount({
-      DB: () => DB, cards: () => V5_CARDS, me: () => ME(), isMine: convoIsMine, agency: DB.agency,
+      DB: () => DB, cards: () => completeCards(), me: () => ME(), isMine: convoIsMine, agency: DB.agency,
       /* read is per person now (message_reads), so the screens ask the same function the office does */
       isRead: function(m){ return isReadByMe(m); },
       unreadTotal: function(){ try { return visiblePeople().reduce(function(n,p){ return n + unreadOf(p.chat || []); }, 0); } catch(e){ return 0; } },
@@ -5124,97 +5170,9 @@ function setNav(name){
 }
 
 /* ---------- person sheet ---------- */
-/* ===== A PERSON HE MAY NOT TALK TO IS STILL A PERSON IN THE ROOM =====
-   He walks past them, sees them, and when he taps one the app says why nothing opened instead of doing nothing. */
-function personBlockedNote(p){
-  try {
-    if (!p || mayChatWith(p)) return false;
-    toast('مش مسموح لك تكلم ' + String(p.name || ''));
-    return true;
-  } catch(e){ return false; }
-}
-/* the bar that says whose eyes these are, and the way back */
-function previewBar(){
-  const r = previewRow();
-  if (!r) return '';
-  const p = P(r.personId);
-  const name = (p && p.name) || r.name || r.username || '';
-  return '<div id="pv-bar" style="position:fixed;top:0;left:0;right:0;z-index:9998;display:flex;align-items:center;' +
-    'justify-content:space-between;gap:8px;padding:9px 12px;background:linear-gradient(90deg,#7a4a12,#c8952f);' +
-    'color:#1a1204;font-size:12.5px;font-weight:800;direction:rtl">' +
-    '<span>بتشوف المكتب بعين ' + esc(String(name)) + '</span>' +
-    '<button data-act="pv-back" style="background:rgba(0,0,0,.22);color:#fff;border:0;border-radius:9px;' +
-    'padding:7px 11px;font:inherit;font-size:12px;font-weight:800">ارجع لحسابك</button></div>';
-}
-function previewStart(pid){
-  if (!isOwnerAccount()){ try { toast('ده للمالك بس'); } catch(e){} return; }
-  PREVIEW.pid = String(pid || '');
-  previewPaint();
-  try { closeDrawer(); setNav('office'); } catch(e){}
-  try { toast('بتشوف بعين ' + ((P(pid) || {}).name || 'الموظف')); } catch(e){}
-}
-/* the bar's button, caught on the document: the bar is redrawn on every paint, so a listener on the element is a
-   listener that disappears with it. This is a click handler, not a touch handler — it never cancels a gesture. */
-document.addEventListener('click', function(e){
-  try {
-    if (e.target && e.target.closest && e.target.closest('[data-act="pv-back"]')){ e.preventDefault(); previewStop(); }
-  } catch(err){}
-}, true);
-
-function previewStop(){
-  PREVIEW.pid = '';
-  /* the whole screen is rebuilt, not just the drawer: the tabs, the chat list and the bar all read the caps, and
-     leaving any of them behind would leave him in somebody else's office. A reload is the last resort, only if
-     something is still on screen after the redraw. */
-  try { previewPaint(); } catch(e){}
-  try { renderDrawer(); } catch(e){}
-  try { if (window.__V5) window.__V5.refresh(); } catch(e){}
-  try { leadsRender(); } catch(e){}
-  try { if (typeof paintScene === 'function') paintScene(); } catch(e){}
-  try { toast('رجعت لحسابك'); } catch(e){}
-  setTimeout(function(){
-    try { if (document.getElementById('pv-bar')) location.reload(); } catch(e){}
-  }, 250);
-}
-function previewPaint(){
-  /* the bar is outside the drawer, so the drawer's click router never sees its button: the listener goes on the
-     bar itself, and it is attached every time the bar is drawn because the bar is replaced on each paint */
-  try {
-    const bar = document.getElementById('pv-bar');
-    if (bar && !bar.__pvWired){
-      bar.__pvWired = true;
-      bar.addEventListener('click', function(ev){
-        if (ev.target && ev.target.closest('[data-act="pv-back"]')){ ev.preventDefault(); ev.stopPropagation(); previewStop(); }
-      });
-    }
-  } catch(e){}
-  try {
-    const el = document.getElementById('pv-bar');
-    const html = previewBar();
-    if (!html){ if (el) el.remove(); }
-    else if (el){ el.outerHTML = html; }
-    else { document.body.insertAdjacentHTML('afterbegin', html); }
-    document.body.classList.toggle('pv-on', !!html);
-  } catch(e){}
-  try { renderDrawer(); } catch(e){}
-  try { if (window.__V5) window.__V5.refresh(); } catch(e){}
-}
-function previewPicker(){
-  const rows = staffSort((PROFILES || []).filter(function(p){ return p && p.personId; }));
-  let h = '<div class="sec"><b>شوف المكتب بعين</b><span>' + rows.length + '</span></div>' +
-    '<div class="dr-hint" style="margin:0 2px 10px">الشاشة هتتغير بصلاحيات الموظف ده. مفيش أي كتابة، والرجوع بضغطة.</div>';
-  h += rows.map(function(r){
-    const p = P(r.personId);
-    const nm = (p && p.name) || r.name || r.username || r.personId;
-    return '<button class="mrow" data-act="pv-go" data-pid="' + esc(String(r.personId)) + '">' +
-      '<span class="ic">◉</span><span class="tx"><b>' + esc(String(nm)) + '</b><i>' + esc(String(r.role || '')) + '</i></span></button>';
-  }).join('');
-  return h;
-}
 function selectPerson(id, fly){
   const p = P(id); if (!p) return;
-  /* the sheet opens for anyone; the conversation inside it is what the permission decides, and it says so */
-  if (personBlockedNote(p)){ /* still select them, so the room shows who he tapped */ }
+  /* no note, no refusal, nothing: a person he may not talk to simply has no conversation to open */
   if (selectedId && charObjects[selectedId]) charObjects[selectedId].ring.visible = false;
   selectedId = id; faceCamId = id; methodEdit = false; sheetNewTask = false;
   const c = charObjects[id];
@@ -5827,6 +5785,8 @@ const MENU = [
     { k:'chatlog',  l:'سجل المحادثات', s:'كل اللي اتقال مع أي موظف — ترجع له وتنزّله', go:'section', ic:'▤' , cap:'chatlog' },
     /* «شوف المكتب بعين…» — the owner checks a permission set without asking anyone to sign in */
     { k:'preview',  l:'شوف المكتب بعين…', s:'جرّب صلاحيات أي موظف من غير ما تدخل بحسابه', go:'section', ic:'◉', cap:'preview' },
+    /* «يا كاملة يا مش موجودة»: what is not finished is not in the working screens, and it is all here */
+    { k:'missing',  l:'ناقص', s:'اللي مش كامل — تصميم أو كابشن أو مسؤول أو ميعاد', go:'section', ic:'⚠', cap:'preview' },
     /* «محمد بس اللي يغيّر الصلاحيات» — so the row itself is owner-only, not merely gated by the team cap that
        a manager also holds. Anas can still add an employee; he cannot decide what that employee may see. */
     { k:'caps',     l:'صلاحيات الحسابات', s:'مين يشوف إيه: أكونت · دور · مفاتيح',   go:'page',    ic:'⚿', cap:'manage_permissions' },
@@ -6061,6 +6021,7 @@ function renderDrawer(){
   else if (drTab === 'intake') b.innerHTML = viewIntake();
   else if (drTab === 'perms') b.innerHTML = viewPerms();
   else if (drTab === 'preview'){ b.innerHTML = previewPicker(); }
+  else if (drTab === 'missing'){ b.innerHTML = viewMissing(); }
   else if (drTab === 'chatlog'){
     b.innerHTML = viewChatLog();
     try { chatLogWire(b); } catch(e){}
@@ -8982,7 +8943,12 @@ function ownerFirstName(){
   return 'المدير';
 }
 function scopedPeople(){ return isSuper() ? DB.people : DB.people.filter(p => p.id === myPersonId()); }
-function scopedTasks(){ return isSuper() ? DB.tasks : DB.tasks.filter(t => t.person === myPersonId()); }
+/* the working lists carry finished work only; the unfinished ones live in «ناقص», which is the owner's screen */
+function scopedTasks(){
+  const mine = isSuper() ? DB.tasks : DB.tasks.filter(t => t.person === myPersonId());
+  return mine.filter(function(t){ return isCompleteRow(t, 'task'); });
+}
+function scopedTasksAll(){ return isSuper() ? DB.tasks : DB.tasks.filter(t => t.person === myPersonId()); }
 function scopedDeliv(){ if (isSuper()) return delivList(); const me = myPersonId(); return delivList().filter(d => d.personId === me); }
 function scopedAccounts(){
   if (isSuper()) return DB.accounts;
@@ -9162,6 +9128,27 @@ function saveScreenState(){
     sessionStorage.setItem(ST_KEY, JSON.stringify(st));
   } catch(e){}
 }
+/* ===== A STALE PAGE IS THE BUG BEHIND «كل شغلنا مش واصل» =====
+   GitHub Pages serves the HTML with a short but real max-age, so a phone can keep opening yesterday's page, whose
+   script URLs carry yesterday's build id — and every fix looks like it never shipped. The page now asks the server
+   what the build is, without a cache, and reloads itself once with a cache-busting query when the answer differs.
+   One reload per session, guarded, so a broken deploy cannot loop the app. */
+async function buildSelfCheck(){
+  try {
+    const key = 'mj_build_reload';
+    if (sessionStorage.getItem(key)) return;
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r || !r.ok) return;
+    const j = await r.json();
+    const live = String((j && (j.build || j.version || j.id)) || '');
+    if (!live || live === String(BUILD)) return;
+    sessionStorage.setItem(key, '1');
+    const u = new URL(location.href);
+    u.searchParams.set('b', String(Date.now()));
+    location.replace(u.toString());
+  } catch(e){}
+}
+
 function restoreScreenState(){
   try {
     if (Q.get('open')) return;                                     /* a notification deep link picks the screen */
@@ -9215,6 +9202,7 @@ try {
 
 function afterLogin(){
   try { liveStart(); } catch(e){}
+  try { buildSelfCheck(); } catch(e){}
   /* the bar comes back with the page: the preview is remembered for the tab, and a reload must not look like the
      owner's own screens with somebody else's permissions quietly gone */
   try { previewPaint(); } catch(e){}
@@ -15237,7 +15225,9 @@ function restoreVideos(th, vids){
 function openConvo(personId){
   /* the door is locked here too, not only in the list: a call from the sheet, a card or the office all pass through
      this one function, and a refused conversation must say so rather than open an empty thread */
-  try { const who = P(personId); if (who && !mayChatWith(who)){ toast('مش مسموح لك تكلم ' + String(who.name || '')); return; } } catch(e){}
+  /* silently: the list never offers them, so this can only be a stale call — and a toast about a row he cannot see
+     is noise about something that is not on his screen */
+  try { const who = P(personId); if (who && !mayChatWith(who)) return; } catch(e){}
   cvPerson = personId || null;
   try { const cv = $('#convo'); if (cv){ cv.setAttribute('data-act', 'convo'); cv.setAttribute('data-pid', String(personId || '')); } } catch(e){}
   cvProj = ''; cvNewProj = false;
@@ -18664,6 +18654,36 @@ function sheetPerms(p){
    Everything said with anyone, in one place, searchable by eye and downloadable. It reads the same `chat` array
    the conversations screen reads, so it cannot show a message the conversation does not have, and it is drawn
    only for the owner account: no cap turns it on for anybody else, not even the partner. */
+/* ===== ناقص — كل اللي مش كامل، في مكان واحد، للمالك =====
+   Nothing here is a promise that the work exists; each row says what it is waiting for, in the words of the thing
+   that is missing, and it is not drawn in any working screen until it is whole. */
+function viewMissing(){
+  if (!capOn('preview')) return '<div class="empty"><b>مش متاح</b>الشاشة دي لمحمد بس.</div>';
+  const cards = incompleteCards();
+  const tasks = (typeof scopedTasksAll === 'function' ? scopedTasksAll() : []).filter(function(t){ return !isCompleteRow(t, 'task'); });
+  const nameOfAcc = function(id){ try { return (P(id) || {}).name || ''; } catch(e){ return ''; } };
+  let h = '<div class="sec"><b>ناقص</b><span>' + (cards.length + tasks.length) + ' بند</span></div>';
+  if (!cards.length && !tasks.length) return h + '<div class="empty"><b>مفيش حاجة ناقصة</b>كل اللي في الشغل كامل: تصميم وكابشن ومسؤول وميعاد.</div>';
+  if (cards.length){
+    h += '<div class="mg"><b>تصميمات ناقصة</b><i></i></div>';
+    h += cards.map(function(r){
+      const why = itemMissing(r, 'card').join(' · ');
+      return '<div class="card" style="margin:0 0 8px"><div class="hd"><b>' + esc(String(r.title || r.item_id || '')) + '</b>' +
+        '<i>' + esc(nameOfAcc(r.client_id) || 'بدون عميل') + '</i></div>' +
+        '<div style="font-size:12px;color:#ffd9d3;margin-top:6px">ناقص: ' + esc(why) + '</div></div>';
+    }).join('');
+  }
+  if (tasks.length){
+    h += '<div class="mg"><b>مهام ناقصة</b><i></i></div>';
+    h += tasks.map(function(t){
+      const why = itemMissing(t, 'task').join(' · ');
+      return '<div class="card" style="margin:0 0 8px"><div class="hd"><b>' + esc(String(t.title || '')) + '</b>' +
+        '<i>' + esc((P(t.person) || {}).name || 'بدون مسؤول') + '</i></div>' +
+        '<div style="font-size:12px;color:#ffd9d3;margin-top:6px">ناقص: ' + esc(why) + '</div></div>';
+    }).join('');
+  }
+  return h;
+}
 function viewChatLog(){
   if (!capOn('chatlog')) return '<div class="empty"><b>مش متاح</b>السجل ده لمحمد وأنس.</div>';
   /* ===== EVEN THE PARTNER DOES NOT READ THE OWNER'S CONVERSATIONS =====
