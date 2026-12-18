@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1100-v6cast270';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1200-v6cast272';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -5747,7 +5747,11 @@ const MENU = [
        who is on the team, what is waiting for a decision, and who can see what. */
     { k:'team',     l:'الموظفين',   s:'الفريق ومكاتبهم · ضيف موظف جديد',           go:'section', ic:'☰', n:'team' },
     { k:'perms',    l:'الصلاحيات',  s:'مين يوافق على إيه',                          go:'section', ic:'⚑', n:'perms' },
-    { k:'caps',     l:'صلاحيات الحسابات', s:'مين يشوف إيه: أكونت · دور · مفاتيح',   go:'page',    ic:'⚿', cap:'team' },
+    /* «سجل المحادثات» — his own screen, and it is not drawn for anyone else, not even for the partner */
+    { k:'chatlog',  l:'سجل المحادثات', s:'كل اللي اتقال مع أي موظف — ترجع له وتنزّله', go:'section', ic:'▤' , cap:'chatlog' },
+    /* «محمد بس اللي يغيّر الصلاحيات» — so the row itself is owner-only, not merely gated by the team cap that
+       a manager also holds. Anas can still add an employee; he cannot decide what that employee may see. */
+    { k:'caps',     l:'صلاحيات الحسابات', s:'مين يشوف إيه: أكونت · دور · مفاتيح',   go:'page',    ic:'⚿', cap:'manage_permissions' },
     { k:'staffrep', l:'الحضور والتقارير', s:'بصمة الفريق · ساعات الشغل · شغل الأجنتس', go:'page', ic:'⏱', cap:'attendance' },
     { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧' },
     { k:'more',     l:'الإعدادات',  s:'بيانات الشركة والحساب والنسخة الاحتياطية',  go:'section', ic:'⚙' }
@@ -5961,6 +5965,10 @@ function renderDrawer(){
   else if (drTab === 'account') b.innerHTML = viewAccount();
   else if (drTab === 'intake') b.innerHTML = viewIntake();
   else if (drTab === 'perms') b.innerHTML = viewPerms();
+  else if (drTab === 'chatlog'){
+    b.innerHTML = viewChatLog();
+    try { chatLogWire(b); } catch(e){}
+  }
   else if (drTab === 'money'){
     b.innerHTML = (window.MJ_MONEY ? window.MJ_MONEY.render() : '<div class="empty">بجيب الحسابات…</div>');
     /* THE SCREEN REPAINTS INTO A GLOBAL THE APP HAS TO SET. mj-money.js draws through `window.__mjMoneyRoot`
@@ -6994,10 +7002,14 @@ function viewTeam(){
       return h;
     }
   }
-  const people = DB.people.slice().sort((a, b) => {
+  const people = staffSort(DB.people.filter(p => !mine || p.id === mine)).sort(function(a, b){
+    /* the named ladder comes first as a block; everyone else keeps the department grouping under it */
+    const na = staffRank(a.id) < 999, nb = staffRank(b.id) < 999;
+    if (na !== nb) return na ? -1 : 1;
+    if (na && nb) return staffRank(a.id) - staffRank(b.id);
     const da = deptName(a._dept), db2 = deptName(b._dept);
     return da.localeCompare(db2) || String(a.name).localeCompare(String(b.name));
-  }).filter(p => !mine || p.id === mine);
+  });
   let h = '';
   h += '<div class="sec"><b>' + people.length + ' موظف</b><span>' + (mine ? 'حسابك' : 'كل الفريق') + '</span></div>';
   /* HE WILL LOOK FOR «أضيف واحد» HERE, not in الإعدادات ← المستخدمين, which hosting needed minutes to find.
@@ -12181,6 +12193,20 @@ function roleDefaults(role){
    and a key that is present as false IS false. «not set» and «set to false» are different answers, and the
    difference is the thing that keeps a lockout from happening.
    UNKNOWN ROLE = SALES, except the owner's own person id, which is always super as the last safety net. */
+/* ===== THE ORDER OF AUTHORITY =====
+   He sent the ladder himself: محمد عثمان ← أنس دعية ← اسلام نيازي ← وليد المغربي ← كريم نيازي ← منة الله ←
+   محمد سيستم. It is not alphabetical and not by department, and it is the same order in the staff list, in the
+   «المسؤول» picker and on the permissions screen — one list, so the three can never disagree. Anyone not on it
+   keeps the old grouping and follows the named people. */
+const STAFF_ORDER = ['p-mj-owner','p-mj-anas','p-mj-esl','p-mj-wld','p-mj-krn','p-mj-mnl','p-mj-sys'];
+function staffRank(id){ const i = STAFF_ORDER.indexOf(String(id || '')); return i < 0 ? 999 : i; }
+function staffSort(list){
+  return (list || []).slice().sort(function(a, b){
+    const ra = staffRank(a && (a.id || a.personId)), rb = staffRank(b && (b.id || b.personId));
+    if (ra !== rb) return ra - rb;
+    return String((a && a.name) || '').localeCompare(String((b && b.name) || ''));
+  });
+}
 function capsOf(){
   const c = (CURRENT && CURRENT.caps) || null;
   const role = String((CURRENT && CURRENT.role) || '');
@@ -12190,6 +12216,15 @@ function capsOf(){
   /* the owner keeps the permissions screen and the office even if a row says otherwise: a switch that can lock
      him out of the only screen that turns switches back on is not a feature */
   if (pid === CAP_OWNER_PID){ out.team = true; out.office = true; out.leads_view = true; out.leads_all = true; }
+  /* ===== THREE KEYS THAT ARE NOT AREAS =====
+     «أنس شريكي. أنس كل حاجة» — the partner is the owner except for two things: he does not change permissions and
+     he does not change anybody's password. So the partner's caps are the owner's minus those two, and the chat log
+     is his as well. These are read straight off the row (not from CAP_KEYS) because they are not area switches,
+     and the owner holds all three no matter what the row says. */
+  const extra = (c && typeof c === 'object') ? c : {};
+  out.manage_permissions = (pid === CAP_OWNER_PID) ? true : (extra.manage_permissions === true);
+  out.manage_passwords   = (pid === CAP_OWNER_PID) ? true : (extra.manage_passwords === true);
+  out.chatlog            = (pid === CAP_OWNER_PID) ? true : (extra.chatlog === true);
   return out;
 }
 function capOn(k){ try { return !!capsOf()[k]; } catch(e){ return false; } }
@@ -14218,7 +14253,7 @@ function leadSheetPaint(l, body){
   } else {
     h += '<div class="ls-sel"><select id="ls-holder">' +
       '<option value="">مش مسند</option>' +
-      holders.map(function(p){ return '<option value="' + esc(assignKeyOf(p)) + '"' + (holderKey === assignKeyOf(p) ? ' selected' : '') + '>' + esc(p.name || '') + '</option>'; }).join('') +
+      staffSort(holders).map(function(p){ return '<option value="' + esc(assignKeyOf(p)) + '"' + (holderKey === assignKeyOf(p) ? ' selected' : '') + '>' + esc(p.name || '') + '</option>'; }).join('') +
       '</select></div>';
   }
   h += '</div>';
@@ -18420,6 +18455,66 @@ function sheetPerms(p){
 }
 
 /* ---------- the approvals inbox + the log (drawer tab) ---------- */
+/* ===== سجل المحادثات — للمالك وحده =====
+   Everything said with anyone, in one place, searchable by eye and downloadable. It reads the same `chat` array
+   the conversations screen reads, so it cannot show a message the conversation does not have, and it is drawn
+   only for the owner account: no cap turns it on for anybody else, not even the partner. */
+function viewChatLog(){
+  if (!capOn('chatlog')) return '<div class="empty"><b>مش متاح</b>السجل ده لمحمد وأنس.</div>';
+  const people = staffSort((DB.people || []).filter(function(p){ return p && (p.chat || []).length; }));
+  const total = people.reduce(function(n, p){ return n + (p.chat || []).length; }, 0);
+  let h = '<div class="sec"><b>سجل المحادثات</b><span>' + people.length + ' محادثة · ' + total + ' رسالة</span></div>';
+  if (!people.length) return h + '<div class="empty"><b>مفيش محادثات لسه</b>أول ما يحصل كلام مع حد، هيتسجل هنا.</div>';
+  h += '<div class="dr-search"><input id="chatlog-q" placeholder="دوّر في الكلام…" oninput="window.__chatlogFilter&&window.__chatlogFilter(this.value)"></div>';
+  h += people.map(function(p){
+    const list = (p.chat || []).slice(-40).reverse();
+    const txt = list.map(function(m){ return ((m.who === 'me' || m.who === 'them') ? (m.who === 'me' ? 'أنا' : (p.name || '')) : String(m.who || '')) + ': ' + String(m.text || ''); }).join('\n');
+    return '<div class="card clog" data-name="' + esc(String(p.name || '')) + '">' +
+      '<div class="hd"><b>' + esc(p.name || '') + '</b><i>' + (p.chat || []).length + ' رسالة</i></div>' +
+      '<div class="clog-body">' + list.map(function(m){
+        const who = (m.who === 'me') ? 'أنا' : (p.name || '');
+        const t = m.ts ? new Date(m.ts) : null;
+        const when = t && !isNaN(t) ? (String(t.getDate()) + '/' + String(t.getMonth() + 1) + ' ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0')) : '';
+        return '<div class="clog-m"><b>' + esc(who) + '</b><span>' + esc(String(m.text || '')) + '</span><i>' + esc(when) + '</i></div>';
+      }).join('') + '</div>' +
+      '<button class="btn2" data-clog-dl="' + esc(p.id) + '">نزّل المحادثة</button></div>';
+  }).join('');
+  return h;
+}
+/* the download and the filter are wired once, at the drawer, because innerHTML replaces the buttons */
+function chatLogWire(root){
+  if (!root || root.__clogWired) return;
+  root.__clogWired = true;
+  root.addEventListener('click', function(e){
+    const dl = e.target.closest('[data-clog-dl]');
+    if (!dl) return;
+    const p = P(dl.getAttribute('data-clog-dl'));
+    if (!p) return;
+    const lines = (p.chat || []).map(function(m){
+      const t = m.ts ? new Date(m.ts) : null;
+      const when = t && !isNaN(t) ? t.toISOString() : '';
+      return when + '\t' + ((m.who === 'me') ? 'أنا' : (p.name || '')) + '\t' + String(m.text || '');
+    }).join('\n');
+    try {
+      const blob = new Blob(['\ufeff' + lines], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'محادثة-' + String(p.name || p.id) + '.txt';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ try { URL.revokeObjectURL(a.href); } catch(err){} }, 4000);
+    } catch(err){ try { toast('مش قادر أنزّل'); } catch(e2){} }
+  });
+}
+window.__chatlogFilter = function(q){
+  q = String(q || '').trim();
+  try {
+    [].slice.call(document.querySelectorAll('#dr-body .clog')).forEach(function(el){
+      const hit = !q || (el.getAttribute('data-name') || '').indexOf(q) >= 0 || el.textContent.indexOf(q) >= 0;
+      el.style.display = hit ? '' : 'none';
+    });
+  } catch(e){}
+};
+
 function viewPerms(){
   const ap = (DB.perm && DB.perm.approvals) || [];
   const canDecide = isSuper();
@@ -18746,6 +18841,8 @@ async function capsRpc(name, args){
   } catch(e){ return { ok:false, err:e }; }
 }
 function openCapsScreen(){
+  /* the row is hidden for everyone else, and the function refuses too: hiding a door is not locking it */
+  if (!capOn('manage_permissions')){ try { toast('تغيير الصلاحيات لمحمد بس'); } catch(e){} return; }
   if (!capOn('team')) return;
   CAPS_UI.pid = ''; CAPS_UI.adding = false;
   let el = document.getElementById('caps');

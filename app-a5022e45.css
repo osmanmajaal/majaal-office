@@ -1097,3 +1097,19 @@ body.sheet-open #sheet-back{display:block}
 /* the pages block inside a lead: same buttons as the card */
 .ls-pages{display:flex;flex-wrap:wrap;gap:6px}
 .ls-pages .ld2-b{flex:0 1 auto}
+
+/* ===== سجل المحادثات ===== */
+.dr-search{margin:0 0 10px}
+.dr-search input{width:100%;box-sizing:border-box;background:#0f1b2a;border:1px solid rgba(255,255,255,.1);
+  border-radius:12px;padding:11px 13px;color:#eaf1fa;font-size:13px;font-family:inherit}
+.clog{margin:0 0 10px}
+.clog .hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.clog .hd b{font-size:14px}
+.clog .hd i{font-style:normal;font-size:11px;color:#8fa3bd}
+.clog-body{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.clog-m{display:flex;flex-direction:column;gap:2px;background:rgba(255,255,255,.03);border-radius:10px;padding:7px 10px}
+.clog-m b{font-size:11px;color:var(--gold)}
+.clog-m span{font-size:12.5px;color:#dfe8f4;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+.clog-m i{font-style:normal;font-size:10px;color:#7d90aa}
+.clog .btn2{width:100%;min-height:40px;border-radius:12px;border:1px solid rgba(230,182,76,.45);
+  background:rgba(230,182,76,.1);color:var(--gold);font-weight:700;font-size:12.5px;font-family:inherit}
