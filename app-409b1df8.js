@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1830-v6cast284';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1900-v6cast285';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -16489,7 +16489,7 @@ async function shareChatFile(id){
   'use strict';
   const TYPE_L = { post:'بوست', story:'ستوري', reel:'ريل', report:'تقرير' };
   const DEC_L = { approved:'اتعتمد', changes:'مطلوب تعديل', rejected:'مرفوض' };
-  const S = { client: '', rows: null, err: '', loading: false, type: '', state: '', confirm: '', panel: {}, busy: {}, last: {}, only: null, notes: {}, moreTypes: false, pub: {}, pubOpen: '', pubUrl: {} };
+  const S = { client: '', rows: null, err: '', loading: false, type: '', state: '', confirm: '', panel: {}, busy: {}, last: {}, only: null, notes: {}, moreTypes: false, pub: {}, pubOpen: '', pubUrl: {}, missing: false };
   let seenSet = {}; try { seenSet = JSON.parse(localStorage.getItem('mj_seen_posts') || '{}') || {}; } catch(e){ seenSet = {}; }
   const root = () => document.getElementById('posts');
   const $p = sel => root().querySelector(sel);
@@ -16567,13 +16567,21 @@ async function shareChatFile(id){
     return Object.keys(map).map(function(k){ return map[k]; }).sort(function(a, b){ return b.n - a.n; });
   }
   function groups(){
-    const all = (S.rows || []).filter(function(r){ return !S.client || String(r.client_id || '') === S.client; });
-    const byState = all.filter(r => !S.state || (S.state === 'complete' ? r.is_complete : S.state === 'late' ? isLate(r) : !r.is_complete));
+    /* ===== NOTHING HALF-FINISHED IN THE WORKING LIST =====
+       «أنا مش عايز أشوف حاجة غير كاملة… كل حاجة ناقصة خليها في مكان برّه وشّه.» A card with no design or no
+       caption is not work he can act on, so it leaves the list, the chips and the counters — and it is not gone:
+       the owner has a «ناقص» switch that shows exactly those rows with the reason on each one. */
+    const base = (S.rows || []).filter(function(r){ return !S.client || String(r.client_id || '') === S.client; });
+    const isMiss = function(r){ try { return !r.is_complete || missingLine(r).length > 0; } catch(e){ return !r.is_complete; } };
+    const all = S.missing ? base.filter(isMiss) : base.filter(function(r){ return !isMiss(r); });
     const byType = byState.filter(r => (!S.type || r.item_type === S.type) && (!S.only || S.only.indexOf(r.item_id) >= 0));
     const typeCount = {}; byState.forEach(r => { typeCount[r.item_type] = (typeCount[r.item_type] || 0) + 1; });
     const stateBase = all.filter(r => !S.type || r.item_type === S.type);
     return { all: all, shown: byType, typeCount: typeCount, typeTotal: byState.length,
-             complete: stateBase.filter(r => r.is_complete).length, missing: stateBase.filter(r => !r.is_complete).length, late: stateBase.filter(isLate).length };
+             complete: stateBase.filter(r => r.is_complete).length,
+             /* the count of what was hidden, so the switch can say how many it is holding */
+             missing: base.filter(isMiss).length,
+             late: stateBase.filter(isLate).length };
   }
 
   /* approval deadline: publish date minus 48 hours. The view carries a date and no time of day, so the
@@ -16917,9 +16925,13 @@ async function shareChatFile(id){
     $p('#pc-count').textContent = g.shown.length + ' كارت من ' + g.all.length + ' · ' + clientName(S.client);
     /* one filter row above the content: the states, plus the type filter on demand.
        Three stacked rows of chips pushed the first post off the screen. */
+    const missN = (function(){ try { return groups().missing; } catch(e){ return 0; } })();
     $p('#pc-chips').innerHTML = '<button class="pc-chip" data-act="pc-client" data-v="">‹ كل العملاء</button>' + stateChips +
       '<button class="pc-chip more' + (S.moreTypes ? ' on' : '') + '" data-act="pc-more">' +
       (S.moreTypes ? '✕ النوع' : 'النوع') + '</button>' +
+      /* the only door to the incomplete rows, and only he sees it */
+      (isOwnerAccount() ? '<button class="pc-chip miss' + (S.missing ? ' on' : '') + '" data-act="pc-missing">' +
+        (S.missing ? '✕ رجوع للشغل الكامل' : 'ناقص' + (missN ? ' ' + missN : '')) + '</button>' : '') +
       (S.moreTypes ? '<div class="pc-chips-sub">' + typeChips + '</div>' : '');
     /* guard: الكل must equal the cards drawn */
     const drawn = g.shown.length;
@@ -17197,7 +17209,8 @@ async function shareChatFile(id){
       /* his words stay his words: the marker is one trailing line the reader strips */
       return doDecision(id, p.mode, parts, note + refMarker(p.refPath || ''));
     }
-    if (act === 'pc-more'){ S.moreTypes = !S.moreTypes; render(); return; }
+    if (act === 'pc-missing'){ S.missing = !S.missing; S.state = ''; S.type = ''; render(); return; }
+  if (act === 'pc-more'){ S.moreTypes = !S.moreTypes; render(); return; }
     if (act === 'pc-capsave') return saveCaption(id);
   }
 

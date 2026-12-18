@@ -1129,3 +1129,7 @@ body.sheet-open #sheet-back{display:block}
 @keyframes ldwaPulse{0%{box-shadow:0 0 0 0 rgba(179,38,30,.55)}70%{box-shadow:0 0 0 6px rgba(179,38,30,0)}100%{box-shadow:0 0 0 0 rgba(179,38,30,0)}}
 .ld-fu.due{font-size:10.5px;font-weight:800;color:#ffd9d3;background:rgba(179,38,30,.22);
   border:1px solid rgba(179,38,30,.55);border-radius:999px;padding:3px 8px;margin-inline-start:6px}
+
+/* the owner's door to the unfinished work */
+.pc-chip.miss{border-color:rgba(179,38,30,.5);color:#ffd9d3}
+.pc-chip.miss.on{background:rgba(179,38,30,.22);border-color:rgba(179,38,30,.7);color:#ffd9d3;font-weight:800}
