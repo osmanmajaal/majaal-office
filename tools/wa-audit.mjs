@@ -109,7 +109,7 @@ for (const [input, want, wantIntl] of cases) {
 }
 /* the message is written in the browser, from the row, and always asks exactly one question */
 const msgLead = { id: 'lead-01009641433', phone: '01009641433', name: 'جيم النصر', business_type: 'جيم وكروس فيت (Gym)', city: 'مدينة نصر' };
-const msg = leadWaCompose(msgLead);
+const msg = leadWaCompose(msgLead, 'محمد', 'مجال أجنسي');   /* the composer takes the sender and the agency as arguments; the gate supplies its own */
 if (!msg || msg.indexOf('جيم النصر') < 0) { console.error('FAIL: the composed message does not carry the lead name'); bad++; }
 if ((msg.match(/[?\u061F]/g) || []).length !== 1) { console.error('FAIL: the composed message must ask exactly one question'); bad++; }
 if (/https?:\/\//.test(msg)) { console.error('FAIL: the composed message must carry no link'); bad++; }

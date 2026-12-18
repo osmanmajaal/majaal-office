@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1135-v6cast229';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1210-v6cast230';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -12373,7 +12373,16 @@ function leadWaGreet(){
   } catch(e){}
   return (h >= 4 && h < 12) ? 'صباح الخير' : 'مساء الخير';
 }
-function leadWaCompose(l){
+function leadWaCompose(l, sender, agency){
+  /* ===== WHO IS SPEAKING =====
+     The three bodies below used to say «أنا محمد من مجال أجنسي» in the text itself, so every account in the
+     office introduced itself as Mohamed. The name of the person sending and the name of the agency are now
+     ARGUMENTS, both required, with no fallback inside this function: a missing name is not a reason to sign
+     someone else's name, it is a reason not to write the message at all. The caller passes them (the signed-in
+     account, and DB.agency.name); this function stays pure so the WhatsApp gate can run it on its own. */
+  const from = String(sender || '').trim();
+  const ag = String(agency || '').trim();
+  if (!from || !ag) return '';
   /* ===== رسالة واحدة قصيرة، من غير أى حاجة من البحث =====
      كان بيدخل `note` جوه الرسالة، و`note` عند محمد بحث كامل: عنوان، لينك دليل، لينك Google Maps، تحليل،
      وكلمة `verified`. لو داس «انسخ» كان هيبعت البحث لعميل. الرسالة دلوقتي من تلات حاجات بس — الاسم،
@@ -12387,9 +12396,9 @@ function leadWaCompose(l){
   const who = name ? (name + '، ') : '';
   const what = kind + (city ? (' في ' + city) : '');
   const bodies = [
-    'أهلاً ' + who + 'معاكم محمد من مجال أجنسي، بنشتغل سوشيال ميديا لـ' + what + '.\n\nسؤال سريع: مين اللي بيمسك الصفحة والبوستات عندكم دلوقتي؟',
-    hi + ' ' + who + 'أنا محمد من مجال أجنسي، بنشتغل سوشيال ميديا لـ' + what + '.\n\nعندكم حد متابع الصفحة والردود ولا لسه بتعملوها بنفسكم؟',
-    hi + '، أنا محمد من مجال أجنسي. بشتغل مع ' + what + ' في السوشيال ميديا.\n\nتحب أبعتلك فكرة سريعة عن اللي ينفع يتعمل عندكم؟'
+    'أهلاً ' + who + 'معاكم ' + from + ' من ' + ag + '، بنشتغل سوشيال ميديا لـ' + what + '.\n\nسؤال سريع: مين اللي بيمسك الصفحة والبوستات عندكم دلوقتي؟',
+    hi + ' ' + who + 'أنا ' + from + ' من ' + ag + '، بنشتغل سوشيال ميديا لـ' + what + '.\n\nعندكم حد متابع الصفحة والردود ولا لسه بتعملوها بنفسكم؟',
+    hi + '، أنا ' + from + ' من ' + ag + '. بشتغل مع ' + what + ' في السوشيال ميديا.\n\nتحب أبعتلك فكرة سريعة عن اللي ينفع يتعمل عندكم؟'
   ];
   const id = String(l.id || l.phone || name || 'x');
   let n = 0;
@@ -12409,6 +12418,25 @@ function leadWaText(l){
    The country is not hard-coded into the shape test: a number that does not match one of the
    forms below returns ok:false and the button is disabled with the reason, because a chat
    opened on a wrong number is a message to a stranger that cannot be taken back. */
+/* WHO IS SENDING, AND ON WHOSE BEHALF. The signed-in profile's display name is the account's own name; the
+   employee row is the fallback when a profile has no display name; nothing else. An empty answer is a real
+   answer — the screens then say the name is missing instead of signing it with someone else's. */
+function leadWaSenderName(){
+  try {
+    const me = ME();
+    const own = me && me.name ? String(me.name).trim() : '';
+    if (own) return own;
+    const pid = (function(){ try { return myPersonId(); } catch(e){ return ''; } })();
+    const p = pid ? P(pid) : null;
+    return p && p.name ? String(p.name).trim() : '';
+  } catch(e){ return ''; }
+}
+function leadWaAgencyName(){
+  try { return String((DB.agency && DB.agency.name) || '').trim(); } catch(e){ return ''; }
+}
+function leadWaComposeFor(l){
+  return leadWaCompose(l, leadWaSenderName(), leadWaAgencyName());
+}
 function leadWaNumber(raw){
   /* THE RULE IS waStateFor AND NOWHERE ELSE. This name stays because the cards already call it. */
   return waStateFor(raw);
@@ -12416,8 +12444,10 @@ function leadWaNumber(raw){
 function leadWhatsAppHTML(l){
   const num = waStateFor(l && l.phone);
   const own = leadWaText(l);
-  const text = own || leadWaCompose(l);
+  const text = own || leadWaComposeFor(l);
   if (!num.ok) return '<div class="ld-wa off">واتساب مقفول: ' + esc(num.why) + '</div>';
+  /* no sender name, no message: the card says which half is missing rather than opening a chat signed by nobody */
+  if (!text) return '<div class="ld-wa off">الاسم ناقص — حسابك من غير اسم، والرسالة مش هتطلع باسم حد تاني</div>';
   /* A BUTTON FOLLOWS THE FLAG, NOT THE TEXT.
      The text existing is not the same as the text being his: the bridge can write a prepared
      message into a row he has never opened. wa_state says whether he approved it, and only
@@ -12692,7 +12722,7 @@ function leadCardHTML(l){
   /* THE BUTTON IS ON WHEN THE NUMBER IS A MOBILE. Nothing else is consulted, so a card can never go dead because
      a flag was never written. A refused number says why in the button itself: he is on a phone, and a tooltip he
      can never hover is not an answer. */
-  const wlink = wnum.ok ? waLinkFor(l.phone, leadWaText(l) || leadWaCompose(l)) : '';
+  const wlink = wnum.ok ? waLinkFor(l.phone, leadWaText(l) || leadWaComposeFor(l)) : '';
   const wa = wlink
     ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">واتساب</a>'
     : '<span class="ld2-b wa off" title="' + esc(wnum.why) + '">واتساب · ' + esc(wnum.why) + '</span>';
@@ -13453,7 +13483,7 @@ function leadSheetRender(){
   if (acts){
     const tel = String(l.phone || '').replace(/[^0-9+]/g, '');
     const wnum = waStateFor(l.phone);
-    const wlink = wnum.ok ? waLinkFor(l.phone, leadWaText(l) || leadWaCompose(l)) : '';
+    const wlink = wnum.ok ? waLinkFor(l.phone, leadWaText(l) || leadWaComposeFor(l)) : '';
     acts.innerHTML =
       (tel ? '<a class="ld2-b" href="tel:' + esc(tel) + '">اتصال</a>' : '<span class="ld2-b off">اتصال</span>') +
       (wlink ? '<a class="ld2-b wa" href="' + esc(wlink) + '" target="_blank" rel="noopener">WhatsApp</a>'
@@ -13605,7 +13635,7 @@ function leadSheetPaint(l, body){
        ده مش موجود، فالطلب كله كان بيرجع 42703. والرسالة نفسها مطلوبة حتى لو مفيش صفحة ومفيش رسايل متبادلة،
        فبتتولّد من نفس الدالة اللي زرار الواتساب بيستخدمها: الاسم + التصنيف + المنطقة + `note`. */
     const prepared = leadWaText(l);
-    const gen = prepared || leadWaCompose(l);
+    const gen = prepared || leadWaComposeFor(l);
     const num = waStateFor(l && l.phone);
     const link = (gen && num.ok) ? waLinkFor(l.phone, gen) : '';
     let h = '<div class="ls-sec"><label>' + (prepared ? 'الرسالة المجهزة على الليد' : 'رسالة مظبوطة من بيانات الليد') + '</label>' +
@@ -14025,7 +14055,7 @@ function waqRender(){
     /* THE MESSAGE COMES WHEN THE CARD IS ON SCREEN, and until it does the card says so instead of saying
        «مفيش رسالة» — a missing field and a lead with no message look identical, and only one of them is true. */
     const msgPending = !l.__msgLoaded;
-    const num = waStateFor(l.phone), text = msgPending ? '' : (leadWaText(l) || leadWaCompose(l));
+    const num = waStateFor(l.phone), text = msgPending ? '' : (leadWaText(l) || leadWaComposeFor(l));
     const can = num.ok && !!text;
     const href = can ? waLinkFor(l.phone, text) : '';
     const note = can ? '' : '<div style="font-size:12px;opacity:.8;margin-top:8px">' +
