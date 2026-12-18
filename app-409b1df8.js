@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-1420-v6cast234';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-1445-v6cast235';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -11672,6 +11672,34 @@ async function loadLeadsFacets(){
     return true;
   } catch(e){ return false; }
 }
+/* ===== WHERE THE SECONDS GO =====
+   The RPC itself runs in 63 ms on the server and the screen still takes 5.4 s, so the time is in the trip, not in
+   the query. This records the browser's own timing for the leads calls — DNS, TCP, TLS, time to first byte, and
+   the download — so the answer is a number instead of a guess. It changes nothing on screen: it fills
+   window.__leadsRes and returns it. */
+function leadsPerfCapture(){
+  try {
+    const want = ['leads_page_g', 'leads_facets', 'leads_facets_new', 'lead_notifications', 'rpc/leads'];
+    const rows = performance.getEntriesByType('resource')
+      .filter(function(e){ return want.some(function(n){ return e.name.indexOf(n) >= 0; }); })
+      .map(function(e){
+        return {
+          call: e.name.split('/').pop(),
+          dns: Math.round(e.domainLookupEnd - e.domainLookupStart),
+          tcp: Math.round(e.connectEnd - e.connectStart),
+          tls: Math.round((e.secureConnectionStart ? e.connectEnd - e.secureConnectionStart : 0)),
+          ttfb: Math.round(e.responseStart - e.requestStart),
+          down: Math.round(e.responseEnd - e.responseStart),
+          total: Math.round(e.duration),
+          kb: e.transferSize ? Math.round(e.transferSize / 1024) : 0,
+          proto: e.nextHopProtocol || '',
+          start: Math.round(e.startTime)
+        };
+      });
+    window.__leadsRes = rows;
+    return rows;
+  } catch(e){ return []; }
+}
 function leadsPageArgs(offset){
   const a = { p_limit: LEAD_PAGE, p_offset: offset || 0 };
   const q = String(leadsState.q || '').trim(); if (q) a.p_q = q;
@@ -14129,6 +14157,7 @@ async function openLeads(){
   await fresh();
   try { await loadLeadNotifs(); } catch(e){}
   leadsRender();
+  try { leadsPerfCapture(); } catch(e){}
 }
 function closeLeads(){
   leadsState.sel = {};            /* a ticked card that survives the screen closing is a trap */
