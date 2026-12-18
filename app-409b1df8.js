@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2100-v6cast289';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2130-v6cast290';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -9042,6 +9042,28 @@ function emailFor(un){
   const s = String(un || '').trim().toLowerCase();
   return s.indexOf('@') >= 0 ? s : s + '@' + STAFF_DOMAIN;
 }
+/* ===== «نسيت كلمة السر؟» =====
+   The highest point of friction in the whole product: a person who forgets a password — or who has never signed in,
+   like إسلام — could not get in at all, and everything else waits behind the login. The link takes the username he
+   already knows, turns it into the address this app builds for every account, and asks Supabase to send the reset.
+   The answer is the same whether or not the address exists: telling a stranger which usernames are real is not a
+   feature. The new password is set from the same screen the invite uses, on the recovery link's own event. */
+async function lkForgot(){
+  const un = ($('#lk-user').value || '').trim();
+  if (!un){ lkErr('اكتب اسم المستخدم الأول، وبعدها دوس «نسيت كلمة السر»'); return; }
+  const btn = $('#lk-forgot');
+  if (btn){ btn.disabled = true; btn.textContent = 'بيبعت…'; }
+  let sent = false;
+  try {
+    const redirectTo = location.origin + location.pathname;
+    const r = await SB.auth.resetPasswordForEmail(emailFor(un), { redirectTo: redirectTo });
+    sent = !(r && r.error);
+  } catch(e){ sent = false; }
+  if (btn){ btn.disabled = false; btn.textContent = 'نسيت كلمة السر؟'; }
+  lkErr(sent
+    ? 'بعتنالك لينك على إيميل الشغل — افتحه واختار كلمة سر جديدة'
+    : 'مش قادر أبعت اللينك دلوقتي — كلّم محمد يظبطهولك');
+}
 async function lkTry(){
   const un = ($('#lk-user').value || '').trim();
   const pw = ($('#lk-pass').value || '');
@@ -9214,6 +9236,14 @@ function afterLogin(){
 }
 
 if ($('#lk-go')) $('#lk-go').addEventListener('click', lkTry);
+if ($('#lk-forgot')) $('#lk-forgot').addEventListener('click', lkForgot);
+/* the recovery link comes back with its own event, and the person is already signed in when it fires: the only
+   thing left is to let them choose a new password, on the same screen the invite uses */
+try {
+  SB.auth.onAuthStateChange(function(evt){
+    if (evt === 'PASSWORD_RECOVERY'){ try { inviteScreen(); } catch(e){} }
+  });
+} catch(e){}
 ['lk-user', 'lk-pass'].forEach(id => {
   const i = $('#' + id);
   if (i) i.addEventListener('keydown', e => { if (e.key === 'Enter') lkTry(); });
