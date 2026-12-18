@@ -240,9 +240,11 @@
           '<div class="mh-face sm' + (p.portrait ? ' has' : '') + '">' + face + '</div>' +
           '<div class="mh-who"><b>' + esc(p.name) + '</b>' +
             '<i>' + esc(roleFull(p.role) + (p.dept ? ' · ' + deptLabel(p.dept) : '')) + '</i>' +
-            '<p>' + (p.where === 'desk' ? 'قاعد على كرسيه في المكتب'
-                    : p.where === 'station' ? 'واقف في الاستقبال — أول ما كرسي يفضى بيقعد عليه'
-                    : 'محفوظ في الفريق، بس المكتب مش لاقي له مكان يقف فيه') + '</p>' +
+            /* one plain sentence, and it says where he is. The old third line read «مكان يفضل فيه محفوظ في
+               الفريق» — a sentence you have to solve, about the one thing the screen exists to answer. */
+            '<p>' + (p.where === 'desk' ? 'قاعد على مكتبه في المكتب.'
+                    : p.where === 'station' ? 'واقف في الاستقبال — أول ما مكتب يفضى هيقعد عليه.'
+                    : 'اتحفظ في الفريق، ومكانه في المكتب هيتحدد لوحده.') + '</p>' +
           '</div>' +
         '</div>' +
         '<p class="mh-hint">دلوقتي تقدر تفتحه من الفريق، تبعتله شغل من الشات، وتظبط صلاحياته من تاب الصلاحيات.</p>' +

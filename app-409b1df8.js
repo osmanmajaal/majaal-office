@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0855-v6cast222';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0915-v6cast223';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6487,6 +6487,7 @@ function personRoleLabel(p){
    A person with no desk_id still exists, and saying «فاضي» next to their role told him the app
    had lost three of his team. Every employee appears; a missing desk is stated as a missing
    desk, in his language, and nobody is invited to name a role that someone already holds. */
+let freeDesksOpen = false;   /* the vacancies list is closed until he asks for it */
 function viewTeam(){
   const mine = isSuper() ? null : myPersonId();
   /* nothing read yet: say we are working on it, never «مفيش موظفين» */
@@ -6581,9 +6582,15 @@ function viewTeam(){
     return unseated.splice(i, 1)[0];
   };
   const free = ORG.filter(slot => !occupant(slot));
+  /* FIFTEEN EMPTY DESKS ARE ONE ROW, NOT FIFTEEN. The list of vacancies came after the team and each vacancy was
+     a full card, so the thing he opens this screen for — his people — sat above fifteen identical cards that
+     pushed the rest of the drawer off the screen. The count is the information; the seats are what you get when
+     you ask for them. */
   if (free.length && !mine){
-    h += '<div class="sec" style="margin-top:12px"><b>' + free.length + ' مكتب من غير حد</b><span>تقدر تسمّي واحد فيهم</span></div>';
-    free.forEach(slot => {
+    h += '<div class="card" data-act="freedesks" style="border-style:dashed;opacity:.92">' +
+      '<div class="hd"><b style="color:#c9d8ea">' + free.length + ' مكتب فاضي</b><i>' + (freeDesksOpen ? 'اقفل' : 'اضغط تسكّن') + '</i></div>' +
+      '<p>' + (freeDesksOpen ? 'اختار مكتب تسمّي اللي هيقعد فيه.' : 'مكاتب من غير حد — اضغط تشوفهم وتسكّن واحد فيهم.') + '</p></div>';
+    if (freeDesksOpen) free.forEach(slot => {
       const r = roleOf({ role: slot.role });
       h += '<div class="card" data-act="fillslot" data-desk="' + slot.desk + '" style="border-style:dashed;opacity:.92">' +
         '<div class="hd"><b style="color:#c9d8ea">مكتب · ' + esc(r.label || '') + '</b><i>من غير حد</i></div>' +
@@ -9071,6 +9078,7 @@ $('#dr-body').addEventListener('click', e => {
   }
   if (act === 'pgrevoke'){ PERM.revokeStanding(b.dataset.id).then(function(ok){ if (ok){ renderDrawer(); toast('الموافقة الدائمة اتلغت'); } }); return; }
   if (act === 'fillslot'){ openSlot(b.dataset.desk); return; }
+  if (act === 'freedesks'){ freeDesksOpen = !freeDesksOpen; renderDrawer(); return; }
   if (act === 'inv-open'){ invOpen(b.dataset.id); return; }
   if (act === 'inv-back'){ INV.open = ''; INV.mode = ''; INV.msg = ''; renderDrawer(); return; }
   if (act === 'inv-new'){ INV.open = ''; INV.mode = 'new'; INV.draft = { client:'', usePackage:false, items:{} }; INV.msg = ''; renderDrawer(); return; }
