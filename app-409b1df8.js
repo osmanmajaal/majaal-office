@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-2115-v6cast245';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-2245-v6cast248';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -1213,6 +1213,29 @@ function normalize(){
   if (!Array.isArray(DB.tasks)) DB.tasks = [];
   if (!Array.isArray(DB.deliveries)) DB.deliveries = [];
   if (!DB.ui) DB.ui = { onboarded:false };
+  /* ===== TWO SEATS ARE PINNED, AND ONE MAN TAKES THE SEAT THE OTHER LEFT =====
+     Every human has desk_id = null, so the room was being filled by department order and nobody could say who
+     sits where. These are the moves he asked for, by person id: إسلام نيازي to the accounting desk (and the man
+     sitting there leaves it), أنس into the manager's office, and وليد into the seat أنس was in. The last one is
+     resolved from where أنس actually was a moment ago, because that seat is not a fixed id — it is whichever desk
+     the room gave him. */
+  const SEAT_PINS = { 'p-mj-esl': 'd-acc', 'p-mj-anas': 'd-wld' };
+  const SEAT_INHERIT = { 'p-mj-wld': 'p-mj-anas' };
+  const prevSeat = {};
+  DB.people.forEach(function(p){ if (p && p.id && p.deskId) prevSeat[p.id] = p.deskId; });
+  DB.people.forEach(function(p){
+    if (!p || !SEAT_PINS[p.id]) return;
+    const want = SEAT_PINS[p.id];
+    DB.people.forEach(function(q){ if (q && q !== p && q.deskId === want) q.deskId = null; });
+    p.deskId = want;
+  });
+  DB.people.forEach(function(p){
+    if (!p || !SEAT_INHERIT[p.id]) return;
+    const from = prevSeat[SEAT_INHERIT[p.id]];
+    if (!from || from === p.deskId) return;
+    DB.people.forEach(function(q){ if (q && q !== p && q.deskId === from) q.deskId = null; });
+    p.deskId = from;
+  });
   /* who already has a seat, before anybody without one is placed */
   const takenSeats = {};
   DB.people.forEach(p => { if (p && p.deskId) takenSeats[p.deskId] = true; });
@@ -5588,7 +5611,8 @@ function closeTopLayer(){
   const id = BACK.stack[BACK.stack.length - 1];
   if (!id) return false;
   BACK.stack.pop();
-  if (id === 'leads') closeLeads();
+  if (id === 'pricing') closePricing();
+  else if (id === 'leads') closeLeads();
   else if (id === 'sheet') closeSheet();
   else if (id === 'convo') closeConvo();
   else if (id === 'posts') closePosts();
@@ -5636,7 +5660,7 @@ function closeDrawer(){
    THE SIDE MENU — the pages he actually opens, in four groups.
    The team list is one door in it, never the thing that opens first.
    ============================================================ */
-const MENU_TITLE = { invoices:'الحسابات', caps:'صلاحيات الحسابات', team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
+const MENU_TITLE = { crm:'الـCRM', money:'الحسابات الشهرية', invoices:'الحسابات', caps:'صلاحيات الحسابات', team:'الموظفين', tasks:'المهام', deliv:'التسليمات', library:'مكتبة الأعمال', clients:'العملاء',
   reports:'التقارير', perms:'الصلاحيات', more:'الإعدادات', account:'كارت العميل', intake:'عميل جديد' };
 const MENU_BACK = { account:'clients', intake:'clients' };
 const MENU = [
@@ -5645,11 +5669,18 @@ const MENU = [
     { k:'clients',  l:'العملاء',   s:'كل عميل وكارت البراند بتاعه',                go:'section', ic:'▣', n:'clients' },
     { k:'tasks',    l:'المهام',    s:'الشغل المفتوح على الفريق',                   go:'section', ic:'✓', n:'tasks' },
     { k:'library',  l:'مكتبة الأعمال', s:'كل اللي اتعمل لكل براند — اتعتمد، اترفض، أو من غير رد', go:'section', ic:'▤', n:'library' },
-    { k:'posts',    l:'البوستات',  s:'البوستات اللي مستنية قرار',                  go:'page',    ic:'✎' }
+    { k:'posts',    l:'البوستات',  s:'البوستات اللي مستنية قرار',                  go:'page',    ic:'✎' },
+    /* the CRM screen is its own file (mj-crm.js) and this row is the whole of the drawer's part in it */
+    { k:'crm',      l:'CRM',       s:'سجل كل عميل: مكالمات، مواعيد، والخطوة الجاية', go:'section', ic:'◎' },
+    /* the pricing calculator is a page of its own; this row frames it, it does not rebuild it */
+    { k:'pricing',  l:'التسعير',   s:'احتياجات العميل → عرض سعر جاهز',               go:'page',    ic:'₤', cap:'money' }
   ]},
   { g:'التقارير', items:[
     { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥' },
-    { k:'invoices', l:'الحسابات', s:'الفواتير والمدفوعات', go:'section', ic:'▤', n:'invoices' }
+    { k:'invoices', l:'الحسابات', s:'الفواتير والمدفوعات', go:'section', ic:'▤', n:'invoices' },
+    /* the money screen is its own file (mj-money.js); the label differs from «الحسابات» above on purpose —
+       two rows with the same name in one group is a guess, not a menu */
+    { k:'money',    l:'الحسابات الشهرية', s:'الإدارة الشهرية والمصروف وصافي كل عميل', go:'section', ic:'▤' }
   ]},
   { g:'الإدارة', items:[
     { k:'team',     l:'الموظفين',   s:'الفريق والمكاتب',                           go:'section', ic:'☰', n:'team' },
@@ -5780,14 +5811,51 @@ function openSection(tab){
   openDrawer(tab);
 }
 function drawerUp(){
+  /* a CRM form is one level inside the screen: back closes the form, not the drawer */
+  try { if (drTab === 'money' && window.MJ_MONEY && window.MJ_MONEY.back && window.MJ_MONEY.back()) return true; } catch(e){}
+  try { if (drTab === 'crm' && window.MJ_CRM && window.MJ_CRM.back && window.MJ_CRM.back()) return true; } catch(e){}
   if (!drTab || drTab === 'menu') return false;
   drTab = MENU_BACK[drTab] || 'menu';
   renderDrawer();
   const b = $('#dr-body'); if (b) b.scrollTop = 0;
   return true;
 }
+/* ===== التسعير =====
+   A page of its own, framed at full height, with one way back. It is not rebuilt here: the calculator is the
+   file, and this is the door. The frame keeps same-origin and scripts so its print and PDF keep working, and it
+   is opened through the same history stack as every other layer, so the phone's back closes it and lands on the
+   office — never outside the app. */
+function openPricing(){
+  let w = document.getElementById('pricing-screen');
+  if (!w){
+    w = document.createElement('div');
+    w.id = 'pricing-screen';
+    w.style.cssText = 'position:fixed;inset:0;z-index:56;display:flex;flex-direction:column;background:#08131f';
+    w.innerHTML =
+      '<div style="display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 10px;' +
+        'border-bottom:1px solid rgba(255,255,255,.1);background:#0b1420">' +
+        '<button id="pricing-back" aria-label="رجوع" style="width:38px;height:38px;border-radius:12px;border:1px solid rgba(255,255,255,.16);' +
+          'background:rgba(255,255,255,.06);color:#fff;font-size:17px">›</button>' +
+        '<b style="color:#e8eef7;font-size:15px">التسعير</b>' +
+      '</div>' +
+      '<iframe id="pricing-frame" title="التسعير" src="about:blank" style="flex:1;width:100%;border:0;background:#08131f" ' +
+        'sandbox="allow-scripts allow-same-origin allow-modals allow-downloads"></iframe>';
+    document.body.appendChild(w);
+    const back = w.querySelector('#pricing-back');
+    if (back) back.onclick = function(){ closePricing(); };
+  }
+  const fr = w.querySelector('#pricing-frame');
+  if (fr && fr.getAttribute('src') === 'about:blank') fr.setAttribute('src', 'majaal-prices.html?v=' + BUILD);
+  w.style.display = 'flex';
+  backPush('pricing');
+}
+function closePricing(){
+  const w = document.getElementById('pricing-screen');
+  if (w){ w.style.display = 'none'; backDrop('pricing'); BACK.stale++; }
+}
 function menuGo(k){
   const it = menuItem(k); if (!it) return;
+  if (k === 'pricing'){ closeDrawer(); setNav(null); openPricing(); return; }
   if (k === 'staffrep'){ closeDrawer(); setNav(null); if (window.__rep) window.__rep.open(); else toast('شاشة التقارير لسه بتحمّل'); return; }
   menuMark(k);
   if (it.go === 'section'){ openSection(k); return; }
@@ -5826,6 +5894,15 @@ function renderDrawer(){
   else if (drTab === 'account') b.innerHTML = viewAccount();
   else if (drTab === 'intake') b.innerHTML = viewIntake();
   else if (drTab === 'perms') b.innerHTML = viewPerms();
+  else if (drTab === 'money'){
+    b.innerHTML = (window.MJ_MONEY ? window.MJ_MONEY.render() : '<div class="empty">بجيب الحسابات…</div>');
+    try { if (window.MJ_MONEY){ window.MJ_MONEY.mount(b); window.MJ_MONEY.ensure(); } } catch(e){}
+  }
+  else if (drTab === 'crm'){
+    /* the screen owns its own DOM: hand it the body and let it paint, then load its data */
+    b.innerHTML = (window.MJ_CRM ? window.MJ_CRM.render() : '<div class="empty">بجيب الـCRM…</div>');
+    try { if (window.MJ_CRM){ window.MJ_CRM.mount(b); window.MJ_CRM.ensure(); } } catch(e){}
+  }
   else b.innerHTML = viewMore();
 }
 /* the month's plan, per client, against what actually landed — numbers only from the rows we hold */
