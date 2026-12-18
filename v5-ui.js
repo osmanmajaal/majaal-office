@@ -21,6 +21,7 @@
     post:   { t: 'عنصر', sub: '' },
     reports:{ t: 'التقارير', sub: 'إيه اللي بيشتغل وإيه اللي محتاج بيانات' },
     chats:{ t: 'المحادثات', sub: 'كل حد في سطر، والمحادثة واحدة' },
+    library:{ t: 'المكتبة', sub: 'كل اللي اتعمل لكل براند — اتعمد، اترفض، أو مستني كلمة' },
     managers:{ t: 'المديرين', sub: '' }
   };
 
@@ -115,6 +116,67 @@
       '<span class="s">' + esc(s) + '</span>' +
       (pillText ? '<span class="v5-pill ' + (cls || 'grey') + '">' + esc(pillText) + '</span>' : '') +
       '</span><span class="arw" aria-hidden="true"></span></button>';
+  }
+
+  /* ---------- screen: the library ----------
+     THE SAME SHAPE AS THE CHAT AND THE LEADS SCREENS: a header of numbers, one row per piece, a state pill on
+     the row, and the detail opens from the row. The data is the office's own library (lbAll: every brand, every
+     delivered piece, every plan item), handed in by the app through window.__lbAll so the screen reads the
+     same source the drawer did — not a second copy of the rules. */
+  const LB_LABEL = { changes:'مطلوب تعديل', waiting:'مستني رأيك', rejected:'مرفوض', approved:'اتعتمد', wip:'لسه بيتعمل' };
+  const LB_CLASS = { changes:'gold', waiting:'purple', rejected:'red', approved:'green', wip:'blue' };
+  const LB_ORDER = ['waiting','changes','rejected','approved','wip'];
+  function scrLibrary(c, h) {
+    let data = null;
+    try { data = (typeof root.__lbAll === 'function') ? root.__lbAll() : null; } catch (e) { data = null; }
+    if (!data){
+      return '<div class="v5-big-empty"><div class="ic">▤</div><div class="t">المكتبة مش جاهزة</div>' +
+        '<div class="s">مفيش داتا وصلت. جرّب تاني بعد لحظة.</div></div>';
+    }
+    const all = [];
+    (data.per || []).forEach(function (x) {
+      (x.entries || []).forEach(function (en) { all.push(en); });
+    });
+    /* ONE NUMBER, ONE SOURCE. Every figure on this screen is counted from `all` — the same array the rows are
+       drawn from — so «في المكتبة» cannot disagree with the list under it, and the state chips are a partition
+       of that same array (every row has exactly one bucket, and a row with no state gets its own bucket). The
+       drawer version carried three different totals on one screen: 72 in the head, 42 on «الكل», and 61 if you
+       added the state chips. That cannot happen here by construction. */
+    const n = k => all.filter(function (e) { return (e.state || '') === k; }).length;
+    const brands = {};
+    all.forEach(function (e) { const nm = (e.a && e.a.name) || ''; if (nm) brands[nm] = 1; });
+    const brandN = Object.keys(brands).length;
+    const noState = all.filter(function (e) { return !e.state; }).length;
+    let out = '<div class="v5-kpis">' +
+      kpi('في المكتبة', all.length, brandN + ' براند') +
+      kpi('اتعمد', n('approved'), 'قراره اتاخد') +
+      kpi('مستني كلمتك', n('waiting'), 'محتاج رأيك') +
+      kpi('مطلوب تعديل', n('changes'), 'راجع للفريق') +
+      '</div>';
+    /* the chips are a partition of the same rows: their sum is «الكل», always */
+    const chips = [['', 'الكل', all.length]].concat(LB_ORDER.map(function (k) { return [k, LB_LABEL[k] || k, n(k)]; }));
+    if (noState) chips.push(['none', 'بدون حالة', noState]);
+    out += '<div class="v5-sec" style="gap:8px;flex-wrap:wrap">' + chips.filter(function (c) { return c[2] > 0 || c[0] === ''; })
+      .map(function (c) { return '<span class="v5-pill ' + (LB_CLASS[c[0]] || 'grey') + '">' + esc(c[1]) + ' ' + num(c[2]) + '</span>'; }).join('') + '</div>';
+    out += '<div class="v5-sec">كل اللي اتعمل<span class="ln"></span><span class="n">' + (all.length) + '</span></div>';
+    if (!all.length){
+      out += '<div class="v5-big-empty"><div class="ic">▤</div><div class="t">المكتبة فاضية</div>' +
+        '<div class="s">مفيش حاجة اتسلّمت لبراند لسه. أول ما يتسلّم شغل، بيدخل هنا.</div></div>';
+      return out;
+    }
+    const order = { waiting:0, changes:1, rejected:2, approved:3, wip:4 };
+    all.sort(function (a, b) {
+      const d = (order[a.state] == null ? 9 : order[a.state]) - (order[b.state] == null ? 9 : order[b.state]);
+      if (d) return d;
+      return String(b.date || '').localeCompare(String(a.date || ''));
+    });
+    out += '<div class="v5-rows">' + all.map(function (e) {
+      const brand = (e.a && e.a.name) || '';
+      const when = String(e.date || '').split('-').reverse().join('/');
+      const sub = [brand, e.label || '', when].filter(Boolean).join(' · ');
+      return row(e.title || e.label || 'بدون عنوان', sub, 'post:' + (e.id || ''), LB_CLASS[e.state] || 'grey', LB_LABEL[e.state] || '');
+    }).join('') + '</div>';
+    return out;
   }
 
   /* ---------- screen: deliveries ---------- */
@@ -1111,6 +1173,7 @@
       const [k, id] = r.split(':');
       if (k === 'today') return scrToday(c, h);
       if (k === 'deliv') return scrDeliv(c, h);
+      if (k === 'library') return scrLibrary(c, h);
       if (k === 'late') return scrLate(c, h);
       if (k === 'depts') return scrDepts(c, h);
       if (k === 'dept') return scrDept(c, id, h);

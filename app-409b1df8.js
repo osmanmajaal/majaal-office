@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261218-0425-v6cast211';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261218-0545-v6cast214';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6152,6 +6152,9 @@ function lbAll(){
      def   = العناصر اللي واقفة على «اتعمد افتراضي» لأن مفيش كلام منه عليها */
   return { accs:accs, per:per, total:total, deliv:deliv, def:def };
 }
+/* the v5 library screen reads the office's own library, not a second copy of the rules */
+try { window.__lbAll = lbAll; } catch(e){}
+
 /* بصمة رخيصة للداتا: لو ما اتغيرتش، لستة المكتبة بتتبني مرة واحدة وبتتفلتر كل مرة من غير ما تتحسب تاني.
    ده اللي بيخلي الكتابة في البحث فورية مهما كبرت الداتا. */
 function lbSig(){
@@ -15841,7 +15844,12 @@ async function shareChatFile(id){
     /* the strip: what needs him, by kind. Tapping one shows only those posts. */
     /* «فات ميعاده» is the state chip's number. It used to appear here a second time with a
        different number, because the strip counted a different set. One figure, one place. */
-    const al = alerts(), ALB = { risk: 'في خطر تتأخر', due: 'ميعاد اعتمادها قرب', unsent: 'اتعتمدت ولسه ماراحتش للعميل', unseen: 'جاهزة ومشفتهاش' };
+    /* ONE MEANING PER WORD. This strip and the state chip below it both showed a number about lateness —
+     «في خطر تتأخر 7» up here and «فات ميعاده 12» down there — and on one screen two different numbers for
+     what reads as one idea is the same defect the library had. They are different sets (this one is due
+     soon and still missing pieces, that one is already past its date), so the fix is the word, not the
+     number: this one no longer says «تتأخر» at all. */
+  const al = alerts(), ALB = { risk: 'ناقصة وميعادها قرب', due: 'ميعاد اعتمادها قرب', unsent: 'اتعتمدت ولسه ماراحتش للعميل', unseen: 'جاهزة ومشفتهاش' };
     const act = Object.keys(ALB).filter(k => al[k].length);
     const strip = $p('#pc-alerts');
     if (strip) strip.innerHTML = (act.length ? '<div class="pc-al-h">محتاجة منك حاجة</div>' + act.map(k => '<button class="pc-al ' + k + '" data-act="pc-only" data-kind="' + k + '">' + ALB[k] + '<i>' + al[k].length + '</i></button>').join('') : '') +
@@ -16171,7 +16179,13 @@ $$('#bottomnav .nav').forEach(b => {
       if (!atOverview){ try { PRESETS.overview(); } catch(e){} }
     }
     if (n === 'map'){ setNav('map'); PRESETS.map(); }
-    if (n === 'library'){ setNav('library'); openLibrary('all'); }
+    if (n === 'library'){
+      /* THE LIBRARY IS A SCREEN NOW, not a drawer section: same seat as the chat and the leads. The drawer
+         section stays as the fallback if the v5 layer has not mounted yet. */
+      setNav('library');
+      if (window.__V5 && typeof window.__V5.go === 'function'){ try { window.__V5.go('library'); return; } catch(e){} }
+      openLibrary('all');
+    }
     if (n === 'client'){ setNav(null); closeSheet(); openIntake(null); }
     /* «محادثة» USED TO OPEN AN EMPTY CHAT SCREEN and leave the list behind a ☰ he never found. The button says
        conversations, so it shows the conversations: the thread list at the level that names the people. */
