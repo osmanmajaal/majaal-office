@@ -474,7 +474,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0700-v6cast308';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0830-v6cast311';   /* the id this page carries; version.json must match it */
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -15563,6 +15563,35 @@ function workState(id){
      nor finished, and counting it as done would inflate the finished number on the same screen. */
   return { working: open.length > 0, open: open.length, done: t.filter(x => x.status === 'done').length, current: open[0] ? open[0].title : '' };
 }
+/* ===== «مش مسجلة — مش هتعرف غير لما تفتح» =====
+   push_registered(person_id) answers from the server whether that person has a live subscription. The line under the
+   message tells the truth instead of letting him believe a notification arrived. The parameter name is discovered
+   once and remembered, because a refused name must not make the line disappear for ever. */
+let PUSH_REG_ARG = null;
+async function pushRegistered(pid){
+  if (!pid) return null;
+  const tries = PUSH_REG_ARG ? [PUSH_REG_ARG] : ['p_person_id', 'person_id', 'p_pid'];
+  for (let i = 0; i < tries.length; i++){
+    const arg = tries[i];
+    try {
+      const r = await SB.rpc('push_registered', { [arg]: pid });
+      if (r && !r.error){ PUSH_REG_ARG = arg; return r.data === true || r.data === 'true'; }
+      const msg = String((r && r.error && (r.error.message || r.error.code)) || '');
+      if (!/PGRST202|function|argument|does not exist/i.test(msg)) return null;
+    } catch(e){ return null; }
+  }
+  return null;
+}
+function convoPushNote(p, on){
+  try {
+    const box = document.getElementById('cv-pushnote');
+    if (!box) return;
+    if (!p || on !== false){ box.textContent = ''; box.style.display = 'none'; return; }
+    /* no gender guess: «منة مش مسجل» reads careless, and a name cannot tell me the right ending */
+    box.textContent = 'إشعارات ' + String(p.name || 'الشخص ده') + ' مقفولة — مش هتعرف غير لما تفتح.';
+    box.style.display = 'block';
+  } catch(e){}
+}
 async function convoSend(){
   if (previewWriteBlocked()) return;   /* no message goes out under somebody else's permissions */
   const inp = $('#cv-in');
@@ -15588,6 +15617,8 @@ async function convoSend(){
   if (kindNow) dataNow.kind = kindNow;
   const sent = await insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow });
   if (!sent) { awaitClear(); if (inp) inp.value = text; toast('الرسالة مابعتتش — النص لسه عندك، جرّب تاني'); return; }
+  /* after it is sent, say whether the other side will be told — not before, and not as a guess */
+  try { pushRegistered(String(p.personId || p.id || '')).then(function(reg){ convoPushNote(p, reg); }); } catch(e){}
   /* the choice belongs to the message he just sent, not to the next one */
   if (cvKind){ cvKind = ''; convoRender(); }
 }
@@ -19635,7 +19666,8 @@ window.__app = {
   get opsManager(){ return typeof opsManager === 'function' ? opsManager : null; },
   get CURRENT(){ return CURRENT; }, get PROFILES(){ return PROFILES; },
   /* the assistant's own entry points, so the sheet can be opened and inspected from the console */
-  assistMount, assistOpen, assistCards, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
+  assistMount, assistOpen, assistCards,
+  pushRegistered, convoPushNote, requestText, copyRequest, runRequest, renderSheet, renderDrawer, openDrawer,
   perm: PERM, loadPerms, sheetPerms, viewPerms, PERM_KEYS, ACTION_PERM, PERM_DOMAINS,
   mergeDB, normalize, openIntake, genContentPlan, planSection, buildPdfDoc, arMonth, monthKeyNow,
   selectPerson, closeSheet, flyToRoom, PRESETS, camState, charObjects, placeAll, seed, jump,
