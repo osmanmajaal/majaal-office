@@ -2105,6 +2105,12 @@
        اللي في النص، لما بدوس عليها ما بتفتحش صفحة الليدز، ما بتعملش أي حاجة». Same shape as the staffIds bug
        above — a helper passed in, dropped on the floor here. */
     EXT.openLeads = typeof o.openLeads === 'function' ? o.openLeads : null;
+    /* ===== الحاجتين اللي الشاشات بتناديهم ومكانوش موصولين =====
+       التطبيق بيسلّم openSection وassistOpen في الكائن اللي بيبعته للشل، والقايمة البيضاء هنا مكانتش
+       بتنقلهم. فكل بند في شيت الإعدادات كان بينادي EXT.openSection = undefined، يرمي، يتلقط في
+       الـtry، ويرجع false — فيقفل الشيت ويسيبه على نفس الصفحة. ده كان سبب «كل بند مابيعملش حاجة». */
+    EXT.openSection = typeof o.openSection === 'function' ? o.openSection : null;
+    EXT.assistOpen = typeof o.assistOpen === 'function' ? o.assistOpen : null;
     EXT.render = null;
     /* the app replaces its DB object on every load, so the data comes through getters */
     const getDB = typeof o.DB === 'function' ? o.DB : function () { return o.DB; };
@@ -2702,7 +2708,16 @@
         /* ===== الليدز مش شاشة v5 =====
            الزرار بيفتح شاشة المكتب نفسها (EXT.openLeads). الكود كان كمان بيحوّل راوت v5 لـ'leads'،
            ومفيش شاشة v5 بالاسم ده — فالشاشة كانت بتفضل فاضية وتبان «معلّقة». التاب مابيغيّرش راوت v5. */
-        if (String(want) === 'leads'){ ev.preventDefault(); ev.stopPropagation(); return; }
+        if (String(want) === 'leads'){
+          /* من جوه المشهد مفيش معالج تاني بياخد الضغطة، فالإرجاع لوحده كان بيسيب الزرار ميت.
+             الزرار بيعمل النتيجة بنفسه من أي صفحة: بيفتح شاشة الليدز الحقيقية. */
+          ev.preventDefault(); ev.stopPropagation();
+          try {
+            if (typeof EXT.openLeads === 'function'){ EXT.openLeads(); }
+            else { v5toast('شاشة الليدز مش متاحة دلوقتي', false); }
+          } catch(e){ v5toast('مش قادر أفتح الليدز', false); }
+          return;
+        }
         ev.preventDefault();
         ev.stopPropagation();
         try { go(want); } catch(e){}
@@ -2710,12 +2725,27 @@
           try { if (route !== want) go(want); } catch(e){}
         }, 350);
       };
+      /* ===== الزرار نفسه بياخد اللمسة =====
+         في المشهد التلاتي الأبعاد فيه معالج على الطبقة اللي فوق بيمسك الضغطة قبل ما توصل للشريط،
+         فاللمس الحقيقي مكانش بيوصل onSeat (الكليك الصناعي كان بيوصل — وده اللي ضحّك علينا).
+         الهاندلر بقى على كل زرار نفسه + pointerup كاحتياط، وبتباعد 400 مللي عشان مايتنفذش مرتين. */
       const bind = function(){
         const n = navEl();
         if (!n || n.__seatBound) return;
         n.__seatBound = 1;
         n.addEventListener('click', onSeat, true);
-        n.addEventListener('pointerup', function(e){ /* a real finger sometimes lands as pointerup without click */ }, true);
+        Array.prototype.forEach.call(n.querySelectorAll('button[data-go]'), function(b){
+          if (b.__seatOwn) return;
+          b.__seatOwn = 1;
+          const own = function(ev){
+            const now = Date.now();
+            if (b.__seatAt && now - b.__seatAt < 400) return;
+            b.__seatAt = now;
+            onSeat(ev);
+          };
+          b.addEventListener('click', own);
+          b.addEventListener('pointerup', own);
+        });
       };
       bind();
       const mo = new MutationObserver(bind);
