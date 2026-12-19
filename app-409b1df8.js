@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1340-v6cast408';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1400-v6cast409';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -991,7 +991,11 @@ async function loadMessages(){
        that data and the person holding the phone was the screen choosing not to draw it. Privacy that lives in
        the drawing code is not privacy. The owner keeps the net (his view is everything anyway); for anyone else
        the scoped read is the only read, so a row that is not theirs never reaches their device. */
-    const boss = (function(){ try { return isSuper() || isOwnerAccount(); } catch(e){ return false; } })();
+    /* ===== THE OWNER'S VIEW IS EVERYTHING. NOBODY ELSE'S IS =====
+       `isSuper()` let a super account (أنس) take a second, UNSCOPED read of the whole messages table and keep the
+       bigger answer. The client must not be able to widen what the RLS narrowed: the owner's screen is the only one
+       that is meant to hold every row. */
+    const boss = (function(){ try { return isOwnerAccount(); } catch(e){ return false; } })();
     if (boss){
       allRows = await readMessages(null);
       if (!allRows.error && (allRows.data || []).length > (scoped.data || []).length) used = allRows;
@@ -1339,7 +1343,7 @@ function liveStart(){
        theirs. Reading the row and then deciding not to draw it is not privacy; the row must not arrive. The owner
        keeps the unfiltered channel (his view is everything). Everyone else listens to two narrow streams: rows
        whose thread is theirs, and rows they sent. */
-    const boss = (function(){ try { return isSuper() || isOwnerAccount(); } catch(e){ return false; } })();
+    const boss = (function(){ try { return isOwnerAccount(); } catch(e){ return false; } })();
     if (boss){
       ch.on('postgres_changes', { event:'*', schema:'public', table:'messages' }, p => liveApply('messages', p));
     } else {
@@ -11167,7 +11171,23 @@ function opsManager(){
       || DB.people.find(p => p.role === 'saleslead')
       || DB.people[0] || null;
 }
-function convoMsgList(p){ return (p && Array.isArray(p.chat)) ? p.chat : []; }
+function convoMsgList(p){
+  /* ===== A ROOM IS A ROOM =====
+     منة wrote in the GENERAL room (`th-general`) and the screen drew her message inside a thread called «محمد عثمان»:
+     this returned every message that had her on it, whichever room it was written in. A conversation IS a thread, so
+     the list is narrowed to the thread this person opens — the DM thread between us — and a row that carries no
+     thread at all is kept only when there is no DM thread to narrow to, so an older row can never be hidden by a
+     column that had not arrived when it was written. */
+  const list = (p && Array.isArray(p.chat)) ? p.chat : [];
+  try {
+    const th = threadWithPerson(p.id);
+    const tid = String((th && th.id) || '');
+    if (!tid) return list;
+    const only = list.filter(function(m){ return String((m && m.threadId) || '') === tid; });
+    if (only.length) return only;
+    return list.filter(function(m){ return !m.threadId; });
+  } catch(e){ return list; }
+}
 function convoIsMine(m){
   /* THE REAL SENDER WINS. messages.sender_person_id holds a person id, so «is this mine» is a comparison and
      not a guess: the stored `who` column was written from the owner's side and inverted on every staff account. */
