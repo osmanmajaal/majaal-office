@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1705-v6cast437';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1715-v6cast438';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -13665,6 +13665,8 @@ function mediaOpen(pid, tab, side){
     'padding:14px 12px 18px;box-sizing:border-box;font-family:inherit">' +
     '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
     '<b style="color:#eef4fc;font-size:14px">ميديا ولينكات · ' + esc(String(p.name || '')) + '</b>' +
+    '<button data-mlib="1" style="background:none;border:1px solid rgba(230,182,76,.4);color:#e6b64c;border-radius:9px;' +
+    'padding:5px 9px;font-family:inherit;font-size:11px;margin-inline-start:auto;margin-inline-end:8px">المكتبة</button>' +
     '<button data-mclose="1" style="background:none;border:0;color:#9fb2c9;font-size:18px;font-family:inherit">✕</button></div>' +
     '<div id="media-body">' + mediaSheetHTML(pid, tab, side) + '</div></div>';
   document.body.appendChild(el);
@@ -13672,6 +13674,7 @@ function mediaOpen(pid, tab, side){
   el.addEventListener('click', async function(ev){
     if (ev.target === el){ el.remove(); return; }
     if (ev.target.closest('[data-mclose]')){ el.remove(); return; }
+    if (ev.target.closest('[data-mlib]')){ el.remove(); try { libraryOpen(); } catch(e){} return; }
     const tb = ev.target.closest('[data-mtab]');
     if (tb){ const body = document.getElementById('media-body'); if (body) body.innerHTML = mediaSheetHTML(pid, tb.getAttribute('data-mtab'), side); try { mediaHydrate(el); } catch(e){} return; }
     const sd = ev.target.closest('[data-mside]');
@@ -13700,6 +13703,92 @@ function muteSet(pid, on){
     try { convoRender(); } catch(e){}
     return true;
   } catch(e){ return false; }
+}
+/* ============================================================
+   المكتبة — everything I am allowed to see, in one place
+   The rows come from `visiblePeople()` — the same list the conversations screen draws — and from each person's own
+   thread. No new query, no wider scope: a thread I cannot open contributes nothing, so the library cannot leak a file
+   from somebody else's conversation. Search filters name, file name and link.
+   ============================================================ */
+function libraryItems(){
+  const out = [];
+  try {
+    (visiblePeople() || []).forEach(function(p){
+      if (!p || String(p._kind || '') === 'group') return;
+      const it = mediaItemsFor(p.id);
+      it.mine.concat(it.theirs).forEach(function(x){
+        out.push(Object.assign({}, x, { who: String(p.name || ''), pid: String(p.id || '') }));
+      });
+    });
+  } catch(e){}
+  out.sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); });
+  return out;
+}
+function libraryBody(q, tab){
+  const all = libraryItems();
+  const qq = String(q || '').trim().toLowerCase();
+  const hit = all.filter(function(x){
+    if (tab === 'pics' && x.kind !== 'image') return false;
+    if (tab === 'files' && x.kind !== 'file' && x.kind !== 'video') return false;
+    if (tab === 'links' && x.kind !== 'link') return false;
+    if (!qq) return true;
+    return (String(x.who) + ' ' + String(x.name || '') + ' ' + String(x.url || '')).toLowerCase().indexOf(qq) >= 0;
+  });
+  const tile = function(x){
+    if (x.kind === 'image'){
+      return '<div style="width:31%;margin:1%"><button data-lopen="' + esc(x.path) + '" style="width:100%;aspect-ratio:1;border-radius:10px;' +
+        'overflow:hidden;border:0;padding:0;background:#0e2038"><span data-mpath="' + esc(x.preview || x.path) + '" style="display:block;width:100%;height:100%">' +
+        '<img alt="" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block"></span></button>' +
+        '<div style="font-size:9.5px;color:#9fb2c9;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.who) + '</div></div>';
+    }
+    if (x.kind === 'link'){
+      return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener" style="display:block;padding:9px 10px;margin:0 0 6px;border-radius:10px;' +
+        'background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);color:#9fd0ff;font-size:11.5px;text-decoration:none;' +
+        'word-break:break-all">' + esc(x.url) + '<br><small style="color:#9fb2c9">' + esc(x.who) + '</small></a>';
+    }
+    return '<button data-lopen="' + esc(x.path) + '" style="display:flex;align-items:center;gap:8px;width:100%;padding:9px 10px;margin:0 0 6px;' +
+      'border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);font-family:inherit;' +
+      'color:#eef4fc;text-align:start"><span style="flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;' +
+      'white-space:nowrap">' + esc(x.name || 'ملف') + '<br><small style="color:#9fb2c9">' + esc(x.who) + '</small></span></button>';
+  };
+  const chip = function(k, l, n){
+    return '<button data-ltab="' + k + '" style="flex:1;padding:8px;border-radius:10px;font-family:inherit;font-size:12px;border:1px solid ' +
+      (tab === k ? 'rgba(230,182,76,.6)' : 'rgba(255,255,255,.12)') + ';background:' + (tab === k ? 'rgba(230,182,76,.14)' : 'transparent') +
+      ';color:' + (tab === k ? '#e6b64c' : '#9fb2c9') + '">' + l + ' ' + n + '</button>';
+  };
+  const count = function(k){ return all.filter(function(x){ return k === 'all' ? true : x.kind === k; }).length; };
+  return '<div style="display:flex;gap:6px;margin:0 0 8px">' + chip('pics','صور',count('image')) + chip('files','ملفات',count('file') + count('video')) + chip('links','لينكات',count('link')) + '</div>' +
+    (hit.length ? (tab === 'pics' ? '<div style="display:flex;flex-wrap:wrap">' + hit.map(tile).join('') + '</div>' : hit.map(tile).join(''))
+      : '<div style="color:#9fb2c9;font-size:12px;text-align:center;padding:18px">مفيش حاجة هنا</div>');
+}
+function libraryOpen(tab, q){
+  tab = tab || 'pics'; q = q || '';
+  const old = document.getElementById('libsh'); if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'libsh';
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,12,22,.72);display:flex;align-items:flex-end';
+  el.innerHTML = '<div style="width:100%;max-height:88vh;overflow:auto;background:#0b1f3a;border-radius:18px 18px 0 0;' +
+    'padding:14px 12px 18px;box-sizing:border-box;font-family:inherit">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
+    '<b style="color:#eef4fc;font-size:14px">مكتبة المكتب</b>' +
+    '<button data-lclose="1" style="background:none;border:0;color:#9fb2c9;font-size:18px;font-family:inherit">✕</button></div>' +
+    '<input id="lib-q" type="search" placeholder="ابحث في الميديا واللينكات" value="' + esc(q) + '" style="width:100%;box-sizing:border-box;' +
+    'margin:0 0 10px;padding:10px 12px;border-radius:12px;font-family:inherit;font-size:13px;background:rgba(255,255,255,.06);' +
+    'border:1px solid rgba(255,255,255,.12);color:#eef4fc;text-align:right">' +
+    '<div id="lib-body">' + libraryBody(q, tab) + '</div></div>';
+  document.body.appendChild(el);
+  try { mediaHydrate(el); } catch(e){}
+  const repaint = function(){ const b = document.getElementById('lib-body'); if (b){ b.innerHTML = libraryBody(q, tab); mediaHydrate(el); } };
+  el.addEventListener('click', async function(ev){
+    if (ev.target === el){ el.remove(); return; }
+    if (ev.target.closest('[data-lclose]')){ el.remove(); return; }
+    const tb = ev.target.closest('[data-ltab]'); if (tb){ tab = tb.getAttribute('data-ltab'); repaint(); return; }
+    const op = ev.target.closest('[data-lopen]');
+    if (op){ try { const u = await chatMediaUrl(op.getAttribute('data-lopen')); if (u) window.open(u, '_blank', 'noopener'); } catch(e){ toast('مش قادر أفتح الملف'); } }
+  });
+  el.addEventListener('input', function(ev){
+    if (ev.target && ev.target.id === 'lib-q'){ q = String(ev.target.value || ''); const b = document.getElementById('lib-body'); if (b) b.innerHTML = libraryBody(q, tab); mediaHydrate(el); }
+  });
 }
 function profileOpen(pid){
   const p = P(pid); if (!p) return;
