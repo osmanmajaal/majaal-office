@@ -23,7 +23,19 @@
 #v5[hidden]{display:none}
 #v5 .v5-top, #v5 .v5-scr, #v5 .v5-nav, #v5 .v5-hud, #v5 .v5-stage{pointer-events:auto}
 /* the rebuild replaces the old nav; the drawer stays reachable from the app's own top bar */
-body.v5-on #bottomnav{display:none}
+/* ===== شريط واحد، مش اتنين =====
+   الشريط القديم (#bottomnav) بيتخفي بـCSS، بس navRender() بيكتب display:flex على العنصر نفسه،
+   والـinline بيكسب — فمحمد شاف شريط خمسة (المكتب · المحادثات · الليدز · التسليمات · النهاردة) فوق
+   شريط v5 الأربعة، وضغطاته كانت بتروح للقديم. الـ!important بيقفل الباب ده نهائيًا. */
+body.v5-on #bottomnav, body.v5-panel #bottomnav, body.v5-hdr #bottomnav{display:none !important}
+/* ===== البانل مابياكلش الشريط =====
+   #leads (وإخوته) بيفتحوا ملء الشاشة على z-index 36، و#v5 كله على 22 — يعني الشريط اللي جواهم
+   تحتهم، وأي دوسة على تاب بتروح للبانل (elementFromPoint كان بيرجّع ld-list على الأربعة).
+   البانل بيسيب مكان الشريط بدل ما يغطيه. */
+body.v5-on #leads, body.v5-on #posts, body.v5-on #training,
+body.v5-panel #leads, body.v5-panel #posts, body.v5-panel #training{
+  bottom: calc(74px + env(safe-area-inset-bottom,0px)) !important;
+}
 #v5 *{box-sizing:border-box}
 /* no padding:0 here: this selector is more specific than every .v5-* component rule, and it was
    silently zeroing the padding of the rows, the seats and the action buttons */

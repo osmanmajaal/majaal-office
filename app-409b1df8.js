@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2257-v6cast471b';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2306-v6cast471d';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -877,7 +877,7 @@ async function v5Boot(){
          scene. That is a way around the problem, not a fix for it: the home screen now has a body of its own and a
          small message when the scene fails, so it can open where it always opened — on the office. */
       /* الكروت هي شاشة البداية (المعتمدة 19 ديسمبر)؛ المشهد التلاتي الأبعاد بقى بند في المنيو وزرار في الهيدر */
-      route: 'home',
+      route: 'scene',
       /* the card cannot reach these as globals: this script keeps them in its own scope */
       pathOf: delivPathOf,
       signedUrl: delivSignedUrl,
@@ -6338,7 +6338,10 @@ const MENU = [
     /* ===== المشهد التلاتي الأبعاد ليه مدخل =====
        شاشة البداية بقت كروت، والمشهد مبقاش البداية. محمد طلب إنه يفضل موجود ويتفتح من هنا — ومن زرار صغير في
        هيدر الشاشة نفسها. مش متشال ولا متغير فيه حاجة. */
-    { k:'office3d', l:'المكتب ثلاثي الأبعاد', s:'ارجع للمكتب بالشكل التلاتي', go:'v5', route:'scene', ic:'◲' }
+    { k:'office3d', l:'المكتب ثلاثي الأبعاد', s:'ارجع للمكتب بالشكل التلاتي', go:'v5', route:'scene', ic:'◲' },
+    /* لوحة الكروت مكانتش صفحة في القايمة، وكانت هي تاب المكتب. محمد طلب المكتب التلاتي الأبعاد في التاب،
+       فالكروت نزلت هنا باسمها — مش اتشالت. */
+    { k:'dashboard', l:'الرئيسية · الكروت', s:'الفريق والفريق الذكي والجروبات في شاشة واحدة', go:'v5', route:'home', ic:'⌗' }
   ]},
   { g:'المحادثات', items:[
     { k:'chats', l:'المحادثات', s:'كل محادثاتك مع الفريق والموظفين', go:'chats', ic:'✉' },
@@ -10208,12 +10211,12 @@ function restoreScreenState(){
     _tries++;
     try {
       if (window.__V5 && typeof window.__V5.go === 'function'){
-        window.__V5.go('home');
+        window.__V5.go('scene');
         clearInterval(_toHome);
         /* بعد الدخول فيه شغل بيخلص بعد الشل (بروفايل، حضور، صلاحيات) وبيغيّر الشاشة بعده.
            الرئيسية بتتأكد تاني مرتين بعد كده، وبعدها بنسيب المستخدم حر. */
-        setTimeout(function(){ try { if (window.__V5 && window.__V5.route !== 'home') window.__V5.go('home'); } catch(e){} }, 700);
-        setTimeout(function(){ try { if (window.__V5 && window.__V5.route !== 'home') window.__V5.go('home'); } catch(e){} }, 1600);
+        setTimeout(function(){ try { if (window.__V5 && window.__V5.route !== 'scene') window.__V5.go('scene'); } catch(e){} }, 700);
+        setTimeout(function(){ try { if (window.__V5 && window.__V5.route !== 'scene') window.__V5.go('scene'); } catch(e){} }, 1600);
         return;
       }
     } catch(e){}
