@@ -452,12 +452,16 @@ type Client = {
   industry?: string | null;
   audience?: string | null;
   tone?: string | null;
-  colors: string[];
-  fonts: string[];
-  logo?: string | null;
+  colors: string[];              // already rendered: "#0b113a (الأزرق العميق)"
+  fonts: string[];               // empty is normal here — never invent one
+  logo?: string | null;          // a description, not a link
+  logoImg?: string | null;       // file name inside the client's folder
+  platforms: string[];
+  sizes: string[];               // "instagram: 1080x1080"
   templates: { name?: string; platform?: string; size?: string; url?: string }[];
   dos: string[];
   donts: string[];
+  brandMissing?: boolean;        // nothing recorded for this client
 };
 
 type Edit = { kind?: string | null; before?: string | null; after?: string | null; note?: string | null };
@@ -507,12 +511,22 @@ function employeeLayer(e: Employee): string {
 // ---------- layer 2: the client
 function clientLayer(c: Client): string {
   const out = [`العميل اللي بنشتغل عليه: ${c.name}`];
+  if (c.brandMissing) {
+    out.push("مفيش هوية مسجلة للعميل ده (لا ألوان ولا نبرة ولا لوجو). متخمّنش ألوان ولا خط — اسأل أستاذ محمد.");
+  }
   if (c.industry) out.push(`مجاله: ${c.industry}`);
   if (c.audience) out.push(`جمهوره: ${c.audience}`);
-  if (c.tone) out.push(`نبرة صوته: ${c.tone}`);
+  if (c.tone) out.push(`نبرة صوته (التزم بيها حرفيًا): ${c.tone}`);
   if (c.colors.length) out.push(`ألوانه: ${c.colors.join(" · ")}`);
-  if (c.fonts.length) out.push(`خطوطه: ${c.fonts.join(" · ")}`);
-  if (c.logo) out.push(`اللوجو: ${c.logo}`);
+  out.push(c.fonts.length
+    ? `خطوطه: ${c.fonts.join(" · ")}`
+    : "الخط: غير محدد — متخترعش خط، اسأل أستاذ محمد لو محتاجه.");
+  if (c.logo) out.push(`اللوجو (وصف): ${c.logo}`);
+  if (c.logoImg) out.push(`ملف اللوجو: ${c.logoImg}`);
+  const platforms = c.platforms ?? [];
+  const sizes = c.sizes ?? [];
+  if (platforms.length) out.push(`منصاته: ${platforms.join(" · ")}`);
+  if (sizes.length) out.push(`مقاسات منصاته (استخدمها زي ما هي):\n${bullets(sizes, 8)}`);
   if (c.templates.length) {
     out.push(`تمبلتات معتمدة:\n${bullets(c.templates.map((t) =>
       [t.name, t.platform, t.size].filter(Boolean).join(" — ") + (t.url ? ` (${t.url})` : "")), 6)}`);
@@ -534,12 +548,23 @@ function feedbackLayer(edits: Edit[]): string {
   return rows.length ? `تعديلات أستاذ محمد على شغل سابق — دي القاعدة، اتبعها:\n${bullets(rows, 5)}` : "";
 }
 
+/** deliveries.status is the real source of truth: review_decision is empty on 84 of 86 rows. */
+function statusLabel(status?: string | null): string {
+  const s = String(status ?? "").toLowerCase().trim();
+  if (!s) return "";
+  if (s === "rejected") return " [مرفوض]";
+  if (s === "superseded") return " [اتغيّر]";
+  if (s === "ready") return " [معتمد]";
+  if (s === "archived") return " [مؤرشف]";
+  if (s === "draft") return " [مسودة]";
+  return ` [${s}]`;
+}
+
 function workLayer(work: Work[]): string {
   if (!work.length) return "";
   const rows = work.map((w) => {
     const head = [w.kind, w.title].filter(Boolean).join(" — ");
-    const st = /reject|مرفوض/i.test(w.status ?? "") ? " [مرفوض]"
-      : /approve|معتمد|done|منشور/i.test(w.status ?? "") ? " [معتمد]" : "";
+    const st = statusLabel(w.status);
     const body = [w.summary, w.link].filter(Boolean).join(" — ");
     return `${head}${st}${body ? `: ${body}` : ""}`;
   }).filter(Boolean);
@@ -802,6 +827,49 @@ function deepFind(obj: any, keys: string[], depth = 3): any {
   return undefined;
 }
 
+/** Colors arrive as [{hex,name}], ["#111"], {primary:"#111"} or "a,b". Render them readably. */
+function colorList(v: any): string[] {
+  if (v == null) return [];
+  const one = (x: any): string => {
+    if (typeof x === "string") return x.trim();
+    if (x && typeof x === "object") {
+      const hex = x.hex ?? x.value ?? x.color ?? x.code ?? null;
+      const name = typeof x.name === "string" ? x.name : (typeof x.label === "string" ? x.label : null);
+      if (hex && name) return `${hex} (${name})`;
+      if (hex) return String(hex);
+      if (name) return name;
+      return "";
+    }
+    return "";
+  };
+  if (Array.isArray(v)) return v.map(one).filter(Boolean);
+  if (typeof v === "string") return v.split(",").map((x) => x.trim()).filter(Boolean);
+  if (typeof v === "object") return Object.entries(v).map(([k, val]) => {
+    const s = one(val);
+    return s ? `${s} (${k})` : "";
+  }).filter(Boolean);
+  return [];
+}
+
+/** sizes / platforms: any shape, flattened into readable lines. */
+function flatList(v: any): string[] {
+  if (v == null) return [];
+  if (Array.isArray(v)) return v.map((x) => (typeof x === "string" ? x.trim() : (x?.name ?? x?.label ?? ""))).filter(Boolean);
+  if (typeof v === "string") return v.split(",").map((x) => x.trim()).filter(Boolean);
+  if (typeof v === "object") {
+    return Object.entries(v).map(([k, val]) => {
+      if (val == null) return "";
+      if (typeof val === "string") return `${k}: ${val}`;
+      if (typeof val === "object") {
+        const inner = Object.entries(val).map(([k2, v2]) => (typeof v2 === "string" ? `${k2} ${v2}` : "")).filter(Boolean).join(", ");
+        return inner ? `${k}: ${inner}` : "";
+      }
+      return `${k}: ${String(val)}`;
+    }).filter(Boolean);
+  }
+  return [];
+}
+
 function toList(v: any): string[] {
   if (v == null) return [];
   if (Array.isArray(v)) {
@@ -843,7 +911,7 @@ async function loadClientBundle(clientId: string, clientName?: string) {
     industry: pick(c, ["industry"]),
     audience: pick(c, ["audience"]),
     tone: pick(c, ["tone"]),
-    colors: arr(c, ["colors"]),
+    colors: colorList(c?.colors),
     fonts: arr(c, ["fonts"]),
     logo: pick(c, ["logo_url"]),
   };
@@ -851,15 +919,15 @@ async function loadClientBundle(clientId: string, clientName?: string) {
     industry: toStr(deepFind(brandJson, ["industry", "sector", "field"])),
     audience: toStr(deepFind(brandJson, ["audience", "target_audience", "target"])),
     tone: toStr(deepFind(brandJson, ["tone", "voice", "brand_tone"])),
-    colors: toList(deepFind(brandJson, ["colors", "palette", "brand_colors", "primary", "color"])),
+    colors: colorList(deepFind(brandJson, ["colors", "palette", "brand_colors", "color"])),
     fonts: toList(deepFind(brandJson, ["fonts", "font", "typeface", "typography"])),
-    logo: toStr(deepFind(brandJson, ["logo", "logo_url", "logotype"])),
+    logo: toStr(deepFind(brandJson, ["logo", "logotype", "logo_desc"])),
   };
   const fromData = {
     industry: toStr(deepFind(dataJson, ["industry", "sector"])),
     audience: toStr(deepFind(dataJson, ["audience", "target_audience"])),
     tone: toStr(deepFind(dataJson, ["tone", "voice"])),
-    colors: toList(deepFind(dataJson, ["colors", "palette"])),
+    colors: colorList(deepFind(dataJson, ["colors", "palette"])),
     fonts: toList(deepFind(dataJson, ["fonts", "font"])),
     logo: toStr(deepFind(dataJson, ["logo", "logo_url"])),
   };
@@ -867,7 +935,7 @@ async function loadClientBundle(clientId: string, clientName?: string) {
     industry: pick(eb, ["industry", "sector", "field"]),
     audience: pick(eb, ["audience", "target_audience", "target"]),
     tone: pick(eb, ["tone", "voice", "brand_tone"]),
-    colors: arr(eb, ["colors", "color", "brand_colors", "palette"]),
+    colors: colorList(eb?.colors),
     fonts: arr(eb, ["fonts", "font", "brand_fonts"]),
     logo: pick(eb, ["logo_url", "logo", "logo_path"]),
   };
@@ -883,8 +951,10 @@ async function loadClientBundle(clientId: string, clientName?: string) {
     colors: pickSource.colors?.length ? pickSource.colors : (fromBrand.colors.length ? fromBrand.colors : fromData.colors),
     fonts: pickSource.fonts?.length ? pickSource.fonts : (fromBrand.fonts.length ? fromBrand.fonts : fromData.fonts),
     logo: pickSource.logo ?? fromBrand.logo ?? fromData.logo,
-    templates: Array.isArray(eb?.templates) ? eb.templates.slice(0, 6)
-      : Array.isArray(toList(deepFind(brandJson, ["templates"]))) ? toList(deepFind(brandJson, ["templates"])).slice(0, 6) : [],
+    logoImg: pick(c, ["logoImg", "logo_img", "logo_file"]) ?? toStr(deepFind(brandJson, ["logoImg", "logo_img"])),
+    platforms: flatList(c?.platforms ?? deepFind(brandJson, ["platforms"])),
+    sizes: flatList(deepFind(brandJson, ["sizes", "size", "dimensions"])),
+    templates: Array.isArray(eb?.templates) ? eb.templates.slice(0, 6) : [],
     dos: arr(eb, ["dos", "must", "requirements"]),
     donts: arr(eb, ["donts", "avoid", "banned"]),
   };
@@ -915,7 +985,7 @@ async function loadWork(clientId: string, clientName?: string) {
     title: pick(r, ["title", "name", "label"]),
     summary: [pick(r, ["note"]), pick(r, ["file_name"])].filter(Boolean).join(" — ")
       || pick(r, ["summary", "description", "caption"]),
-    status: pick(r, ["review_decision", "status"]),
+    status: pick(r, ["status"]),
     link: pick(r, ["published_url", "link"]),
     at: pick(r, ["delivered_at", "created_at", "date", "updated_at"]),
   });
@@ -1123,9 +1193,13 @@ Deno.serve(async (req: Request) => {
         colors: bundle.brand?.colors ?? [],
         fonts: bundle.brand?.fonts ?? [],
         logo: bundle.brand?.logo ?? null,
+        logoImg: (bundle.brand as any)?.logoImg ?? null,
+        platforms: (bundle.brand as any)?.platforms ?? [],
+        sizes: (bundle.brand as any)?.sizes ?? [],
         templates: bundle.brand?.templates ?? [],
         dos: bundle.brand?.dos ?? [],
         donts: bundle.brand?.donts ?? [],
+        brandMissing: (bundle as any).brand_missing ?? false,
       }
     : null;
 
