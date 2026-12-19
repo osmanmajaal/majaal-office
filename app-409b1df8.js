@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1225-v6cast403b';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1250-v6cast405';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -1715,6 +1715,13 @@ async function doSignOut(){
     }
   } catch(e){}
   CURRENT = null; PROFILES = [];
+  /* ===== THE BACK BUTTON MUST NOT REOPEN THE OFFICE =====
+     The worker keeps the app shell for offline use, so a back press after signing out could draw the office again
+     from the cache with no session behind it. The caches are dropped and the page is replaced (not pushed), so the
+     way back is the sign-in screen and nothing else. */
+  try { if (window.caches && caches.keys) caches.keys().then(function(ks){ ks.forEach(function(k){ caches.delete(k); }); }); } catch(e){}
+  try { sessionStorage.clear(); } catch(e){}
+  try { location.replace(location.pathname + '?out=' + Date.now()); return; } catch(e){}
   location.reload();
 }
 /* one target edit, with its change line. Returns true when something changed. */
@@ -6431,9 +6438,9 @@ function viewMenu(){
         badge + '<span class="ch">‹</span></button>';
     });
   });
-  /* THE BUILD HE CAN READ WITHOUT A CONSOLE. He will not open one, so the page names itself here, at the
-     bottom of the menu: one small line, always the build that is actually running on his phone. */
-  h += '<div style="margin:14px 4px 4px;font-size:10.5px;opacity:.45;direction:ltr;text-align:center;letter-spacing:.02em" id="dr-build">' + esc(BUILD) + '</div>';
+  /* ===== ONE BUILD STAMP, NOT TWO =====
+     The menu printed the build at its bottom and the page prints it again in its own footer, so the drawer showed
+     the same string twice. The page's own footer stays — it is the one that is there even when the menu is closed. */
   return h + '</div>';
 }
 /* one level down, never two: a section opens inside the drawer, and the head's arrow goes back up */
@@ -6524,6 +6531,15 @@ function menuGo(k){
   if (it.go === 'map'){ closeDrawer(); closeSheet(); setNav('map'); try { PRESETS.map(); } catch(e){} return; }
 }
 
+/* ===== THE WAY OUT, IN THE MENU, FOR EVERY ACCOUNT =====
+   When the settings screen left the menu, «تسجيل الخروج» left with it and nothing replaced it — محمد went looking
+   for a way out of his own app and there wasn't one. This is not a permission and not a role: anybody who is signed
+   in can sign out. It asks once («متأكد؟ اضغط تاني»), and the second tap is the real signOut. */
+function drawerSignOut(){
+  const armed = !!signOutArmed;
+  return '<div class="dr-out"><button class="dr-outbtn' + (armed ? ' armed' : '') + '" data-act="signout">' +
+    (armed ? 'متأكد إنك عايز تخرج؟ اضغط تاني' : 'تسجيل الخروج') + '</button></div>';
+}
 function renderDrawer(){
   const b = $('#dr-body'); if (!b) return;
   const sec = !!(drTab && drTab !== 'menu');
@@ -6543,7 +6559,7 @@ function renderDrawer(){
     }
     ttl.textContent = sec ? _t : 'القائمة';
   }
-  if (!sec){ b.innerHTML = viewMenu(); return; }
+  if (!sec){ b.innerHTML = viewMenu() + drawerSignOut(); return; }
   if (drTab === 'team') b.innerHTML = viewTeam();
   else if (drTab === 'tasks') b.innerHTML = viewTasks();
   else if (drTab === 'deliv'){ b.innerHTML = viewDeliv(); setTimeout(hydrateDelivMedia, 0); setTimeout(hydrateDelivBundles, 30); }
@@ -14925,9 +14941,17 @@ try { window.__presenceBar = presenceBarHTML; } catch(e){}
    that would have explained the dead green dot was written into a function that was never mounted. This puts it on
    screen: a thin strip above the tab bar, only while the reason has stood for more than twenty seconds, so a blip
    during session restore does not shout. Tapping it runs the probe and says the answer. */
+/* ===== DIAGNOSTICS DO NOT BELONG ON HIS SCREEN =====
+   «حضورك مش بيتسجل: …» and «الجلسة خلصت — سجّل الدخول تاني» were drawn as a red strip across the app. Mohamed read
+   one of them and asked what it was; it is a message for whoever is debugging, not for the man using the office. The
+   state is still recorded (`__presenceBeatErr`, `window.__presenceProbe`) — it just is not painted. */
 function presenceErrStrip(){
   try {
     if (typeof document === 'undefined' || !document.documentElement) return;
+    const _old = document.getElementById('presence-err');
+    if (_old) _old.remove();
+    return;
+    /* eslint-disable no-unreachable */
     let el = document.getElementById('presence-err');
     const stand = __presenceBeatErr && __presenceBeatErrAt && (Date.now() - __presenceBeatErrAt > 20000);
     if (!stand){ if (el) el.remove(); return; }
@@ -19393,6 +19417,7 @@ async function shareChatFile(id){
       } catch(e){}
       window.__pushState = 'ok';
       window.__pushSubscribed = true;      /* only a completed subscribe-and-write may claim this */
+      window.__pushLive = true;            /* and the phone is now known to be reachable */
       try { localStorage.setItem(KEYMARK, key); } catch(e){}   /* remembered only after the row is written */
       try { if ($('#notifs').classList.contains('open')) renderList(); } catch(e){}
       return 'ok';
@@ -19409,6 +19434,16 @@ async function shareChatFile(id){
     return pushRun;
   }
   window.__ensurePush = ensurePushOnce;
+  /* the check runs on its own, so the banner is never drawn from a state nobody measured */
+  try {
+    const _pushCheckPaint = function(){
+      pushLiveCheck().then(function(){
+        try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+      });
+    };
+    setTimeout(_pushCheckPaint, 1500);
+    document.addEventListener('visibilitychange', function(){ if (!document.hidden) _pushCheckPaint(); });
+  } catch(e){}
   try {
     if (SB && SB.auth && SB.auth.onAuthStateChange){
       SB.auth.onAuthStateChange(function(evt, sess){
@@ -19425,6 +19460,31 @@ async function shareChatFile(id){
     if (window.Notification && Notification.permission === 'default') ensurePushOnce();
   }, { passive: true });
 
+  /* ===== «شغّالة» حقيقة عن الموبايل، مش فلاج عن تحميل الصفحة دي =====
+     The banner called it off whenever `__pushSubscribed` was false — and that flag is set only at the very end of a
+     full re-registration in THIS page load. On Mohamed's phone the notifications were arriving and the banner still
+     said «متوقفة», because the re-registration had not finished yet. Three facts decide it now, and any ONE of them
+     being fine keeps the banner away: the browser's permission, a live push subscription, and a row in the table.
+     `null` means «not checked yet», and unchecked is never drawn as stopped. */
+  window.__pushLive = null;
+  async function pushLiveCheck(){
+    try {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted'){ window.__pushLive = false; return false; }
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)){ window.__pushLive = false; return false; }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = (reg && reg.pushManager) ? await reg.pushManager.getSubscription() : null;
+      if (!sub || !sub.endpoint){ window.__pushLive = false; return false; }
+      let inDb = null;
+      try {
+        const q = await SB.from('push_subscriptions').select('id').eq('endpoint', sub.endpoint).limit(1);
+        if (q && !q.error) inDb = !!(q.data && q.data.length);
+      } catch(e){ inDb = null; }
+      /* the browser holds a live subscription: an unreadable table is not a «no» */
+      window.__pushLive = (inDb === null) ? true : inDb;
+      return window.__pushLive;
+    } catch(e){ window.__pushLive = null; return null; }
+  }
+  try { window.__pushLiveCheck = pushLiveCheck; } catch(e){}
   function pushState(){
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const standalone = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
@@ -19437,15 +19497,21 @@ async function shareChatFile(id){
     if (Notification.permission === 'default') return { k: 'ask', msg: 'ضغطة واحدة وإجابة على سؤال الجهاز.', btn: 'فعّل التنبيهات' };
     if (window.__pushState === 'nokey-yet')
       return { k: 'granted-off', msg: 'الجهاز مسموح له. مفتاح الإرسال لسه مش منشور على السيرفر، فالتسجيل هيبدأ لوحده أول ما ينشر.', btn: 'جرّب تاني', retry: true };
-    if (window.__pushState && window.__pushState.indexOf('ok') !== 0 && window.__pushState !== 'off')
+    /* a transient registration state («nouid», «db», «nosw») is not proof that nothing arrives: the phone can hold
+       a working subscription while this page's re-registration is still failing. Only a live check that came back
+       false raises the banner. */
+    if (window.__pushState && window.__pushState.indexOf('ok') !== 0 && window.__pushState !== 'off' && window.__pushLive === false)
       return { k: 'granted-off', msg: 'الجهاز مسموح له، بس التسجيل عنده مشية: ' + window.__pushState, btn: 'جرّب تاني', retry: true };
     if (!PUSH_WRITE) return { k: 'granted-off', msg: 'الجهاز مسموح له. بس الإرسال وانت مقفل التطبيق لسه مقفول من ناحية السيرفر — مفيش تنبيه هيوصلك وانت خارجه لحد ما يتجهز. وانت فاتح التطبيق، التنبيه شغال.', btn: 'الإرسال مقفول' };
     if (!PUSH_PUBLIC_KEY && PUSH_KEY_STATE !== 'ok')
       return { k: 'granted-off', msg: 'الجهاز مسموح له. مفتاح الإرسال لسه مش منشور على السيرفر، والتسجيل هيبدأ لوحده أول ما ينشر.', btn: 'جرّب تاني', retry: true };
-    /* «شغّال» means a subscription exists AND its row was written. A granted permission alone is not working
-       push, and calling it that is how a phone that never rings still reads as fine. */
-    if (!window.__pushSubscribed)
-      return { k: 'granted-off', msg: 'الجهاز مسموح له، بس التسجيل في السيرفر لسه ما تمّش. اضغط جرّب تاني وشوف السبب تحت.', btn: 'جرّب تاني', retry: true };
+    /* ===== ONLY A CHECKED «NO» IS A NO =====
+       `!window.__pushSubscribed` was the old test, and it is a fact about this page load, not about the phone: a
+       granted permission whose re-registration is slow or refused read as «التنبيهات متوقفة» while the notifications
+       were arriving. Now: `__pushLive === false` means the check ran and found no live subscription — that is the
+       only state that earns the banner. `true` and `null` (not checked yet) both stay quiet. */
+    if (window.__pushLive === false)
+      return { k: 'granted-off', msg: 'الإشعارات مرفوضة من الجهاز أو الاشتراك اتلغى. اضغط «جرّب تاني».', btn: 'جرّب تاني', retry: true };
     return { k: 'on', msg: 'شغّال.', btn: 'شغّال' };
   }
   /* ===== ONE BANNER, ONE SOURCE =====

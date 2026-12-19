@@ -714,10 +714,16 @@
       }
       const perm = Notification.permission;
       const st = (typeof window.__pushState !== 'undefined') ? window.__pushState : '';
-      const ok = (st === 'ok' || st === '');
+      const live = (typeof window.__pushLive !== 'undefined') ? window.__pushLive : null;
       let standalone = false;
       try { standalone = !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone; } catch(e){}
-      if (perm === 'granted' && ok) return '';
+      /* ===== A GRANTED PHONE IS NOT A BROKEN ONE =====
+         This read `__pushState === 'ok'`, a flag that is only true at the end of a full re-registration in this
+         page load. On Mohamed's phone the notifications were arriving and this banner still said «متوقفة» — «تبقى
+         شغالة وتظهر إن هي مش شغالة ده عيب عندنا». Now: granted plus anything except a CHECKED «no» draws nothing.
+         `__pushLive` is null until the app has actually looked, and «not looked yet» is never «stopped». */
+      if (perm === 'granted' && live !== false) return '';
+      if (perm === 'granted' && (st === 'ok' || st === '')) return '';
       /* ===== AN INSTALLED APP ASKS THE APP, NOT THE SITE =====
          In standalone the permission belongs to the home-screen app, so the browser's own refusal says nothing about
          it. The banner steps out of the way and offers a plain retry instead of an explanation about Chrome. */
@@ -828,9 +834,14 @@
       if (k) return k !== 'human';
       try { return !!(window.__aiIds && window.__aiIds.length && window.__aiIds.indexOf(r.personId) >= 0); } catch(e){ return false; }
     };
-    const tabsHTML = '<div class="v5-chattabs">' +
-      '<button class="v5-chattab' + (chatsTab === 'team' ? ' on' : '') + '" data-v5chattab="team">الفريق</button>' +
-      '<button class="v5-chattab' + (chatsTab === 'staff' ? ' on' : '') + '" data-v5chattab="staff">الموظفين</button></div>';
+    /* ===== THE HEADER IS A SEARCH FIELD AND FOUR CHIPS =====
+       «شريط بحث فوق … شيبس فلترة تحته». The two old tabs survive as two of the chips, so nothing that was
+       reachable before is unreachable now — «الفريق» is the people, «الافتراضيين» is the AI employees. */
+    const _chip = function(k, label, n){
+      return '<button class="v5-chip' + (chatsChip === k ? ' on' : '') + '" data-v5chip="' + k + '">' + label +
+        (n ? '<span class="n">' + n + '</span>' : '') + '</button>';
+    };
+    const _unreadN = (ch.rows || []).filter(function(r){ return (r.unread || 0) > 0; }).length;
     const humansN = ch.rows.filter(r => String(r.kind || '') === 'human').length;
     /* THE AI EMPLOYEES ARE COUNTED FROM THE ROSTER, NOT FROM THE THREADS. `ch.total - humansN` counted
        conversations, so twelve of the seventeen AI employees — the ones nobody had messaged yet — were missing
@@ -844,18 +855,48 @@
           const t = _threadById[String(p.id)];
           if (t) return Object.assign({}, t, { name: t.name || p.name, roleAr: t.roleAr || p.role_ar,
             role: t.role || p.role, kind: 'ai' });
+          /* ===== AN AI EMPLOYEE'S ROW CARRIES ITS OWN MESSAGES =====
+             These rows used to be born empty: `text:''`, `unread:0`. So an agent who had written and whose message he
+             had never opened drew as «مفيش رسائل» with no badge, while a colleague in the same state drew with both.
+             The count now comes from the same place the human rows get it — the person's own messages and the read
+             marks — so «غير مقروء» means the same thing on both halves of the list. */
+          /* the roster hands in a slim row; the messages live on the app's own person record */
+          const _full = (c.people || []).filter(function(x){ return x && String(x.id) === String(p.id); })[0] || p;
+          const _list = Array.isArray(_full.chat) ? _full.chat.filter(function(m){ return m && m.who !== 'sys'; }) : [];
+          const _last = _list.length ? _list[_list.length - 1] : null;
+          const _ts = _last ? (Number(_last.ts) || Date.parse(_last.ts) || 0) : 0;
+          let _unread = 0;
+          try {
+            _unread = _list.filter(function(m){
+              if (!m) return false;
+              if (c.isMine && c.isMine(m)) return false;
+              return !(c.isRead ? c.isRead(m) : m.readAt);
+            }).length;
+          } catch(e){ _unread = 0; }
           return { personId:String(p.id), name:p.name, roleAr:p.role_ar || '', role:p.role || '',
-            kind:'ai', text:'', unread:0, minutes:null };
+            kind:'ai', text:_last ? (c.previewText ? c.previewText(_last.text) : String(_last.text || '')) : '',
+            mine:_last ? !!(c.isMine && c.isMine(_last)) : null,
+            unread:_unread, minutes:_ts ? Math.round((Date.now() - _ts) / 60000) : null };
         })
       : null;
     const officeN = staffRows ? staffRows.length : (ch.total - humansN);
-    let out = pushBanner() + presenceBar() + tabsHTML + startBtn + '<div class="v5-kpis">' +
-      /* two numbers, each with its own name: «24 · حقيقي 6 · مكتب 18» read as one confused total, and he asked
-         for the real people and the AI employees to be separate everywhere they are counted */
-      kpi('الفريق', humansN, humansN ? 'ناس حقيقيين' : 'مفيش حد') +
-      kpi('الافتراضيين', officeN, officeN ? 'موظفين AI' : 'مفيش حد') +
-      kpi('مستنية ردك', ch.waiting, '') +
-      kpi('ما اتقرتش', ch.unread || 0, '').replace('class="v5-kpi"', 'class="v5-kpi" data-unread="1" role="button" tabindex="0" style="cursor:pointer" onclick="window.__openUnread&&window.__openUnread()"') +
+    /* ===== THE FOUR BOXES ARE ONE LINE =====
+       «مربعات الأرقام تتشال من فوق. لو محمد محتاجها، تبقى سطر واحد صغير.» The same four facts, in one thin line
+       that costs a row of pixels instead of half the screen. */
+    /* ===== NO STATUS STRIP ABOVE THE LIST =====
+       «حدث الحضور: لسه مقارنش · مفيش ملف موظف مربوط بحسابك · حضورك مش بيتسجل» sat above the conversations — three
+       sentences of internal state, in red, on the screen he opens most. It is gone from here; the banner is the one
+       line that survives, and only when notifications really are not reaching him. */
+    let out = pushBanner() +
+      '<div class="v5-chathead">' +
+        '<div class="v5-csearch"><span class="ic" aria-hidden="true">⌕</span>' +
+          '<input data-v5search="1" type="search" inputmode="search" autocomplete="off" placeholder="ابحث في المحادثات" value="' + esc(chatsQuery) + '"></div>' +
+        '<div class="v5-chips">' +
+          _chip('all', 'الكل', 0) + _chip('unread', 'غير مقروء', _unreadN) +
+          _chip('team', 'الفريق', humansN) + _chip('bots', 'الافتراضيين', officeN) +
+        '</div>' +
+        '<div class="v5-chatcount">' + arNum(humansN) + ' في الفريق · ' + arNum(officeN) + ' افتراضي' +
+          (ch.waiting ? ' · ' + arNum(ch.waiting) + ' مستنية ردك' : '') + '</div>' +
       '</div>';
     /* ---------- TWO SECTIONS, AND THE KIND COMES FROM THE ROW ----------
        He asked for this twice: the AI employees in one place and the real people in another. The split
@@ -872,9 +913,24 @@
        kind alone decides, which is the behaviour before this. */
     let _staffOk = null;
     try { if (typeof EXT.staffIds === 'function'){ const ids = EXT.staffIds(); if (Array.isArray(ids)) _staffOk = {}; if (Array.isArray(ids)) ids.forEach(function(x){ _staffOk[String(x)] = 1; }); } } catch(e){ _staffOk = null; }
-    const _rows = _allRows.filter(r => (chatsTab === 'staff')
-      ? (_isBotRow(r) && (!_staffOk || _staffOk[String(r.personId)]))
-      : !_isBotRow(r));
+    /* ===== ONE PLACE THAT DECIDES WHAT THE LIST SHOWS =====
+       The chip sets which half of the office is on screen, the search narrows it by name or by the words of the
+       last message, and «غير مقروء» is the only filter that reads the badge. All three are applied here, so the
+       sections below never have to ask again. */
+    const _q = String(chatsQuery || '').trim().toLowerCase();
+    const _matches = function(r){
+      if (!_q) return true;
+      const hay = (String(r.name || '') + ' ' + String(r.text || '') + ' ' + String(r.roleAr || '')).toLowerCase();
+      return hay.indexOf(_q) >= 0;
+    };
+    const _rows = _allRows.filter(function(r){
+      const bot = _isBotRow(r);
+      if (chatsChip === 'team' && bot) return false;
+      if (chatsChip === 'bots' && !bot) return false;
+      if (chatsChip === 'unread' && !((r.unread || 0) > 0)) return false;
+      if (bot && _staffOk && !_staffOk[String(r.personId)]) return false;
+      return _matches(r);
+    });
     /* THREE-WAY, AND THE FALLBACK IS CHOSEN RATHER THAN LEFT TO CHANCE.
        'human' is a real person and ANY other kind is an AI employee. The rule is written that way on
        purpose: the column's values are not a closed set I can see from here, the live data says human|ai
@@ -906,16 +962,6 @@
        ردتش». So membership here is unread>0 and nothing else, the read comes from message_reads when the thread
        is opened, and a row is in exactly one list: this one OR its kind's section, never both.
        AN EMPTY SECTION IS NOT DRAWN. A heading over nothing reads as a screen that lost his messages. */
-    const _fresh = _rows.filter(r => (r.unread || 0) > 0);
-    const _rest = _rows.filter(r => (r.unread || 0) <= 0);
-    const _humans = _rest.filter(r => kindOf(r) === 'human');
-    const _bots = (staffRows ? staffRows.filter(function(r){
-      return !_fresh.some(function(f){ return String(f.personId) === String(r.personId); });
-    }) : _rest.filter(r => kindOf(r) === 'bot'));
-    /* AND THE SPLIT IS ONLY DRAWN IF THE KIND COLUMN ACTUALLY ARRIVED. If not one row carries a kind, the
-       three-way rule would default every person to a human and draw an empty «موظفين المكتب» under a full
-       «الفريق الحقيقي» — a wrong answer that looks authoritative. With no kind anywhere, the honest thing
-       is the single list he had before, and the guard below already knows how to draw it. */
     const _anyKind = _rows.some(r => !!String((r && r.kind) || '').trim());
     const rowHTML = (r) => {
       /* every row carries a role, not only the rows whose record happens to hold an Arabic one */
@@ -936,46 +982,74 @@
          employee is always there and a dot on every robot would be a wall, not a signal. */
       const onDot = (r.online && kindOf(r) === 'human')
         ? '<span class="v5-on" title="أونلاين" aria-label="أونلاين"></span>' : '';
+      const prefix = r.mine ? 'إنت: ' : '';
       const inner = avatarHTML({ id: r.personId, name: r.name }) +
-        '<span class="nm"><b>' + esc(r.name) + (role ? ' · ' + esc(role) : '') + '</b>' + onDot + aiTag(r.personId) +
-        '<span>' + (line ? (r.mine ? 'إنت: ' : '') + esc(line) : 'مفيش رسائل') + '</span></span>' +
-        '<span class="st">' + (r.unread > 0 ? '<span class="v5-pill warn">' + r.unread + ' غير مقروءة</span>'
-          : (r.waiting ? '<span class="v5-pill warn">مستني ردك</span>' : '<span class="st-when">' + esc(when) + '</span>')) + '</span>' +
-        '<span class="go" aria-hidden="true"></span>';
+        '<span class="cl-main">' +
+          '<span class="cl-top"><b class="cl-nm">' + esc(r.name) + '</b>' + onDot + aiTag(r.personId) +
+            '<span class="cl-when">' + esc(when) + '</span></span>' +
+          '<span class="cl-sub"><span class="cl-txt">' + (line ? prefix + esc(line) : (role ? esc(role) : 'مفيش رسائل')) + '</span>' +
+            (r.unread > 0 ? '<span class="cl-badge">' + arNum(r.unread) + '</span>' : '') +
+          '</span>' +
+        '</span>';
       return seatHTML(r.personId, inner);
     };
     const askBtn = (r) => (typeof EXT.askWork === 'function')
       ? '<button class="v5-askwork" data-v5askwork="' + esc(r.personId) + '">اطلب شغل</button>' : '';
-    if (chatsTab === 'staff'){
-      /* one row per employee, and the row carries its own «اطلب شغل» — the button is not inside the row button,
-         because a button inside a button is not a tap that works on every phone */
-      const _staffList = staffRows || _rows;
-      out += _staffList.length
-        ? '<div class="v5-stafflist">' + _staffList.map(r => '<div class="v5-staffrow">' + seatHTML(r.personId, avatarHTML({ id: r.personId, name: r.name }) +
-            '<span class="nm"><b>' + esc(r.name) + (r.roleAr ? ' · ' + esc(r.roleAr) : '') + '</b>' + aiTag(r.personId) +
-            '<span>' + (r.text ? esc(r.text) : 'مفيش رسائل — اطلب شغل وابدأ') + '</span></span>') + askBtn(r) + '</div>').join('') + '</div>'
-        : '<div class="v5-note">مفيش موظف افتراضي متاح للحساب ده.</div>';
-      return out;
+    const _fresh = _rows.filter(r => (r.unread || 0) > 0);
+    const _rest = _rows.filter(r => (r.unread || 0) <= 0);
+    const _humans = _rest.filter(r => kindOf(r) === 'human');
+    /* ===== THE AI EMPLOYEES ARE THE ROSTER TOO, NOT ONLY THE ONES WITH A THREAD =====
+       Twelve of seventeen had never been messaged, so they were missing from the list entirely. They are added
+       here when the chip is «الافتراضيين» or «الكل», and never while a search is narrowing — a search answers about
+       what is on screen, not about the whole office. */
+    let _bots = _rest.filter(r => kindOf(r) === 'bot');
+    if (staffRows && chatsChip !== 'team' && !_q){
+      const _have = {};
+      _bots.forEach(function(r){ _have[String(r.personId)] = 1; });
+      staffRows.forEach(function(r){
+        const pid = String(r.personId);
+        if (_have[pid]) return;
+        if (_fresh.some(function(f){ return String(f.personId) === pid; })) return;
+        _bots.push(r);
+      });
     }
-    if (_fresh.length){
-      out += '<div class="v5-sec fresh">وارد جديد<span class="ln"></span><span class="n">' + _fresh.length + ' محادثة</span></div>';
-      out += '<div class="v5-rows fresh">' + _fresh.map(rowHTML).join('') + '</div>';
-    }
-    if (!_humans.length || !_anyKind){
-      out += '<div class="v5-sec">كل المحادثات<span class="ln"></span><span class="n">' + _rest.length + ' محادثة</span></div>';
-      out += _rest.length ? ('<div class="v5-rows">' + _rest.map(rowHTML).join('') + '</div>')
-                          : '<div class="v5-note">مفيش محادثة تانية.</div>';
+    /* ===== ONE GROUP, DRAWN ONLY WHEN IT HAS SOMETHING IN IT =====
+       «تاب الفريق = البشريين بس · تاب الافتراضيين = الأيجنت بس · تاب الكل = الاتنين والفصل واضح جواه.» The heading
+       over each group IS the separation in «الكل»; a heading over nothing is not drawn at all. */
+    const _group = function(title, list, n){
+      if (!list.length) return '';
+      const head = title ? ('<div class="v5-sec">' + title + '<span class="ln"></span><span class="n">' +
+        arNum(n == null ? list.length : n) + '</span></div>') : '';
+      return head + '<div class="v5-rows">' + list.map(rowHTML).join('') + '</div>';
+    };
+    /* ===== ONE LIST INSIDE A TAB, SPLIT ONLY IN «الكل» =====
+       «محمد داخل على تاب الفريق أصلًا — فمفيش معنى إننا نقسّمه تاني.» So the unread block and the group headings are
+       only drawn in «الكل»: inside «الفريق» or «الافتراضيين» it is a single list, newest first. */
+    if (chatsChip === 'bots'){
+      const _one = _fresh.concat(_bots);
+      out += _group('', _one);
+    } else if (chatsChip === 'team'){
+      const _one = _fresh.concat(_humans);
+      out += _group('', _one);
+    } else if (chatsChip === 'unread'){
+      const _one = _fresh;
+      out += _group('', _one);
     } else {
-      out += '<div class="v5-sec">الفريق<span class="ln"></span><span class="n">' + _humans.length + '</span></div>';
-      out += '<div class="v5-rows">' + _humans.map(rowHTML).join('') + '</div>';
-      if (_humans.some(r => !r.text && !r.hasFile))
-        out += '<div class="v5-note">حساباتهم بتتعمل — أول ما يدخلوا هتلاقي محادثتهم هنا.</div>';
-      out += '<div class="v5-sec">الموظفين الافتراضيين<span class="ln"></span><span class="n">' + _bots.length + '</span></div>';
-      out += _bots.length ? ('<div class="v5-rows">' + _bots.map(rowHTML).join('') + '</div>')
-                          : '<div class="v5-card"><div class="why">مفيش موظفين افتراضيين لسه.</div></div>';
+      if (_fresh.length){
+        out += '<div class="v5-sec fresh">وارد جديد<span class="ln"></span><span class="n">' + arNum(_fresh.length) + ' محادثة</span></div>';
+        out += '<div class="v5-rows fresh">' + _fresh.map(rowHTML).join('') + '</div>';
+      }
+      out += _group('الفريق', _humans);
+      out += _group('الموظفين الافتراضيين', _bots);
+    }
+    if (!_fresh.length && !_humans.length && !_bots.length){
+      out += '<div class="v5-note">' + (chatsChip === 'unread' ? 'مفيش حد مستني رد.' : 'مفيش محادثة بالاسم ده.') + '</div>';
     }
     if (!ch.total) out += '<div class="v5-card"><div class="why">مفيش حد في الفريق لسه.</div></div>';
-    out += '<div class="v5-note">دي نفس المحادثة اللي بتفتح من القسم ومن الكارت — مفيش محادثة تانية.</div>';
+    /* ===== THE NEW CONVERSATION IS A ROUND BUTTON IN THE CORNER =====
+       «+ محادثة جديدة» was a full-width yellow bar across the top, the loudest thing on a screen about reading.
+       It is the same tap, moved to where a messenger puts it. */
+    if (canStart) out += '<button class="v5-fab" data-v5newchat="1" aria-label="محادثة جديدة">+</button>';
     return out;
   }
 
@@ -1262,6 +1336,14 @@
      Talking to a colleague and asking an AI employee for work are different jobs. One screen with one list put them
      in the same rows, so «the employee is working» and «the employee is chatting» looked the same. */
   let chatsTab = 'team';
+  /* ===== A MESSENGER LIST, NOT A DASHBOARD =====
+     «لما أفتح صفحة المحادثات يفتح بيو آي يو آي إكس احترافي زي الواتساب.» What he was looking at was four big number
+     boxes, a full-width yellow button and rounded cards — the furniture took the top half of the screen before the
+     first conversation. The state below is the whole navigation now: one search field, four chips, flat rows. */
+  /* his own digits: every number on this screen is read in Arabic-Indic, like the rest of the app */
+  function arNum(n){ return String(n == null ? 0 : n).replace(/[0-9]/g, function(d){ return '٠١٢٣٤٥٦٧٨٩'[Number(d)]; }); }
+  let chatsChip = 'all';     /* all | unread | team | bots */
+  let chatsQuery = '';
   function safeDB() { try { if (EXT.db) return EXT.db(); return DB; } catch (e) { return null; } }
   function safeSB() { try { return SB; } catch (e) { return null; } }
 
@@ -2141,6 +2223,19 @@
       try { refresh(); } catch (e) { try { render(); } catch (e2) {} }
       v5toast(text ? 'الفيدباك اتحفظ على التسليم' : 'اتمسح الفيدباك', true);
     }
+    /* ===== TYPING FILTERS AS IT IS TYPED =====
+       A search field that needs a button is a field nobody uses on a phone. The list is redrawn on input, and the
+       field keeps its value and its focus because the value is state and the caret is put back after the draw. */
+    el.addEventListener('input', ev => {
+      const q = ev.target && ev.target.closest ? ev.target.closest('[data-v5search]') : null;
+      if (!q) return;
+      chatsQuery = String(q.value || '');
+      try { render(); } catch(e){}
+      try {
+        const again = document.querySelector('[data-v5search]');
+        if (again){ again.focus(); const n = again.value.length; try { again.setSelectionRange(n, n); } catch(e){} }
+      } catch(e){}
+    });
     el.addEventListener('click', ev => {
       const tg = ev.target.closest('[data-hudtog]');
       if (tg){
@@ -2186,6 +2281,8 @@
       if (ps) { openPerson(ps.getAttribute('data-person')); return; }
       const tb = ev.target.closest('[data-v5chattab]');
       if (tb){ const v = tb.getAttribute('data-v5chattab'); if (v && v !== chatsTab){ chatsTab = v; try { render(); } catch(e){} } return; }
+      const cchip = ev.target.closest('[data-v5chip]');
+      if (cchip){ const v = cchip.getAttribute('data-v5chip') || 'all'; if (v !== chatsChip){ chatsChip = v; try { render(); } catch(e){} } return; }
       const aw = ev.target.closest('[data-v5askwork]');
       if (aw){ try { if (EXT.askWork) EXT.askWork(aw.getAttribute('data-v5askwork')); } catch(e){} return; }
       const nc = ev.target.closest('[data-v5newchat]');

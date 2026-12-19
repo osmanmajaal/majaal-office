@@ -695,3 +695,73 @@ body.convo-open #backbar{display:none}
   .v5-ccards{grid-template-columns:1fr}
 }
 .v5-fbwait{margin:-2px 0 12px; font-size:11.5px; color:#6b7f99}
+
+/* ==========================================================================
+   THE CHAT LIST — a messenger, not a dashboard
+   «لما أفتح صفحة المحادثات يفتح بيو آي يو آي اكس احترافي زي الواتساب.»
+   Search field, four chips, and flat rows: a round avatar, the name and the time on one line, the preview under
+   it, and the unread count as a green number. No cards, no boxes of statistics above the first conversation.
+   Same dark, same gold — the structure changed, not the identity.
+   ========================================================================== */
+.v5-chathead{padding:0 0 6px}
+.v5-csearch{display:flex; align-items:center; gap:8px; height:40px; padding:0 12px; margin:0 0 9px;
+  background:rgba(255,255,255,.06); border:1px solid var(--line); border-radius:20px}
+.v5-csearch .ic{font-size:16px; color:var(--dim); flex:0 0 auto; line-height:1}
+.v5-csearch input{flex:1; min-width:0; height:100%; background:none; border:0; outline:none;
+  color:var(--ink); font:inherit; font-size:14px; text-align:right}
+.v5-csearch input::placeholder{color:var(--dim)}
+.v5-csearch input::-webkit-search-cancel-button{-webkit-appearance:none; appearance:none}
+.v5-chips{display:flex; gap:7px; overflow-x:auto; padding:0 0 8px; scrollbar-width:none}
+.v5-chips::-webkit-scrollbar{display:none}
+.v5-chip{flex:0 0 auto; height:31px; padding:0 13px; border-radius:16px; border:1px solid var(--line);
+  background:rgba(255,255,255,.04); color:var(--mut); font:inherit; font-size:12.5px; font-weight:600;
+  white-space:nowrap; display:inline-flex; align-items:center; gap:6px}
+.v5-chip.on{background:rgba(230,182,76,.16); border-color:rgba(230,182,76,.45); color:var(--gold)}
+.v5-chip .n{font-size:11px; font-weight:700; color:inherit; opacity:.75}
+.v5-chatcount{font-size:11px; color:var(--dim); padding:0 2px 6px}
+
+/* the rows themselves: flat, hairline-separated, no card around them */
+.v5-chathead + .v5-sec{margin-top:2px}
+.v5-rows{border:0; border-radius:0; background:none; overflow:visible}
+.v5-rows .v5-seat{grid-template-columns:auto minmax(0,1fr); column-gap:11px; padding:9px 2px;
+  border-radius:0; background:none}
+.v5-rows .v5-seat:active{background:rgba(255,255,255,.05)}
+.v5-rows .v5-seat+.v5-seat{border-top:1px solid rgba(255,255,255,.055)}
+.v5-rows .v5-avw{flex:0 0 auto}
+.v5-rows .v5-seat .av{width:52px; height:52px; border-radius:50%; font-size:18px}
+.v5-rows .v5-seat .cl-main{display:flex; flex-direction:column; gap:3px; min-width:0; width:100%}
+.v5-rows .v5-seat .cl-top{display:flex; align-items:center; gap:6px; min-width:0}
+.v5-rows .v5-seat .cl-nm{font-size:15px; font-weight:700; color:var(--ink); white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0}
+.v5-rows .v5-seat .cl-when{flex:0 0 auto; font-size:11.5px; color:var(--dim); font-weight:600}
+.v5-rows .v5-seat .cl-sub{display:flex; align-items:center; gap:8px; min-width:0}
+.v5-rows .v5-seat .cl-txt{flex:1; min-width:0; font-size:12.5px; color:var(--mut);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:right}
+.v5-rows .v5-seat .cl-badge{flex:0 0 auto; min-width:20px; height:20px; padding:0 6px; border-radius:10px;
+  background:#25b865; color:#04180c; font-size:11.5px; font-weight:800; display:inline-flex;
+  align-items:center; justify-content:center; line-height:1}
+/* the section heading is a thin rule, not a title block */
+.v5-sec{margin:6px 2px 2px; font-size:11.5px; color:var(--dim)}
+/* the round button in the corner */
+.v5-fab{position:fixed; inset-inline-end:18px; bottom:88px; width:56px; height:56px; border-radius:50%;
+  border:0; background:var(--gold); color:#1a1206; font-size:27px; font-weight:700; line-height:1;
+  display:flex; align-items:center; justify-content:center; box-shadow:0 8px 22px rgba(0,0,0,.45); z-index:40}
+.v5-fab:active{transform:scale(.96)}
+@media (max-width:390px){
+  .v5-rows .v5-seat .av{width:48px; height:48px}
+  .v5-rows .v5-seat .cl-nm{font-size:14.5px}
+  .v5-fab{width:52px; height:52px; bottom:82px}
+}
+/* in the chat list an unknown presence is not drawn at all: a pale ring on every avatar read as a broken badge,
+   and a messenger row is about the conversation, not about who the app cannot place right now */
+.v5-rows .v5-dot.unk{display:none}
+/* and a person who is here gets a green dot sitting on the avatar's edge, like a messenger */
+.v5-rows .v5-dot.on{background:#25b865; border-color:#0b1622; box-shadow:0 0 0 2px #0b1622}
+/* the way out, at the bottom of the menu, for every account */
+.dr-out{padding:14px 2px 6px; border-top:1px solid var(--line); margin-top:10px}
+.dr-outbtn{width:100%; height:42px; border-radius:12px; border:1px solid rgba(226,86,74,.45);
+  background:rgba(226,86,74,.10); color:#e2564a; font:inherit; font-size:13.5px; font-weight:700}
+.dr-outbtn.armed{background:rgba(226,86,74,.20); border-color:#e2564a; color:#ffd9d4}
+
+/* the round button must not sit on the last row: the list keeps a pocket at the bottom for it */
+.v5-scr{padding-bottom:150px}
