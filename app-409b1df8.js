@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0104-v1.2.5';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0107-v1.2.6';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.2.5';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.2.6';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -920,6 +920,8 @@ async function v5Boot(){
       openLeads: function(){ try { openLeads(); } catch(e){} },
       /* the room's own answer about who is here, asked from the screens: true, false, or null when it cannot tell */
       presenceOf: function(pid){ try { const p = P(pid); return presenceOfPerson(p); } catch(e){ return null; } },
+      /* الحالة الواحدة اللي كل الشاشات بتقرا منها */
+      statusOf: function(pid){ try { return statusOf(pid); } catch(e){ return { online:false, working:false, known:false, ai:false }; } },
       /* who is a robot. The screens need it to keep the presence dot off an AI row and to tag it instead: an
          employee with no phone is always «in», so a blue dot beside it would be a signal that means nothing. */
       isAi: function(pid){ try { return isAiPerson(P(pid)); } catch(e){ return false; } },
@@ -24920,6 +24922,24 @@ let __presenceBeatAt = 0;
 const PP_WINDOW_MS = 90000;      /* seen in the last 90 seconds = online */
 let PP = {};                     /* person_id -> ms of the last beat */
 let PP_AT = 0;                   /* last successful read; 0 = never read, so nobody is claimed online */
+
+/* ===== حالة واحدة لكل حد، من مصدر واحد =====
+   محمد شاف الكارت يقول «1 أونلاين» والصفحة تقول «مفيش حد مطابق». السبب إن كل شاشة كانت بتعدّ
+   بطريقتها. من هنا ورايح: statusOf() هي الجواب الوحيد، وكل كارت وكل نقطة خضرا بتقرا منها. */
+function statusOf(pid){
+  try {
+    const id = String(pid || '');
+    const p = P(id);
+    if (!p) return { online: false, working: false, known: PP_AT > 0, ai: false };
+    if (!isHumanPerson(p)){
+      /* الموظف الذكي مش «أونلاين» — هو في المكتب دايمًا. «شغال» معناها شغل شغّال دلوقتي. */
+      let working = false;
+      try { const c = __workCards[id]; working = !!(c && Date.now() - Number(c.at || 0) < 5 * 60 * 1000); } catch(e){}
+      return { online: true, working: working, known: true, ai: true };
+    }
+    return { online: PP_AT ? presenceOnline(id) : false, working: false, known: PP_AT > 0, ai: false };
+  } catch(e){ return { online: false, working: false, known: false, ai: false }; }
+}
 
 function presenceOnline(pid){
   const t = PP[String(pid || '')];

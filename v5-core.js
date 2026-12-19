@@ -444,7 +444,9 @@
         /* IS HE HERE RIGHT NOW. presence is a beat in a table, not a guess from the last message: an employee who
            is sitting in the office but has not written yet is online and must sort above someone who wrote an
            hour ago and left. Handed in by the app (c.presenceOf) because presence lives in the office layer. */
-        online: !!(function(){ try { return c.presenceOf && c.presenceOf(p.id); } catch(e){ return false; } })(),
+        /* ===== من statusOf بس ===== */
+        online: !!(function(){ try { return c.statusOf ? c.statusOf(p.id).online : (c.presenceOf && c.presenceOf(p.id)); } catch(e){ return false; } })(),
+        working: !!(function(){ try { return c.statusOf ? !!c.statusOf(p.id).working : false; } catch(e){ return false; } })(),
         text: last ? previewText(last.text) : '',
         hasFile: !!(last && last.filePath), minutes: ts ? mins(ts, c.now) : null,
         mine: last ? !!c.isMine(last) : null, waiting: last ? !c.isMine(last) : false,

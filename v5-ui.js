@@ -844,10 +844,20 @@
       return EXT.portraitOf(me) || '';
     } catch(e){ return ''; }
   }
+  /* ===== مسند واحد لكل معنى، تستخدمه الكروت والصفحات =====
+     الكارت والصفحة ما يقدروش يختلفوا لو الاتنين بيسألوا نفس الدالة على نفس الصفوف. */
+  const _isGroup = r => String((r && r.kind) || '') === 'group';
+  const _isBot = r => { const k = String((r && r.kind) || ''); return k === 'ai' || k === 'virtual'; };
+  /* أونلاين = إنسان عنده heartbeat. الموظف الذكي مش أونلاين، هو شغال أو مش شغال. */
+  const _online = r => !_isGroup(r) && !_isBot(r) && !!r.online;
+  const _waiting = r => !_isGroup(r) && !!(r.waiting || r.unread > 0);
+  const _working = r => _isBot(r) && !!r.working;
+  const _groupWaiting = r => _isGroup(r) && !!(r.waiting || r.unread > 0);
+
   function scrHome(c, h) {
     const all = (h.chats && h.chats.rows) ? h.chats.rows : [];
-    const isGroup = r => String(r.kind || '') === 'group';
-    const isBot = r => { const k = String(r.kind || ''); return k === 'ai' || k === 'virtual'; };
+    const isGroup = _isGroup;
+    const isBot = _isBot;
     const people = all.filter(r => !isGroup(r) && !isBot(r));
     const bots = all.filter(isBot);
     const groups = all.filter(isGroup);
@@ -856,8 +866,8 @@
        لمجموعتهم — الزرار كان بيعد الناس بس، والكارت بيعد الموظفين الذكيين. الرقم اللي فوق بقى مجموع اللي تحت:
        كل الصفوف اللي على الشاشة (ناس + ذكيين)، وكل كارت بيعد صفوفه هو. */
     const nonGroup = all.filter(r => !isGroup(r));
-    const onCount = list => list.filter(r => r.online).length;
-    const waitCount = list => list.filter(r => r.waiting || r.unread > 0).length;
+    const onCount = list => list.filter(_online).length;
+    const waitCount = list => list.filter(_waiting).length;
     const online = onCount(nonGroup);
     const wait = waitCount(nonGroup);
     const me = String((c.me && c.me.name) || '');
@@ -898,28 +908,36 @@
         '<button data-v5go="waiting">مستنيين ردك</button>' +
       '</div>' +
       card('team', 'الفريق', 'الموظفين الحقيقيين اللي معاك', people.length, 'محادثة',
-        '<span class="hm-meta"><i><b class="ok">' + num(onCount(people)) + '</b> أونلاين</i><i><b class="gold">' + num(waitCount(people)) + '</b> مستنيين رد</i></span>', people) +
+        '<span class="hm-meta"><i><b class="ok">' + num(all.filter(r => _online(r) && !_isBot(r)).length) + '</b> أونلاين</i><i><b class="gold">' + num(all.filter(r => _waiting(r) && !_isBot(r)).length) + '</b> مستنيين رد</i></span>', people) +
       card('agents', 'الفريق الذكي', 'موظفين بيشتغلوا معاك على طول', bots.length, 'محادثة',
-        '<span class="hm-meta"><i><b class="ok">' + num(onCount(bots)) + '</b> شغالين</i><i><b class="gold">' + num(waitCount(bots)) + '</b> مستنيين رد</i></span>', bots, 'ai') +
+        '<span class="hm-meta"><i><b class="ok">' + num(all.filter(_working).length) + '</b> شغالين</i><i><b class="gold">' + num(all.filter(r => _waiting(r) && _isBot(r)).length) + '</b> مستنيين رد</i></span>', bots, 'ai') +
       card('groups', 'الجروبات', 'جروبات المشاريع والعملاء', groups.length, 'جروب',
-        (groups.length ? '<span class="hm-tags">' + groups.slice(0, 3).map(r => '<i>' + esc(r.name || '') + '</i>').join('') + '</span>' : ''), groups) +
+        (all.filter(_groupWaiting).length
+          ? '<span class="hm-meta"><i><b class="gold">' + num(all.filter(_groupWaiting).length) + '</b> فيهم حاجة مستنياك</i></span>'
+          : (groups.length ? '<span class="hm-tags">' + groups.slice(0, 3).map(r => '<i>' + esc(r.name || '') + '</i>').join('') + '</span>' : '')), groups) +
       '</div>';
   }
   /* قايمة مفلترة: أون لاين / مستني ردك / الفريق الذكي / الجروبات */
   function scrList(c, h, kind) {
     const all = (h.chats && h.chats.rows) ? h.chats.rows : [];
-    const isGroup = r => String(r.kind || '') === 'group';
-    const isBot = r => { const k = String(r.kind || ''); return k === 'ai' || k === 'virtual'; };
+    const isGroup = _isGroup;
+    const isBot = _isBot;
     let list = all, title = '';
-    if (kind === 'online'){ list = all.filter(r => !isGroup(r) && r.online); title = 'أون لاين دلوقتي'; }
-    else if (kind === 'waiting'){ list = all.filter(r => !isGroup(r) && (r.waiting || r.unread > 0)); title = 'مستنيين ردك'; }
+    if (kind === 'online'){ list = all.filter(_online); title = 'أون لاين دلوقتي'; }
+    else if (kind === 'waiting'){ list = all.filter(_waiting); title = 'مستنيين ردك'; }
     else if (kind === 'agents'){ list = all.filter(isBot); title = 'الفريق الذكي'; }
     else if (kind === 'groups'){ list = all.filter(isGroup); title = 'الجروبات'; }
     /* «مفيش حد مطابق دلوقتي» على شاشة الجروبات بتقرا كأنها فلتر بحث. لو الجروبات مش ظاهرة، الكلام لازم
        يقول الحقيقة: مش إنه مفيش حد مطابق. */
     if (!list.length) return '<div class="v5-big-empty"><div class="t">' + esc(title) + '</div><div class="s">' +
       (kind === 'groups' ? 'مفيش جروبات ظاهرة على حسابك.' : 'مفيش حد مطابق دلوقتي.') + '</div></div>';
-    return '<div class="tm-wrap"><div class="tm-sum">' + esc(title) + ' · ' + num(list.length) + '</div>' + list.map(tmRow(c)).join('') + '</div>';
+    /* ===== صفحة ضيّقة لازم تبان ضيّقة =====
+       صفحة أونلاين للناس بس. من غير سطر يقول كده، محمد هيفتحها، يشوف صف واحد، ويفتكر إن التمنتاشر
+       موظف ضاعوا. السطر ده بيقولها بالكلام. */
+    const note = (kind === 'online')
+      ? '<div class="tm-note">الناس بس — الموظفين الافتراضيين في «الفريق الذكي»</div>'
+      : '';
+    return '<div class="tm-wrap"><div class="tm-sum">' + esc(title) + ' · ' + num(list.length) + '</div>' + note + list.map(tmRow(c)).join('') + '</div>';
   }
 
   let teamTab = 'all';
