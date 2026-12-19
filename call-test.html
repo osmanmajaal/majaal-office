@@ -38,6 +38,7 @@
   .banner{font-size:12.5px;line-height:1.6;border-radius:10px;padding:9px 11px;margin-top:10px;display:none}
   .banner.warn{display:block;background:#3b2f0b;color:#fcd34d}
   .banner.ok{display:block;background:#0b3320;color:#86efac}
+  .banner.info{display:block;background:#0b2447;color:#93c5fd}
   .who{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--dim)}
   .who b{color:var(--txt)}
   .who button{flex:0 0 auto;min-height:34px;font-size:12px;padding:0 12px;border-radius:9px}
@@ -99,6 +100,7 @@
   </div>
   <div class="hint">افتح نفس الرابط على الجهاز التاني بنفس اسم الغرفة، واضغط «اتصل» على الجهازين. الأفضل جهازين مختلفين (موبايل + كمبيوتر).</div>
 
+  <div class="banner" id="waitBanner"></div>
   <div class="banner" id="privacyBanner"></div>
   <div class="err" id="errBox"></div>
 
@@ -187,6 +189,12 @@
     $('roomCard').classList.toggle('hidden', !ready);
     $('callCard').classList.toggle('hidden', !ready);
     if (!ready) { $('btnCall').disabled = true; }
+  }
+  function waitBanner(kind, text) {
+    var b = $('waitBanner');
+    if (!kind) { b.className = 'banner'; b.textContent = ''; return; }
+    b.className = 'banner ' + kind;
+    b.textContent = text;
   }
   function privacyBanner(kind, text) {
     var b = $('privacyBanner');
@@ -382,6 +390,8 @@
         channel = null;
         return joinChannel(false).then(function () {
           privacyBanner('warn', 'تنبيه: القناة مفتوحة دلوقتي (اسم الغرفة بس). لازم صلاحيات على السيرفر قبل أي مكالمة حقيقية.');
+        }).catch(function (e2) {
+          throw new Error('السيرفر رافض الغرفة الخاصة والمفتوحة مع بعض. لو الصلاحيات اتظبطت إن الغرف تبقى خاصة بس، لازم الصلاحيات تكون متضافه قبل كده. (' + e2.message + ')');
         });
       });
     });
@@ -394,6 +404,7 @@
       peerId = p.from;
       isCaller = myId < peerId;
       $('roleLine').textContent = isCaller ? 'انت اللي بتبدأ الاتصال' : 'مستني الطرف التاني يبدأ';
+      waitBanner('info', 'الطرف التاني موجود — بنبدأ الاتصال…');
       log('peer = ' + peerId + (isCaller ? ' (أنا البادئ)' : ' (أنا المستقبل)'));
     }
     if (p.type === 'hello') {
@@ -441,6 +452,7 @@
       log('connection: ' + pc.connectionState);
       $('dConn').textContent = pc.connectionState;
       if (pc.connectionState === 'connected') {
+        waitBanner(null);
         setStatus('connected', 'متصل');
         $('btnMic').disabled = false;
         startStats(); startSilenceWatch();
@@ -513,8 +525,8 @@
   // ---------- المايك ----------
   function friendlyError(e) {
     var n = (e && e.name) || '';
-    if (n === 'NotAllowedError' || n === 'PermissionDeniedError') return 'المتصفح رفض إذن المايك. لازم تضغط «سماح/Allow»، أو تسمح بالمايك من إعدادات الموقع في المتصفح.';
-    if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return 'مفيش ميكروفون متاح على الجهاز ده.';
+    if (n === 'NotAllowedError' || n === 'PermissionDeniedError') return 'المتصفح رفض المايك. اضغط على علامة القفل (أو ⓘ) جنب عنوان الصفحة، اختار «سماح» للمايك، وبعدين اضغط «اتصل» تاني.';
+    if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return 'الجهاز ده مفيهوش ميكروفون، أو المتصفح مش شايفه.';
     if (n === 'NotReadableError' || n === 'TrackStartError') return 'المايك مشغول في برنامج أو تاب تاني. اقفل التاني وجرب تاني.';
     if (n === 'OverconstrainedError') return 'المايك مش بيدعم الإعدادات المطلوبة. جرب متصفح تاني.';
     if (n === 'SecurityError') return 'الصفحة لازم تفتح على https عشان المايك يشتغل.';
@@ -548,7 +560,7 @@
     peerId = null; isCaller = false;
     candTypes = {}; inboundBytesSeen = 0; lastStats = {}; privacy = 'unknown';
     if (channel) { try { channel.unsubscribe(); } catch (e) {} channel = null; }
-    privacyBanner(null);
+    privacyBanner(null); waitBanner(null);
     $('dConn').textContent = '—'; $('dIce').textContent = '—'; $('dCand').textContent = '—';
     $('dIn').textContent = '—'; $('dOut').textContent = '—';
     $('btnMic').disabled = true; $('btnHang').disabled = true;
@@ -566,7 +578,10 @@
     $('btnCall').disabled = true;
     log('--- بدء محاولة اتصال في غرفة: ' + roomName() + ' ---');
     ensureMic().then(join).then(function () {
-      if (!peerId) { log('مستني الطرف التاني يدخل نفس الغرفة…'); }
+      if (!peerId) {
+        log('مستني الطرف التاني يدخل نفس الغرفة…');
+        waitBanner('info', 'مستني الطرف التاني… افتح نفس الرابط على الجهاز التاني بنفس اسم الغرفة («' + roomName() + '») واضغط «اتصل» عليه كمان.');
+      }
       else if (isCaller) { offerNow(); }
       else { log('مستني عرض الاتصال من الطرف التاني…'); }
     }).catch(function (e) {
