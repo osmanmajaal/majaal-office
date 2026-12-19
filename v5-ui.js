@@ -914,7 +914,10 @@
     else if (kind === 'waiting'){ list = all.filter(r => !isGroup(r) && (r.waiting || r.unread > 0)); title = 'مستنيين ردك'; }
     else if (kind === 'agents'){ list = all.filter(isBot); title = 'الفريق الذكي'; }
     else if (kind === 'groups'){ list = all.filter(isGroup); title = 'الجروبات'; }
-    if (!list.length) return '<div class="v5-big-empty"><div class="t">' + esc(title) + '</div><div class="s">مفيش حد مطابق دلوقتي.</div></div>';
+    /* «مفيش حد مطابق دلوقتي» على شاشة الجروبات بتقرا كأنها فلتر بحث. لو الجروبات مش ظاهرة، الكلام لازم
+       يقول الحقيقة: مش إنه مفيش حد مطابق. */
+    if (!list.length) return '<div class="v5-big-empty"><div class="t">' + esc(title) + '</div><div class="s">' +
+      (kind === 'groups' ? 'مفيش جروبات ظاهرة على حسابك.' : 'مفيش حد مطابق دلوقتي.') + '</div></div>';
     return '<div class="tm-wrap"><div class="tm-sum">' + esc(title) + ' · ' + num(list.length) + '</div>' + list.map(tmRow(c)).join('') + '</div>';
   }
 
@@ -2886,11 +2889,13 @@
       if (k === 'scene' || k === 'home') return 'scene';
       return '';
     }
-    function go(r, fromHistory) {
+    /* fresh=true: الاختيار الصريح بيكسب الذاكرة. من غيرها، «المحادثات» من صفحة الجروبات كانت بترجّعه
+       للجروبات تاني (الذاكرة بتاعت تاب المحادثات = groups) ويبان زرار مابيعملش حاجة. */
+    function go(r, fromHistory, fresh) {
       let next = r || 'scene';
       /* اختيار تاب: لو ليه صفحة داخلية محفوظة، نرجّعها — إلا لو الطلب نفسه صفحة معيّنة */
       const asTab = ['scene','chats','leads','deliv','today'].indexOf(String(next)) >= 0;
-      if (asTab && tabMem[next] && tabMem[next] !== next) next = tabMem[next];
+      if (asTab && !fresh && tabMem[next] && tabMem[next] !== next) next = tabMem[next];
       if (!routeOpen(next)) next = 'scene';
       const prev = route;
       /* قبل ما نسيب الشاشة الحالية، نحفظها تحت تابها */
@@ -2927,21 +2932,32 @@
     function pageSettingsItems(){
       const out = [];
       const add = (label, sub, run) => out.push({ l: label, s: sub, run: run });
+      /* كل بند بيرجّع true/false: اللي مابيعملش حاجة بيقول، ومابيعديش في صمت. */
+      const sec = (k) => function(){ try { return EXT.openSection(k) === true; } catch(e){ return false; } };
+      const open = (r) => function(){ try { go(r, false, true); return true; } catch(e){ return false; } };
       if (route === 'team'){
-        add('صلاحيات الفريق', 'مين يوافق على إيه', function(){ try { EXT.openSection('perms'); } catch(e){} });
-        add('الموظفين', 'الفريق ومكاتبهم', function(){ try { EXT.openSection('staff'); } catch(e){} });
+        add('صلاحيات الفريق', 'مين يوافق على إيه', sec('perms'));
+        add('العملاء', 'كل عميل وبرانده', sec('clients'));
       } else if (route === 'chats'){
-        add('محادثة جديدة', 'ابدأ محادثة مع حد', function(){ try { EXT.startConversation(); } catch(e){} });
+        add('محادثة جديدة', 'ابدأ محادثة مع حد', function(){
+          try { if (typeof EXT.startConversation === 'function'){ EXT.startConversation(); return true; } } catch(e){}
+          try { go('team', false, true); return true; } catch(e){ return false; }
+        });
       } else if (route === 'groups' || route.indexOf('groups') === 0){
-        add('المحادثات', 'كل محادثاتك', function(){ go('chats'); });
+        /* من صفحة الجروبات: مخرج حقيقي. «المحادثات» هنا لازم تفتح المحادثات فعلًا، مش ترجّعه للجروبات
+           بذاكرة التاب — عشان كده go(..., true). */
+        add('كل المحادثات', 'شوف كل محادثاتك', open('chats'));
+        add('الفريق', 'كل الناس اللي في المكتب', open('team'));
       } else if (route === 'deliv' || route === 'late'){
-        add('مكتبة الأعمال', 'كل اللي اتعمل', function(){ try { EXT.openSection('library'); } catch(e){} });
+        add('مكتبة الأعمال', 'كل اللي اتعمل', sec('library'));
       } else if (route === 'today'){
-        add('الخطة والأسئلة', 'اللي مستني قرار', function(){ go('report:replies'); });
+        add('الخطة والأسئلة', 'اللي مستني قرار', open('report:replies'));
       } else if (route === 'leads'){
-        add('العملاء', 'كل عميل وبرانده', function(){ try { EXT.openSection('clients'); } catch(e){} });
+        add('العملاء', 'كل عميل وبرانده', sec('clients'));
       }
-      add('إعدادات الحساب', 'بيانات الشركة والحساب', function(){ try { EXT.openSection('more'); } catch(e){} });
+      /* 'staff' مكانش قسم موجود في الدرج أصلًا (الأقسام: team · staffrep · perms · clients …)،
+         فالبند ده كان بيفتح قسم مش معروف = ولا حاجة. */
+      add('إعدادات الحساب', 'بيانات الشركة والحساب', sec('more'));
       return out;
     }
     function openPageSettings(){
@@ -2957,11 +2973,26 @@
         items.map(function(it, i){ return '<button class="pg-row" data-pgi="' + i + '"><span><b>' + esc(it.l) + '</b>' +
           (it.s ? '<i>' + esc(it.s) + '</i>' : '') + '</span><span class="pg-chev">‹</span></button>'; }).join('') +
         '</div>';
-      el.appendChild(box);
+      /* ===== الشيت على body مش جوه #v5 =====
+         جوه #v5 كان بيموت مع أول render (الشل بيعيد بناء المحتوى)، و#v5 نفسها pointer-events:none.
+         طبقة modal مكانها body: بتعيش، وبتلمس، ومابتتأثرش بأي إعادة رسم. */
+      document.body.appendChild(box);
+      /* ===== كل صف عنده الهاندلر بتاعه، مش صف واحد بالنيابة =====
+         التفويض + setTimeout(60) كان بيسيب الصف يتقفل قبل ما الإجراء يشتغل، والنتيجة إنه يبان
+         «بيشتغل» والشاشة ماتتحركش. الإجراء بيتربط بالزرار نفسه وقت البناء، وبينفّذ في نفس اللمسة. */
+      Array.prototype.forEach.call(box.querySelectorAll('[data-pgi]'), function(btn, i){
+        btn.addEventListener('click', function(ev){
+          try { ev.preventDefault(); ev.stopPropagation(); } catch(e){}
+          const it = items[i];
+          closePageSettings();
+          if (!it) return;
+          let ok = false;
+          try { ok = it.run(); } catch(e){ ok = false; }
+          if (ok === false){ try { v5toast('مش متاح دلوقتي', false); } catch(e){} }
+        });
+      });
       box.addEventListener('click', function(ev){
         if (ev.target.closest('[data-pgclose]') || ev.target === box){ closePageSettings(); return; }
-        const b = ev.target.closest('[data-pgi]');
-        if (b){ const it = items[Number(b.getAttribute('data-pgi'))]; closePageSettings(); if (it) setTimeout(function(){ try { it.run(); } catch(e){} }, 60); }
       });
     }
     function closePageSettings(){ try { const b = document.getElementById('v5-pgset-sheet'); if (b) b.remove(); } catch(e){} }

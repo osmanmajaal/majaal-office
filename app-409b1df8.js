@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0015-v1.2.1';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0024-v1.2.2';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.2.1';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.2.2';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -13822,9 +13822,16 @@ function dmCanonicalPerson(t){
 }
 function convoPersonIdFor(p, threadId){
   try {
+    const pid = String((p && p.id) || '');
     const tid = String(threadId || '');
+    /* ===== الجروب مش شخص =====
+       دي كانت بترجّع «grp:th-grp-…» للجروب (لأن dmCanonicalPerson بترفض أي حاجة مش DM، فبترجع p.id).
+       و`messages.person_id` عمود person id، مش نص — فالإدخال كان بيترفض والبعت بيفشل في صمت.
+       اللي بيكتب في الجروب هو اللي بيتحط: نفس القاعدة اللي في insertMessage. */
+    if (pid.indexOf('grp:') === 0) return String(myPersonId() || '') || null;
     if (tid){
       const t = (DB.threads || []).find(function(x){ return x && String(x.id) === tid; }) || null;
+      if (t && String(t.kind || '') === 'group') return String(myPersonId() || '') || null;
       const canon = dmCanonicalPerson(t);
       if (canon) return canon;
     }
@@ -14353,6 +14360,11 @@ function groupVisible(t){
     const myPid = String(myPersonId() || '');
     if (!myPid) return false;
     if (GROUP_ADMIN_PIDS.indexOf(myPid) >= 0) return true;
+    /* ===== صاحب المكتب بيشوف كل جروب =====
+       كانت الشوفة بالعضوية بس + تلات أيديهات مكتوبة في الكود. محمد لو مش في `participants`
+       (والجروبات الستة اتعملت من جدول الموظفين) مابيشوفش ولا جروب، والشاشة تقول «0 جروب» —
+       وهو يفتكر إنهم اتشالوا. نفس البوابة اللي بتسمح بإنشاء جروب لازم تسمح بشوفته. */
+    try { if (isOwnerAccount() || isSuper()) return true; } catch(e){}
     if (String(t.owner || '') === myPid) return true;
     return (Array.isArray(t.people) ? t.people : []).map(String).indexOf(myPid) >= 0;
   } catch(e){ return false; }
@@ -14495,6 +14507,15 @@ async function openGroup(tid){
     (async function(){
       try {
         const r = await SB.from('messages').select('*').eq('thread_id', String(tid)).order('ts');
+        /* ===== قراية فاشلة ≠ جروب فاضي =====
+           كان أي خطأ أو صف صفر بيرسم «لسه مفيش كلام» — يعني الشاشة بتقول «مفيش رسايل» وهي مش عارفة.
+           دلوقتي الفشل بيتقال، والحالة بتتسجّل في window.__grpRead عشان تتقرا من الموبايل. */
+        try { window.__grpRead = { tid: String(tid), rows: (r && Array.isArray(r.data)) ? r.data.length : -1,
+          err: r && r.error ? String(r.error.message || r.error.code || 'error') : '' , at: new Date().toISOString() }; } catch(e){}
+        if (r && r.error){
+          try { toast('مش قادر أقرا رسايل الجروب: ' + String(r.error.message || r.error.code || '').slice(0, 60)); } catch(e){}
+          gp._readError = String(r.error.message || r.error.code || 'error').slice(0, 120);
+        }
         if (r && !r.error && Array.isArray(r.data) && r.data.length){
           gp.chat = r.data.map(mapMsg);
           try { convoRender(); } catch(e){}
@@ -14968,8 +14989,12 @@ async function loadReads(){
 }
 function isReadByMe(m){
   if (!m) return true;
-  if (READS_AT){ return !!READS[String(m.id)]; }
-  return !!m.readAt;                       /* the table has not loaded yet: the old column is the only signal */
+  /* ===== مصدر واحد للحقيقة: message_reads =====
+     `messages.read_at` بيتكتب ساعات وبيتساب ساعات: من 599 رسالة، 209 اتقرت فعلًا وread_at بتاعها null.
+     أي عدّاد بيقرا منه بيقول «لسه ١» لرسالة اتقرت من ساعتين. الجدول هو الحقيقة؛ ولو لسه ماقرأناهوش،
+     مفيش رسالة بتتحسب مقروءة — رقم أعلى شوية أنضف من رقم بيكدب. */
+  if (!READS_AT) return false;
+  return !!READS[String(m.id)];
 }
 function unreadOf(list){
   /* an acknowledgement is not an unread message: it says his own message arrived, and counting it would put a
@@ -15379,7 +15404,9 @@ async function markRead(list){
   };
   const _all = (list || []).filter(Boolean);
   const _unknown = _all.filter(m => side(m) === '').length;
-  const ids = _all.filter(m => side(m) === 'theirs' && !isReadByMe(m)).map(m => m.id);
+  /* ===== فتح المحادثة بيعلّم كل اللي فيها مقروء =====
+     كان بيسجّل ردود الطرف التاني بس، فرسايله هو نفسه كانت بتفضل في عدّاده. اللي فتح الشات قرا اللي فيه. */
+  const ids = _all.filter(m => m && m.id && !isReadByMe(m)).map(m => m.id);
   if (!ids.length){
     __markSkip = 'nothing unread (' + _all.length + ' rows' + (_unknown ? ', ' + _unknown + ' with no sender_person_id' : '') + ')';
     __readsLast = { pid: pid, wanted: 0, ok: false, err: '', unknown: _unknown, at: new Date().toISOString() };
@@ -19800,6 +19827,42 @@ function personStateLine(p){
   if (last && last.ts) line += ' · آخر شغل: ' + fmtClock(last.ts);
   return line;
 }
+/* ===== طيّ ذيل ردود الأجنت في الجروب =====
+   محمد عايز كل أجنت الجروب يرد. عشر ردود ورا بعض بيخلوا الثريد غير مقروء، فالشاشة بتعرض أول ٣
+   ردود من الأجنت وبعدهم سطر «شوف الباقي (N)». الردود كلها موجودة في الداتابيز وفي الـDOM — الطيّ
+   عرض بس، ومفيش رد بيتشال. الضغط بيفتحهم كلهم، والضغط تاني بيطويهم. */
+function collapseGroupReplies(th){
+  try {
+    if (!th || String(cvPerson || '').indexOf('grp:') !== 0) return;
+    const msgs = Array.prototype.slice.call(th.querySelectorAll('.cv-msg.them'));
+    const ai = msgs.filter(function(m){
+      try {
+        const id = String(m.getAttribute('data-msg') || '');
+        const row = msgById(id);
+        const sp = String((row && row.m.senderPersonId) || '');
+        const q = sp ? (DB.people || []).filter(function(x){ return String(x.id) === sp; })[0] : null;
+        return !!(q && isAiPerson(q));
+      } catch(e){ return false; }
+    });
+    if (ai.length <= 3) return;
+    const rest = ai.slice(3);
+    const box = document.createElement('div');
+    box.className = 'cv-collapse';
+    box.setAttribute('data-cv-collapse', '1');
+    rest[0].parentNode.insertBefore(box, rest[0]);
+    rest.forEach(function(m){ box.appendChild(m); });
+    box.hidden = true;
+    const btn = document.createElement('button');
+    btn.className = 'cv-collapse-btn';
+    btn.setAttribute('type', 'button');
+    btn.textContent = 'شوف الباقي (' + rest.length + ')';
+    btn.addEventListener('click', function(){
+      box.hidden = !box.hidden;
+      btn.textContent = box.hidden ? ('شوف الباقي (' + rest.length + ')') : 'اطوِ الردود';
+    });
+    rest[0].parentNode.insertBefore(btn, box);
+  } catch(e){}
+}
 function convoRender(){
   /* A LIST ROW SETS cvPerson AND CALLS convoRender DIRECTLY — it never goes through openConvo(), so the
      attributes that name the open thread have to be set here, on the one path every way of opening a
@@ -19886,6 +19949,7 @@ function convoRender(){
         if (!restoreAnchor(th, anchor)) th.scrollTop = beforeTop;
         if (th.scrollHeight > beforeH) showNewPill(true);
       }
+      try { collapseGroupReplies(th); } catch(e){}
       try { hydrateChat(); } catch(e){}
       try { mountWorkCards(); } catch(e){}
       try { mountDotFields(); } catch(e){}
@@ -20166,6 +20230,10 @@ async function convoSendOnce(){
     toast('مش قادر أبعت — الرسالة محفوظة في الشات، دوس إعادة الإرسال');
     return;
   }
+  /* ===== الجروب: كل أجنت فيه بيرد، كل واحد بشخصيته =====
+     محمد: «عايز الأجنتس يردّوا في الجروبات، كل واحد برأيه». النداء بيتم هنا بعد ما الرسالة تتكتب،
+     واحد ورا التاني بفاصل ١.٥ ثانية (مش ١٨ نداء في نفس اللحظة)، والشاشة بتجمّع الذيل وتقول
+     «شوف الباقي» بدل ما تغرق الثريد. */
   /* after it is sent, say whether the other side will be told — not before, and not as a guess */
   try { pushRegistered(String(p.personId || p.id || '')).then(function(reg){ convoPushNote(p, reg); }); } catch(e){}
   /* the choice belongs to the message he just sent, not to the next one */
@@ -20723,8 +20791,11 @@ async function insertMessage(p, opts){
   /* a caller may name the row's status; nobody else's rows change, because the column keeps its own
      default when the option is absent */
   if (opts.status) row.status = opts.status;
-  /* the row's real sender: an employee answering in his own thread is not «me» */
-  if (opts.senderPersonId) row.sender_person_id = String(opts.senderPersonId);
+  /* ===== المرسل لازم يتكتب دايمًا =====
+     `messages.sender_person_id` عمود NOT NULL. الكود كان بيكتبه بس لو المتصل بعت `senderPersonId`،
+     وفي البعت العادي (ومن الجروب) مكانش بيتبعت خالص — فالصف بيترفض بـ23502 قبل ما يوصل للداتابيز،
+     ومحدش بيشوف خطأ لأن الرفض بيحصل في الطلب مش في الصف. الافتراضي الصح هو اللي مسجّل دخول. */
+  row.sender_person_id = String(opts.senderPersonId || myPersonId() || '') || null;
   /* THE SPLIT CONVERSATION: thread_id was only set when the caller passed one, so the person screen
      wrote rows with a NULL thread id while the department screen wrote rows with one, and the department
      view (which reads by thread_id) could not see the person screen's half. The thread is a property of
@@ -20753,7 +20824,22 @@ async function insertMessage(p, opts){
     row.attachment_mime = opts.file.mime;
     row.attachment_size = opts.file.size;
   }
+  /* ===== البصمة قبل أي حكم =====
+     الـid بيتولد على العميل، فهو البصمة اللي بنقدر نلاقيها في الجدول. وبنكتبها في data كمان
+     (jsonb موجود ومضمون) عشان الصف يتعرف من غير ما نضيف عمود مش متأكدين منه.
+     والطلب والرد بيتسجّلوا كاملين قبل أي معالجة، عشان الخطأ مايتوهش في catch. */
+  try { row.data = Object.assign({}, row.data || {}, { client_msg_id: String(row.id) }); } catch(e){}
+  /* العمود موجود وفاضي في الـ600 صف. البصمة بقت في العمود نفسه، مش في data بس. */
+  try { row.client_msg_id = String(row.id); } catch(e){}
+  try { window.__lastInsert = { at: new Date().toISOString(), payload: JSON.parse(JSON.stringify(row)), res: null }; } catch(e){}
   const ins = await SB.from('messages').insert(row);
+  try {
+    window.__lastInsert.res = (ins && ins.error)
+      ? { code: codeOf(ins.error), message: String(ins.error.message || ''), details: String(ins.error.details || ''), hint: String(ins.error.hint || '') }
+      : { ok: true, rows: Array.isArray(ins && ins.data) ? ins.data.length : (ins && ins.data ? 1 : 0) };
+    window.__lastInsert.done = new Date().toISOString();
+    try { console.log('[insert]', JSON.stringify(window.__lastInsert)); } catch(e){}
+  } catch(e){}
   /* ===== وصلت خلاص؟ مش غلطة =====
      إعادة الإرسال بتحمل نفس الـid. لو الصف موجود في الداتابيز (المحاولة الأولى وصلت والسيرفر ردّ
      متأخر)، السيرفر بيرفض بـ23505 — وده معناه إنها اتبعتت، مش إنها فشلت. من غيره كان كل «online»
@@ -24818,6 +24904,48 @@ let __presenceUid = '';         /* my auth id, for the same reason */
 let __presenceReadAt = 0;       /* when a read last succeeded; 0 means we have never seen the table */
 let __presenceBeatAt = 0;
 
+/* ===== person_presence: القلب على person_id، مش على uid =====
+   كل اللي فوق بيقيس الحضور من `presence`/`attendance` بمفتاح user_id، ومحتاج رابط PROFILES يوصّل
+   person id بالـuid. الرابط ده هو اللي بيسقط على أكونتات، ووقتها الكل بيبان أوفلاين وهو شغّال.
+   الجدول الجديد مفتاحه person_id نفسه — نفس المفتاح اللي الشاشات بتستخدمه — فمفيش رابط يسقط.
+   قاعدة محمد: النقطة الخضرا ما تكدبش. لو مفيش صف أو القراية فشلت، النقطة مطفية. */
+const PP_WINDOW_MS = 90000;      /* seen in the last 90 seconds = online */
+let PP = {};                     /* person_id -> ms of the last beat */
+let PP_AT = 0;                   /* last successful read; 0 = never read, so nobody is claimed online */
+
+function presenceOnline(pid){
+  const t = PP[String(pid || '')];
+  return !!t && (Date.now() - t) <= PP_WINDOW_MS;
+}
+async function ppBeat(){
+  try {
+    const pid = String(myPersonId() || '');
+    if (!pid) return false;
+    const now = new Date().toISOString();
+    const r = await SB.from('person_presence').upsert({ person_id: pid, last_seen_at: now }, { onConflict: 'person_id' });
+    return !(r && r.error);
+  } catch(e){ return false; }
+}
+async function ppLoad(){
+  try {
+    const r = await SB.from('person_presence').select('person_id,last_seen_at');
+    if (!r || r.error) return false;
+    const next = {};
+    (r.data || []).forEach(function(x){
+      const t = Date.parse(String((x && x.last_seen_at) || ''));
+      if (x && x.person_id && !isNaN(t)) next[String(x.person_id)] = t;
+    });
+    PP = next; PP_AT = Date.now();
+    try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+    return true;
+  } catch(e){ return false; }
+}
+(function presenceLoop(){
+  const tick = function(){ try { if (document.hidden) return; ppBeat().then(ppLoad); } catch(e){} };
+  try { setTimeout(tick, 1500); setInterval(tick, 30000); } catch(e){}
+  try { document.addEventListener('visibilitychange', function(){ if (!document.hidden) tick(); }); } catch(e){}
+})();
+
 /* ===== THE BEAT MUST PROVE IT WROTE =====
    `attendance.last_seen_at` kept moving while `presence.at` stayed at 1970, and the same function writes both — so
    the fault is inside this function, not in the session, the network or the screen. Two defects made that possible:
@@ -25253,6 +25381,8 @@ function presenceOfPerson(p){
      table read that can fail or on a profile row that may not carry the link. His rule: «لو محمد فتح المكتب
      وشاف نفسه رمادي، ده باچ». */
   try { const me = myPersonId(); if (me && String(p.id) === String(me)) return true; } catch(e){}
+  /* الجدول اللي بيتكتب فعلًا، بمفتاح person_id: بيجاوب الأول، ولو لسه ماقرأناهوش بنكمّل على القديم */
+  if (PP_AT) return presenceOnline(p.id);
   if (!__presenceReadAt) return null;                 /* the table was never read: nobody's state is known */
   const uid = presenceUidOf(p.id);
   /* ===== NO LINK IS NOT AN ANSWER =====

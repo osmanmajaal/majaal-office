@@ -22,6 +22,9 @@
 }
 #v5[hidden]{display:none}
 #v5 .v5-top, #v5 .v5-scr, #v5 .v5-nav, #v5 .v5-hud, #v5 .v5-stage{pointer-events:auto}
+/* الشيت بيلقط اللمس. #v5 كلها pointer-events:none عشان المشهد تحتها، فأي طبقة جواها لازم تترجع auto —
+   وإلا الشيت بيتشاف ومابيتلمسش: ده اللي خلّى كل بند فيه «مابيعملش حاجة». */
+#v5 #v5-pgset-sheet{pointer-events:auto}
 /* the rebuild replaces the old nav; the drawer stays reachable from the app's own top bar */
 /* ===== شريط واحد، مش اتنين =====
    الشريط القديم (#bottomnav) بيتخفي بـCSS، بس navRender() بيكتب display:flex على العنصر نفسه،
@@ -1832,7 +1835,7 @@ html.light #v5 .hm-quick button{ color:#dbe5f1 !important }
 /* الطايرين القدام بيتشالوا: مكانهم بقى الرصّة */
 #v5 .v5-chatfab{ display:none !important }
 #assist-btn{ display:none !important }
-#v5-pgset-sheet{ position:absolute; inset:0; z-index:60; background:rgba(4,10,18,.72);
+#v5-pgset-sheet{ position:fixed; inset:0; z-index:120; background:rgba(4,10,18,.42);
   display:flex; align-items:flex-end; justify-content:center }
 #v5-pgset-sheet .pg-wrap{ width:100%; max-width:520px; background:#0d1a2b; border-top-left-radius:20px;
   border-top-right-radius:20px; border:1px solid rgba(147,168,194,.22); padding:12px 12px calc(16px + env(safe-area-inset-bottom,0px)) }
@@ -1846,3 +1849,10 @@ html.light #v5 .hm-quick button{ color:#dbe5f1 !important }
 #v5-pgset-sheet .pg-row b{ display:block; font-size:13.5px }
 #v5-pgset-sheet .pg-row i{ display:block; font-size:11.5px; color:#93a8c2; font-style:normal; margin-top:2px }
 #v5-pgset-sheet .pg-chev{ color:#93a8c2 }
+
+/* طيّ ردود الأجنت في الجروب */
+.cv-collapse{ display:contents }
+.cv-collapse[hidden]{ display:none }
+.cv-collapse-btn{ align-self:center; margin:6px auto; padding:7px 14px; border-radius:14px;
+  background:rgba(255,255,255,.08); border:1px solid rgba(147,168,194,.28); color:#dfe7f2;
+  font:inherit; font-size:12px; font-weight:700 }
