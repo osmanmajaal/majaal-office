@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2233-v6cast470';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2244-v6cast471a';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6341,7 +6341,11 @@ const MENU = [
     { k:'office3d', l:'المكتب ثلاثي الأبعاد', s:'ارجع للمكتب بالشكل التلاتي', go:'v5', route:'scene', ic:'◲' }
   ]},
   { g:'المحادثات', items:[
-    { k:'chats', l:'المحادثات', s:'كل محادثاتك مع الفريق والموظفين', go:'chats', ic:'✉' }
+    { k:'chats', l:'المحادثات', s:'كل محادثاتك مع الفريق والموظفين', go:'chats', ic:'✉' },
+    /* ===== التسليمات خرجت من الشريط، فمش مسموح تختفي =====
+       الشريط بقى أربعة (المكتب · الجروبات · الفريق · المحادثات)، والتسليمات كانت واحدة منه. مكانها هنا
+       باسمها وبنفس الوصف اللي كان في الشريط، عشان اللي بيدوّر عليها يلاقيها في دوسة واحدة من ☰. */
+    { k:'deliv', l:'التسليمات', s:'اللي مستحق النهاردة والمتأخر', go:'v5', route:'deliv', ic:'⇪', cap:'deliveries' }
   ]},
   /* ===== ORDERED BY HOW OFTEN IT IS OPENED, NOT BY ALPHABET =====
      Five groups, the daily work first and the weekly things at the bottom, because a menu is a queue of
@@ -10165,48 +10169,41 @@ const ST_TTL = 6 * 60 * 60 * 1000;   /* six hours: overnight starts fresh */
 let ST_READY = false;
 function stTop(id){ const e = document.getElementById(id); return e ? Math.round(e.scrollTop || 0) : 0; }
 function saveScreenState(){
-  try {
-    if (!ST_READY) return;                                        /* the record is not ours to overwrite yet */
-    if (/[?&]v6=1/.test(location.search)) return;                 /* a screenshot fixture owns its own screen */
-    const st = { v: 1, t: Date.now(), scroll: {} };
-    const cv = $('#convo');
-    if (cv && cv.classList.contains('open')) st.convo = { person: String(cvPerson || cv.getAttribute('data-pid') || ''), ws: String(cvWS || ''), proj: String(cvProj || '') };
-    const sh = $('#sheet');
-    if (sh && sh.classList.contains('open')) st.sheet = { id: String(selectedId || ''), tab: String(shTab || 'tasks') };
-    const dr = $('#drawer');
-    if (dr && dr.classList.contains('open')) st.drawer = { tab: String(drTab || 'menu') };
-    const ld = $('#leads');
-    if (ld && ld.classList.contains('open')) st.leads = true;
-    if (V5_ROUTE && V5_ROUTE !== 'scene') st.v5 = V5_ROUTE;
-    st.scroll.cv = stTop('cv-thread');
-    st.scroll.ld = stTop('ld-list');
-    st.scroll.dr = stTop('dr-body');
-    const vs = document.querySelector('#v5 .v5-scr'); st.scroll.v5 = vs ? Math.round(vs.scrollTop || 0) : 0;
-    sessionStorage.setItem(ST_KEY, JSON.stringify(st));
-  } catch(e){}
+  /* ===== مفيش حاجة بتتحفظ عن مكانه =====
+     محمد، ٢٢:٤١: «ما بتفتحش على الصفحه الرئيسيه بتاعه المكتب». أي تسجيل لآخر شاشة أو شات مفتوح
+     بيرجّعه على اللي كان فيه، والراجع من الخلفية (PWA) بيفضل شايل الـsessionStorage فبيوصل له
+     الشات. الباب ده اتقفل من ناحية الكتابة: مفيش مفتاح بيتكتب أصلًا. */
+  return;
 }
-/* ===== A STALE PAGE IS THE BUG BEHIND «كل شغلنا مش واصل» =====
-   GitHub Pages serves the HTML with a short but real max-age, so a phone can keep opening yesterday's page, whose
-   script URLs carry yesterday's build id — and every fix looks like it never shipped. The page now asks the server
-   what the build is, without a cache, and reloads itself once with a cache-busting query when the answer differs.
-   One reload per session, guarded, so a broken deploy cannot loop the app. */
-async function buildSelfCheck(){
-  try {
-    const key = 'mj_build_reload';
-    if (sessionStorage.getItem(key)) return;
-    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
-    if (!r || !r.ok) return;
-    const j = await r.json();
-    const live = String((j && (j.build || j.version || j.id)) || '');
-    if (!live || live === String(BUILD)) return;
-    sessionStorage.setItem(key, '1');
-    const u = new URL(location.href);
-    u.searchParams.set('b', String(Date.now()));
-    location.replace(u.toString());
-  } catch(e){}
-}
-
+/* ===== الرجوع من الخلفية بيبدأ من الرئيسية كمان =====
+   محمد بيقفل التطبيق أو يطلّع منه ويرجع يلاقي نفسه في الشات. الصفحة اللي النظام سايبها في الذاكرة
+   مابتعملش تحميل جديد، فالسجل اللي شيلناه مش كفاية لوحده: أول ما الصفحة ترجع تبان، بنروح الرئيسية
+   ونقفل أي محادثة أو شيت مفتوح. مفيش شرط زمني — الشرط هو إن الشاشة كانت مستورة ورجعت. */
+let _wasHidden = false;
+try {
+  document.addEventListener('visibilitychange', function(){
+    try {
+      if (document.hidden){ _wasHidden = true; return; }
+      if (!_wasHidden) return;
+      _wasHidden = false;
+      try { if (typeof closeConvo === 'function') closeConvo(); } catch(e){}
+      try { if (typeof closeSheet === 'function') closeSheet(); } catch(e){}
+      try { if (typeof closeDrawer === 'function') closeDrawer(); } catch(e){}
+      try { if (typeof closeLeads === 'function') closeLeads(); } catch(e){}
+      try { if (window.__V5 && typeof window.__V5.go === 'function') window.__V5.go('home'); } catch(e){}
+    } catch(e){}
+  });
+} catch(e){}
 function restoreScreenState(){
+  /* ===== التحميل بيبدأ من الرئيسية، وخلاص =====
+     مش بنقرا اللي اتكتب قبل كده ولا بنعيد بناءه: الشات والشيت والدرج والليدز كلهم بيتشالوا.
+     السجل القديم بيتشال من التخزين كمان، عشان جهاز فيه سجل من نسخة قديمة مايفضلش بيرجّعه. */
+  try { sessionStorage.removeItem(ST_KEY); } catch(e){}
+  try { if (window.__V5 && typeof window.__V5.go === 'function') window.__V5.go('home'); } catch(e){}
+  return;
+}
+function restoreScreenStateOld(){
+
   try {
     if (Q.get('open')) return;                                     /* a notification deep link picks the screen */
     if (/[?&]v6=1/.test(location.search)) return;
@@ -14745,14 +14742,44 @@ function myDeptIds(){
     return d ? [d] : [];
   } catch(e){ return []; }
 }
+/* ===== مين بيفتح على أنهي أجنتس — الماتريكس المعتمد (٢٢:٣٦) =====
+   الأيديهات من خريطة التصميم. اللي مش معروف = أضيق عرض، مش إذن: حساب مش لاقي له صف
+   مابيشوفش ولا أجنت، وبيدخل في لستة «غير مربوط» تطلع في التقرير. الغلط في الربط
+   مايوسّعش الوصول أبدًا — الوسّع مش بيتصلّح بعد ما حد يقرا. */
+const ACCOUNT_AGENTS = {
+  'p-mj-owner': '*',
+  'p-mj-anas':  '*',
+  'p-mj-mnl': ['p-mj-soc','p-mj-dsg','p-mj-cnt','p-mj-vid','p-mj-med','p-mj-data',
+               'p-mj-dev','p-mj-prog','p-mj-uiux','p-mj-qa','p-mj-sec','p-mj-hr'],
+  'p-mj-sys': ['p-mj-soc','p-mj-dsg','p-mj-cnt','p-mj-vid','p-mj-med','p-mj-data',
+               'p-mj-dev','p-mj-prog','p-mj-uiux','p-mj-qa','p-mj-sec'],
+  'p-mj-wld':    ['p-mj-sales','p-mj-sls','p-mj-hr'],
+  'p-mj-habiba': ['p-mj-sls'],
+  'p-mj-ammar':  ['p-mj-sls'],
+  'p-mj-krn':    ['p-mj-acc'],
+  'p-mj-esl':    ['p-mj-acc']
+};
+const PERM_UNLINKED = [];
+function agentPermits(meId, agentId){
+  const me = String(meId || ''), ai = String(agentId || '');
+  if (!me || !ai) return false;
+  const rule = ACCOUNT_AGENTS[me];
+  if (rule === '*') return true;
+  if (Array.isArray(rule)) return rule.indexOf(ai) >= 0;
+  if (PERM_UNLINKED.indexOf(me) < 0) PERM_UNLINKED.push(me);
+  return false;
+}
+try { window.__agentPermits = agentPermits; window.__permUnlinked = PERM_UNLINKED; } catch(e){}
 function staffVisibleToMe(){
   /* THE OWNER SEES THE WHOLE OFFICE. The department cut is for people who work inside one department; the owner
      hiring and reviewing is not one of them, and a filter that quietly hid thirteen of his own employees from him
      is the same class of bug as a screen that hides his data. */
   try { if (!previewOn() && isOwnerAccount()) return (DB.people || []).filter(function(p){ return p && isAiPerson(p); }); } catch(e){}
   const mine = myDeptIds();
+  const _meP = String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })());
   return (DB.people || []).filter(function(p){
     if (!p || !isAiPerson(p)) return false;
+    if (!agentPermits(_meP, p.id)) return false;   /* نفس سطر الماتريكس، مش فلتر تاني */
     /* ===== CAPS, NOT THREADS =====
        mayChatWith() answers «may this thread be opened», and with no caps row it answers «only people you already
        have a thread with» — which would empty the staff tab of exactly the employees it exists to offer. The gate
@@ -14789,6 +14816,8 @@ function visiblePeople(){
     try {
       if (!mayChatWith(p)) return false;
       if (!agentAllowed(CURRENT, p.id)) return false;
+      /* الماتريكس: الأجنت اللي مش في سطر الحساب مش موجود في الليستة أصلًا */
+      if (!agentPermits(_me, p.id)) return false;
     } catch(e){ return false; }
     return true;
   });

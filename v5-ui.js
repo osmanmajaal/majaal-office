@@ -915,7 +915,9 @@
   let teamTab = 'all';
   function scrTeam(c, h) {
     const all = (h.chats && h.chats.rows) ? h.chats.rows : [];
-    const people = all.filter(r => String(r.kind || '') !== 'group');
+    /* الفريق = الناس الحقيقيين بس. كان بيفلتر الجروبات ويسيب الفريق الذكي، فالكارت في الرئيسية
+       يقول ٢ والصفحة تعرض ٤ صفوف. الرقم في الكارت والصفحة بقوا من نفس الفلتر. */
+    const people = all.filter(r => { const k = String(r.kind || ''); return k !== 'group' && k !== 'ai' && k !== 'virtual'; });
     const online = people.filter(r => r.online);
     const waiting = people.filter(r => r.waiting || r.unread > 0);
     const list = teamTab === 'online' ? online : teamTab === 'waiting' ? waiting : people;
@@ -2007,13 +2009,23 @@
     { k: 'posts',  l: 'البوستات',  ic: '✎' },
     { k: 'deliv',  l: 'التسليمات', ic: '⇪' },
     { k: 'money',  l: 'الحسابات',  ic: '▤' },
-    { k: 'today',  l: 'النهاردة',  ic: '☀' }
+    { k: 'today',  l: 'النهاردة',  ic: '☀' },
+    { k: 'groups', l: 'الجروبات',  ic: '◫' },
+    { k: 'team',   l: 'الفريق',    ic: '⚇' }
   ];
   /* ===== THE BOTTOM BAR IS THE ACCOUNT'S OWN FIVE =====
      The same shell drew the same five seats for everybody, so a role with no deliveries still had a delivery tab that
      opened on nothing. The list now comes from the role table, in the order the approved screens show, with a label
      the role names itself («المراجعة» instead of «البوستات» for منة). No list, or no answer yet: the old five. */
   function seatsNow(){
+    /* ===== شريط واحد للكل (قرار ٢٢:٤١) =====
+       الرسمين المعتمدين اختلفوا على الشريط، والقرار: الأربعة الجديدة لكل الحسابات.
+       المهام والتسليمات مش بتختفي — بقت في قايمة ☰ باسمها، وده اللي بيتقال في التقرير. */
+    return ['home', 'groups', 'team', 'chats']
+      .map(function(k){ return SEATS_ALL.filter(function(x){ return x.k === k; })[0]; })
+      .filter(Boolean);
+  }
+  function seatsNowOld(){
     let t = null;
     try { t = EXT.tabs ? EXT.tabs() : null; } catch(e){ t = null; }
     /* ===== (ب): المكتب والمحادثات دايماً، والتسليمات والمهام حسب صلاحية الدور ===== */
