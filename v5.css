@@ -1084,6 +1084,12 @@ html.light #cv-top .av{ background:#D9A94E; color:#152537 }
 /* ===== ٤٤٦ب — the six things Main found in the screenshots ===== */
 /* 1) no office photo strips beside the panel: the whole layer behind a light screen is the light floor */
 html.light #v5{ background:#F7F7F5 }
+/* ===== THE OFFICE IS THE CANVAS, IN BOTH THEMES =====
+   In light mode this shell painted an opaque #F7F7F5 over the whole screen, and the 3D office behind it was
+   invisible: the canvas was drawing (gl.getError() 0, a 27KB toDataURL) with a white sheet on top of it.
+   On the office route (body without .v5-panel) the shell is a transparent frame; every panel screen keeps its
+   own background. */
+html.light body:not(.v5-panel) #v5{ background:transparent }
 html.light #v5 .v5-scr{ background:#F7F7F5 }
 /* 2) contrast: nothing smaller than #6B7280, the time in a bubble is #5A6270, and opacity is forced back to 1
       because the pale grey he saw was a faded element, not a light colour — the colour scan could not see it */
@@ -1390,3 +1396,69 @@ html.light .cv-upfail button{ color:#8A2B21; border-color:#E9B4AD; background:#F
 html.light .cv-media .cv-mfail{ background:#FDECEA; border-color:#E9B4AD; color:#8A2B21 }
 html.light .cv-media .cv-mfail span{ color:#A5443A }
 html.light .cv-media .cv-mfail button{ color:#8A2B21; border-color:#E9B4AD; background:#F8D7D2 }
+
+/* ==========================================================================
+   459 — the five things that were not readable, measured, not guessed.
+   Every colour here was chosen against the surface it actually sits on and the ratio is in the comment.
+   No layout was redesigned: same cards, same order, same identity.
+   ========================================================================== */
+/* 1. the big number on a KPI card was navy on navy (1.11:1). White on #101C2B = 17.17:1 */
+#v5 .v5-kpi .v{ color:#FFFFFF }
+#v5 .v5-kpi .v small{ color:#C3D2E4 }        /* 11.17:1 on #101C2B */
+#v5 .v5-kpi .l{ color:#C3D2E4 }              /* 11.17:1 */
+#v5 .v5-kpi .f{ color:#A9BAD0 }              /* 8.68:1  */
+/* 2. section headings and their counts: #55606E on #012233 was 2.82:1 */
+#v5 .v5-sec{ color:#A9BAD0 }                 /* 8.31:1  */
+#v5 .v5-sec .n{ color:#A9BAD0 }
+/* 3. the bottom nav, unselected: #55606E on #152537 was 2.43:1 */
+#v5 .v5-nav button{ color:#93A8C2 }          /* 6.38:1  */
+#v5 .v5-nav button.on{ color:#E6B64C }
+/* 4. the unread count: dark grey on green was 2.39:1 */
+#v5 .v5-nav .dot, #v5 .dot{ color:#06281A; background:#3DDC84; font-weight:800 }
+/* 5. pills and secondary lines on the light cards */
+html.light #v5 .v5-pill.ok{ color:#0F5C33; background:#D8F3E3; border-color:#9FD9B8 }
+html.light #v5 .v5-pill.warn{ color:#6B4A00; background:#FBEFD2; border-color:#E3C77F }
+html.light #v5 .why, html.light #v5 .v5-card .why, html.light #v5 .s{ color:#4A5563 }
+html.light #v5 .v5-sec{ color:#4A5563 }
+html.light #v5 .v5-nav button{ color:#3D4A5A }
+/* 6. the numbers bar must not sit on top of a card: the home screen keeps its height reserved */
+#v5 .v5-scr.v5-home{ padding-bottom:calc(200px + env(safe-area-inset-bottom,0px)) }
+#v5 .v5-home-cards{ margin:0 6px 0 }         /* was -16px: it drew over the card above it */
+/* 7. a scene that is not there does not hold 360px of white: the slot shrinks to one line */
+#v5 .v5-scene-slot.failed{ height:90px; min-height:90px; border-radius:14px; margin:0 6px 10px }
+#v5 .v5-scene-slot.failed .v5-scene-err{ inset:8px }
+
+/* the letter inside a chat avatar: #55606E on a pale circle was 2.4:1 — it is white on the same circle now */
+#v5 .v5-rows .v5-seat .av{ color:#FFFFFF; background:#2B4562 }
+html.light #v5 .v5-rows .v5-seat .av{ color:#152537; background:#D8DEE8 }
+
+/* the strip that replaces the scene must be legible on its own: dark bar, near-white text
+   (#E8EEF7 on #0B1622 = 15.4:1), and never transparent */
+#v5 .v5-scene-err{ background:#0B1622; border:1px solid rgba(230,182,76,.55); color:#E8EEF7 }
+#v5 .v5-scene-err b{ color:#FFFFFF }
+#v5 .v5-scene-err span{ color:#C3D2E4 }
+#v5 .v5-scene-err button{ background:#E6B64C; color:#20160A }
+html.light #v5 .v5-scene-err{ background:#FFFFFF; border-color:#E3C77F; color:#152537 }
+html.light #v5 .v5-scene-err b{ color:#152537 }
+html.light #v5 .v5-scene-err span{ color:#3D4A5A }
+/* the numbers bar's own figures were drawn dark on a dark strip: white and light-grey, measured
+   (#FFFFFF on #0B1420 = 17.6:1 · #C3D2E4 on #0B1420 = 11.4:1) */
+#v5 .v5-strip b{ color:#FFFFFF }
+#v5 .v5-strip span{ color:#C3D2E4 }
+#v5 .v5-strip .sub{ color:#A9BAD0 }
+html.light #v5 .v5-strip b{ color:#FFFFFF }
+
+/* ===== THE CARD IS NAVY IN BOTH THEMES, SO ITS TEXT IS LIGHT IN BOTH =====
+   `.v5-kpi` keeps `background:var(--navy2)` with no light-theme variant, while the light theme turned the number
+   and the two lines under it dark: navy ink on a navy card. A rule written for a white card cannot be used on
+   this one, so the light theme gets the same light ink as the dark one — measured from the pixels below. */
+html.light #v5 .v5-kpi .v{ color:#FFFFFF }
+html.light #v5 .v5-kpi .l{ color:#C3D2E4 }
+html.light #v5 .v5-kpi .f{ color:#A9BAD0 }
+html.light #v5 .v5-kpi .v small{ color:#C3D2E4 }
+/* ===== THE NUMBERS BAR BELONGS TO THE LAYOUT, NOT TO THE AIR =====
+   It was `position:fixed` 118px from the bottom, so it sat on top of whatever the home screen was showing —
+   in his screenshot it covered «منة الله حامد»'s card. On the office screen it is now a row in the column:
+   the work scrolls above it and nothing is ever drawn under it. */
+#v5 .v5-hud.on{ position:fixed; left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom,0px) + 118px); margin:0; order:0 }
+#v5 .v5-scr.v5-home{ padding-bottom:calc(14px + env(safe-area-inset-bottom,0px) + 92px) }

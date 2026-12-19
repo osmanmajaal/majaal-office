@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1900-v6cast458';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1945-v6cast460';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -872,7 +872,11 @@ async function v5Boot(){
       /* read is per person now (message_reads), so the screens ask the same function the office does */
       isRead: function(m){ return isReadByMe(m); },
       unreadTotal: function(){ try { return visiblePeople().reduce(function(n,p){ return n + (isMuted(p.id) ? 0 : unreadOf(p.chat || [])); }, 0); } catch(e){ return 0; } },
-      route: 'today',
+      /* ===== THE OFFICE OPENS ON THE OFFICE =====
+         This said «today» since the white-screen days, because the day screen was the one that did not wait for the
+         scene. That is a way around the problem, not a fix for it: the home screen now has a body of its own and a
+         small message when the scene fails, so it can open where it always opened — on the office. */
+      route: 'scene',
       /* the card cannot reach these as globals: this script keeps them in its own scope */
       pathOf: delivPathOf,
       signedUrl: delivSignedUrl,
@@ -10184,7 +10188,7 @@ function restoreScreenState(){
     if (!st || st.v !== 1 || !st.t || (Date.now() - st.t) > ST_TTL){ sessionStorage.removeItem(ST_KEY); return; }
     window.__stRestored = { v5: st.v5 || '', convo: st.convo ? st.convo.person : '', sheet: st.sheet ? st.sheet.id : '', drawer: st.drawer ? st.drawer.tab : '', scroll: st.scroll || {}, ageMs: Date.now() - st.t };
     /* the screen first, then the things that sit on top of it */
-    if (st.v5 && window.__V5 && typeof window.__V5.go === 'function'){ try { window.__V5.go(st.v5); } catch(e){} }
+    if (st.v5 && st.v5 !== 'today' && window.__V5 && typeof window.__V5.go === 'function'){ try { window.__V5.go(st.v5); } catch(e){} }
     if (st.leads){ try { openLeads(); } catch(e){} }
     /* THE BOOT CAN OPEN A PANEL BY ITSELF (a sales account lands on الليدز), and الليدز sits above the chat, so a
        restored chat behind it would be invisible. What he left on is what he comes back to. */
@@ -17061,8 +17065,10 @@ function leadsCssOnce(){
   st.id = 'lf-css';
   st.textContent = [
     '.lf-badge{display:inline-block;min-width:18px;padding:0 5px;margin-inline-start:6px;border-radius:9px;background:#0a7c4a;color:#fff;font-style:normal;font-size:11px;line-height:18px;text-align:center;vertical-align:middle}',
-    '.lf-n{font-style:normal;opacity:.5;font-size:11px;margin-inline-start:4px}',
-    '.lf.on .lf-n{opacity:.9}',
+    /* the count on a lead filter was drawn at half opacity on a cream panel: 35 · 37 · 60 were invisible.
+       Full strength, dark ink on the cream (#1B2C40 on #F6F2E8 = 11.9:1). */
+    '.lf-n{font-style:normal;opacity:1;color:#1B2C40;font-weight:800;font-size:11.5px;margin-inline-start:4px}',
+    '.lf.on .lf-n{opacity:1;color:#0B3D2A}',
     '.lf-search{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid rgba(0,0,0,.14);font:inherit;margin:6px 0;background:#fff}',
     '.lf-hint{opacity:.6;font-size:12px;padding:6px 2px}',
     '.ld2-note{display:block;font-size:12px;opacity:.72;margin-top:2px;line-height:1.5}',
@@ -19893,23 +19899,36 @@ async function askEmployee(p){
     try { awaitClear(); } catch(e){}
     return null;
   }
-  /* ===== THE FUNCTION WRITES THE REPLY, NOT THE CLIENT =====
-     Main's architecture: the function reads the message and inserts its answer as a NEW row in `messages`, and the
-     open subscription delivers it. So this call is fire-and-forget on purpose — inserting the reply here as well
-     would put the same answer in twice. The unique index on the ack stage is the server's own guard; this line is
-     the client's: never draw a reply the function is going to write. */
-  try { awaitClear(); } catch(e){}
-  return out;
-  /* eslint-disable no-unreachable */
+  /* ===== THE CLIENT WRITES THE REPLY — AND NOTHING ELSE DOES =====
+     For a while this function returned here, on the belief that the router inserts the answer itself. It does not:
+     the call comes back 200 with a finished sentence, no row is written anywhere, and the reply is paid for and
+     thrown away — every answer from every employee, from 16:51 until this line changed. The insert below is the
+     one that writes it, exactly as it did before. Both sides must never write: one reply, one row. */
   const text = String((out && out.text) || '').trim();
-  if (!text){ return null; }
+  if (!text){
+    /* an empty answer is a failure the screen has to say out loud, not a silent nothing */
+    try { console.error('ai empty reply', { got: out }); } catch(e){}
+    try { toast('الموظف رد برد فاضي — مش هينفع أسيبه في الشات'); } catch(e){}
+    try { awaitClear(); } catch(e){}
+    return null;
+  }
   /* needs_client: the router asked which client — show its question and let him pick, do not invent one */
   const data = { ai: 1, agent: String(p.id || ''), role: String(body.role || '') };
   if (out && out.client_name) data.client = String(out.client_name);
   if (out && out.needs_client && Array.isArray(out.client_candidates)) data.candidates = out.client_candidates;
   try {
-    await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), text: text, data: data });
-  } catch(e){ try { toast('الرد وصل بس مش قادر أسجّله'); } catch(_){} }
+    const saved = await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), text: text, data: data });
+    /* the reply is only delivered if the row exists: a 200 from the router is not a message on his screen */
+    if (!saved){
+      try { console.error('ai reply not saved', { text: text.slice(0, 120), person: String(p.id || '') }); } catch(e){}
+      try { toast('الرد وصل بس مش قادر أسجّله في الشات — جرّب تاني'); } catch(_){}
+    } else {
+      try { window.__aiSaved = { at: new Date().toISOString(), person: String(p.id || ''), chars: text.length }; } catch(_){}
+    }
+  } catch(e){
+    try { console.error('ai reply insert failed', { msg: String(e && e.message || e), text: text.slice(0, 120) }); } catch(_){}
+    try { toast('الرد وصل بس مش قادر أسجّله — ' + String((e && e.message) || 'خطأ')); } catch(_){}
+  }
   try { awaitClear(); } catch(e){}
   return out;
 }
@@ -23349,6 +23368,7 @@ function sceneHidden(){
   return false;
 }
 let frames = 0;
+let __readyWait = 0;
 let __tickErrs = 0, __tickErrMsg = '';
 function __tickGuard(e){
   /* one bad frame is a bug; an office that stops moving with no error he can read is the end of his
@@ -23363,7 +23383,27 @@ function __tickGuard(e){
 function loop(){
   /* while an opaque panel is up the office is not on screen: skip the frame rather than drawing a scene
      nobody can see. The loop keeps its slot, so it resumes the moment the panel closes. */
-  if (!sceneHidden()){ try { tick(); window.__sceneReady = true; } catch(e){ __tickGuard(e); } }
+  if (!sceneHidden()){
+    try {
+      tick();
+      /* ===== «READY» MEANS A FRAME ON THE GLASS, NOT «tick() DID NOT THROW» =====
+         This said `__sceneReady = true` the moment tick() returned without an exception. On a phone whose GPU
+         never draws — a burnt context, textures that fail to upload, a canvas sized zero — tick() runs happily,
+         no error is thrown, the flag goes true, and the shell believes the office is on the screen. That is the
+         white rectangle: no skeleton, no message, no button, and 326 px of reserved nothing.
+         Ready is now two consecutive frames after the draw, and nothing else. */
+      if (!window.__sceneReady && !__readyWait){
+        __readyWait = 1;
+        let n = 0;
+        const confirm = function(){
+          if (window.__sceneFail) return;
+          if (++n >= 2){ window.__sceneReady = true; return; }
+          requestAnimationFrame(confirm);
+        };
+        requestAnimationFrame(confirm);
+      }
+    } catch(e){ __tickGuard(e); }
+  }
   frames++;
   if (FRAMES && frames >= FRAMES) return;
   requestAnimationFrame(loop);
@@ -23388,7 +23428,13 @@ window.addEventListener('pageshow', function(){ __kick(); setTimeout(__kick, 300
 window.addEventListener('focus', function(){ __kick(); });
 (function(){
   const cv = renderer.domElement;
-  cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); }, false);
+  /* a lost context is a failure the moment it happens, not after three bad ticks: say it, and let the shell
+     put its strip up instead of leaving a white hole */
+  cv.addEventListener('webglcontextlost', function(e){
+    e.preventDefault();
+    try { window.__sceneReady = false; window.__sceneFail = 'context-lost'; } catch(x){}
+    try { document.dispatchEvent(new CustomEvent('mj-scene-fail', { detail: 'context-lost' })); } catch(x){}
+  }, false);
   cv.addEventListener('webglcontextrestored', function(){
     try { renderer.setSize(window.innerWidth, window.innerHeight, false); } catch (e) {}
     __kick();

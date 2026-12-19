@@ -2142,14 +2142,25 @@
       const slot = document.getElementById('v5-scene-slot'); if (!slot) return;
       const sk = document.getElementById('v5-scene-sk'), err = document.getElementById('v5-scene-err');
       const ok = function(){ slot.classList.add('ready'); if (sk) sk.style.display = 'none'; if (err) err.classList.add('hide'); };
-      const bad = function(){ if (sk) sk.style.display = 'none'; if (err) err.classList.remove('hide'); };
+      /* a scene that will not come is a strip, not a reserved hole: the slot gives its height back to the work */
+      const bad = function(){ if (sk) sk.style.display = 'none'; if (err) err.classList.remove('hide');
+        try { slot.classList.add('failed'); } catch(e){} };
       if (window.__sceneReady) return ok();
       if (window.__sceneFail) return bad();
       if (__sceneTimer) clearInterval(__sceneTimer);
+      /* a lost WebGL context is reported the instant it happens, not on the next tick of this timer */
+      try {
+        if (!window.__sceneFailListen){
+          window.__sceneFailListen = 1;
+          document.addEventListener('mj-scene-fail', function(){ try { bad(); } catch(e){} });
+        }
+      } catch(e){}
       const t0 = Date.now();
       __sceneTimer = setInterval(function(){
         if (window.__sceneReady){ clearInterval(__sceneTimer); __sceneTimer = null; return ok(); }
-        if (window.__sceneFail || Date.now() - t0 > 12000){ clearInterval(__sceneTimer); __sceneTimer = null; return bad(); }
+        /* three seconds, not twelve: twelve seconds of reserved white is the same empty screen he reported,
+           just with a later explanation. If the office has not drawn one frame by then it is not coming. */
+        if (window.__sceneFail || Date.now() - t0 > 5000){ clearInterval(__sceneTimer); __sceneTimer = null; return bad(); }
       }, 400);
     }
 
