@@ -896,3 +896,13 @@ body.locked #v5, body.locked #bottomnav, body.locked #drawer, body.locked #toast
 /* the mic under a message: small, quiet, and only where there is text to read */
 .cv-spk{margin-top:4px; background:none; border:0; color:#9fb2c9; font-size:13px; padding:2px 4px; font-family:inherit; opacity:.8}
 .cv-spk.on{color:#e6b64c; opacity:1}
+/* ===== the camera button in the composer =====
+   It is a sibling of the attach button and needs the same box: without a rule of its own it had no size at all
+   (measured 0×0), so it was in the DOM and invisible — the worst of both. */
+#cv-cam{width:38px;height:38px;flex:0 0 auto;border-radius:12px;background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.14);color:#e6b64c;display:flex;align-items:center;justify-content:center;padding:0}
+#cv-cam:active{transform:scale(.96)}
+/* the same rule the attach button already had: an AI thread shows only send and attach */
+#convo.mode-ai #cv-composer button:not(#cv-send):not(#cv-attach):not(#cv-cam){display:none}
+/* the camera button has to win over the composer's own «hide everything but send and attach» rule */
+#cv-composer #cv-cam{display:flex !important; width:38px; height:38px}

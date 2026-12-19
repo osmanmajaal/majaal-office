@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1725-v6cast439';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1750-v6cast443';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -15752,13 +15752,22 @@ function roleDefaults(role){
   if (r === 'owner') CAP_KEYS.forEach(function(k){ out[k] = true; });
   else if (r === 'super'){ CAP_KEYS.forEach(function(k){ if (k !== 'team') out[k] = true; }); }
   else if (r === 'manager'){ ['leads_view','leads_all','deliveries','money','reports'].forEach(function(k){ out[k] = true; }); }
-  else { out.leads_view = true; }        /* sales — and anything unknown or empty lands here, the least it can be */
+  /* ===== EVERYBODY ELSE IS A FULL EMPLOYEE =====
+     محمد's decision (16 Dec): «كل الناس ما عدا هو — بيشوفوا كل حاجة ويشتغلوا مع كل الموظفين». أنس is a partner and
+     has the staff set too. The only things a non-owner does not get are the two owner-only switches (changing
+     permissions, changing passwords) and «الموافقة بدلًا عنك» — everything else is ON by default, and the panel now
+     shows that default instead of a row of empty switches that read as «مقفول».
+     This is the ONE function both the permissions panel and the access checks read, so the screen and the behaviour
+     cannot disagree. */
+  else { CAP_KEYS.forEach(function(k){ out[k] = true; }); }
   /* ===== NOT BY ROLE: BY NAME =====
      «صلاحياتها أنا ومنة وأنس فقط». Accepting a delivery is the one permission a role must not hand out — the
      owner role grants everything else by default and it must not grant this. Only the three person ids in
      DELIV_APPROVERS pass, plus a row that explicitly carries `deliv_approve: true` (the merge applies row keys
      after this, so an explicit grant still wins). */
   out.deliv_approve = false;
+  /* «موافقة بدلًا عنك» is the owner's alone: an employee cannot answer for somebody else */
+  out['approve.as_user'] = (r === 'owner');
   return out;
 }
 /* MERGE PER KEY, NEVER REPLACE. `alter table profiles add column caps jsonb not null default '{}'` makes every
@@ -22196,6 +22205,25 @@ $('#cv-file').addEventListener('change', async e => {
   }
   await uploadBatch(fs, p, ft);
 });
+/* ===== THE CAMERA, FROM INSIDE THE CHAT =====
+   `capture="environment"` asks Android for the camera app directly instead of the gallery — that is the whole
+   difference between «صوّر» and «ارفع». The photo then takes the same upload-and-send path a gallery file does, so
+   there is one way a picture enters a message, not two. */
+try {
+  const camBtn = document.getElementById('cv-cam');
+  const camIn = document.getElementById('cv-camfile');
+  if (camBtn && camIn) camBtn.addEventListener('click', function(){ try { camIn.click(); } catch(e){} });
+  if (camIn) camIn.addEventListener('change', async function(e){
+    const fs = Array.from(e.target.files || []);
+    const p = convoPeer();
+    e.target.value = '';
+    if (!fs.length || !p) return;
+    const ft = (cvProj && cvProj !== '__general') ? cvProj : null;
+    const info = await uploadChatFile(fs[0]);
+    if (info) await insertMessage(p, { file: info, text: '', taskId: ft });
+    else toast('الصورة مابعتتش');
+  });
+} catch(e){}
 $('#cv-newmsg').addEventListener('click', () => { threadBottom($('#cv-thread')); showNewPill(false); });
 $('#cv-thread').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -24187,10 +24215,14 @@ function presenceNotifyScan(){
       try { human = isHumanPerson(p); } catch(e){ human = false; }
       if (!human) return;                                  /* an AI is always in: no arrival to announce */
       const here = presenceOfPerson(p);
-      if (here === null) return;                           /* «مش عارف» is not a crossing */
       const key = String(p.id);
       const prev = ONLINE_PREV[key];
-      if (ONLINE_SEEDED && prev === false && here === true){
+      /* ===== «مش عارف» IS NOT «مش موجود» =====
+         This required `prev === false`, and in the live data most people answer `null` — no presence row, or a row
+         that has never beaten — so the state never crossed from false and the bar never fired at all. The crossing
+         that matters is «we did not have him as here, and now we do»: unknown → here is an arrival too. What is
+         still excluded is the FIRST scan (seeded = false), which records the room without announcing it. */
+      if (ONLINE_SEEDED && prev !== true && here === true){
         const last = ONLINE_AT[key] || 0;
         if (now - last > 120000){ ONLINE_AT[key] = now; onlineBar(p.name, now); }
       }
