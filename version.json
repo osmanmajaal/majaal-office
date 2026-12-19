@@ -1,4 +1,5 @@
 {
-  "build": "mj-20261219-2353-v6cast471n",
-  "force": false
+  "build": "mj-20261220-0000-v1.0.0",
+  "force": true,
+  "public": "1.0.0"
 }

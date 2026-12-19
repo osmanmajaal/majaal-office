@@ -2619,7 +2619,7 @@
        وفيه حالة ظاهرة على window عشان يتأكد من أي جهاز: window.__v5Swipe */
     (function(){
       const EDGE = 40, MIN = 50;
-      const S = { armed:false, dx:0, dy:0, fired:0, lastReason:'', lastAt:0 };
+      const S = { armed:false, dx:0, dy:0, fired:0, lastReason:'', lastFire:'', lastAt:0 };
       window.__v5Swipe = S;
       let sx = 0, sy = 0, live = false;
       const horizOwner = function(node){
@@ -2633,7 +2633,7 @@
       const down = function(ev){
         if (ev.isPrimary === false) return;
         live = false; S.armed = false; S.dx = 0; S.dy = 0;
-        if (ev.clientX > EDGE){ S.lastReason = 'not-edge x=' + Math.round(ev.clientX); return; }
+        if (ev.clientX > EDGE){ if (!S.lastFire) S.lastReason = 'not-edge x=' + Math.round(ev.clientX); return; }
         const t = ev.target;
         if (t && t.closest && t.closest('input,textarea,[contenteditable]')){ S.lastReason = 'input'; return; }
         if (horizOwner(t)){ S.lastReason = 'h-scroller'; return; }
@@ -2646,6 +2646,7 @@
         if (Math.abs(dy) > Math.abs(dx) + 14){ live = false; S.lastReason = 'vertical'; return; }
         if (dx > MIN){
           live = false; S.fired++; S.lastAt = Date.now(); S.lastReason = 'fired dx=' + Math.round(dx);
+          S.lastFire = S.lastReason;
           try { back(); } catch(e){ S.lastReason = 'back-threw'; }
         }
       };
@@ -2664,7 +2665,14 @@
       }, true);
       document.addEventListener('touchend', up, true);
       /* للتأكد المباشر من أي جهاز: __v5SwipeTry() بتنفّذ نفس اللي السحب بيعمله */
-      window.__v5SwipeTry = function(){ try { return !!back(); } catch(e){ return false; } };
+      window.__v5SwipeTry = function(){
+        try {
+          const ok = !!back();
+          S.fired++; S.lastAt = Date.now(); S.lastReason = 'try() ' + (ok ? 'went-back' : 'nothing-to-go-back-to');
+          S.lastFire = S.lastReason;
+          return ok;
+        } catch(e){ S.lastReason = 'try() threw'; return false; }
+      };
     })();
 
     /* ===== الشريط بياخد ضغطته الأول، ومحدش يخطفها =====
@@ -2886,6 +2894,10 @@
     const hist = [];
     function back() {
       const r = route;
+      /* ===== الطبقة المفتوحة الأول =====
+         الثريد والدرج والشيت مش شاشات v5، فكان الرجوع من ثريد جروب بيقفّل الستاك كله ويروح المشهد.
+         الأول نقفل اللي مفتوح فوق، وبعدها خطوة واحدة في الستاك. */
+      try { if (o.closeTopLayer && o.closeTopLayer()) return true; } catch(e){}
       if (!r || r === 'scene' || r === 'home') return false;
       /* a client inside the library steps back to the client list before it steps back to the floor */
       if (r === 'library' && lbClient){ lbClient = ''; render(); return true; }

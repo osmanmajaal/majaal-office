@@ -512,7 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2353-v6cast471n';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261220-0000-v1.0.0';   /* داخلي: للكاش وبناء الأصول */
+/* ===== النسخة اللي محمد بيقراها =====
+   رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
+const PUBLIC_VERSION = '1.0.0';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -921,6 +924,9 @@ async function v5Boot(){
       /* the conversations screen draws MY conversations: the same list the unread badge counts, so a row that
          shows is a row that opens and a row that opens is a row that was counted. */
       visiblePeople: function(){ try { return visiblePeople(); } catch(e){ return []; } },
+      /* الرجوع بيقفل الطبقة المفتوحة الأول (ثريد/شيت/درج) قبل ما يتحرك في الستاك */
+      closeTopLayer: function(){ try { return !!closeTopLayer(); } catch(e){ return false; } },
+
       /* ===== إعدادات الجروب =====
          الشاشة بتقرا من نفس صفوف `threads` اللي التطبيق بيقرا منها (id · title · owner · people)،
          والتعديل بيروح بنفس عميل السوبابيز اللي بيستخدمه إنشاء الجروب — مفيش مسار تاني. */
@@ -6719,8 +6725,8 @@ function drawerMe(){
     const on = (function(){ try { return !!(window.__app && window.__app.DB); } catch(e){ return true; } })();
     return '<div class="dme">' + av + '<span class="dme-tx"><b>' + esc(nm) + '</b>' +
       (role ? '<i>' + esc(role) + '</i>' : '') +
-      '<i class="dme-st">' + (on ? 'متصل دلوقتي' : 'غير متصل') + ' · نسخة ' +
-        esc(String(BUILD || '').replace('mj-','')) + '</i></span>' +
+      '<i class="dme-st">' + (on ? 'متصل دلوقتي' : 'غير متصل') + ' · نسخة v' +
+        esc(String(typeof PUBLIC_VERSION !== 'undefined' ? PUBLIC_VERSION : '1.0.0')) + '</i></span>' +
       '<span class="dme-tag">أنت</span></div>';
   } catch(e){ return ''; }
 }

@@ -1773,8 +1773,20 @@ html.light .cv-msg .when, html.light .cv-msg .tm, html.light .cv-msg time{ color
 /* ===== اللي مش شغال، مش موجود =====
    فويس · كاميرا · مرفقات · مكالمات · إشارة · إملاء: مش متأكد منهم، فمش بيتعرضوا.
    مش رمادي ومش معطّل — مش موجود. */
-#convo #cv-mic, #convo #cv-cam, #convo #cv-attach, #convo #cv-dictate, #convo #cv-at,
-#convo #cv-call, #convo #cv-vcall, #cv-top #cv-call, #cv-top #cv-vcall{ display:none !important }
+/* ===== شريط المرفقات رجع (طلب محمد) =====
+   صورة من الجهاز · كاميرا · ملف · فويس. المكالمات والإشارة والإملاء لسه بره لحد ما تتأكد. */
+#convo #cv-dictate, #convo #cv-at, #convo #cv-call, #convo #cv-vcall,
+#cv-top #cv-call, #cv-top #cv-vcall{ display:none !important }
+#convo #cv-composer #cv-attach, #convo #cv-composer #cv-cam,
+#convo #cv-composer #cv-mic, #convo #cv-composer #cv-send{
+  display:grid !important; place-items:center; width:38px; height:38px; min-width:38px; border-radius:50%;
+  background:rgba(255,255,255,.07); border:1px solid rgba(147,168,194,.28); color:#dfe7f2 }
+#convo #cv-composer #cv-send{ background:rgba(230,182,76,.22); border-color:rgba(230,182,76,.55); color:#e6b64c }
+#convo #cv-composer{ gap:7px }
+/* الساعة والتاريخ في هيدر المكتب التلاتي الأبعاد: أبيض، مش ذهبي */
+#v5 .v5-top.on-scene .v5-clock, #v5 .v5-top.on-scene .v5-clock.solo,
+#v5 .v5-top.on-scene .sub, #v5 .v5-top.on-scene .sub .v5-clock,
+#v5 .v5-top.on-scene .v5-nums, #v5 .v5-top.on-scene .v5-nums *{ color:#ffffff !important }
 
 /* صف الأفعال على صفحة الكروت: نص واضح على غامق */
 html.light #v5 .hm-quick button{ color:#dbe5f1 !important }
@@ -1783,3 +1795,15 @@ html.light #v5 .hm-quick button{ color:#dbe5f1 !important }
 .cv-avm{ display:inline-block; width:22px; height:22px; border-radius:50%; vertical-align:-6px;
   margin-left:6px; background-size:cover; background-position:center; background-color:rgba(147,168,194,.25);
   color:#eaf1f9; font-size:11px; font-weight:800; text-align:center; line-height:22px; overflow:hidden }
+
+/* ===== الزرّين العايمين: رصّة واحدة، محدش فوق التاني ومحدش فوق الكلام =====
+   #assist-btn (النجمة الذهبية) كان على `inset-inline-start` — وده في RTL يعني **يمين**، نفس ناحية
+   ظرف الرسايل، فكانوا فوق بعض. دلوقتي رصّة على اليمين: الظرف تحت، والنجمة فوقه بفاصل ١٢،
+   واللي تحتهم بيتساب له فراغ في آخر القايمة عشان مايتغطاش. */
+#assist-btn{
+  inset-inline-start:auto !important; left:auto !important; right:14px !important;
+  bottom:calc(env(safe-area-inset-bottom,0px) + 140px) !important;
+}
+#v5 .v5-chatfab{ bottom:calc(env(safe-area-inset-bottom,0px) + 84px) !important }
+/* المحتوى بيخلص قبل الرصّة: آخر صف بيتسحب فوقها بدل ما يقعد تحتها */
+#v5 .v5-scr{ padding-bottom:140px }
