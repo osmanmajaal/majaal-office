@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1245-v6cast402';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1215-v6cast403';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6281,7 +6281,7 @@ const MENU = [
        the monthly money screen from this one — and he read the pair as «ليه بتفتح صفحتين لنفس الحاجة». The older
        row leaves the menu; the screen itself still exists and still opens from a client or an invoice link. */
     { k:'money',    l:'الحسابات', s:'الإدارة والمصروف والمرتبات وصافي كل عميل', go:'section', ic:'▤', cap:'money', view:'money_view' },
-    { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥', cap:'reports' }
+    { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥', cap:'reports', view:['money','money_view'] }
   ]},
   { g:'الإدارة', items:[
     /* three rows that all sounded like «permissions». Each one now says what it does in the first words:
@@ -15044,7 +15044,10 @@ function capOk(it){
     if (it.cap === 'owner') return isOwnerAccount();
     if (!it.cap) return true;
     if (capOn(it.cap)) return true;
-    if (it.view && capOn(it.view)) return true;
+    if (it.view){
+      const vs = Array.isArray(it.view) ? it.view : [it.view];
+      for (let i = 0; i < vs.length; i++){ if (capOn(vs[i])) return true; }
+    }
     return false;
   } catch(e){ return false; }
 }
@@ -22283,8 +22286,13 @@ window.__openUnread = function(){ try { openUnreadList(); } catch(e){ try { cons
    to about one a minute, which is INSIDE that 100 s window, so a closed office kept announcing «I am here» and a
    colleague watched him at his desk long after he left. Now the beat is 30 s, the window is 75 s, a hidden page
    stops beating, and leaving writes an explicit «gone» into the same row everyone reads. */
-const PRESENCE_BEAT_MS = 20000;
-const PRESENCE_STALE_MS = 90000
+/* ===== THE BEAT HAS TO BEAT INSIDE THE WINDOW =====
+   Mohamed cut the window to 15 s. A beat every 20 s would then leave five seconds in every cycle where a man who is
+   sitting in the app reads as gone — the same wrong dot he complained about, in the other direction. So the beat is
+   10 s: comfortably inside the window, and the window is now only the safety net it was meant to be, for the app
+   that was killed without a pagehide. */
+const PRESENCE_BEAT_MS = 10000;
+const PRESENCE_STALE_MS = 15000
 /* anything stamped before this is not a beat: it is an empty value that got a date's shape */
 const PRESENCE_MIN_MS = Date.UTC(2020, 0, 1);;
 /* the «gone» marker: epoch is a valid timestamptz, parses to 0, and every reader already treats 0 as «not here».
@@ -22411,7 +22419,7 @@ async function presenceBeat(opts){
       readBack: rb ? { seen: !!rb.seen, same: !!rb.same } : null });
     /* THE SAME BEAT IS THE ATTENDANCE — and it runs only when the presence row really moved, so the two can never
        disagree again without something on screen saying why. */
-    if (ok) attendanceBeat(uid);
+    try { attendanceBeat(uid); } catch(e){}   /* attendance is the badge's source: it must not ride on presence */
     return ok;
   } catch(e){ setPresenceErr((e && e.message) || 'النبضة فشلت'); presenceTrace('threw', { msg: __presenceBeatErr }); return false; }
 }
@@ -22467,10 +22475,16 @@ let __attErr = '', __attAt = 0, __attBackfillDone = false;
 function myEmployeeId(){
   try { const pid = myPersonId(); return pid ? String(pid) : ''; } catch(e){ return ''; }
 }
-async function attendanceBeat(uid){
+async function attendanceBeat(uid, force){
   try {
     if (!uid) return false;
-    if (Date.now() - __attAt < 110000) return true;   /* twice a minute would be a write per beat for no reason */
+    /* ===== A HIDDEN APP MUST NOT REOPEN ITS OWN ROW =====
+       The close is written the moment he leaves; a beat firing from the background a second later would clear it
+       and put him back in the room from inside his pocket. Only a real return (force) reopens. */
+    if (!force && typeof document !== 'undefined' && document.hidden) return true;
+    /* the throttle is for the slow beat. Coming back to the app is not a slow beat: it must reopen the row now,
+       or he sits there grey for up to two minutes after he already opened the app. */
+    if (!force && Date.now() - __attAt < 8000) return true;   /* under the 15 s window, or the row goes stale between beats */
     __attAt = Date.now();
     const now = new Date().toISOString();
     const since = new Date(Date.now() - 20 * 3600 * 1000).toISOString();   /* today's session, not last month's */
@@ -22517,10 +22531,53 @@ async function attendanceBeat(uid){
       } catch(e){ err = (e && e.message) || err; }
     }
     __attErr = err;
+    /* ===== COMING BACK IS SEEN AT ONCE, NOT ON THE NEXT READ =====
+       The row was just reopened in the database, and the screen still had him away until the 5-second pull came
+       round. The local copy is the same fact, so it is written here too: he opens the app and the dot is green
+       before the next tick. */
+    if (!err){
+      try {
+        __presenceRows[uid] = now; __presenceReadAt = Date.now();
+        try { applyPresence(); } catch(e){}
+        try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+      } catch(e){}
+    }
     try { window.__attendanceBeat = { at: now, err: err, employee: eid || '(none)', row: (row && row.id) || 'new' }; } catch(e){}
     return !err;
   } catch(e){ __attErr = (e && e.message) || ''; return false; }
 }
+/* ===== «قافل» IS WRITTEN THE MOMENT HE LEAVES =====
+   منة closed the app and stayed green for a minute and a half: the badge waited for a window to run out instead of
+   reading something the phone already knew. Going to the background or leaving the page now closes the attendance
+   row itself — `closed_at = now()` — so anybody's next read (every 5 s) turns the dot grey at that instant.
+   Two writes, because the page is being torn down: a keepalive fetch that survives the teardown, and the ordinary
+   client update. Whichever lands first is enough. */
+function attendanceClose(reason){
+  try {
+    const uid = __presenceUid;
+    if (!uid) return false;
+    const now = new Date().toISOString();
+    const why = reason || 'hidden';
+    __presenceRows[uid] = PRESENCE_AWAY_AT;
+    try { applyPresence(); } catch(e){}
+    try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+    try {
+      if (__presenceToken && typeof fetch === 'function'){
+        fetch(SB_URL + '/rest/v1/attendance?user_id=eq.' + encodeURIComponent(uid) + '&closed_at=is.null', {
+          method: 'PATCH', keepalive: true,
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + __presenceToken,
+                     'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ closed_at: now, end_reason: why })
+        }).catch(function(){});
+      }
+    } catch(e){}
+    try { SB.from('attendance').update({ closed_at: now, end_reason: why }).eq('user_id', uid).is('closed_at', null).then(function(){}, function(){}); } catch(e){}
+    try { window.__attendanceClose = { at: now, reason: why }; } catch(e){}
+    return true;
+  } catch(e){ return false; }
+}
+try { window.__attendanceCloseFn = attendanceClose; } catch(e){}
+
 /* ===== THE ROWS THAT ARE ALREADY ANONYMOUS =====
    A backfill for what is already written: rows with a null employee_id get it from `profiles.employee_id` by
    matching user_id → profile id. Owner only (it writes other people's rows), once per session, and it reports what
@@ -22884,17 +22941,28 @@ function presenceStart(){
      being killed, and `pageshow` covers coming back (some browsers restore a page from the back-forward cache
      without firing visibilitychange). One away write, one beat, one read — no polling and no guessing. */
   try {
-    /* ===== A HIDDEN APP IS NOT A CLOSED ONE =====
-       This wrote «خرج» on every hide, and with one row per account the last write wins: a phone left in the
-       background marked منة away while she was answering from the laptop, and it stayed that way until the next
-       beat. Hiding now only stops the beat; the row goes stale on its own window (120 s). «خرج» is written on a
-       real close — pagehide — which is the only moment we know the app is gone. */
+    /* ===== HIDING NOW CLOSES THE ROW, BECAUSE HE SAID SO =====
+       The old rule was «a hidden app is not a closed one», and it left منة green for a minute and a half after she
+       closed the app. Mohamed cut that himself: «لما تقفل بتقعد حبه وبعد كده بتختفي… قلل». So hiding writes
+       closed_at = now() at once, and the 15 s window is only the net for an app that died without an event. */
     document.addEventListener('visibilitychange', function(){
-      if (!document.hidden){ presenceBeat(); presencePull(); }
+      if (document.hidden){ attendanceClose('hidden'); return; }
+      attendanceBeat(__presenceUid, true); presenceBeat(); presencePull();
     });
   } catch(e){}
-  try { window.addEventListener('pagehide', function(){ presenceAway(); }); } catch(e){}
-  try { window.addEventListener('pageshow', function(){ if (!document.hidden){ presenceBeat(); presencePull(); } }); } catch(e){}
+  /* pagehide is the only event that fires on a real close; visibilitychange covers going to the background */
+  try { window.addEventListener('pagehide', function(){ attendanceClose('pagehide'); presenceAway(); }); } catch(e){}
+  /* beforeunload is the desktop path and the last chance on a phone: some Android WebViews fire it and not pagehide */
+  try { window.addEventListener('beforeunload', function(){ attendanceClose('unload'); }); } catch(e){}
+  try { window.addEventListener('pageshow', function(){
+    if (!document.hidden){ attendanceBeat(__presenceUid, true); presenceBeat(); presencePull(); }
+  }); } catch(e){}
+  /* and any real touch after coming back reopens it, in case the app was resumed without an event we could hear */
+  try {
+    const _reopen = function(){ attendanceBeat(__presenceUid, true); };
+    window.addEventListener('pointerdown', _reopen, { once: true, passive: true });
+    window.addEventListener('keydown', _reopen, { once: true });
+  } catch(e){}
 }
 try { presenceStart(); } catch(e){}
 
