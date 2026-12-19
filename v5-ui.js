@@ -2182,7 +2182,7 @@
           (onScene ? '' : '<button class="v5-back" data-v5back="1" aria-label="رجوع">›</button>') +
           /* ONE DATE, AND THE CLOCK BESIDE IT. The screen already names the day, so the clock line carries only the
              time under it — printing «الجمعة 18/12» twice, one line apart, is a duplicate, not a header. */
-          '<div class="grow"><h1>' + esc(tp.t) + '</h1>' +
+          (onScene ? '<div class="grow">' : '<div class="grow"><h1>' + esc(tp.t) + '</h1>') +
             (tp.sub
               ? '<div class="sub">' + esc(tp.sub) + ' <span class="v5-clock" id="v5-clock">· ' + clockTime() + '</span></div>'
               : '<div class="v5-clock solo" id="v5-clock">' + clockText() + '</div>') +
@@ -2192,11 +2192,19 @@
              At 768 and up the same tap lives in the header, at the size of the other header buttons, and nothing
              floats over the list at all. The CSS decides which of the two is visible. */
           (route === 'chats' ? '<button class="v5-newtop" data-v5newchat="1" aria-label="محادثة جديدة">+</button>' : '') +
-          (onScene ? '<button class="v5-act" data-go="today">النهاردة ‹</button>' : '') +
+          (onScene ? '<button class="v5-planpill" data-go="today">الخطة والأسئلة<span class="chev">‹</span></button>' : '') +
         '</div>' +
-        (onScene ? '<div class="v5-scr v5-home">' + homeBody(c, h) + '</div>'
-                 : '<div class="v5-scr">' + safeBody(route) + '</div>') +
-        '<div class="v5-hud' + (onScene ? ' on' : '') + (hudMin ? ' min' : '') + '">' +
+        /* ===== DIRECTION A: THE OFFICE IS THE PAGE =====
+             The home body (plan card, scene slot, its own scrolling column) is not drawn on the office route at
+             all: the 3D canvas underneath IS the screen. The numbers live in their own card under the header, and
+             the plan moved into the sheet the pill opens. Every other route keeps its scrolling body unchanged. */
+        (onScene ? '' : '<div class="v5-scr">' + safeBody(route) + '</div>') +
+        (onScene ? '<div class="v5-nums"><div class="v5-strip">' + h.home.strip.map(s =>
+            '<button data-go="' + (s.k === 'today' ? 'today' : s.k === 'wait' ? 'report:replies' : s.k === 'late' ? 'late' : 'report:posts') + '">' +
+            '<b class="' + s.cls + (typeof s.v === 'number' ? '' : ' txt') + '">' +
+            (typeof s.v === 'number' ? num(s.v) : esc(s.v)) + '</b><span>' + esc(s.l) + '</span></button>').join('') +
+          '</div></div>' : '') +
+        (onScene ? '' : '<div class="v5-hud' + (hudMin ? ' min' : '') + '">' +
           '<button class="v5-hudtog" data-hudtog="1" aria-label="' + (hudMin ? 'كبّر شريط الأرقام' : 'صغّر شريط الأرقام') + '">' + (hudMin ? '▴' : '▾') + '</button>' +
           '<div class="v5-strip">' + h.home.strip.map(s =>
             '<button data-go="' + (s.k === 'today' ? 'today' : s.k === 'wait' ? 'report:replies' : s.k === 'late' ? 'late' : 'report:posts') + '">' +
@@ -2204,7 +2212,7 @@
             (typeof s.v === 'number' ? num(s.v) : esc(s.v)) + '</b><span>' + esc(s.l) + '</span>' +
             (s.sub ? '<span class="sub">' + esc(s.sub) + '</span>' : '') + '</button>').join('') +
           '</div>' +
-        '</div>' +
+        '</div>') +
         '<div class="v5-nav" id="v5-nav">' + SEATS.map(s => {
           const on = route === s.k || (s.k === 'depts' && route.indexOf('dept:') === 0) ||
             (s.k === 'reports' && (route.indexOf('report:') === 0 || route.indexOf('post:') === 0)) ||

@@ -84,10 +84,10 @@ body.v5-on #bottomnav{display:none}
 .v5-strip{display:flex; align-items:stretch; min-height:70px; background:rgba(11,20,32,.82); backdrop-filter:blur(16px);
   border:1px solid rgba(255,255,255,.09); border-radius:var(--r); overflow:hidden;
   box-shadow:0 12px 30px rgba(0,0,0,.42)}
-.v5-strip button{flex:1 1 0; min-width:0; padding:9px 4px; display:flex; flex-direction:column;
+.v5-strip button{flex:1 1 0; min-width:0; padding:8px 2px; display:flex; flex-direction:column;
   align-items:center; justify-content:center; gap:1px; position:relative}
 .v5-strip button+button::before{content:''; position:absolute; right:0; top:22%; height:56%; width:1px; background:var(--w08)}
-.v5-strip b{font-size:20px; font-weight:700; line-height:1.1; font-variant-numeric:tabular-nums}
+.v5-strip b{font-size:17px; font-weight:700; line-height:1.1; font-variant-numeric:tabular-nums}
 .v5-strip b.txt{font-size:13px; line-height:1.55}
 .v5-strip span{font-size:11px; color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
 .v5-strip .g{color:var(--gold)} .v5-strip .r{color:var(--bad)} .v5-strip .w{color:var(--warn)} .v5-strip .k{color:var(--txt)}
@@ -1460,5 +1460,50 @@ html.light #v5 .v5-kpi .v small{ color:#C3D2E4 }
    It was `position:fixed` 118px from the bottom, so it sat on top of whatever the home screen was showing —
    in his screenshot it covered «منة الله حامد»'s card. On the office screen it is now a row in the column:
    the work scrolls above it and nothing is ever drawn under it. */
-#v5 .v5-hud.on{ position:fixed; left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom,0px) + 118px); margin:0; order:0 }
+#v5 .v5-hud.on{ position:fixed; left:6px; right:6px; bottom:calc(env(safe-area-inset-bottom,0px) + 66px); margin:0; order:0 }
 #v5 .v5-scr.v5-home{ padding-bottom:calc(14px + env(safe-area-inset-bottom,0px) + 92px) }
+
+/* ===== NOTHING SITS OFF THE SCREEN AT 320 OR 360 =====
+   The numbers strip is a flex row of four cells; a long label («مستني منك») used to give its cell a
+   minimum width, the row ran wider than the phone, and the fourth number was cut off the left edge.
+   The cells now shrink to nothing and their text clips inside the cell instead of pushing it out. */
+#v5 .v5-strip{max-width:100%}
+#v5 .v5-strip button{flex:1 1 0; width:0; min-width:0; overflow:hidden}
+#v5 .v5-strip b, #v5 .v5-strip span{max-width:100%; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+#v5 .v5-nav button{min-width:0}
+@media (max-width:339px){
+  #v5 .v5-strip b{font-size:15px}
+  #v5 .v5-strip span{font-size:8.5px}
+  #v5 .v5-nav i{font-size:13px}
+  #v5 .v5-nav b, #v5 .v5-nav button{font-size:8.5px}
+}
+
+/* ===== DIRECTION A — THE NUMBERS CARD AND THE PLAN PILL =====
+   The strip is its own rounded card directly under the header, four cells split by hairline dividers, each one a
+   small muted label with its number bold beside it. Nothing here floats over the scene except the one pill. */
+#v5 .v5-nums{ margin:0 12px 8px; border-radius:14px; background:rgba(11,20,32,.74);
+  border:1px solid rgba(255,255,255,.10); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
+  box-shadow:0 10px 26px rgba(0,0,0,.32); flex:0 0 auto }
+/* four cells, one line each: label then its number, right to left. One short card, nothing stacked. */
+#v5 .v5-nums .v5-strip{ display:grid; grid-template-columns:repeat(4,1fr); background:none; border:0; box-shadow:none; min-height:0; overflow:visible }
+#v5 .v5-nums .v5-strip button{ flex:none; width:auto; min-width:0; display:flex; flex-direction:row; align-items:baseline;
+  justify-content:center; gap:5px; padding:11px 2px; overflow:visible }
+#v5 .v5-nums .v5-strip b{ font-size:15px; line-height:1 }
+#v5 .v5-nums .v5-strip span{ font-size:10.5px; color:#C3D2E4; margin:0; white-space:nowrap }
+#v5 .v5-nums .v5-strip b{ color:#FFFFFF }
+#v5 .v5-nums .v5-strip b.warn{ color:#F0B24A }
+/* the camera pad is the app's own control, and on the office page it sits on the scene like a game controller */
+body.v5-on:not(.v5-panel) #cam-pad{ display:none !important }
+#v5 .v5-planpill{ position:fixed; left:14px; bottom:calc(env(safe-area-inset-bottom,0px) + 78px); z-index:24;
+  height:36px; padding:0 14px; border-radius:18px; display:inline-flex; align-items:center; gap:6px;
+  background:rgba(11,20,32,.84); border:1px solid rgba(230,182,76,.55); color:#E6B64C;
+  font-size:11.5px; font-weight:700; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px) }
+#v5 .v5-planpill .chev{ font-size:13px; line-height:1; opacity:.9 }
+html.light #v5 .v5-planpill{ background:#FFFFFF; border-color:#D9A94E; color:#8A6317 }
+
+/* ===== THE LABEL IS TEXT, NOT A WATERMARK =====
+   The labels measured #373F4D on #101A26 (1.65:1) — the card's own colour at about a fifth opacity, so
+   «ناقص / مستني منك / تمام / الخطة» were effectively invisible. Measured from the rendered pixels, not from
+   getComputedStyle. The cell and its label are forced opaque and the label carries a light grey. */
+#v5 .v5-nums .v5-strip button{ opacity:1 !important }
+#v5 .v5-nums .v5-strip span{ color:#DCE3EC !important; opacity:1 !important; -webkit-text-fill-color:#DCE3EC }

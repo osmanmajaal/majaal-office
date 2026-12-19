@@ -605,10 +605,14 @@
          not a figure he can act on. The strip says what today holds and what is waiting for him; what is late and
          unfinished is named, row by row, in «ناقص». */
       missingN: p.short || 0,
+      /* ===== FOUR CELLS, RIGHT TO LEFT, AS HE PICKED THEM =====
+         ناقص · مستني منك · تمام · الخطة. «تمام» is what actually went out today, «الخطة» is what the day holds.
+         The array order is the on-screen order in RTL: the first entry is the rightmost cell. */
       strip: [
-        { k: 'today',  v: p.today,        l: 'النهاردة',      cls: p.today ? 'g' : 'k' },
-        { k: 'wait',   v: w.count,        l: 'مستني منك',     cls: w.count ? 'w' : 'k' },
-        { k: 'short',  v: p.short,        l: 'ناقص',         cls: p.short ? 'w' : 'k' }   /* the number counts post items, so the label says so */
+        { k: 'short',  v: p.short,        l: 'ناقص',        cls: p.short ? 'w' : 'k' },
+        { k: 'wait',   v: w.count,        l: 'مستني منك',   cls: w.count ? 'w' : 'k' },
+        { k: 'done',   v: c.deliveries.filter(d => d.status === 'sent' && dOnly(d.date) === c.today).length, l: 'تمام', cls: 'g' },
+        { k: 'today',  v: p.today,        l: 'الخطة',       cls: 'k' }
       ]
     };
   }

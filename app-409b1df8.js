@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1945-v6cast460';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2006-v6cast462';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -10506,6 +10506,20 @@ async function checkBuild(){
     const j = await r.json();
     const srv = String((j && j.build) || '');
     if (!srv || srv === BUILD){ updHide(); return; }   /* we ARE the server's build: nothing to say */
+    /* ===== A BUILD THAT HAS TO LAND BY ITSELF =====
+       Ordinary builds wait for his tap (he asked for that). A build that carries a silent-data fix and a redesign
+       must not be judged on a phone still running the old one, so version.json can say `force: true`. Then the page
+       moves itself once, with a cache-buster, because GitHub Pages serves index.html from a ~10 minute cache: a plain
+       reload can fetch the same old page back. The record is per build, so it cannot loop. */
+    if (j && j.force === true){
+      const fk = 'mjForce-' + srv;
+      let fd = 0; try { fd = Number(localStorage.getItem(fk) || 0) || 0; } catch(e){ fd = 0; }
+      if (!fd){
+        try { localStorage.setItem(fk, String(Date.now())); } catch(e){}
+        try { saveDraftNow(); } catch(e){}
+        try { location.replace(location.pathname + '?b=' + Date.now()); return; } catch(e){}
+      }
+    }
     /* A WORKER IN CONTROL THAT IS SERVING A PAGE THAT IS NOT THE SERVER'S BUILD IS THE STUCK CASE. Heal it
        before saying anything, because a notice on a page that can never update is not a notice. */
     if (await healWorkerOnce(srv)) return;
