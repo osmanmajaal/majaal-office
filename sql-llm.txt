@@ -58,7 +58,7 @@ create table if not exists public.llm_standards (
   rule       text not null,
   scope      text not null default 'all',            -- all | role:design | client:lacasia
   active     boolean not null default true,
-  source     text,                                   -- who/where the rule came from
+  source     text,
   created_at timestamptz not null default now()
 );
 
@@ -66,34 +66,41 @@ alter table public.llm_provider_state enable row level security;
 alter table public.llm_help_queue     enable row level security;
 alter table public.llm_review         enable row level security;
 alter table public.llm_standards      enable row level security;
--- no policies on purpose: anon/authenticated keys cannot read or write any of these.
--- The edge function uses the service role and bypasses RLS.
+
+-- no policies on purpose: the office's logged-in users must never read or write these.
+revoke all on public.llm_provider_state from anon, authenticated;
+revoke all on public.llm_help_queue     from anon, authenticated;
+revoke all on public.llm_review         from anon, authenticated;
+revoke all on public.llm_standards      from anon, authenticated;
 
 insert into public.llm_provider_state (provider, model) values
-  ('groq','*'), ('gemini','*'), ('openrouter','*'), ('mistral','*')
+  ('groq','*'), ('gemini','*'), ('openrouter','*')
 on conflict do nothing;
 
--- what is waiting for a human right now
-create or replace view public.llm_help_pending as
-  select id, role, person_id, agent_name, prompt, created_at
-  from public.llm_help_queue where answered_at is null order by created_at;
-
-create or replace view public.llm_review_pending as
-  select id, person_id, kind, agent_name, content, created_at
-  from public.llm_review where reviewed_at is null order by created_at;
-
--- answering a queued request (the wake uses this)
+-- answering a queued request. Runs as invoker (no security definer), and only the
+-- edge function's service role may call it — a logged-in employee cannot.
 create or replace function public.llm_answer(p_id uuid, p_answer text)
-returns void language sql security definer as $$
+returns void language sql as $$
   update public.llm_help_queue
      set answer = p_answer, answered_at = now()
    where id = p_id and answered_at is null;
 $$;
 
--- recording a verdict on a reviewed output
+-- recording a verdict on a reviewed output. Same rule.
 create or replace function public.llm_verdict(p_id uuid, p_verdict text, p_note text default null)
-returns void language sql security definer as $$
+returns void language sql as $$
   update public.llm_review
      set verdict = p_verdict, note = p_note, reviewed_at = now()
    where id = p_id and reviewed_at is null;
 $$;
+
+revoke all on function public.llm_answer(uuid, text)          from public, anon, authenticated;
+revoke all on function public.llm_verdict(uuid, text, text)   from public, anon, authenticated;
+grant execute on function public.llm_answer(uuid, text)        to service_role;
+grant execute on function public.llm_verdict(uuid, text, text) to service_role;
+
+-- No views on purpose. Read the two queues with these when you need them:
+--   select id, role, person_id, agent_name, prompt, created_at
+--     from public.llm_help_queue where answered_at is null order by created_at;
+--   select id, person_id, kind, agent_name, content, created_at
+--     from public.llm_review where reviewed_at is null order by created_at;

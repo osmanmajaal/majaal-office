@@ -17,6 +17,7 @@ type ProviderConfig = {
   extraBody?: Record<string, unknown>;
   extraHeaders?: Record<string, string>;
   maxTokensField?: "max_tokens" | "max_completion_tokens";
+  keyEnv?: string;                 // the secret name Mohamed has to add
   enabled: boolean;
   disabledReason?: string;
 };
@@ -328,6 +329,7 @@ function buildProviders(env: (k: string) => string | undefined, path: PathName =
     url: "https://api.groq.com/openai/v1/chat/completions",
     apiKey: env("GROQ_API_KEY"),
     models: list(env("GROQ_MODELS"), ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]),
+    keyEnv: "GROQ_API_KEY",
     enabled: true,
   };
   const gemini: ProviderConfig = {
@@ -337,6 +339,7 @@ function buildProviders(env: (k: string) => string | undefined, path: PathName =
     apiKey: env("GEMINI_API_KEY"),
     models: list(env("GEMINI_MODELS"), ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]),
     extraBody: { reasoning_effort: "low" },
+    keyEnv: "GEMINI_API_KEY",
     enabled: true,
   };
   const openrouter: ProviderConfig = {
@@ -350,21 +353,12 @@ function buildProviders(env: (k: string) => string | undefined, path: PathName =
       "qwen/qwen3.8-27b:free",
     ]),
     extraHeaders: { "x-title": "Majal Office" },
+    keyEnv: "OPENROUTER_API_KEY",
     enabled: true,
   };
-  const mistral: ProviderConfig = {
-    id: "mistral",
-    label: "Mistral",
-    url: "https://api.mistral.ai/v1/chat/completions",
-    apiKey: env("MISTRAL_API_KEY"),
-    models: list(env("MISTRAL_MODELS"), ["mistral-small-latest"]),
-    enabled: env("MISTRAL_ENABLED") === "1",
-    disabledReason: "Mistral free mode has no API access (402); enable with paid credit only",
-  };
-
   return path === "deep"
-    ? [gemini, groq, openrouter, mistral]
-    : [groq, gemini, openrouter, mistral];
+    ? [gemini, groq, openrouter]
+    : [groq, gemini, openrouter];
 }
 
 // ---------- roles.ts ----------
@@ -516,8 +510,11 @@ const json = (body: unknown, status = 200) =>
     headers: { ...CORS, "content-type": "application/json; charset=utf-8" },
   });
 
-const NO_KEYS_TEXT =
-  "الخدمة لسه مش متظبطة: مفيش مفتاح لأي سيرفر متسجل. قول لأستاذ محمد يضيف المفاتيح وأنا أشتغل على طول.";
+const missingKeyText = (names: string[]) =>
+  `معلش يا فندم — مفيش مفتاح للسيرفرات في إعدادات المشروع: ${names.join(" / ")}. ` +
+  "ضيفه من Settings ← Edge Functions ← Secrets بنفس الاسم بالحرف، وأنا أشتغل على طول.";
+const AUTH_TEXT =
+  "المفاتيح المسجلة مرفوضة (401). محتاج نتأكد من المفاتيح في Settings ← Edge Functions ← Secrets.";
 const NOT_READY_TEXT =
   "الخدمة لسه مش جاهزة (جداول قاعدة البيانات ناقصة). قول لأستاذ محمد يشغّل خطوات الإعداد وأنا أرجع أشتغل.";
 const BUSY_TEXT =
@@ -609,9 +606,12 @@ Deno.serve(async (req: Request) => {
     return json({
       ok: true,
       paths: {
-        fast: buildProviders(env, "fast").map((p) => ({ id: p.id, configured: Boolean(p.apiKey), enabled: p.enabled, models: p.models })),
+        fast: buildProviders(env, "fast").map((p) => ({
+          id: p.id, key_env: p.keyEnv ?? null, configured: Boolean(p.apiKey), enabled: p.enabled, models: p.models,
+        })),
         deep: buildProviders(env, "deep").map((p) => p.id),
       },
+      missing_keys: buildProviders(env, "fast").filter((p) => p.enabled && !p.apiKey).map((p) => p.keyEnv),
       state,
       standards: (await standards()).length,
       time: new Date().toISOString(),
@@ -645,9 +645,12 @@ Deno.serve(async (req: Request) => {
   let stateReadError: string | null = null;
   try { state = await loadState(); } catch (e) { stateReadError = String(e).slice(0, 200); }
 
+  const providers = buildProviders(env, path);
+  const missingKeys = providers.filter((p) => p.enabled && !p.apiKey).map((p) => p.keyEnv ?? `${p.id}_API_KEY`);
+
   const result = await completeRequest({
     messages: withSystem,
-    providers: buildProviders(env, path),
+    providers,
     state,
     temperature: typeof body.temperature === "number" ? body.temperature : 0.7,
     maxTokens: typeof body.max_tokens === "number" ? body.max_tokens : 1200,
@@ -692,6 +695,8 @@ Deno.serve(async (req: Request) => {
   // nothing answered: say why, in words the office can show as-is
   const anyTried = attempts.some((a) => a.outcome !== "skipped");
   const noKeys = !anyTried && attempts.some((a) => /no api key/.test(a.error ?? ""));
+  const fails = attempts.filter((a) => a.outcome === "fail");
+  const authOnly = fails.length > 0 && fails.every((a) => a.kind === "auth");
   let queueId: string | null = null;
   let queueError: string | null = null;
   try {
@@ -701,11 +706,12 @@ Deno.serve(async (req: Request) => {
     });
   } catch (e) { queueError = String(e).slice(0, 200); }
 
-  const text = noKeys ? NO_KEYS_TEXT : queueError ? NOT_READY_TEXT : BUSY_TEXT;
+  const text = noKeys ? missingKeyText(missingKeys) : authOnly ? AUTH_TEXT : queueError ? NOT_READY_TEXT : BUSY_TEXT;
   return json({
     ok: true, answered: false, queued: Boolean(queueId), queue_id: queueId,
     text, reply: text, provider: null, model: null,
-    setup_needed: noKeys || Boolean(queueError),
+    setup_needed: noKeys || authOnly || Boolean(queueError),
+    missing_keys: missingKeys,
     ...base, ...(queueError ? { queue_error: queueError } : {}),
   });
 });
