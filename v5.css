@@ -1507,3 +1507,20 @@ html.light #v5 .v5-planpill{ background:#FFFFFF; border-color:#D9A94E; color:#8A
    getComputedStyle. The cell and its label are forced opaque and the label carries a light grey. */
 #v5 .v5-nums .v5-strip button{ opacity:1 !important }
 #v5 .v5-nums .v5-strip span{ color:#DCE3EC !important; opacity:1 !important; -webkit-text-fill-color:#DCE3EC }
+
+
+/* ===== 463: THE OFFICE PAGE IS THE SCENE, AND NOTHING ELSE FLOATS ON IT =====
+   Live 462 still showed the app's own assistant button (#assist-btn — the gold sparkle with its red badge) and the
+   «شغّل الشخصيات» pill (#cast-light-btn, inline-styled at z-index 9995) sitting beside «الخطة والأسئلة». Neither is
+   in the design, and neither is drawn by the v5 shell: they are the app's own, mounted on <body> once the data
+   lands — which is exactly why a session-less render never showed them. Hidden on the office page only. */
+body.v5-scene #assist-btn, body.v5-scene #cast-light-btn{ display:none !important }
+
+/* ===== 463: THE STRIP IS INSIDE THE HEADER BLOCK, ON THE NAVY =====
+   The scene route made the whole top bar transparent so the office showed through it, and the numbers card ended
+   up floating over the desks. The header is solid navy again and the card is a card inside it: the office starts
+   under the block, not behind the numbers. */
+#v5:has(.v5-top.on-scene) .v5-top{ background:var(--navy); -webkit-backdrop-filter:none; backdrop-filter:none }
+#v5:has(.v5-top.on-scene) .v5-nums{ background:var(--navy); border:0; border-radius:0; margin:0; padding:0 12px 9px;
+  box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; border-bottom:1px solid var(--line) }
+#v5:has(.v5-top.on-scene) .v5-nums .v5-strip{ background:var(--navy2); border:1px solid var(--w10); border-radius:14px }

@@ -2174,6 +2174,8 @@
       try { const _s = document.querySelector('#v5 .v5-scr'); if (_s) _sy = _s.scrollTop || 0; } catch(e){}
       const tp = topFor(route);
       const onScene = route === 'scene';
+      /* the office page has its own chrome rules; the body carries the route so the stylesheet can name it */
+      try { document.body.classList.toggle('v5-scene', onScene); } catch(e){}
       el.innerHTML =
         '<div class="v5-top' + (onScene ? ' on-scene' : '') + '">' +
           /* ONE BACK CONTROL, AND IT KNOWS WHERE «BACK» IS. The old target was guessed from whether the route
