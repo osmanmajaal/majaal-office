@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2126-v6cast467';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2213-v6cast469';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -876,7 +876,8 @@ async function v5Boot(){
          This said «today» since the white-screen days, because the day screen was the one that did not wait for the
          scene. That is a way around the problem, not a fix for it: the home screen now has a body of its own and a
          small message when the scene fails, so it can open where it always opened — on the office. */
-      route: 'scene',
+      /* الكروت هي شاشة البداية (المعتمدة 19 ديسمبر)؛ المشهد التلاتي الأبعاد بقى بند في المنيو وزرار في الهيدر */
+      route: 'home',
       /* the card cannot reach these as globals: this script keeps them in its own scope */
       pathOf: delivPathOf,
       signedUrl: delivSignedUrl,
@@ -6333,6 +6334,12 @@ const MENU = [
   /* ===== المحادثات أول حاجة، عند كل الأكونتات =====
      محمد: «الشات أهم حاجة بنتعامل عليها طول اليوم». فهو أول صف في القايمة لكل حد، من غير أي صلاحية تخصه،
      وبيفتح نفس شاشة المحادثات اللي في التاب والزرار العايم. */
+  { g:'المكتب', items:[
+    /* ===== المشهد التلاتي الأبعاد ليه مدخل =====
+       شاشة البداية بقت كروت، والمشهد مبقاش البداية. محمد طلب إنه يفضل موجود ويتفتح من هنا — ومن زرار صغير في
+       هيدر الشاشة نفسها. مش متشال ولا متغير فيه حاجة. */
+    { k:'office3d', l:'المكتب ثلاثي الأبعاد', s:'ارجع للمكتب بالشكل التلاتي', go:'v5', route:'scene', ic:'◲' }
+  ]},
   { g:'المحادثات', items:[
     { k:'chats', l:'المحادثات', s:'كل محادثاتك مع الفريق والموظفين', go:'chats', ic:'✉' }
   ]},
@@ -6588,6 +6595,7 @@ function menuGo(k){
   if (k === 'staffrep'){ closeDrawer(); setNav(null); if (window.__rep) window.__rep.open(); else toast('شاشة التقارير لسه بتحمّل'); return; }
   menuMark(k);
   if (it.go === 'chats'){ closeDrawer(); setNav(null); try { if (window.__V5) window.__V5.go('chats'); } catch(e){} return; }
+  if (it.go === 'v5'){ closeDrawer(); setNav(null); try { if (window.__V5) window.__V5.go(it.route || 'home'); } catch(e){} return; }
   if (it.go === 'section'){ openSection(k); return; }
   if (it.go === 'page'){
     closeDrawer(); setNav(null);

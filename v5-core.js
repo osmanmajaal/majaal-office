@@ -461,20 +461,15 @@
        waiting on an answer, then everything else. A thread leaves the top when he OPENS it — that is a row in
        message_reads — and comes back the moment a new message arrives in it. */
     const newestUnread = r => r.unread > 0 ? ageOf(r) : 1e9;
+    /* ===== THE ORDER HE SAID OUT LOUD (19 Dec, on the team screen) =====
+       «أون لاين وعنده رسالة الأول، وبعدين أون لاين، وبعدين اللي بعت ومش أونلاين، والباقي بالأحدث».
+       Four tiers, one comparator, and the unread count is no longer its own top tier — a person who wrote and is
+       here outranks a person who wrote and left, which is what the mockup shows. */
+    const tier = r => (r.online && r.waiting) ? 0 : r.online ? 1 : (r.waiting || r.unread > 0) ? 2 : 3;
     rows.sort((a, b) => {
-      const ua = a.unread > 0 ? 1 : 0, ub = b.unread > 0 ? 1 : 0;
-      /* A MESSAGE HE HAS NOT READ IS THE TOP OF THE LIST, and inside it the newest first */
-      if (ua !== ub) return ub - ua;
-      if (ua && ub) return newestUnread(a) - newestUnread(b);
-      /* ===== THEN WHO IS HERE, BEFORE WHO SPOKE LAST =====
-         His words: «اللي أونلاين يبقى ظاهر فوق، وجنبه الأونلاين… ولو حد كاتب رسالة يظهر فوق الأونلاين». So a new
-         message outranks being online (the branch above), and being online outranks everything else — including a
-         thread that is waiting on him but which he has already read. WhatsApp's order, not Messenger's. */
-      const oa = a.online ? 1 : 0, ob = b.online ? 1 : 0;
-      if (oa !== ob) return ob - oa;
-      /* inside the same tier: the one still waiting on an answer first, then the freshest */
-      if (a.waiting !== b.waiting) return a.waiting ? -1 : 1;
-      return a.waiting ? (ageOf(a) - ageOf(b)) : (ageOf(b) - ageOf(a));
+      const ta = tier(a), tb = tier(b);
+      if (ta !== tb) return ta - tb;
+      return ageOf(a) - ageOf(b);
     });
     return { rows, total: rows.length, started: rows.filter(r => r.count).length,
              waiting: rows.filter(r => r.waiting).length,

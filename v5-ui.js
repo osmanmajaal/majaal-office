@@ -798,6 +798,141 @@
     try { if (typeof window.__presenceBar === 'function') return window.__presenceBar(); } catch(e){}
     return '';
   }
+  /* ===== صفحة الفريق (المعتمدة 19 ديسمبر) =====
+     نفس الكروت والهوية، بس ناس حقيقية: صورة، اسم، شغل، آخر رسالة، الوقت، نقطة أونلاين، عدّاد ما اتقراش، وشريط
+     ذهبي لو مستني ردك. فوقها ٣ تابات بتفلتر فعلًا، والترتيب هو اللي قاله بالحرف — جاي من `chats(c)` نفسه. */
+  /* صورة الشخص من صف الموظف، ولو مفيش: صورة بديلة من المشروع (مش حرف) */
+  function personPhoto(c, pid){
+    try {
+      if (typeof EXT.portraitOf !== 'function') return '';
+      const p = (c.people || []).filter(x => String(x.id) === String(pid))[0] || null;
+      return EXT.portraitOf(p) || '';
+    } catch(e){ return ''; }
+  }
+
+  /* صف واحد في الفريق/القوايم — مصدر واحد للشكل، يستخدمه الفريق والقوايم المفلترة */
+  function tmRow(c) {
+    return function(r){
+      const img = personPhoto(c, r.personId);
+      const when = r.minutes == null ? '' : (r.minutes < 60 ? num(r.minutes) + ' د' : U.ago(r.minutes));
+      return '<button class="tm-row' + (r.waiting ? ' wait' : '') + '" data-v5chat="' + esc(r.personId) + '">' +
+        '<span class="tm-av' + (img ? ' has-img' : '') + '"' + (img ? ' style="background-image:url(\'' + esc(img) + '\')"' : '') + '>' +
+          (img ? '' : '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.6-3.6 4.2-5.2 7.5-5.2s5.9 1.6 7.5 5.2"/></svg>') +
+          (r.online ? '<i class="tm-on"></i>' : '') + '</span>' +
+        '<span class="tm-tx"><b>' + esc(r.name || '') + '</b>' +
+          (r.roleAr ? '<i class="tm-role">' + esc(r.roleAr) + '</i>' : '') +
+          (r.text ? '<i class="tm-last">' + esc(r.text) + '</i>' : '') + '</span>' +
+        '<span class="tm-end">' + (when ? '<i class="tm-time">' + esc(when) + '</i>' : '') +
+          (r.unread > 0 ? '<b class="tm-badge">' + num(r.unread) + '</b>' : '') + '</span></button>';
+    };
+  }
+
+  /* ===== شاشة البداية (المعتمدة 19 ديسمبر) =====
+     تحية بالوقت + صورتك، وزرارين فوق (أون لاين / مستني ردك)، وتحتهم تلات كروت: الفريق والفريق الذكي والجروبات.
+     كل رقم محسوب من `chats(c)` — نفس الدالة اللي بتبني شاشة المحادثات، فمفيش رقم مكتوب في الكود. */
+  function greet(c){
+    try {
+      const h = new Date(c.now).getHours();
+      return h < 12 ? 'صباح الخير' : h < 17 ? 'نهارك سعيد' : 'مساء الخير';
+    } catch(e){ return 'أهلاً'; }
+  }
+  function myPhoto(c){
+    try {
+      if (typeof EXT.portraitOf !== 'function') return '';
+      const me = (c.people || []).filter(x => String(x.id) === String((c.me && c.me.personId) || ''))[0] || null;
+      return EXT.portraitOf(me) || '';
+    } catch(e){ return ''; }
+  }
+  function scrHome(c, h) {
+    const all = (h.chats && h.chats.rows) ? h.chats.rows : [];
+    const isGroup = r => String(r.kind || '') === 'group';
+    const isBot = r => { const k = String(r.kind || ''); return k === 'ai' || k === 'virtual'; };
+    const people = all.filter(r => !isGroup(r) && !isBot(r));
+    const bots = all.filter(isBot);
+    const groups = all.filter(isGroup);
+    const online = people.filter(r => r.online).length;
+    const wait = people.filter(r => r.waiting || r.unread > 0).length;
+    const me = String((c.me && c.me.name) || '');
+    const first = me.split(' ')[0] || '';
+    const img = myPhoto(c);
+    const pill = (k, l, n, cls) => '<button class="hm-pill ' + cls + '" data-v5go="' + k + '"><i>' + esc(l) + '</i><b>' + num(n) + '</b></button>';
+    /* ===== الكارت زي المعتمد بالحرف =====
+       العنوان على اليمين، وتحته سطر الأرقام الملوّنة وصفّ صور الوجوه بنقط خضرا، والدايرة الذهبية على الشمال —
+       عشان كده الدايرة آخر عنصر في الـDOM: الدرج RTL فآخر عنصر بيقع أقصى الشمال. */
+    const facesOf = list => {
+      const withImg = list.map(r => ({ r: r, img: personPhoto(c, r.personId) })).filter(x => x.img);
+      const shown = withImg.slice(0, 4);
+      const more = Math.max(0, list.length - shown.length);
+      if (!shown.length) return '';
+      return '<span class="hm-faces">' + shown.map(x =>
+          '<i class="hm-face" style="background-image:url(\'' + esc(x.img) + '\')">' +
+          (x.r.online ? '<u class="hm-on"></u>' : '') + '</i>').join('') +
+        (more > 0 ? '<i class="hm-face more">+' + num(more) + '</i>' : '') + '</span>';
+    };
+    const card = (k, l, sub, n, cap, meta, list, cls) =>
+      '<button class="hm-card' + (cls ? ' ' + cls : '') + '" data-v5go="' + k + '">' +
+        '<span class="hm-tx"><b>' + esc(l) + '</b><i>' + esc(sub) + '</i>' +
+          '<span class="hm-row2">' + (meta || '') + facesOf(list) + '</span></span>' +
+        '<span class="hm-ring"><b>' + num(n) + '</b><i>' + esc(cap) + '</i></span></button>';
+    return '<div class="hm-wrap">' +
+      '<div class="hm-hello">' +
+        '<span class="hm-av"' + (img ? ' style="background-image:url(\'' + esc(img) + '\')"' : '') + '>' +
+          (img ? '' : '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.6-3.6 4.2-5.2 7.5-5.2s5.9 1.6 7.5 5.2"/></svg>') +
+        '</span>' +
+        '<span class="hm-hi"><b>' + esc(greet(c)) + (first ? ' يا ' + esc(first) : '') + '</b><i>ده المكتب النهاردة</i></span>' +
+        '<button class="hm-3d" data-v5go="scene" aria-label="المكتب ثلاثي الأبعاد">◲</button>' +
+      '</div>' +
+      '<div class="hm-pills">' + pill('online', 'أون لاين', online, 'ok') + pill('waiting', 'مستني ردك', wait, 'gold') + '</div>' +
+      card('team', 'الفريق', 'الموظفين الحقيقيين اللي معاك', people.length, 'محادثة',
+        '<span class="hm-meta"><i><b class="ok">' + num(online) + '</b> أونلاين</i><i><b class="gold">' + num(wait) + '</b> مستنيين رد</i></span>', people) +
+      card('agents', 'الفريق الذكي', 'موظفين بيشتغلوا معاك على طول', bots.length, 'محادثة',
+        '<span class="hm-meta"><i><b class="ok">' + num(bots.filter(r => r.online).length) + '</b> شغالين</i><i><b class="gold">' + num(bots.filter(r => r.waiting || r.unread > 0).length) + '</b> مستنيين رد</i></span>', bots, 'ai') +
+      card('groups', 'الجروبات', 'جروبات المشاريع والعملاء', groups.length, 'جروب',
+        (groups.length ? '<span class="hm-tags">' + groups.slice(0, 3).map(r => '<i>' + esc(r.name || '') + '</i>').join('') + '</span>' : ''), groups) +
+      '</div>';
+  }
+  /* قايمة مفلترة: أون لاين / مستني ردك / الفريق الذكي / الجروبات */
+  function scrList(c, h, kind) {
+    const all = (h.chats && h.chats.rows) ? h.chats.rows : [];
+    const isGroup = r => String(r.kind || '') === 'group';
+    const isBot = r => { const k = String(r.kind || ''); return k === 'ai' || k === 'virtual'; };
+    let list = all, title = '';
+    if (kind === 'online'){ list = all.filter(r => !isGroup(r) && r.online); title = 'أون لاين دلوقتي'; }
+    else if (kind === 'waiting'){ list = all.filter(r => !isGroup(r) && (r.waiting || r.unread > 0)); title = 'مستنيين ردك'; }
+    else if (kind === 'agents'){ list = all.filter(isBot); title = 'الفريق الذكي'; }
+    else if (kind === 'groups'){ list = all.filter(isGroup); title = 'الجروبات'; }
+    if (!list.length) return '<div class="v5-big-empty"><div class="t">' + esc(title) + '</div><div class="s">مفيش حد مطابق دلوقتي.</div></div>';
+    return '<div class="tm-wrap"><div class="tm-sum">' + esc(title) + ' · ' + num(list.length) + '</div>' + list.map(tmRow(c)).join('') + '</div>';
+  }
+
+  let teamTab = 'all';
+  function scrTeam(c, h) {
+    const all = (h.chats && h.chats.rows) ? h.chats.rows : [];
+    const people = all.filter(r => String(r.kind || '') !== 'group');
+    const online = people.filter(r => r.online);
+    const waiting = people.filter(r => r.waiting || r.unread > 0);
+    const list = teamTab === 'online' ? online : teamTab === 'waiting' ? waiting : people;
+    const tab = (k, l, n, cls) => '<button class="tm-tab' + (teamTab === k ? ' on' : '') + (cls ? ' ' + cls : '') +
+      '" data-v5team="' + k + '"><b>' + num(n) + '</b> ' + esc(l) + '</button>';
+    /* ===== الصورة الحقيقية، مش حرف =====
+       المعتمد فيه وشوش. الصورة بتيجي من صف الموظف عبر الدالة اللي التطبيق بيسلّمها (`portraitOf`)، ولو مفيش
+       صورة بنحط بديل محترم (دايرة فيها شخص) — الحرف الأول كان بيبان كأن الصورة ناقصة. */
+    const photoOf = pid => {
+      try {
+        if (typeof EXT.portraitOf !== 'function') return '';
+        const p = (c.people || []).filter(x => String(x.id) === String(pid))[0] || null;
+        return EXT.portraitOf(p) || '';
+      } catch(e){ return ''; }
+    };
+    const row = tmRow(c);
+    return '<div class="tm-wrap">' +
+      '<div class="tm-sum">' + num(people.length) + ' محادثة · ' + num(online.length) + ' أونلاين · ' + num(waiting.length) + ' مستنيين رد</div>' +
+      '<div class="tm-tabs">' + tab('all', 'الكل', people.length) + tab('online', 'أون لاين', online.length, 'ok') +
+        tab('waiting', 'مستني ردك', waiting.length) + '</div>' +
+      (list.length ? list.map(row).join('') : '<div class="v5-big-empty"><div class="t">مفيش حد هنا دلوقتي</div><div class="s">التاب ده بيفلتر الفريق الحقيقي — مفيش حد مطابق الآن.</div></div>') +
+      '</div>';
+  }
+
   function scrChats(c, h) {
 
     /* ===== AN UNLINKED ACCOUNT IS TOLD, NOT SHOWN AN EMPTY OFFICE =====
@@ -1857,6 +1992,8 @@
      «التقارير» did not disappear — they live in the drawer, where the weekly things belong. */
   /* every seat the shell can draw; which five an account gets comes from the role table in the app */
   const SEATS_ALL = [
+    { k: 'home',   l: 'المكتب',    ic: '⌂' },
+    { k: 'tasks',  l: 'المهام',    ic: '✓' },
     { k: 'scene',  l: 'المكتب',    ic: '⌂' },
     { k: 'chats',  l: 'المحادثات', ic: '✉' },
     { k: 'leads',  l: 'الليدز',    ic: '★' },
@@ -1872,7 +2009,14 @@
   function seatsNow(){
     let t = null;
     try { t = EXT.tabs ? EXT.tabs() : null; } catch(e){ t = null; }
-    if (!t || !t.length) return SEATS_ALL.filter(function(x){ return x.k !== 'posts' && x.k !== 'money'; });
+    /* ===== (ب): المكتب والمحادثات دايماً، والتسليمات والمهام حسب صلاحية الدور ===== */
+    if (!t || !t.length){
+      const base = ['home'];
+      if (!EXT.capOk || EXT.capOk({ cap: 'deliveries' })) base.push('deliv');
+      if (!EXT.capOk || EXT.capOk({ cap: 'tasks' })) base.push('tasks');
+      base.push('chats');
+      return base.map(function(k){ return SEATS_ALL.filter(function(x){ return x.k === k; })[0]; }).filter(Boolean);
+    }
     const out = [];
     for (let i = 0; i < t.length; i++){
       const item = t[i];
@@ -1963,6 +2107,12 @@
         const bb = dlvEntries(c, id);
         sub = bb.late.length ? (bb.late.length + ' متأخر · ' + bb.sent.length + ' اتسلّم') : (bb.sent.length + ' اتسلّم · ' + bb.rest.length + ' لسه');
       }
+      if (k === 'team') { t = 'الفريق'; sub = ''; }
+      if (k === 'home') { t = 'المكتب'; sub = ''; }
+      if (k === 'online') { t = 'أون لاين دلوقتي'; sub = ''; }
+      if (k === 'waiting') { t = 'مستنيين ردك'; sub = ''; }
+      if (k === 'agents') { t = 'الفريق الذكي'; sub = ''; }
+      if (k === 'groups') { t = 'الجروبات'; sub = ''; }
       if (k === 'scene') { t = (o.agency && o.agency.name) || 'مجال'; sub = U.dayName(c.today) + ' ' + U.fmtDay(c.today); }
       return { t, sub, scene: !!base.scene };
     }
@@ -1980,6 +2130,9 @@
       if (k === 'managers') return scrManagers(c, h);
       if (k === 'reports') return scrReports(c, h);
       if (k === 'chats') return scrChats(c, h);
+      if (k === 'team') return scrTeam(c, h);
+      if (k === 'home') return scrHome(c, h);
+      if (k === 'online' || k === 'waiting' || k === 'agents' || k === 'groups') return scrList(c, h, k);
       if (k === 'report') return scrReport(c, id, h);
       if (k === 'post') return scrPost(c, id, h);
       return '';
@@ -2495,6 +2648,10 @@
       const lbc = ev.target.closest('[data-lbclient]');
       if (lbc){ lbClient = lbc.getAttribute('data-lbclient') || ''; try { render(); } catch(e){} return; }
       const chat = ev.target.closest('[data-v5chat]');
+      const gg = ev.target.closest('[data-v5go]');
+      if (gg){ go(String(gg.getAttribute('data-v5go') || 'home')); return; }
+      const tt = ev.target.closest('[data-v5team]');
+      if (tt){ teamTab = String(tt.getAttribute('data-v5team') || 'all'); render(); return; }
       if (chat){ try { if (EXT.openPerson) EXT.openPerson(chat.getAttribute('data-v5chat')); } catch(e){} return; }
       const dl = ev.target.closest('[data-v5dl]');
       if (dl) { v5Download(dl.getAttribute('data-v5dl'), dl); return; }
@@ -2559,7 +2716,8 @@
       post:'posts', posts:'posts', library:'library',
       clients:'clients', client:'clients', account:'clients', intake:'clients',
       docs:'docs', pricing:'pricing', tasks:'tasks', team:'team', perms:'team', caps:'manage_permissions',
-      staffrep:'attendance', training:'training', chatlog:'chatlog'
+      staffrep:'attendance', training:'training', chatlog:'chatlog', team:'office', online:'office', waiting:'office',
+      home:'office', agents:'office', groups:'office', tasks:'tasks'
     };
     function routeOpen(r){
       try {

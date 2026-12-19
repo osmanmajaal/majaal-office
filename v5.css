@@ -1616,3 +1616,111 @@ body:has(#lock.open) #cast-light-btn, body:has(#lock.open) #assist-btn{ display:
 #drawer .dme-tx b{ color:#FFFFFF !important; font-size:17px; font-weight:800; letter-spacing:.2px }
 #drawer .dme-tx i{ color:#E6B64C !important; font-size:12px; font-weight:700; margin-top:2px }
 #drawer .dme-tx .dme-st{ color:#9DB2CB !important; font-size:10px; font-weight:500; margin-top:3px }
+
+/* ===== 468: صفحة الفريق (المعتمدة) =====
+   كروت بنفس هوية شاشة البداية: كحلي، حد رفيع، صورة بحلقة، اسم كبير، شغل تحته، آخر رسالة، وقت، نقطة أونلاين،
+   عدّاد ما اتقراش، وشريط ذهبي على حرف الكارت لو مستني ردك. */
+#v5 .tm-wrap{ padding:10px 12px 18px }
+#v5 .tm-sum{ font-size:11px; color:var(--mut); margin:2px 2px 10px; text-align:center }
+#v5 .tm-tabs{ display:flex; gap:6px; margin:0 0 12px }
+#v5 .tm-tab{ flex:1 1 0; height:38px; border-radius:12px; border:1px solid var(--w10); background:var(--w04);
+  color:#B9C9DC; font-size:11.5px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:6px }
+#v5 .tm-tab b{ font-size:12.5px; font-weight:800; color:#fff }
+#v5 .tm-tab.on{ background:rgba(230,182,76,.16); border-color:rgba(230,182,76,.55); color:var(--gold) }
+#v5 .tm-tab.on b{ color:var(--gold) }
+#v5 .tm-tab.ok b{ color:#39d07a }
+#v5 .tm-row{ position:relative; width:100%; display:flex; align-items:center; gap:10px; text-align:right;
+  padding:11px 12px; margin:0 0 8px; border-radius:14px; background:var(--navy2);
+  border:1px solid rgba(255,255,255,.07); box-shadow:0 6px 16px rgba(0,0,0,.28) }
+#v5 .tm-row.wait{ border-color:rgba(230,182,76,.5) }
+#v5 .tm-row.wait::before{ content:''; position:absolute; inset-inline-start:0; top:10px; bottom:10px; width:3px;
+  border-radius:3px; background:var(--gold) }
+#v5 .tm-av{ position:relative; width:44px; height:44px; border-radius:50%; flex:0 0 auto; display:grid; place-items:center;
+  background:var(--navy3); color:#DCE6F2; font-weight:800; font-size:17px; box-shadow:0 0 0 1.5px rgba(230,182,76,.5) }
+#v5 .tm-av .tm-on{ position:absolute; bottom:-1px; inset-inline-start:-1px; width:11px; height:11px; border-radius:50%;
+  background:#39d07a; box-shadow:0 0 0 2px #0b1420 }
+#v5 .tm-tx{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:1px }
+#v5 .tm-tx b{ font-size:14px; font-weight:800; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#v5 .tm-role{ font-style:normal; font-size:10.5px; color:var(--gold); font-weight:700 }
+#v5 .tm-last{ font-style:normal; font-size:11px; color:#93a8c2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#v5 .tm-end{ flex:0 0 auto; display:flex; flex-direction:column; align-items:center; gap:5px }
+#v5 .tm-time{ font-style:normal; font-size:9.5px; color:#7d90aa }
+#v5 .tm-badge{ min-width:20px; height:20px; padding:0 6px; border-radius:10px; background:rgba(230,182,76,.18);
+  border:1px solid rgba(230,182,76,.45); color:var(--gold); font-size:10.5px; line-height:18px; text-align:center }
+
+/* ===== 468: الصفحات اللي مش مشهد ليها خلفية كحلي =====
+   `.v5-scr` كان شفاف لأن المشهد التلاتي كان تحته. صفحة الفريق وأي صفحة تانية بتقع على أبيض، والنص الفاتح
+   عليها بيتعب في القراية. الخلفية بقت كحلي على كل الصفحات — المشهد ملوش `.v5-scr` أصلاً فمش متأثر. */
+#v5 .v5-scr{ background:#0b1420 }
+/* نفس الحاجة في وضع «لايت» بتاع التطبيق: القاعدة اللي فوق كانت بتغلب لأنها بتحمل كلاس زيادة. */
+html.light #v5 .v5-scr{ background:#0b1420 }
+/* الصورة الحقيقية في صف الفريق، وبديل محترم لو مفيش صورة */
+#v5 .tm-av.has-img{ background-size:cover; background-position:center; color:transparent }
+#v5 .tm-av svg{ opacity:.75 }
+
+/* ===== 468: شاشة البداية (المعتمدة) ===== */
+#v5 .hm-wrap{ padding:12px 14px 20px }
+#v5 .hm-hello{ display:flex; align-items:center; gap:11px; margin:2px 0 14px }
+#v5 .hm-av{ width:46px; height:46px; border-radius:50%; flex:0 0 auto; display:grid; place-items:center;
+  background:var(--navy3); background-size:cover; background-position:center; box-shadow:0 0 0 2px rgba(230,182,76,.55); color:#cfdcec }
+#v5 .hm-hi{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px }
+#v5 .hm-hi b{ font-size:19px; font-weight:800; color:#fff }
+#v5 .hm-hi i{ font-style:normal; font-size:11.5px; color:#93a8c2 }
+#v5 .hm-3d{ width:38px; height:38px; border-radius:12px; flex:0 0 auto; background:rgba(230,182,76,.12);
+  border:1px solid rgba(230,182,76,.45); color:var(--gold); font-size:16px; display:grid; place-items:center }
+#v5 .hm-pills{ display:flex; gap:9px; margin:0 0 14px }
+#v5 .hm-pill{ flex:1 1 0; height:52px; border-radius:14px; display:flex; align-items:center; justify-content:space-between;
+  padding:0 13px; background:var(--navy2); border:1px solid var(--w10) }
+#v5 .hm-pill i{ font-style:normal; font-size:12px; color:#cfdcec; font-weight:700 }
+#v5 .hm-pill b{ font-size:19px; font-weight:800; color:#fff }
+#v5 .hm-pill.ok{ background:rgba(57,208,122,.10); border-color:rgba(57,208,122,.45) }
+#v5 .hm-pill.ok b{ color:#4be08c }
+#v5 .hm-pill.gold{ background:rgba(230,182,76,.10); border-color:rgba(230,182,76,.45) }
+#v5 .hm-pill.gold b{ color:var(--gold) }
+#v5 .hm-card{ position:relative; width:100%; display:flex; align-items:center; gap:13px; text-align:right;
+  padding:16px 14px; margin:0 0 11px; border-radius:18px; background:var(--navy2);
+  border:1px solid rgba(255,255,255,.08); box-shadow:0 10px 26px rgba(0,0,0,.32) }
+#v5 .hm-card.ai{ border-color:rgba(230,182,76,.55); box-shadow:0 10px 26px rgba(230,182,76,.12) }
+#v5 .hm-ring{ width:64px; height:64px; border-radius:50%; flex:0 0 auto; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; border:1.5px solid rgba(230,182,76,.6); background:rgba(230,182,76,.07) }
+#v5 .hm-ring b{ font-size:21px; font-weight:800; color:var(--gold); line-height:1 }
+#v5 .hm-ring i{ font-style:normal; font-size:9px; color:#9DB2CB; margin-top:2px }
+#v5 .hm-tx{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:3px }
+#v5 .hm-tx b{ font-size:16px; font-weight:800; color:#fff }
+#v5 .hm-tx i{ font-style:normal; font-size:11px; color:#93a8c2 }
+#v5 .hm-meta{ display:flex; gap:10px; margin-top:4px; flex-wrap:wrap }
+#v5 .hm-meta i{ font-style:normal; font-size:10.5px; font-weight:700 }
+#v5 .hm-meta i.ok{ color:#4be08c }
+#v5 .hm-meta i.gold{ color:var(--gold) }
+#v5 .hm-tags{ display:flex; gap:6px; margin-top:6px; flex-wrap:wrap }
+#v5 .hm-tags i{ font-style:normal; font-size:10px; color:#cfdcec; background:var(--w06); border:1px solid var(--w10);
+  border-radius:9px; padding:3px 8px }
+
+/* ===== 468: كارت البداية زي المعتمد ===== */
+#v5 .hm-card{ padding:14px 12px; gap:12px }
+#v5 .hm-tx{ align-items:flex-start; text-align:right }
+#v5 .hm-row2{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:7px; width:100% }
+#v5 .hm-meta{ display:flex; gap:8px; flex-wrap:wrap; order:2 }
+#v5 .hm-meta i{ font-style:normal; font-size:10px; color:#93a8c2; font-weight:600 }
+#v5 .hm-meta i b{ font-size:11.5px; font-weight:800; margin-inline-end:2px }
+#v5 .hm-meta i b.w{ color:#fff }
+#v5 .hm-meta i b.ok{ color:#4be08c }
+#v5 .hm-meta i b.gold{ color:var(--gold) }
+#v5 .hm-faces{ display:flex; align-items:center; order:1; flex:0 0 auto }
+#v5 .hm-face{ position:relative; width:26px; height:26px; border-radius:50%; margin-inline-start:-7px;
+  background:var(--navy3) center/cover no-repeat; box-shadow:0 0 0 2px var(--navy2); display:inline-block }
+#v5 .hm-face:first-child{ margin-inline-start:0 }
+#v5 .hm-face .hm-on{ position:absolute; bottom:-1px; inset-inline-start:-1px; width:8px; height:8px; border-radius:50%;
+  background:#39d07a; box-shadow:0 0 0 1.5px var(--navy2) }
+#v5 .hm-face.more{ display:grid; place-items:center; background:var(--w08); font-style:normal; font-size:9px;
+  color:#cfdcec; font-weight:800 }
+#v5 .hm-ring{ width:62px; height:62px }
+/* البديل المحترم للصورة: صورة شخص، مش حرف */
+#v5 .tm-av:not(.has-img){ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Ccircle cx='24' cy='18' r='7' fill='%236b8299'/%3E%3Cpath d='M9 42c2.8-7.6 8-11 15-11s12.2 3.4 15 11z' fill='%236b8299'/%3E%3C/svg%3E"); background-size:cover }
+#v5 .tm-av:not(.has-img) svg{ display:none }
+/* سطر الأرقام والوجوه في سطر واحد زي المعتمد */
+#v5 .hm-row2{ flex-wrap:nowrap; align-items:center }
+#v5 .hm-meta{ flex-wrap:nowrap; overflow:hidden; gap:6px }
+#v5 .hm-meta i{ font-size:9.5px; white-space:nowrap }
+#v5 .hm-meta i b{ font-size:11px }
+#v5 .hm-faces{ margin-inline-start:2px }
