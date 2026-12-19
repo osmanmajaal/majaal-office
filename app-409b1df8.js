@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0145-v1.3.1';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0150-v1.3.2';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.1';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.2';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6240,6 +6240,19 @@ function closeTopLayer(){
   return true;
 }
 window.addEventListener('popstate', function(){
+  /* ===== شيت إعدادات الصفحة بيقفل بالرجوع، والصفحة مابتتحركش =====
+     الشيت ده (☰ على كل صفحة) مابيدخلش ستاك الهيستوري، فزرار الرجوع بتاع الموبايل كان بيرجّع الصفحة
+     اللي تحته وهو لسه على الشاشة: اللي بيتغيّر حاجة تحت الشيت، والشيت ثابت فوقها، فالضغطة تبان
+     كأنها ماعملتش حاجة. دلوقتي أول ضغطة بتقفله وبتحط سنتينة مكان اللي اتاكل، فالصفحة تفضل زي ما هي. */
+  try {
+    if (document.getElementById('v5-pgset-sheet')){
+      if (window.__V5 && typeof window.__V5.closePageSettings === 'function'){
+        window.__V5.closePageSettings();
+        try { history.pushState({ mj: 'pgset' }, ''); } catch(e){}
+        return;
+      }
+    }
+  } catch(e){}
   if (closeTopLayer()) return;
   /* the v5 screens are their own stack: a post, a department, a report and a client all step back to their
      parent instead of letting the press leave the app */
@@ -6645,8 +6658,11 @@ function viewMenu(){
 }
 /* one level down, never two: a section opens inside the drawer, and the head's arrow goes back up */
 function openSection(tab){
-  /* one history entry per section: the phone's back leaves the section, not the app */
-  try { backPush('drawer'); } catch(e){}
+  /* ===== سطر واحد للدرج، مش اتنين =====
+     openSection كان بيحط سطر، وبعدين openDrawer بيحط سطر تاني لنفس الفتحة. الدرج لما يتقفل بـ✕
+     بيسيب سطر زيادة في الهيستوري، فالضغطة اللي بعده بتتاكل على سطر مالوش شاشة — ضغطة مالهاش أثر.
+     السطر بيتحط بس لو الدرج مقفول؛ لو مفتوح، القسم بيتغيّر جوّاه ومش محتاج سطر جديد. */
+  try { const _d = $('#drawer'); if (!_d || !_d.classList.contains('open')) backPush('drawer'); } catch(e){}
   drTab = tab;
   if (tab === 'perms'){ try { loadPerms().then(function(){ renderDrawer(); }, function(){}); } catch(e){} }
   /* THE CLIENTS SCREEN READS THE TABLE WHEN IT OPENS. It drew from DB.accounts, which is filled once at login —
@@ -9458,7 +9474,17 @@ document.addEventListener('focusin', e => {
   } else if (t.tagName === 'TEXTAREA' && String(t.value || '').length <= 90){
     setTimeout(() => { try { t.select(); } catch(err){} }, 0);
   }
-  setTimeout(() => { try { t.scrollIntoView({ block:'center', behavior:'smooth' }); } catch(err){} }, 240);
+  /* ===== مش بنزحلق الصفحة تحت صباعه =====
+     كان scrollIntoView بـ behavior:'smooth' على كل focus: أي خانة تتفتح، الصفحة تتحرك بأنيميشن.
+     دي نفس «الصفحة بتتنطط لوحدها» اللي محمد بيشتكي منها. الحقل لسه بيتظبط في وسط الشاشة — بس على
+     طول، ومن غير حركة، وبس لو هو مش باين أصلًا (فوق أو تحت حدود الشاشة). */
+  setTimeout(() => {
+    try {
+      const r = t.getBoundingClientRect();
+      const vh = window.innerHeight || 0;
+      if (r.top < 8 || r.bottom > vh - 8) t.scrollIntoView({ block: 'center', behavior: 'auto' });
+    } catch(err){}
+  }, 240);
 });
 
 function baseLine(a){

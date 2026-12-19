@@ -2417,7 +2417,7 @@ function addCode(code) {
   if (c.type === 'adspend') {
     refresh();
     const el = document.querySelector('[data-net]');
-    if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus(); }
+    if (el) { el.scrollIntoView({ block: 'center', behavior: 'auto' }); el.focus(); }
     toast('اكتب الميزانية الصافية في خانة الإعلانات');
     return;
   }
@@ -2495,7 +2495,7 @@ document.addEventListener('click', e => {
   const useB = hit('[data-usebudget]');
   if (useB) {
     const el = document.querySelector('[data-net]');
-    if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus(); }
+    if (el) { el.scrollIntoView({ block: 'center', behavior: 'auto' }); el.focus(); }
     return;
   }
 });
@@ -2567,7 +2567,7 @@ function setView(view) {
   document.body.classList.toggle('show-preview', view === 'preview');
   $$('.viewtabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === view)));
   if (view === 'preview') { scheduleSheet(); setTimeout(fitSheet, 60); }
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: 'auto' });
 }
 $$('.viewtabs button').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
 

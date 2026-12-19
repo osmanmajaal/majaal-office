@@ -3029,6 +3029,8 @@
       /* أي تنقل بيقفل الطبقات اللي فوق (ليدز/درج/شيت/ثريد) — من غير كده الليدز بتفضل على كل حاجة. */
       if (prev !== next){ try { if (typeof EXT.closeLayers === 'function') EXT.closeLayers(); } catch(e){} }
       route = next;
+      /* صفحة جديدة = الشيت القديم مالوش لازمة عليها */
+      try { closePageSettings(); } catch(e){}
       /* الصفحة اللي هو فيها بتتحفظ، عشان لو قفل التطبيق ورجع يلاقي نفسه مكانه — حتى جوه الإعدادات */
       try { localStorage.setItem('mj_v5_route', String(route)); } catch(e){}
       if (!fromHistory && next !== 'scene' && next !== prev){
@@ -3123,6 +3125,8 @@
         if (ev.target.closest('[data-pgclose]') || ev.target === box){ closePageSettings(); return; }
       });
     }
+    /* ===== الشيت بيتقفل من مكانين: الـ✕ وزرار الموبايل =====
+       الشل هو اللي بينادي الدالة دي لما زرار الرجوع يتضغط والشيت مفتوح (popstate في app). */
     function closePageSettings(){ try { const b = document.getElementById('v5-pgset-sheet'); if (b) b.remove(); } catch(e){} }
     function back() {
       const r = route;
@@ -3135,7 +3139,9 @@
       if (r === 'library' && lbClient){ lbClient = ''; render(); return true; }
       let prev = '';
       while (hist.length) { const x = hist.pop(); if (x && x !== r) { prev = x; break; } }
-      go(prev || 'home', true);
+      /* مفيش سجل (مثلًا بعد ريلود رجّعه لصفحة): الخطوة للرئيسية — «home» شاشة تانية مش المكان اللي
+         جه منه، والمشهد هو الأرض اللي كل حاجة بترجع له. */
+      go(prev || 'scene', true);
       return true;
     }
 
@@ -3173,7 +3179,7 @@
         return true;
       } catch(e){ return false; }
     }
-    return { go, back, render, refresh, presenceTick, restoreRoute, get ctx() { return c; }, get data() { return h; }, get route() { return route; } };
+    return { go, back, render, refresh, presenceTick, restoreRoute, closePageSettings, get ctx() { return c; }, get data() { return h; }, get route() { return route; } };
   }
 
   /* the page's skeleton is removed by the first real mount — and, whatever happens, after eight seconds:

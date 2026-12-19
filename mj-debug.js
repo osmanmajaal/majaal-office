@@ -1,0 +1,414 @@
+/* ============================================================================
+   mj-debug.js — THE APP REPORTS ITS OWN FAILURES TO THE DATABASE
+   ----------------------------------------------------------------------------
+   Why this file exists: for a whole night we have been guessing. Every symptom
+   on Mohamed's phone (the page jumping, back not returning to where he came
+   from, groups showing nothing, أنس's threads missing, presence dark) was
+   argued from code that runs in a harness that is not his phone. He is not a
+   developer and I cannot open his browser, so the app has to say what happened.
+
+   WHAT IT WRITES: one row per fact into public.debug_log — the build string,
+   the route at boot, the route saved for the reload, every navigation with
+   from/to, every back press and what it did, the outcome of the restore
+   attempts, the results of the group / agents / presence reads with their
+   error codes, every failed request (status or network error), and every
+   uncaught error. The columns are the ones the table has; anything that does
+   not fit a column goes into `extra` as jsonb.
+
+   THE THREE RULES IT IS BUILT ON:
+   1. It must never slow the app down. Listeners are passive, nothing runs on
+      the scroll path except a few arithmetic ops, and the write is batched and
+      sent on a timer, never inside a touch or a scroll handler.
+   2. It must never throw. Every hook is wrapped on its own, and a failure in
+      one hook cannot stop the others.
+   3. A failed write is not a lost fact. The batch is kept, retried once after
+      two seconds, and then backed off to every fifteen seconds — still kept.
+      It is loud in the console and visible in window.__mjDbg.health().
+   ============================================================================ */
+(function () {
+  'use strict';
+  if (window.__mjDbg && window.__mjDbg.__ready) return;
+
+  var BUILD = 'mj-20261220-0150-v1.3.2';   /* rewritten by the build script */
+  var TABLE = 'debug_log';
+  var MAX_QUEUE = 240;        /* rows kept in memory; the oldest go first */
+  var BATCH = 20;             /* rows per write */
+  var FLUSH_EVERY = 4000;     /* ms between writes when there is anything */
+  var started = Date.now();
+
+  var Q = [];                 /* the rows waiting to be written */
+  var busy = false;           /* one write in flight at a time */
+  var fails = 0;              /* consecutive failed writes */
+  var writes = 0;             /* successful writes this session */
+  var lastFlush = 0;
+  var lastRoute = '';
+  var lastRenderAt = 0;       /* when the v5 layer last drew — used by jump-back */
+  var lastScroll = null;      /* {t, top} of the previous scroll tick */
+  var gestureAt = 0;          /* last real touch — a move that follows one is his */
+  var lastJumpLogged = 0;
+
+  /* ---------- tiny helpers, every one of them unable to throw ---------- */
+  function iso() { try { return new Date().toISOString(); } catch (e) { return null; } }
+  function now() { try { return Date.now(); } catch (e) { return 0; } }
+  function str(v, n) { try { return String(v == null ? '' : v).slice(0, n || 160); } catch (e) { return ''; } }
+  function int(v) { try { var x = Math.round(Number(v)); return isFinite(x) ? x : null; } catch (e) { return null; } }
+  function routeNow() { try { return str((window.__V5 && window.__V5.route) || '', 120); } catch (e) { return ''; } }
+  function savedRoute() { try { return str(localStorage.getItem('mj_v5_route') || '', 120); } catch (e) { return ''; } }
+  function scr() { try { return document.querySelector('#v5 .v5-scr'); } catch (e) { return null; } }
+  function idle(fn) {
+    try {
+      if (window.requestIdleCallback) return window.requestIdleCallback(fn, { timeout: 1500 });
+      return setTimeout(fn, 60);
+    } catch (e) { return null; }
+  }
+
+  /* ---------- the row ---------- */
+  function add(phase, extra, nums) {
+    try {
+      var e = scr();
+      var row = {
+        device_ts: iso(),
+        route: routeNow(),
+        phase: str(phase, 40),
+        want: null,
+        got: null,
+        scroll_height: null,
+        client_height: null,
+        render_in_window: null,
+        document_hidden: null,
+        doc_scroll: null,
+        extra: { build: BUILD, t: Math.round(now() - started) }
+      };
+      try { row.document_hidden = !!document.hidden; } catch (x) {}
+      try {
+        var ds = document.scrollingElement || document.documentElement;
+        row.doc_scroll = int(ds && ds.scrollTop);
+      } catch (x) {}
+      if (e) {
+        row.got = int(e.scrollTop);
+        row.scroll_height = int(e.scrollHeight);
+        row.client_height = int(e.clientHeight);
+      }
+      if (nums) { for (var k in nums) { if (nums[k] !== undefined) { try { row[k] = nums[k]; } catch (x) {} } } }
+      if (extra) { for (var j in extra) { try { row.extra[j] = extra[j]; } catch (x) {} } }
+      if (Q.length >= MAX_QUEUE) Q.shift();
+      Q.push(row);
+    } catch (e) {}
+  }
+
+  /* ---------- the write ---------- */
+  function flush(force) {
+    try {
+      if (busy || !Q.length) return;
+      var t = now();
+      if (!force && t - lastFlush < FLUSH_EVERY) return;
+      lastFlush = t;
+      var rows = Q.slice(0, BATCH);
+      busy = true;
+      send(rows, function (ok) {
+        busy = false;
+        if (ok) {
+          Q.splice(0, rows.length);
+          writes++;
+          fails = 0;
+          if (Q.length) setTimeout(function () { flush(true); }, 250);
+          return;
+        }
+        /* LOUD, AND NOT FORGOTTEN: the batch stays in the queue. One retry after two seconds,
+           then a slow retry every fifteen so a bad network cannot turn into a busy loop. */
+        fails++;
+        try { console.error('[mj-debug] write failed #' + fails + ' — ' + Q.length + ' rows kept'); } catch (x) {}
+        setTimeout(function () { flush(true); }, fails <= 2 ? 2000 : 15000);
+      });
+    } catch (e) { busy = false; }
+  }
+  function send(rows, done) {
+    var finished = false;
+    function once(ok) { if (finished) return; finished = true; try { done(ok); } catch (e) {} }
+    try {
+      var SB = window.SB;
+      if (SB && typeof SB.from === 'function') {
+        SB.from(TABLE).insert(rows).then(function (r) {
+          if (r && r.error) { raw(rows, once); } else { once(true); }
+        }, function () { raw(rows, once); });
+        return;
+      }
+    } catch (e) {}
+    raw(rows, once);
+  }
+  function raw(rows, once) {
+    try {
+      var u = window.SB_URL, k = window.SB_KEY;
+      if (!u || !k) return once(false);
+      fetch(u + '/rest/v1/' + TABLE, {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          'apikey': k,
+          'Authorization': 'Bearer ' + k,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify(rows)
+      }).then(function (r) { once(!!r && r.ok); }, function () { once(false); });
+    } catch (e) { once(false); }
+  }
+
+  /* ---------- boot: where the app started, and where it was supposed to ---------- */
+  add('boot', {
+    saved: savedRoute(),
+    standalone: (function () { try { return window.matchMedia('(display-mode: standalone)').matches; } catch (e) { return null; } })(),
+    sw: (function () { try { return !!navigator.serviceWorker.controller; } catch (e) { return null; } })(),
+    w: (function () { try { return window.innerWidth; } catch (e) { return null; } })(),
+    h: (function () { try { return window.innerHeight; } catch (e) { return null; } })(),
+    dpr: (function () { try { return window.devicePixelRatio; } catch (e) { return null; } })(),
+    ua: str(navigator.userAgent, 140)
+  });
+
+  /* ---------- every navigation, from and to ---------- */
+  function watchRoute() {
+    try {
+      var r = routeNow();
+      if (r && r !== lastRoute) {
+        add('nav', { from: lastRoute, to: r, saved: savedRoute() });
+        lastRoute = r;
+      }
+    } catch (e) {}
+  }
+  lastRoute = routeNow();
+  setInterval(watchRoute, 400);
+
+  /* the v5 layer exposes go()/back(); wrapping them gives the exact from/to and the reason */
+  function wrapV5() {
+    try {
+      var V = window.__V5;
+      if (!V || V.__mjWrapped) return false;
+      if (typeof V.go === 'function') {
+        var go0 = V.go;
+        V.go = function () {
+          var from = routeNow();
+          var out;
+          try { out = go0.apply(V, arguments); } catch (e) { add('go-threw', { msg: str(e && e.message), args: str(Array.prototype.join.call(arguments, ',')) }); throw e; }
+          var to = routeNow();
+          if (to !== from) add('nav', { from: from, to: to, why: 'go', arg: str(arguments[0]), history: !!arguments[1], fresh: !!arguments[2] });
+          lastRoute = to;
+          return out;
+        };
+      }
+      if (typeof V.back === 'function') {
+        var back0 = V.back;
+        V.back = function () {
+          var from = routeNow();
+          var out;
+          try { out = back0.apply(V, arguments); } catch (e) { add('back-threw', { msg: str(e && e.message) }); throw e; }
+          add('back-call', { from: from, to: routeNow(), handled: !!out });
+          lastRoute = routeNow();
+          return out;
+        };
+      }
+      if (typeof V.render === 'function') {
+        var r0 = V.render;
+        V.render = function () {
+          try { lastRenderAt = now(); } catch (e) {}
+          return r0.apply(V, arguments);
+        };
+      }
+      try { V.__mjWrapped = true; } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+  }
+  var wrapTries = 0;
+  var wrapTimer = setInterval(function () {
+    try {
+      wrapTries++;
+      if (wrapV5() || wrapTries > 240) clearInterval(wrapTimer);
+    } catch (e) {}
+  }, 250);
+
+  /* ---------- the phone's own back button ----------
+     Registered after the app's handler, so by the time this runs the app has already
+     decided what the press means. What is recorded is the answer, not the guess. */
+  try {
+    window.addEventListener('popstate', function () {
+      try {
+        var before = lastRoute;
+        setTimeout(function () {
+          try {
+            add('hw-back', {
+              before: before,
+              after: routeNow(),
+              changed: before !== routeNow(),
+              sheet: !!document.getElementById('v5-pgset-sheet'),
+              layer: (function () { try { return document.querySelector('#drawer.open,#convo.open,#leads.open,#sheet.open,#posts.open,#notifs.open,#training.open,#pricing-screen[style*="flex"]') ? 1 : 0; } catch (e) { return null; } })()
+            });
+          } catch (e) {}
+        }, 0);
+      } catch (e) {}
+    });
+  } catch (e) {}
+
+  /* ---------- the restore attempt, and what came of it ---------- */
+  function watchRestore() {
+    try {
+      var V = window.__V5;
+      if (!V || typeof V.restoreRoute !== 'function' || V.__mjRestore) return;
+      var f0 = V.restoreRoute;
+      V.restoreRoute = function () {
+        var out;
+        try { out = f0.apply(V, arguments); } catch (e) { add('restore-threw', { msg: str(e && e.message), want: savedRoute() }); throw e; }
+        add('restore', { want: savedRoute(), got: routeNow(), ok: out === true });
+        return out;
+      };
+      V.__mjRestore = true;
+    } catch (e) {}
+  }
+  /* the app retries the restore on its own timers; the route five and twelve seconds in is
+     the honest answer to «did the reload come back where he was» */
+  [1200, 3000, 6000, 12000].forEach(function (ms) {
+    setTimeout(function () {
+      try {
+        watchRestore();
+        add('boot-route', { at: ms, route: routeNow(), saved: savedRoute() });
+      } catch (e) {}
+    }, ms);
+  });
+
+  /* ---------- the reads that keep coming back empty ----------
+     The app exposes what each read returned; the raw names are read defensively
+     because they are diagnostics, not a contract. Anything missing is recorded
+     as missing rather than skipped — «no value» is itself an answer. */
+  function snapshot(tag) {
+    try {
+      var out = { tag: tag };
+      ['__aiRead', '__presenceRead', '__groupsRead', '__threadsRead', '__teamRead'].forEach(function (k) {
+        try {
+          var v = window[k];
+          out[k] = (v === undefined) ? 'undefined' : (v === null ? null : (typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : str(v, 80)));
+        } catch (e) { out[k] = 'unreadable'; }
+      });
+      try { out.route = routeNow(); } catch (e) {}
+      try { out.online = (document.querySelectorAll('#v5 .hm-dot.on, #v5 [data-online="1"]').length); } catch (e) {}
+      add('reads', out);
+    } catch (e) {}
+  }
+  [8000, 20000, 45000].forEach(function (ms) { setTimeout(function () { snapshot(ms); }, ms); });
+
+  /* ---------- failed requests: the error code, not the guess ---------- */
+  try {
+    var f = window.fetch;
+    if (typeof f === 'function' && !f.__mjWrapped) {
+      var wrapped = function (input, init) {
+        var url = '';
+        try { url = str(typeof input === 'string' ? input : (input && input.url), 180); } catch (e) {}
+        /* the reporter's own write is not app traffic: recording its failures would record itself */
+        if (url.indexOf('/rest/v1/debug_log') >= 0) return f.apply(this, arguments);
+        var p;
+        try { p = f.apply(this, arguments); } catch (e) {
+          add('http', { url: url, err: str(e && e.name) + ':' + str(e && e.message, 80) });
+          throw e;
+        }
+        try {
+          p.then(function (r) {
+            try {
+              if (r && r.ok === false) {
+                var path = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+                add('http', { url: str(path, 120), status: r.status });
+              }
+            } catch (e) {}
+          }, function (e) {
+            try {
+              var path2 = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+              add('http', { url: str(path2, 120), err: str(e && e.name) + ':' + str(e && e.message, 80) });
+            } catch (x) {}
+          });
+        } catch (e) {}
+        return p;
+      };
+      wrapped.__mjWrapped = true;
+      window.fetch = wrapped;
+    }
+  } catch (e) {}
+
+  /* ---------- uncaught errors ---------- */
+  try {
+    window.addEventListener('error', function (e) {
+      try {
+        add('error', {
+          msg: str(e && e.message, 200),
+          src: str(e && e.filename, 100),
+          line: int(e && e.lineno),
+          col: int(e && e.colno)
+        });
+      } catch (x) {}
+    });
+  } catch (e) {}
+  try {
+    window.addEventListener('unhandledrejection', function (e) {
+      try {
+        var r = e && e.reason;
+        add('error', { rej: str((r && (r.message || r)) || 'rejection', 200), kind: str(r && r.name, 40) });
+      } catch (x) {}
+    });
+  } catch (e) {}
+
+  /* ---------- the jump: a backwards move that no finger asked for ----------
+     The complaint is that the page snaps up on its own. This records only that case:
+     the container moved up by more than 100 px inside 300 ms, and no touch happened
+     in the 500 ms before it. One row every five seconds at most. */
+  try {
+    document.addEventListener('touchstart', function () { gestureAt = now(); }, { passive: true, capture: true });
+    document.addEventListener('touchmove', function () { gestureAt = now(); }, { passive: true, capture: true });
+  } catch (e) {}
+  try {
+    document.addEventListener('scroll', function (ev) {
+      try {
+        var t = ev.target;
+        if (!t || !t.classList || !t.classList.contains('v5-scr')) return;
+        var top = int(t.scrollTop);
+        var when = now();
+        var prev = lastScroll;
+        lastScroll = { t: when, top: top };
+        if (!prev) return;
+        var moved = prev.top - top;
+        if (moved < 100) return;
+        if (when - prev.t > 300) return;
+        if (when - gestureAt < 500) return;          /* his finger did it */
+        if (when - lastJumpLogged < 5000) return;    /* one row per five seconds */
+        lastJumpLogged = when;
+        add('jump-back', {
+          from: prev.top,
+          to: top,
+          ms: when - prev.t,
+          render_ms: lastRenderAt ? (when - lastRenderAt) : null
+        }, {
+          want: prev.top,
+          got: top,
+          scroll_height: int(t.scrollHeight),
+          client_height: int(t.clientHeight),
+          render_in_window: !!(lastRenderAt && when - lastRenderAt < 300)
+        });
+      } catch (e) {}
+    }, { passive: true, capture: true });
+  } catch (e) {}
+
+  /* ---------- when to write ---------- */
+  setInterval(function () { flush(false); }, FLUSH_EVERY);
+  try {
+    document.addEventListener('visibilitychange', function () {
+      try { if (document.hidden) flush(true); } catch (e) {}
+    });
+  } catch (e) {}
+  try { window.addEventListener('pagehide', function () { flush(true); }); } catch (e) {}
+
+  /* ---------- what the harness and I can ask it ---------- */
+  try {
+    window.__mjDbg = {
+      __ready: true,
+      build: BUILD,
+      log: function (phase, extra) { add(phase, extra); flush(true); },
+      flush: function () { flush(true); },
+      queue: function () { return Q.slice(); },
+      health: function () { return { build: BUILD, queued: Q.length, busy: busy, fails: fails, writes: writes, route: routeNow() }; }
+    };
+  } catch (e) {}
+})();
