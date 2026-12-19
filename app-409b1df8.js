@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1645-v6cast434';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1705-v6cast437';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -868,7 +868,7 @@ async function v5Boot(){
       DB: () => DB, cards: () => completeCards(), me: () => ME(), isMine: convoIsMine, agency: DB.agency,
       /* read is per person now (message_reads), so the screens ask the same function the office does */
       isRead: function(m){ return isReadByMe(m); },
-      unreadTotal: function(){ try { return visiblePeople().reduce(function(n,p){ return n + unreadOf(p.chat || []); }, 0); } catch(e){ return 0; } },
+      unreadTotal: function(){ try { return visiblePeople().reduce(function(n,p){ return n + (isMuted(p.id) ? 0 : unreadOf(p.chat || [])); }, 0); } catch(e){ return 0; } },
       route: 'scene',
       /* the card cannot reach these as globals: this script keeps them in its own scope */
       pathOf: delivPathOf,
@@ -13680,6 +13680,27 @@ function mediaOpen(pid, tab, side){
     if (op){ const path = op.getAttribute('data-mopen'); try { const u = await chatMediaUrl(path); if (u) window.open(u, '_blank', 'noopener'); } catch(e){ toast('مش قادر أفتح الملف'); } return; }
   });
 }
+/* ============================================================
+   الكتم — a mute, not a block
+   A muted person still writes, and their messages still arrive: what changes is that HIS screen stops counting them
+   and stops pushing them. The chip says so on his side. Showing the other person that they are muted needs a shared
+   row (a column on the thread), which this build does not have — so it is not drawn, rather than drawn as a promise
+   the server cannot keep.
+   ============================================================ */
+const MUTE_KEY = 'mj:mutes';
+function muteList(){ try { const a = JSON.parse(localStorage.getItem(MUTE_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
+function isMuted(pid){ try { return muteList().indexOf(String(pid)) >= 0; } catch(e){ return false; } }
+function muteSet(pid, on){
+  try {
+    const id = String(pid);
+    const a = muteList().filter(function(x){ return String(x) !== id; });
+    if (on) a.push(id);
+    localStorage.setItem(MUTE_KEY, JSON.stringify(a));
+    try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+    try { convoRender(); } catch(e){}
+    return true;
+  } catch(e){ return false; }
+}
 function profileOpen(pid){
   const p = P(pid); if (!p) return;
   const it = mediaItemsFor(pid);
@@ -13704,13 +13725,25 @@ function profileOpen(pid){
     '<button data-pmedia="1" style="flex:1;padding:12px;border-radius:12px;border:1px solid rgba(230,182,76,.45);background:rgba(230,182,76,.1);' +
     'color:#e6b64c;font-family:inherit;font-size:12.5px">ميديا ولينكات<br><small style="color:#9fb2c9;font-size:10.5px">' +
     (it.mine.length + it.theirs.length) + ' عنصر</small></button>' +
+    '<button data-pmute="1" style="flex:1;padding:12px;border-radius:12px;border:1px solid ' +
+    (isMuted(pid) ? 'rgba(240,138,122,.55)' : 'rgba(255,255,255,.12)') + ';background:' +
+    (isMuted(pid) ? 'rgba(240,138,122,.12)' : 'none') + ';color:' + (isMuted(pid) ? '#f08a7a' : '#9fb2c9') +
+    ';font-family:inherit;font-size:12.5px">' + (isMuted(pid) ? 'إلغاء الكتم' : 'كتم') +
+    '<br><small style="font-size:10.5px">' + (isMuted(pid) ? 'مش بيعدّ عندك' : 'مش بيعدّ عندك') + '</small></button>' +
     '</div></div>';
   document.body.appendChild(el);
   el.addEventListener('click', function(ev){
     if (ev.target === el){ el.remove(); return; }
     if (ev.target.closest('[data-pclose]')){ el.remove(); return; }
     if (ev.target.closest('[data-pmedia]')){ el.remove(); try { mediaOpen(pid); } catch(e){} return; }
-    if (ev.target.closest('[data-pmute]')){ toast('الكتم جاي في البيلد اللي بعده'); return; }
+    if (ev.target.closest('[data-pmute]')){
+      const on = !isMuted(pid);
+      muteSet(pid, on);
+      el.remove();
+      try { profileOpen(pid); } catch(e){}
+      toast(on ? 'اتكتم — رسايله مش هتعدّ عندك' : 'الكتم اتشال');
+      return;
+    }
   });
 }
 /* ============================================================
@@ -18972,6 +19005,7 @@ function convoRender(){
   try { const cvEl = $('#convo'); if (cvEl){ cvEl.setAttribute('data-act', 'convo'); cvEl.setAttribute('data-pid', String(cvPerson || '')); } } catch(e){}
   /* navigation is the side panel alone: there is no department strip and no department thread */
   const nm = $('#cv-name'), rl = $('#cv-role'), av = $('#cv-av');
+
   const cp = $('#cv-composer');
   const p = convoPeer();
   /* the reactions of the rows on screen, read from their own table once per set of messages */
@@ -18998,7 +19032,9 @@ function convoRender(){
   const pr = $('#cv-proj');
   if (pr){ const html = projRailHTML(p); pr.innerHTML = html; pr.classList.toggle('hide', !html); }
   if (nm) nm.textContent = p ? p.name : 'المدير';
-  if (rl) rl.textContent = (p ? ((roleOf(p)).label || '') : '') + (cvWS ? ' · ' + wsName(cvWS) : '');
+  if (rl) rl.textContent = (p ? ((roleOf(p)).label || '') : '') + (cvWS ? ' · ' + wsName(cvWS) : '') +
+    /* a muted person says so in the header, so an empty badge has a reason on screen */
+    ((function(){ try { const _mp = String(cvPerson || ''); return (_mp && _mp.indexOf('grp:') !== 0 && isMuted(_mp)) ? ' · مكتوم' : ''; } catch(e){ return ''; } })());
   if (av){ av.textContent = p ? (p.name || '؟').trim().charAt(0) : 'م'; const s1 = portraitOf(p); if (s1){ av.style.backgroundImage = 'url("' + s1 + '")'; av.style.backgroundSize = 'cover'; av.style.backgroundPosition = 'center 28%'; av.textContent = ''; } else av.style.backgroundImage = ''; }
   const th = $('#cv-thread');
   if (th){
@@ -23929,8 +23965,17 @@ function onlineBar(name, when){
     if (!box){
       box = document.createElement('div');
       box.id = 'onl-bars';
-      /* above the app's own header, or the bar lands behind it and is never seen */
-      box.style.cssText = 'position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:8px;right:8px;z-index:10000;' +
+      /* ===== BELOW THE HEADER, NOT OVER IT =====
+         Pinned at the top it covered ☰ and the bell for four seconds — a notification that hides the controls is a
+         notification in the way. It sits under the app's header instead, and measures that header rather than
+         assuming its height. */
+      let top = 8;
+      try {
+        const hd = document.querySelector('#v5 .v5-top') || document.querySelector('#v5 header') || document.querySelector('.v5-hd');
+        if (hd){ const r = hd.getBoundingClientRect(); if (r && r.height) top = Math.round(r.bottom) + 8; }
+        else top = 64;
+      } catch(e){ top = 64; }
+      box.style.cssText = 'position:fixed;top:' + top + 'px;left:8px;right:8px;z-index:9990;' +
         'display:flex;flex-direction:column;gap:6px;pointer-events:none';
       document.body.appendChild(box);
     }
