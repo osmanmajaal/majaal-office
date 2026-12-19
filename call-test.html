@@ -383,7 +383,7 @@
       if (!session) return Promise.reject(new Error('مفيش جلسة — لازم تسجل دخول الأول'));
       try { if (sb.realtime && sb.realtime.setAuth) sb.realtime.setAuth(session.access_token); } catch (e) {}
       return joinChannel(true).then(function () {
-        privacyBanner('ok', 'قناة خاصة: الإشارات محمية بصلاحيات على السيرفر.');
+        privacyBanner('warn', 'قناة خاصة ✓ والصلاحيات اتحققت. لسه ناقص إن «Allow public access to channels» يتقفل في إعدادات Supabase — وإلا أي حد معاه المفتاح العام يقدر يدخل نفس الغرفة كقناة عامة.');
       }).catch(function (e) {
         log('القناة الخاصة فشلت (' + e.message + ') — بنجرب المفتوحة مؤقتًا');
         try { if (channel) channel.unsubscribe(); } catch (e2) {}
