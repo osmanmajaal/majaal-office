@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1210-v6cast400';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1230-v6cast401';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -22263,7 +22263,7 @@ window.__openUnread = function(){ try { openUnreadList(); } catch(e){ try { cons
    colleague watched him at his desk long after he left. Now the beat is 30 s, the window is 75 s, a hidden page
    stops beating, and leaving writes an explicit «gone» into the same row everyone reads. */
 const PRESENCE_BEAT_MS = 20000;
-const PRESENCE_STALE_MS = 120000
+const PRESENCE_STALE_MS = 90000
 /* anything stamped before this is not a beat: it is an empty value that got a date's shape */
 const PRESENCE_MIN_MS = Date.UTC(2020, 0, 1);;
 /* the «gone» marker: epoch is a valid timestamptz, parses to 0, and every reader already treats 0 as «not here».
@@ -22559,12 +22559,30 @@ try {
 } catch(e){}
 
 
+/* ===== THE BADGE READS THE TABLE THAT IS ACTUALLY WRITTEN =====
+   `presence.at` stayed at 1970 for منة ووليد ومحمد while `attendance.last_seen_at` moved every beat on the same
+   function — so the source of truth is attendance, not presence. A badge built on the table that is supposed to be
+   written is a claim; one built on the table that IS written is a fact. «أونلاين» = the newest `last_seen_at` for
+   that account is younger than 90 s and its row is not closed; anything else is «مش هنا». */
 async function presencePull(){
   try {
-    const r = await SB.from('presence').select('user_id,at');
+    const r = await SB.from('attendance').select('user_id,last_seen_at,closed_at');
     if (!r || r.error) return false;
     const next = {};
-    (r.data || []).forEach(function(row){ if (row && row.user_id) next[String(row.user_id)] = row.at; });
+    const seen = {};
+    (r.data || []).forEach(function(row){
+      if (!row || !row.user_id) return;
+      const uid = String(row.user_id);
+      const at = String(row.last_seen_at || '');
+      const closed = !!row.closed_at;
+      const cur = seen[uid];
+      if (!cur) { seen[uid] = { at: at, closed: closed }; return; }
+      if (at > cur.at) { seen[uid] = { at: at, closed: closed }; return; }
+      if (at === cur.at && cur.closed && !closed) cur.closed = false;
+    });
+    Object.keys(seen).forEach(function(uid){
+      next[uid] = seen[uid].closed ? PRESENCE_AWAY_AT : seen[uid].at;
+    });
     /* A READ THAT CHANGED NOTHING MUST NOT TOUCH THE ROOM. Every tick used to re-apply presence to twenty-five
        bodies; a fade on each is a frame of work for no new fact. The first read and any real change apply at once,
        which is what makes the room instant rather than five seconds behind the timer. */
@@ -22796,6 +22814,21 @@ function presenceRealtime(){
           if (!uid) return;
           if (payload && payload.eventType === 'DELETE') delete __presenceRows[uid];
           else if (row.at) __presenceRows[uid] = row.at;
+          __presenceReadAt = Date.now(); __presenceRTAt = Date.now();
+          if (!__presenceBuilt){ __presenceBuilt = true; try { placeAll(); } catch(e){} }
+          else { try { applyPresence(); } catch(e){} }
+          try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+        } catch(e){}
+      })
+      /* ===== THE SOCKET LISTENS TO THE TABLE THE BADGE READS =====
+         `presence` was the only stream, and it is the table that is not being written. `attendance` is, so it is
+         subscribed here too — the badge moves on the beat itself, not on the next read. */
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, function(payload){
+        try {
+          const row = (payload && (payload.new || payload.old)) || {};
+          const uid = row.user_id ? String(row.user_id) : '';
+          if (!uid || (payload && payload.eventType === 'DELETE')) return;
+          __presenceRows[uid] = row.closed_at ? PRESENCE_AWAY_AT : String(row.last_seen_at || '');
           __presenceReadAt = Date.now(); __presenceRTAt = Date.now();
           if (!__presenceBuilt){ __presenceBuilt = true; try { placeAll(); } catch(e){} }
           else { try { applyPresence(); } catch(e){} }
