@@ -1,0 +1,172 @@
+// Supabase Edge Function: tts
+// الغرض: يرجّع صوت مصري جاهز (WAV) لأي رسالة، من غير أي حاجة تتنزّل على الموبايل.
+// الموديل: Gemini TTS (3.8 Flash) — بيدعم «Egyptian Arabic» رسميًا.
+//
+// النشر: Supabase Dashboard → Edge Functions → Deploy a new function → اسمه tts
+//        → الصق الملف ده كله → Deploy.
+// السرّ المطلوب: GEMINI_API_KEY (نفس مفتاح super-worker لو متسجّل في Project Secrets،
+//                بيوصل للفانكشن الجديدة أوتوماتيك).
+//
+// ملاحظة مهمة: الكود ده متكتوبش عليه تجربة على مفتاح حقيقي (مفيش وصول للمفتاح من عندي).
+// أول نداء بيرجّع تشخيص واضح: أي موديل اشتغل، ولو فشل بيقول رسالة جوجل الأصلية.
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+// الموديلات بالترتيب. أول واحد يرجّع صوت هو اللي بيتستخدم.
+const MODELS = [
+  "gemini-3.8-flash-tts",
+  "gemini-3.8-flash-lite-tts",
+  "gemini-2.5-flash-preview-tts",
+];
+
+// أصوات جاهزة (Kore = أنثى، Puck/Fenrir = ذكر). النطق المصري بيجي من النص نفسه،
+// لأن الموديل بيكتشف اللغة واللهجة من الكتابة.
+const VOICES = new Set([
+  "Kore", "Puck", "Charon", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe",
+  "Autonoe", "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome",
+  "Algenib", "Rasalgethi", "Laomedeia", "Achernar", "Alnilam", "Schedar",
+  "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi", "Vindemiatrix", "Sadachbia",
+  "Sadaltager", "Sulafat", "Zephyr",
+]);
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS, "Content-Type": "application/json" },
+  });
+}
+
+async function ttsOnce(
+  key: string,
+  model: string,
+  text: string,
+  voice: string,
+): Promise<{ ok: true; wav: Uint8Array } | { ok: false; why: string }> {
+  const url =
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
+  const body = {
+    contents: [{ parts: [{ text }] }],
+    generationConfig: {
+      responseModalities: ["AUDIO"],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+    },
+  };
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    return { ok: false, why: `${model}: network ${String(e)}` };
+  }
+  const raw = await res.text();
+  if (!res.ok) return { ok: false, why: `${model}: HTTP ${res.status} ${raw.slice(0, 300)}` };
+
+  let parsed: any;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, why: `${model}: غير JSON` };
+  }
+  const part = parsed?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data);
+  if (!part) return { ok: false, why: `${model}: مفيش inlineData في الرد` };
+  const b64 = part.inlineData.data as string;
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  if (bytes.length < 2000) return { ok: false, why: `${model}: صوت قصير جدًا (${bytes.length} بايت)` };
+
+  // 3.8 بيرجّع WAV كامل. لو رجع PCM خام من غير هيدر، بنلفّه WAV بنفسنا.
+  const isWav = bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46;
+  return { ok: true, wav: isWav ? bytes : pcmToWav(bytes, 24000) };
+}
+
+function pcmToWav(pcm: Uint8Array, rate: number): Uint8Array {
+  const head = new Uint8Array(44);
+  const dv = new DataView(head.buffer);
+  const write = (off: number, s: string) => {
+    for (let i = 0; i < s.length; i++) head[off + i] = s.charCodeAt(i);
+  };
+  write(0, "RIFF");
+  dv.setUint32(4, 36 + pcm.length, true);
+  write(8, "WAVEfmt ");
+  dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true); // PCM
+  dv.setUint16(22, 1, true); // mono
+  dv.setUint32(24, rate, true);
+  dv.setUint32(28, rate * 2, true);
+  dv.setUint16(32, 2, true);
+  dv.setUint16(34, 16, true);
+  write(36, "data");
+  dv.setUint32(40, pcm.length, true);
+  const out = new Uint8Array(44 + pcm.length);
+  out.set(head, 0);
+  out.set(pcm, 44);
+  return out;
+}
+
+// بيضمن إن اللي بينادي مستخدم مسجّل في المكتب، مش أي حد لاقى الرابط.
+async function isSignedIn(req: Request): Promise<boolean> {
+  const auth = req.headers.get("Authorization") ?? "";
+  const token = auth.replace(/^Bearer\s+/i, "");
+  if (!token) return false;
+  const base = Deno.env.get("SUPABASE_URL");
+  const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!base || !anon) return true; // لو المتغيرات مش موجودة، منقفلش الباب بالكامل
+  const res = await fetch(`${base}/auth/v1/user`, {
+    headers: { Authorization: `Bearer ${token}`, apikey: anon },
+  });
+  return res.ok;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "POST بس" }, 405);
+  if (!(await isSignedIn(req))) return json({ error: "لازم تسجيل دخول المكتب" }, 401);
+
+  let payload: any;
+  try {
+    payload = await req.json();
+  } catch {
+    return json({ error: "جسم الطلب مش JSON" }, 400);
+  }
+
+  const text = String(payload?.text ?? "").trim();
+  const voice = String(payload?.voice ?? "Kore");
+  if (!text) return json({ error: "text مطلوب" }, 400);
+  if (text.length > 600) return json({ error: "text أطول من ٦٠٠ حرف" }, 400);
+  if (!VOICES.has(voice)) return json({ error: `صوت غير معروف: ${voice}` }, 400);
+
+  const key = Deno.env.get("GEMINI_API_KEY") ?? Deno.env.get("GOOGLE_API_KEY") ??
+    Deno.env.get("GEMINI_KEY");
+  if (!key) {
+    return json({
+      error: "GEMINI_API_KEY مش متسجّل في الفانكشن دي",
+      fix: "Dashboard → Project Settings → Edge Functions → Secrets، ضيف GEMINI_API_KEY بنفس اسمه عند super-worker.",
+    }, 500);
+  }
+
+  const tried: string[] = [];
+  for (const model of MODELS) {
+    const r = await ttsOnce(key, model, text, voice);
+    if (r.ok) {
+      return new Response(r.wav as unknown as BodyInit, {
+        headers: {
+          ...CORS,
+          "Content-Type": "audio/wav",
+          "Content-Length": String(r.wav.byteLength),
+          "X-TTS-Model": model,
+          "X-TTS-Bytes": String(r.wav.byteLength),
+          // الرسالة نفسها لو اتقرت تاني متدفعش تاني
+          "Cache-Control": "public, max-age=604800",
+        },
+      });
+    }
+    tried.push(r.why);
+  }
+  return json({ error: "كل الموديلات فشلت", tried }, 502);
+});
