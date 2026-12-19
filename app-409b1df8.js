@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1525-v6cast426';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1535-v6cast427';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -13658,6 +13658,142 @@ async function openGroup(tid){
     return true;
   } catch(e){ return false; }
 }
+/* ===== الهيدر يفتح الأعضاء =====
+   A tap on the group's name is the way in: who is in it, add somebody, take somebody out, or leave. The rules are the
+   owner's: the creator, محمد and أنس may add and remove; any member may leave; and if the creator leaves the group
+   moves to محمد rather than closing. */
+function groupMembersOf(t){
+  try {
+    const ids = (Array.isArray(t.people) ? t.people : []).map(String);
+    return ids.map(function(id){
+      const p = P(id);
+      return { id: id, name: (p && p.name) || 'عضو', ai: !!(p && isAiPerson(p)) };
+    });
+  } catch(e){ return []; }
+}
+function groupCanManage(t){
+  try {
+    const myPid = String(myPersonId() || '');
+    if (GROUP_ADMIN_PIDS.indexOf(myPid) >= 0) return true;
+    return String((t && t.owner) || '') === myPid;
+  } catch(e){ return false; }
+}
+async function groupSetParticipants(tid, ids){
+  const t = (DB.threads || []).filter(function(x){ return x && String(x.id) === String(tid); })[0];
+  if (!t) return { ok: false, err: 'الجروب مش موجود' };
+  const next = (ids || []).map(String).filter(function(v, i, a){ return a.indexOf(v) === i; });
+  if (!next.length) return { ok: false, err: 'الجروب مايصحّش يبقى فاضي' };
+  const row = { participants: next };
+  /* if the creator leaves, the group is handed to محمد — it is never closed */
+  const myPid = String(myPersonId() || '');
+  if (String(t.owner || '') === myPid && next.indexOf(myPid) < 0) row.owner_person_id = GROUP_ADMIN_PIDS[0];
+  try {
+    const r = await SB.from('threads').update(row).eq('id', String(tid));
+    if (r && r.error) return { ok: false, err: (r.error.message || 'السيرفر رفض التعديل') };
+  } catch(e){ return { ok: false, err: String((e && e.message) || e) }; }
+  t.people = next;
+  if (row.owner_person_id) t.owner = row.owner_person_id;
+  try { syncGroupPeople(); } catch(e){}
+  return { ok: true };
+}
+function groupMembersOpen(tid){
+  const t = (DB.threads || []).filter(function(x){ return x && String(x.id) === String(tid); })[0];
+  if (!t) return;
+  const old = document.getElementById('grpmem'); if (old) old.remove();
+  const mine = groupMembersOf(t);
+  const manage = groupCanManage(t);
+  const myPid = String(myPersonId() || '');
+  const rowHTML = function(m){
+    return '<div style="display:flex;align-items:center;gap:10px;padding:9px 10px;margin:0 0 6px;border-radius:11px;' +
+      'background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09)">' +
+      '<span style="width:30px;height:30px;border-radius:50%;background:#12263f;color:#e6b64c;display:flex;align-items:center;' +
+      'justify-content:center;font-weight:800;flex:0 0 auto">' + esc(String(m.name).trim().charAt(0)) + '</span>' +
+      '<span style="flex:1;min-width:0;color:#eef4fc"><b style="display:block;font-size:13px">' + esc(m.name) +
+      (m.id === myPid ? ' <i style="color:#e6b64c;font-style:normal;font-size:10px">(أنت)</i>' : '') + '</b>' +
+      '<i style="display:block;font-size:10.5px;color:#9fb2c9;font-style:normal">' + (m.ai ? 'موظف AI' : 'عضو') + '</i></span>' +
+      (manage && m.id !== myPid ? '<button data-grm="' + esc(m.id) + '" style="background:none;border:1px solid rgba(240,138,122,.5);' +
+        'color:#f08a7a;border-radius:9px;padding:5px 9px;font-family:inherit;font-size:11px">شيل</button>' : '') +
+      '</div>';
+  };
+  const el = document.createElement('div');
+  el.id = 'grpmem';
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,12,22,.72);display:flex;align-items:flex-end';
+  el.innerHTML = '<div style="width:100%;max-height:86vh;overflow:auto;background:#0b1f3a;border-radius:18px 18px 0 0;' +
+    'padding:14px 12px 18px;box-sizing:border-box;font-family:inherit">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
+    '<b style="color:#eef4fc;font-size:14px">' + esc(String(t.title || 'جروب')) + ' · ' + mine.length + ' أعضاء</b>' +
+    '<button data-gm-close="1" style="background:none;border:0;color:#9fb2c9;font-size:18px;font-family:inherit">✕</button></div>' +
+    mine.map(rowHTML).join('') +
+    (manage ? '<button data-gm-add="1" style="width:100%;margin-top:6px;padding:11px;border-radius:12px;border:1px dashed rgba(230,182,76,.45);' +
+      'background:none;color:#e6b64c;font-family:inherit;font-size:13px">＋ ضيف عضو</button>' : '') +
+    '<button data-gm-leave="1" style="width:100%;margin-top:10px;padding:12px;border-radius:12px;border:0;font-family:inherit;' +
+      'font-size:13.5px;font-weight:800;background:rgba(240,138,122,.14);color:#f08a7a">خروج من الجروب</button>' +
+    '<div id="gm-err" style="color:#f08a7a;font-size:11.5px;margin-top:8px;text-align:center"></div></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', async function(ev){
+    if (ev.target === el){ el.remove(); return; }
+    if (ev.target.closest('[data-gm-close]')){ el.remove(); return; }
+    const err = document.getElementById('gm-err');
+    const rm = ev.target.closest('[data-grm]');
+    if (rm){
+      const pid = rm.getAttribute('data-grm');
+      const next = (t.people || []).map(String).filter(function(x){ return x !== pid; });
+      const res = await groupSetParticipants(tid, next);
+      if (!res.ok){ if (err) err.textContent = res.err; return; }
+      el.remove(); try { groupMembersOpen(tid); } catch(e){}
+      return;
+    }
+    const add = ev.target.closest('[data-gm-add]');
+    if (add){ el.remove(); try { groupAddOpen(tid); } catch(e){} return; }
+    const lv = ev.target.closest('[data-gm-leave]');
+    if (lv){
+      const next = (t.people || []).map(String).filter(function(x){ return x !== myPid; });
+      const res = await groupSetParticipants(tid, next);
+      if (!res.ok){ if (err) err.textContent = res.err; return; }
+      el.remove();
+      try { closeConvo(); } catch(e){}
+      try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+      toast('خرجت من الجروب');
+    }
+  });
+}
+function groupAddOpen(tid){
+  const t = (DB.threads || []).filter(function(x){ return x && String(x.id) === String(tid); })[0];
+  if (!t) return;
+  const have = (t.people || []).map(String);
+  const people = (DB.people || []).filter(function(p){ return p && have.indexOf(String(p.id)) < 0 && String(p._kind || '') !== 'group'; });
+  const row = function(p){
+    return '<label style="display:flex;align-items:center;gap:10px;padding:9px 10px;margin:0 0 6px;border-radius:11px;' +
+      'background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);font-family:inherit">' +
+      '<input type="checkbox" data-gadd="' + esc(p.id) + '" style="width:18px;height:18px;accent-color:#e6b64c">' +
+      '<span style="flex:1;min-width:0;color:#eef4fc"><b style="display:block;font-size:13px">' + esc(p.name || '') + '</b>' +
+      '<i style="display:block;font-size:11px;color:#9fb2c9;font-style:normal">' + esc(p.role_ar || p.role || '') + '</i></span></label>';
+  };
+  const el = document.createElement('div');
+  el.id = 'grpadd';
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,12,22,.72);display:flex;align-items:flex-end';
+  el.innerHTML = '<div style="width:100%;max-height:86vh;overflow:auto;background:#0b1f3a;border-radius:18px 18px 0 0;' +
+    'padding:14px 12px 18px;box-sizing:border-box;font-family:inherit">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
+    '<b style="color:#eef4fc;font-size:14px">ضيف للجروب</b>' +
+    '<button data-ga-close="1" style="background:none;border:0;color:#9fb2c9;font-size:18px;font-family:inherit">✕</button></div>' +
+    (people.length ? people.map(row).join('') : '<div style="color:#9fb2c9;font-size:12px;text-align:center;padding:14px">كل الناس في الجروب خلاص</div>') +
+    '<button data-ga-make="1" style="width:100%;margin-top:10px;padding:12px;border-radius:12px;border:0;font-family:inherit;' +
+    'font-size:14px;font-weight:800;background:#e6b64c;color:#0d1117">ضيف</button>' +
+    '<div id="ga-err" style="color:#f08a7a;font-size:11.5px;margin-top:8px;text-align:center"></div></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', async function(ev){
+    if (ev.target === el){ el.remove(); return; }
+    if (ev.target.closest('[data-ga-close]')){ el.remove(); return; }
+    if (!ev.target.closest('[data-ga-make]')) return;
+    const picked = Array.prototype.map.call(el.querySelectorAll('[data-gadd]:checked'), function(c){ return c.getAttribute('data-gadd'); });
+    const err = document.getElementById('ga-err');
+    if (!picked.length){ if (err) err.textContent = 'اختار حد الأول'; return; }
+    const res = await groupSetParticipants(tid, have.concat(picked));
+    if (!res.ok){ if (err) err.textContent = res.err; return; }
+    el.remove(); try { groupMembersOpen(tid); } catch(e){}
+  });
+}
 async function startThreadWith(pid){
   const p = P(pid);
   if (!p) return { ok: false, err: 'الشخص مش موجود' };
@@ -18692,7 +18828,13 @@ function convoRender(){
   const inp = $('#cv-in');
   const at = activeTask();
   const kd = KINDS.find(x => x.k === cvKind);
-  if (inp) inp.placeholder = (kd && kd.ph) ? kd.ph : (at ? ('اكتب في «' + (at.title || 'المشروع') + '»…') : 'اكتب للمدير…');
+  /* ===== THE BOX SAYS WHERE HE IS WRITING =====
+     «اكتب للمدير» is the line for a one-to-one chat; in a group it is simply wrong, and in a group with an AI
+     employee the name belongs in it. Same input, a placeholder that matches the thread in front of him. */
+  const _grpNow = (function(){ try { const pid = String(cvPerson || ''); if (pid.indexOf('grp:') < 0) return null;
+    return (DB.threads || []).filter(function(x){ return x && String(x.id) === pid.slice(4); })[0] || null; } catch(e){ return null; } })();
+  const _grpPh = _grpNow ? 'اكتب في الجروب…' : '';
+  if (inp) inp.placeholder = (kd && kd.ph) ? kd.ph : (_grpPh ? _grpPh : (at ? ('اكتب في «' + (at.title || 'المشروع') + '»…') : 'اكتب للمدير…'));
   const kr = $('#cv-kind');
   if (kr){ const kh = kindHTML(p); kr.innerHTML = kh; kr.classList.toggle('hide', !kh); }
   try { filingLine(p); } catch(e){}
@@ -21776,6 +21918,17 @@ async function playVoice(id, btn){
   } catch(e){ toast('مش قادر أفتح التسجيل'); }
 }
 $('#cv-close').addEventListener('click', closeConvo);
+/* a tap on a group's name opens its members; on a person it stays what it was */
+try {
+  const _cvTop = document.getElementById('cv-top');
+  if (_cvTop) _cvTop.addEventListener('click', function(ev){
+    try {
+      if (ev.target.closest('#cv-close, #cv-sheetbtn, #cv-voicebtn, #cv-open-list')) return;
+      const pid = String(cvPerson || '');
+      if (pid.indexOf('grp:') === 0) groupMembersOpen(pid.slice(4));
+    } catch(e){}
+  });
+} catch(e){}
 /* THE ROOM OPENS THE CHAT; THE FILE IS STILL ONE TAP AWAY. He asked for a tap on a person to land him in a
    conversation, and the sheet (tasks, method, permissions) must not become unreachable from there. */
 ($('#cv-sheetbtn') || { addEventListener(){} }).addEventListener('click', () => {
