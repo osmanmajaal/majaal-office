@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2354-v6cast471m';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2353-v6cast471n';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6410,7 +6410,7 @@ const MENU = [
     /* الفريق والجروبات كانوا في الشريط القديم وخرجوا منه لما رجع الشريط الخمسة. مكانهم هنا باسمهم،
        عشان مايضيعوش — نفس الصفحات بنفس الأسماء. */
     { k:'team',    l:'الفريق',    s:'الموظفين الحقيقيين ومحادثاتهم', go:'v5', route:'team',   ic:'⚇' },
-    { k:'groups',  l:'الجروبات',  s:'جروبات المشاريع والعملاء',     go:'v5', route:'groups', ic:'◫' }
+
   ]},
   { g:'المحادثات', items:[
     { k:'chats', l:'المحادثات', s:'كل محادثاتك مع الفريق والموظفين', go:'chats', ic:'✉' },
