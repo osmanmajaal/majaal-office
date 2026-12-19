@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0925-v6cast386';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1005-v6cast387';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6189,7 +6189,7 @@ function assistMount(){
 /* ---------- drawer ---------- */
 function openDrawer(t){
   /* THE BUILD NUMBER, WHERE HE CAN READ IT. Tonight's whole detour was «which build is on his phone?» answered by
-     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast386. */
+     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast387. */
   try { const _dr = document.getElementById('drawer'); if (_dr) _dr.setAttribute('data-build', BUILD); } catch(e){}
   if (t != null) drTab = t;
   layerOpen($('#drawer'), 'drawer');
@@ -10685,6 +10685,40 @@ $('#dr-body').addEventListener('click', e => {
   if (act === 'dv-open'){ dvOpen(b.dataset.dl); return; }
   if (act === 'dv-down'){ dvSave(b.dataset.dl, b); return; }
   if (act === 'dv-more'){ const box = $('#dvm-' + b.dataset.dl); if (box) box.classList.toggle('hide'); return; }
+  if (act === 'cap-tab'){
+    const wrap = b.closest('.dv-cap'); if (!wrap) return;
+    const want = b.dataset.p;
+    Array.prototype.forEach.call(wrap.querySelectorAll('.dv-cap-t'), function(t){ t.classList.toggle('on', t.dataset.p === want); });
+    Array.prototype.forEach.call(wrap.querySelectorAll('.dv-cap-body'), function(x){ x.classList.toggle('hide', x.dataset.p !== want); });
+    const cp = wrap.querySelector('.dv-cap-copy'); if (cp) cp.dataset.p = want;
+    return;
+  }
+  if (act === 'cap-more'){
+    const wrap = b.closest('.dv-cap'); if (!wrap) return;
+    const body = wrap.querySelector('.dv-cap-body[data-p="' + b.dataset.p + '"]'); if (!body) return;
+    const x = body.querySelector('.dv-cap-x'); if (!x) return;
+    const open = x.dataset.clamp !== '0';
+    x.dataset.clamp = open ? '0' : '1';
+    x.classList.toggle('open', open);
+    b.textContent = open ? 'اقرأ أقل' : 'اقرأ المزيد';
+    return;
+  }
+  if (act === 'cap-copy'){
+    const wrap = b.closest('.dv-cap'); if (!wrap) return;
+    const body = wrap.querySelector('.dv-cap-body[data-p="' + b.dataset.p + '"]');
+    const x = body && body.querySelector('.dv-cap-x');
+    const txt = x ? (x.textContent || '') : '';
+    if (!txt) return;
+    const done = function(){ b.textContent = 'اتنسخ ✓'; setTimeout(function(){ b.textContent = 'انسخ الكابشن'; }, 1600); };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done, function(){ toast('مش قادر أنسخ — علّم النص وانسخه بإيدك'); }); return; }
+    } catch(e){}
+    try {
+      const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); done();
+    } catch(e){ toast('مش قادر أنسخ — علّم النص وانسخه بإيدك'); }
+    return;
+  }
   if (act === 'dv-acc'){ delivFilter.acc = b.dataset.id || ''; renderDrawer(); return; }
   if (act === 'lb-tab'){ LB.tab = b.dataset.id === 'deliv' ? 'deliv' : 'all'; renderDrawer(); const lbd0 = $('#dr-body'); if (lbd0) lbd0.scrollTop = 0; return; }
   if (act === 'lb-acc'){ const lv = b.dataset.id || ''; LB.f.acc = (LB.f.acc === lv ? '' : lv); renderDrawer(); return; }

@@ -645,3 +645,20 @@ body.convo-open #backbar{display:none}
   margin-inline-start:auto; flex:0 0 auto; border:0; border-radius:9px; padding:6px 10px;
   background:#e25454; color:#fff; font:inherit; font-size:12px; font-weight:800; cursor:pointer;
 }
+
+/* ===== الكابشن على صف التسليم =====
+   «كل بوست ليه صورة وتلات كابشن يتنسخوا بضغطة واحدة». الكابشن مكانه على الصف نفسه، مش مودال. */
+#v5 .v5-capstrip, .v5-capstrip{margin:-2px 0 10px; padding:8px 10px; border-radius:12px;
+  background:rgba(255,255,255,.03); border:1px solid rgba(217,174,105,.18)}
+#v5 .v5-capseg, .v5-capseg{display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap}
+#v5 .v5-capseg-b, .v5-capseg-b{border:1px solid rgba(217,174,105,.3); background:transparent; color:#b9c7d8;
+  border-radius:8px; padding:3px 9px; font:inherit; font-size:11px; font-weight:800; cursor:pointer}
+#v5 .v5-capseg-b.on, .v5-capseg-b.on{background:rgba(217,174,105,.2); color:#f4e3c6; border-color:rgba(217,174,105,.7)}
+#v5 .v5-capx, .v5-capx{font-size:12.5px; line-height:1.55; color:#dfe8f3; white-space:pre-wrap}
+#v5 .v5-capx.clamp, .v5-capx.clamp{display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden}
+#v5 .v5-capx.open, .v5-capx.open{display:block; -webkit-line-clamp:unset}
+#v5 .v5-capacts, .v5-capacts{display:flex; gap:10px; align-items:center; margin-top:6px}
+#v5 .v5-capmore, .v5-capmore{border:0; background:none; color:#d9ae69; font:inherit; font-size:11.5px; font-weight:800; padding:0; cursor:pointer}
+#v5 .v5-capcopy, .v5-capcopy{border:1px solid rgba(217,174,105,.5); background:rgba(217,174,105,.12); color:#f4e3c6;
+  border-radius:9px; padding:5px 11px; font:inherit; font-size:11.5px; font-weight:800; cursor:pointer}
+#v5 .v5-capmiss, .v5-capmiss{font-size:11.5px; color:#8fa3bc}

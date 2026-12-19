@@ -346,15 +346,51 @@
        action, one place. */
     const dl = x => '<button class="v5-dl" data-v5dl="' + esc(x.card.item_id) + '" data-lbl="تحميل" ' +
       'aria-label="نزّل التصميم">تحميل</button>';
+    /* ===== THE CAPTION ON THE DELIVERY ROW =====
+       His ask from day one: «كل بوست ليه صورة وتلات كابشن (فيسبوك/إنستجرام/تيك توك) يتنسخوا بضغطة واحدة».
+       The row showed the title, the client and a download button, and the copy was one tap away on the post
+       screen — which is the same as not being there when he is reviewing the deliveries. It is on the row now:
+       the platforms that have text, the text itself (three lines, with «اقرأ المزيد»), and a copy button that
+       copies the whole caption, not the shortened line. A platform with nothing written shows nothing. */
+    const capStrip = x => {
+      let caps = {};
+      try { caps = root.V5.captionsOf(x.card) || {}; } catch(e){ caps = {}; }
+      const keys = root.V5.PLATFORMS.map(p => p.k).filter(k => caps[k]);
+      const id = esc(x.card.item_id);
+      if (!keys.length){
+        const flat = String(x.card.caption || '').trim();
+        if (!flat) return '<div class="v5-capstrip"><span class="v5-capmiss">مفيش كابشن للبوست ده</span></div>';
+        return '<div class="v5-capstrip" data-capfor="' + id + '">' +
+          '<div class="v5-capx clamp" data-p="flat">' + esc(flat) + '</div>' +
+          '<div class="v5-capacts">' +
+          (flat.length > 160 ? '<button class="v5-capmore" data-dlmore="' + id + '" data-p="flat">اقرأ المزيد</button>' : '') +
+          '<button class="v5-capcopy" data-dlcopy="' + id + '" data-p="flat">انسخ الكابشن</button></div></div>';
+      }
+      const first = keys[0];
+      let h = '<div class="v5-capstrip" data-capfor="' + id + '">';
+      h += '<div class="v5-capseg">' + keys.map(k => {
+        const pl = root.V5.PLATFORMS.find(z => z.k === k) || { l: k };
+        return '<button class="v5-capseg-b' + (k === first ? ' on' : '') + '" data-dlcap="' + id +
+          '" data-p="' + k + '">' + esc(pl.l) + '</button>';
+      }).join('') + '</div>';
+      keys.forEach(k => {
+        h += '<div class="v5-capx clamp' + (k === first ? '' : ' hide') + '" data-p="' + k + '">' + esc(caps[k].text) + '</div>';
+      });
+      h += '<div class="v5-capacts">' +
+        (String(caps[first].text).length > 160 ? '<button class="v5-capmore" data-dlmore="' + id + '" data-p="' + first + '">اقرأ المزيد</button>' : '') +
+        '<button class="v5-capcopy" data-dlcopy="' + id + '" data-p="' + first + '">انسخ الكابشن</button></div>';
+      h += '</div>';
+      return h;
+    };
     const line = x => {
       const miss = (x.missing || []).length ? 'ناقص: ' + x.missing.join(' و ') : 'تمام';
       return '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + miss, 'post:' + x.card.item_id,
-        (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? x.missing.length + ' ناقص' : 'تمام') + dl(x) + '</div>';
+        (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? x.missing.length + ' ناقص' : 'تمام') + dl(x) + '</div>' + capStrip(x);
     };
     /* THE DAY NAME IS NOT A DATE. «باقي الأسبوع» listed rows as «السبت» and «الأحد» with no number, so he
        could not tell which week or which day, and a row three days out read the same as tomorrow's. */
     const dayLine = x => '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name + ' ' + U.fmtDay(x.date), 'post:' + x.card.item_id,
-      (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? 'ناقص' : 'تمام') + dl(x) + '</div>';
+      (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? 'ناقص' : 'تمام') + dl(x) + '</div>' + capStrip(x);
 
     let out = '';
     if (!flat.length) {
@@ -384,7 +420,7 @@
       out += '<div class="v5-sec">فات ميعاده<span class="ln"></span><span class="n">' + latePast.length + '</span></div>';
       out += '<div class="v5-rows">' + latePast.map(x =>
         '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name, 'post:' + x.card.item_id, 'bad',
-          'ناقص من ' + x.name) + dl(x) + '</div>').join('') + '</div>';
+          'ناقص من ' + x.name) + dl(x) + '</div>' + capStrip(x)).join('') + '</div>';
     }
     if (rest.length) {
       out += '<div class="v5-sec">باقي الأسبوع<span class="ln"></span><span class="n">' + rest.length + '</span></div>';
@@ -1091,7 +1127,7 @@
   /* `presenceOf` was missing from this list, so `dotHTML` asked a key that did not exist, got null for everyone and
      every face in the app wore the same «unk» dot while the presence table was answering perfectly. The list is the
      contract: a helper the screens ask for has to be named here or it is never handed over. */
-  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, startConversation: null, askWork: null, roleOf: null, profiles: null, saveMedia: null, presenceOf: null, isAi: null, aiRoster: null, staffIds: null };
+  const EXT = { db: null, pathOf: null, signedUrl: null, notes: null, portraitOf: null, openPerson: null, startConversation: null, askWork: null, roleOf: null, profiles: null, saveMedia: null, presenceOf: null, isAi: null, aiRoster: null, staffIds: null, openLeads: null };
   /* ===== TWO KINDS OF CONVERSATION, TWO TABS =====
      Talking to a colleague and asking an AI employee for work are different jobs. One screen with one list put them
      in the same rows, so «the employee is working» and «the employee is chatting» looked the same. */
@@ -1609,6 +1645,12 @@
     EXT.aiRoster = typeof o.aiRoster === 'function' ? o.aiRoster : null;
     /* staffIds was handed in by the app and dropped here: EXT had no such field, so the staff tab never narrowed */
     EXT.staffIds = typeof o.staffIds === 'function' ? o.staffIds : null;
+    /* ===== «الليدز» IN THE BAR DID NOTHING =====
+       The office handed `openLeads` in at mount and this side never copied it: EXT had no such field, so the
+       handler's `if (EXT.openLeads)` was false and the tap was swallowed without a sound. His words: «كلمة ليدز
+       اللي في النص، لما بدوس عليها ما بتفتحش صفحة الليدز، ما بتعملش أي حاجة». Same shape as the staffIds bug
+       above — a helper passed in, dropped on the floor here. */
+    EXT.openLeads = typeof o.openLeads === 'function' ? o.openLeads : null;
     EXT.render = null;
     /* the app replaces its DB object on every load, so the data comes through getters */
     const getDB = typeof o.DB === 'function' ? o.DB : function () { return o.DB; };
@@ -1888,6 +1930,37 @@
       }
       const seg = ev.target.closest('[data-cap]');
       if (seg) { capPick = seg.getAttribute('data-cap'); capTouched = true; render(); return; }
+      /* the delivery row's caption: switch platform, read more, copy the whole text */
+      const dst = ev.target.closest('[data-dlcap]');
+      if (dst){
+        const wrap = dst.closest('.v5-capstrip'); if (!wrap) return;
+        const want = dst.getAttribute('data-p');
+        Array.prototype.forEach.call(wrap.querySelectorAll('.v5-capseg-b'), b => b.classList.toggle('on', b.getAttribute('data-p') === want));
+        Array.prototype.forEach.call(wrap.querySelectorAll('.v5-capx'), x => x.classList.toggle('hide', x.getAttribute('data-p') !== want));
+        const cm = wrap.querySelector('.v5-capmore'); if (cm) cm.setAttribute('data-p', want);
+        const cc = wrap.querySelector('.v5-capcopy'); if (cc) cc.setAttribute('data-p', want);
+        return;
+      }
+      const dmr = ev.target.closest('[data-dlmore]');
+      if (dmr){
+        const wrap = dmr.closest('.v5-capstrip'); if (!wrap) return;
+        const x = wrap.querySelector('.v5-capx[data-p="' + dmr.getAttribute('data-p') + '"]'); if (!x) return;
+        const open = x.classList.toggle('open');
+        dmr.textContent = open ? 'اقرأ أقل' : 'اقرأ المزيد';
+        return;
+      }
+      const dcp = ev.target.closest('[data-dlcopy]');
+      if (dcp){
+        const wrap = dcp.closest('.v5-capstrip'); if (!wrap) return;
+        const x = wrap.querySelector('.v5-capx[data-p="' + dcp.getAttribute('data-p') + '"]');
+        const txt = x ? String(x.textContent || '') : '';
+        if (!txt) return;
+        copyText(txt).then(function(ok){
+          v5toast(ok ? 'اتنسخ الكابشن — ' + root.V5.countFor(dcp.getAttribute('data-p'), txt) + ' حرف'
+                     : 'مش قادر أنسخ — اضغط مطوّل على النص وانسخه بإيدك', ok);
+        });
+        return;
+      }
       const ps = ev.target.closest('[data-person]');
       if (ps) { openPerson(ps.getAttribute('data-person')); return; }
       const tb = ev.target.closest('[data-v5chattab]');
@@ -1916,7 +1989,15 @@
       if (!b) return;
       /* «الليدز» is the app's screen, not a v5 route: the bar asks the office to open it rather than routing to
          a screen v5 does not have */
-      if (b.getAttribute('data-go') === 'leads'){ try { if (EXT.openLeads) EXT.openLeads(); } catch(e){} return; }
+      if (b.getAttribute('data-go') === 'leads'){
+        /* a tab that does nothing is worse than no tab: if the office cannot open its own leads screen,
+           the bar says so rather than swallowing the tap */
+        try {
+          if (typeof EXT.openLeads === 'function') { EXT.openLeads(); }
+          else { v5toast('شاشة الليدز مش متاحة دلوقتي — افتحها من المكتب', false); }
+        } catch(e){ v5toast('مش قادر أفتح الليدز — ' + String(e && e.message || e), false); }
+        return;
+      }
       go(b.getAttribute('data-go'));
     });
 
