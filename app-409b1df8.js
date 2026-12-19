@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1715-v6cast438';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1725-v6cast439';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -13690,6 +13690,55 @@ function mediaOpen(pid, tab, side){
    row (a column on the thread), which this build does not have — so it is not drawn, rather than drawn as a promise
    the server cannot keep.
    ============================================================ */
+/* ===== thread_mutes: the shared half =====
+   A mute that only lives on the muter's phone cannot be seen by the person being muted, and محمد asked for exactly
+   that: «يظهر عنده إن أنا مش قابل كلامه في الفترة دي». The row is (thread_id, muted_by, person_id, until) — until
+   null means for ever. Written only by the muter, read by anybody in the thread, and the phone's own list stays as
+   the fallback for the day the table is not there yet: the feature degrades, it does not break. */
+let MUTE_ROWS = null;                 /* null = not asked · object = { 'threadId|mutedBy|personId': {until} } */
+function muteRowKey(tid, by, pid){ return String(tid) + '|' + String(by) + '|' + String(pid); }
+async function mutesLoad(tid){
+  try {
+    if (!tid) return;
+    const r = await SB.from('thread_mutes').select('thread_id,muted_by,person_id,until').eq('thread_id', String(tid));
+    if (r && r.error){ MUTE_ROWS = null; return; }
+    const map = {};
+    (r.data || []).forEach(function(x){ map[muteRowKey(x.thread_id, x.muted_by, x.person_id)] = { until: x.until || null }; });
+    MUTE_ROWS = map;
+  } catch(e){ MUTE_ROWS = null; }
+}
+function muteActiveFor(tid, by, pid){
+  try {
+    if (!MUTE_ROWS) return null;
+    const hit = MUTE_ROWS[muteRowKey(tid, by, pid)];
+    if (!hit) return null;
+    if (!hit.until) return { until: null };                  /* for ever */
+    if (Date.parse(hit.until) > Date.now()) return { until: hit.until };
+    return null;
+  } catch(e){ return null; }
+}
+async function muteSetShared(tid, pid, until){
+  const myPid = String(myPersonId() || '');
+  if (!tid || !myPid) return { ok: false, err: 'مفيش ثريد أو حساب' };
+  try {
+    const row = { thread_id: String(tid), muted_by: myPid, person_id: String(pid), until: until || null };
+    const r = await SB.from('thread_mutes').upsert(row, { onConflict: 'thread_id,muted_by,person_id' });
+    if (r && r.error) return { ok: false, err: (r.error.message || 'السيرفر رفض الكتم') };
+    MUTE_ROWS = MUTE_ROWS || {};
+    MUTE_ROWS[muteRowKey(tid, myPid, pid)] = { until: until || null };
+    return { ok: true };
+  } catch(e){ return { ok: false, err: String((e && e.message) || e) }; }
+}
+async function muteClearShared(tid, pid){
+  const myPid = String(myPersonId() || '');
+  if (!tid || !myPid) return { ok: false };
+  try {
+    const r = await SB.from('thread_mutes').delete().eq('thread_id', String(tid)).eq('muted_by', myPid).eq('person_id', String(pid));
+    if (r && r.error) return { ok: false, err: (r.error.message || 'السيرفر رفض إلغاء الكتم') };
+    if (MUTE_ROWS) delete MUTE_ROWS[muteRowKey(tid, myPid, pid)];
+    return { ok: true };
+  } catch(e){ return { ok: false, err: String((e && e.message) || e) }; }
+}
 const MUTE_KEY = 'mj:mutes';
 function muteList(){ try { const a = JSON.parse(localStorage.getItem(MUTE_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
 function isMuted(pid){ try { return muteList().indexOf(String(pid)) >= 0; } catch(e){ return false; } }
@@ -13827,10 +13876,41 @@ function profileOpen(pid){
     if (ev.target.closest('[data-pmedia]')){ el.remove(); try { mediaOpen(pid); } catch(e){} return; }
     if (ev.target.closest('[data-pmute]')){
       const on = !isMuted(pid);
-      muteSet(pid, on);
-      el.remove();
-      try { profileOpen(pid); } catch(e){}
-      toast(on ? 'اتكتم — رسايله مش هتعدّ عندك' : 'الكتم اتشال');
+      if (!on){ muteSet(pid, false); el.remove(); try { profileOpen(pid); } catch(e){} toast('الكتم اتشال'); return; }
+      /* the duration is his to choose: an hour, a day, or for ever */
+      const old2 = document.getElementById('mutedur'); if (old2) old2.remove();
+      const d = document.createElement('div');
+      d.id = 'mutedur';
+      d.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(5,12,22,.8);display:flex;align-items:center;justify-content:center';
+      d.innerHTML = '<div style="width:78%;max-width:300px;background:#0b1f3a;border-radius:16px;padding:16px;font-family:inherit;text-align:center">' +
+        '<b style="color:#eef4fc;font-size:13.5px;display:block;margin-bottom:10px">تكتم لحد إمتى؟</b>' +
+        '<button data-mdur="60" style="width:100%;margin:0 0 7px;padding:11px;border-radius:11px;border:1px solid rgba(255,255,255,.14);' +
+        'background:rgba(255,255,255,.05);color:#eef4fc;font-family:inherit;font-size:13px">ساعة</button>' +
+        '<button data-mdur="1440" style="width:100%;margin:0 0 7px;padding:11px;border-radius:11px;border:1px solid rgba(255,255,255,.14);' +
+        'background:rgba(255,255,255,.05);color:#eef4fc;font-family:inherit;font-size:13px">يوم</button>' +
+        '<button data-mdur="0" style="width:100%;margin:0 0 7px;padding:11px;border-radius:11px;border:1px solid rgba(240,138,122,.4);' +
+        'background:rgba(240,138,122,.12);color:#f08a7a;font-family:inherit;font-size:13px">دائم</button>' +
+        '<button data-mdur="x" style="width:100%;padding:9px;border:0;background:none;color:#9fb2c9;font-family:inherit;font-size:12px">إلغاء</button></div>';
+      document.body.appendChild(d);
+      d.addEventListener('click', async function(ev2){
+        if (ev2.target === d){ d.remove(); return; }
+        const b2 = ev2.target.closest('[data-mdur]'); if (!b2) return;
+        const v = b2.getAttribute('data-mdur'); d.remove();
+        if (v === 'x') return;
+        const mins = Number(v);
+        const until = mins > 0 ? new Date(Date.now() + mins * 60000).toISOString() : null;
+        muteSet(pid, true);                                   /* the phone's list is the fallback and the chip */
+        try {
+          const tid = String((threadWithPerson(pid) || {}).id || '');
+          if (tid){
+            const res = await muteSetShared(tid, pid, until);
+            if (!res.ok) toast('اتكتم عندك — والمكتموب مش هيشوف العلامة (السيرفر رفض)');
+          }
+        } catch(e){}
+        el.remove();
+        try { profileOpen(pid); } catch(e){}
+        toast(mins > 0 ? ('اتكتم ' + (mins === 60 ? 'ساعة' : 'يوم')) : 'اتكتم دائمًا');
+      });
       return;
     }
   });
@@ -19099,6 +19179,10 @@ function convoRender(){
   const p = convoPeer();
   /* the reactions of the rows on screen, read from their own table once per set of messages */
   try { syncGroupPeople(); } catch(e){}
+  try {
+    const _tid = String((threadWithPerson(cvPerson) || {}).id || '');
+    if (_tid) mutesLoad(_tid).then(function(){ try { convoRender(); } catch(e){} }, function(){});
+  } catch(e){}
   try { rxLoad(convoList(p)); } catch(e){}
   /* anything that failed earlier and was never sent comes back with the thread */
   try { failStoreHydrate(p); } catch(e){}
@@ -19121,9 +19205,26 @@ function convoRender(){
   const pr = $('#cv-proj');
   if (pr){ const html = projRailHTML(p); pr.innerHTML = html; pr.classList.toggle('hide', !html); }
   if (nm) nm.textContent = p ? p.name : 'المدير';
+  /* ===== THE MUTED PERSON IS TOLD, NOT HIDDEN FROM =====
+     A mute is not a block: his messages still arrive, and he is allowed to send. What he sees is that the other side
+     is not taking them right now — read from `thread_mutes`, where the muter wrote it. */
+  let _mutedByThem = null;
+  try {
+    const _tid2 = String((threadWithPerson(cvPerson) || {}).id || '');
+    const _other = String(cvPerson || '');
+    if (_tid2 && _other && _other.indexOf('grp:') !== 0){
+      const myPid2 = String(myPersonId() || '');
+      const rows = MUTE_ROWS || {};
+      Object.keys(rows).forEach(function(k){
+        const parts = String(k).split('|');
+        if (parts[0] === _tid2 && parts[2] === myPid2 && parts[1] !== myPid2) _mutedByThem = rows[k];
+      });
+    }
+  } catch(e){}
   if (rl) rl.textContent = (p ? ((roleOf(p)).label || '') : '') + (cvWS ? ' · ' + wsName(cvWS) : '') +
     /* a muted person says so in the header, so an empty badge has a reason on screen */
-    ((function(){ try { const _mp = String(cvPerson || ''); return (_mp && _mp.indexOf('grp:') !== 0 && isMuted(_mp)) ? ' · مكتوم' : ''; } catch(e){ return ''; } })());
+    ((function(){ try { const _mp = String(cvPerson || ''); return (_mp && _mp.indexOf('grp:') !== 0 && isMuted(_mp)) ? ' · مكتوم' : ''; } catch(e){ return ''; } })()) +
+    (_mutedByThem ? (' · ' + ((_mutedByThem.until ? ('مش قابل كلامك لحد ' + new Date(_mutedByThem.until).toLocaleString('ar-EG', { hour:'2-digit', minute:'2-digit', day:'numeric', month:'numeric', timeZone:'Africa/Cairo' })) : 'مش قابل كلامك دلوقتي'))) : '');
   if (av){ av.textContent = p ? (p.name || '؟').trim().charAt(0) : 'م'; const s1 = portraitOf(p); if (s1){ av.style.backgroundImage = 'url("' + s1 + '")'; av.style.backgroundSize = 'cover'; av.style.backgroundPosition = 'center 28%'; av.textContent = ''; } else av.style.backgroundImage = ''; }
   const th = $('#cv-thread');
   if (th){
