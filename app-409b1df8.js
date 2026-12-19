@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2041-v6cast466';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2126-v6cast467';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6628,8 +6628,15 @@ function drawerMe(){
        He was asked which build his phone was on and could not find it: it sat at the very bottom of الإعدادات, below
        the sign-out card. It is now on the first line of the side menu, next to his own name — one tap on ☰ and the
        number is on screen. */
+    /* ===== الاسم والتايتل والحالة، في تلات سطور =====
+       الاسم كان بيلوّن بـ`--ink`، وده لون غامق على كحلي الدرج — فكان بيتكتب وما بيتقراش. دلوقتي أبيض كبير،
+       والتايتل ذهبي أصغر، وتحتهما سطر حالة صغير. والاسم والتايتل جايين من الأكونت اللي فاتح (`myPersonId` →
+       DB.people)، مش مكتوبين لاسم واحد. */
+    const on = (function(){ try { return !!(window.__app && window.__app.DB); } catch(e){ return true; } })();
     return '<div class="dme">' + av + '<span class="dme-tx"><b>' + esc(nm) + '</b>' +
-      (role ? '<i>' + esc(role) + '</i>' : '') + '<i class="dme-build">نسخة ' + esc(String(BUILD || '').replace('mj-','')) + '</i></span>' +
+      (role ? '<i>' + esc(role) + '</i>' : '') +
+      '<i class="dme-st">' + (on ? 'متصل دلوقتي' : 'غير متصل') + ' · نسخة ' +
+        esc(String(BUILD || '').replace('mj-','')) + '</i></span>' +
       '<span class="dme-tag">أنت</span></div>';
   } catch(e){ return ''; }
 }
@@ -16597,6 +16604,7 @@ function capsOf(ov){
 function capOn(k){ try { return !!capsOf()[k]; } catch(e){ return false; } }
 /* test hooks, the same class as the thread's own (__convoDebug, __askEmployee): they compute, they carry no authority */
 try { window.__openConvo = openConvo; } catch(e){}
+try { window.__drawerMe = drawerMe; } catch(e){}
 try {
   window.__capsOf = capsOf; window.__canWrite = canWrite;
   window.__roTest = function(o){ RO_TEST_OV = o || null; };

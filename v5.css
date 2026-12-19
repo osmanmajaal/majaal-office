@@ -1595,3 +1595,24 @@ html.light #v5 .v5-nav button.on, html.light #v5 .v5-nav button.on *{ color:#F0C
 /* ===== 466: زرار المحادثات العايم مش فوق البيل =====
    كان على الشمال فوق «الخطة والأسئلة» بالظبط. بقى على اليمين فوق التابات، فمفيش حاجة فوق حاجة. */
 #v5 .v5-chatfab{ inset-inline-end:auto; right:14px; left:auto }
+
+/* ===== 467: الزرار العايم كان مش بيتلمس =====
+   #v5 كلها `pointer-events:none` (عشان المشهد تحتها يستقبل السحب)، وبس أطفال معيّنين بيرجعوا `auto`. الزرار
+   العايم مكانش في القايمة، فاللمسة كانت بتعدّي من فوقه — الكود بيشتغل بـ`.click()` واللمسة الحقيقية لأ. ده
+   الفرق اللي خلّى الاختبار بتاعي يعدّي وموبايل محمد يقول «مابيعملش حاجة». */
+#v5 .v5-chatfab{ pointer-events:auto }
+#v5 .v5-planpill{ pointer-events:auto }
+
+/* ===== 467: شاشة الدخول من غير كونترولز المكتب =====
+   «شغّل الشخصيات» كانت بتقعد فوق شاشة القفل وتغطّي سطر «بيانات المكتب محفوظة على الجهاز ده». دي حاجة بتخص
+   المكتب مش الدخول، فبتختفي طول ما القفل مفتوح. */
+body:has(#lock.open) #cast-light-btn, body:has(#lock.open) #assist-btn{ display:none !important }
+
+/* ===== 467: بلوك الحساب في الدرج =====
+   الاسم كان `color:var(--ink)` — غامق على كحلي الدرج، فمكتوب ومش مقروء. أبيض كبير، والتايتل ذهبي أصغر،
+   وتحتهما سطر حالة صغير. الصورة على اليمين لأن الدرج RTL أصلاً. */
+#drawer .dme{ padding:12px 4px 14px; gap:12px; align-items:center }
+#drawer .dme-av{ width:46px; height:46px; font-size:17px; box-shadow:0 0 0 1px rgba(230,182,76,.45) }
+#drawer .dme-tx b{ color:#FFFFFF !important; font-size:17px; font-weight:800; letter-spacing:.2px }
+#drawer .dme-tx i{ color:#E6B64C !important; font-size:12px; font-weight:700; margin-top:2px }
+#drawer .dme-tx .dme-st{ color:#9DB2CB !important; font-size:10px; font-weight:500; margin-top:3px }
