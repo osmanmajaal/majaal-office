@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1630-v6cast432';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1645-v6cast434';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -23912,7 +23912,60 @@ function fadeBody(c, to, done){
     }, 55);
   } catch(e){}
 }
+/* ============================================================
+   «بقى أون لاين» — a bar for the moment somebody crosses into the room
+   The notification is about the CROSSING, not the state: opening the office with eight people already inside shows
+   nothing, because none of them just arrived. The first scan only records what it saw. A person who drops and comes
+   back within two minutes gets one bar, not two — the same person flapping on a weak connection must not fill the
+   screen. Only real people: an AI employee is always «in», so an arrival notice about one is meaningless.
+   ============================================================ */
+const ONLINE_PREV = {};
+const ONLINE_AT = {};
+let ONLINE_SEEDED = false;
+function onlineBar(name, when){
+  try {
+    if (typeof document !== 'undefined' && document.visibilityState && document.visibilityState !== 'visible') return;
+    let box = document.getElementById('onl-bars');
+    if (!box){
+      box = document.createElement('div');
+      box.id = 'onl-bars';
+      /* above the app's own header, or the bar lands behind it and is never seen */
+      box.style.cssText = 'position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:8px;right:8px;z-index:10000;' +
+        'display:flex;flex-direction:column;gap:6px;pointer-events:none';
+      document.body.appendChild(box);
+    }
+    const t = new Date(when || Date.now()).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit', hour12:true, timeZone:'Africa/Cairo' });
+    const bar = document.createElement('div');
+    bar.style.cssText = 'background:rgba(18,38,63,.96);border:1px solid rgba(127,220,166,.45);border-radius:12px;padding:9px 12px;' +
+      'color:#eef4fc;font-size:12.5px;font-family:inherit;box-shadow:0 6px 18px rgba(0,0,0,.35);text-align:start';
+    bar.textContent = String(name || 'حد') + ' بقت أون لاين · ' + t;
+    box.appendChild(bar);
+    setTimeout(function(){ try { bar.remove(); } catch(e){} }, 4000);
+  } catch(e){}
+}
+function presenceNotifyScan(){
+  try {
+    const now = Date.now();
+    (DB.people || []).forEach(function(p){
+      if (!p || !p.id) return;
+      let human = false;
+      try { human = isHumanPerson(p); } catch(e){ human = false; }
+      if (!human) return;                                  /* an AI is always in: no arrival to announce */
+      const here = presenceOfPerson(p);
+      if (here === null) return;                           /* «مش عارف» is not a crossing */
+      const key = String(p.id);
+      const prev = ONLINE_PREV[key];
+      if (ONLINE_SEEDED && prev === false && here === true){
+        const last = ONLINE_AT[key] || 0;
+        if (now - last > 120000){ ONLINE_AT[key] = now; onlineBar(p.name, now); }
+      }
+      ONLINE_PREV[key] = here;
+    });
+    ONLINE_SEEDED = true;
+  } catch(e){}
+}
 function applyPresence(instant){
+  try { presenceNotifyScan(); } catch(e){}
   try {
     Object.keys(charObjects).forEach(function(id){
       const c = charObjects[id]; if (!c || !c.group) return;
