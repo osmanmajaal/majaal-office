@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2326-v6cast471h';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2335-v6cast471i';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6149,7 +6149,15 @@ window.addEventListener('popstate', function(){
   try {
     if (window.__V5 && typeof window.__V5.back === 'function'){
       const r = window.__V5.route;
-      if (r && r !== 'scene'){ if (window.__V5.back()) return; }
+      if (r && r !== 'scene'){
+        if (window.__V5.back()){
+          /* ===== الرجوع خطوة، مش خروج =====
+             زرار أندرويد بيرجّع خطوة من نفس الستاك، وبعدها بنحط سنتينة مكان اللي اتاكل عشان
+             الضغطة اللي بعدها ترجّع خطوة كمان — مش تخرج من التطبيق. الخروج بس من الشاشة الرئيسية. */
+          try { history.pushState({ mj: 'v5' }, ''); } catch(e){}
+          return;
+        }
+      }
     }
   } catch(e){}
   if (BACK.stale > 0){ BACK.stale--; return; }   /* an entry already spent by a ✕ close */

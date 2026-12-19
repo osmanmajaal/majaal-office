@@ -2613,6 +2613,38 @@
         if (again){ again.focus(); const n = again.value.length; try { again.setSelectionRange(n, n); } catch(e){} }
       } catch(e){}
     });
+    /* ===== سحب بإيدك لليمين = رجوع (محمد، ٢٣:٢٩) =====
+       عربي RTL: الرجوع معناه السحب لليمين، فالسحب بيبدأ من حرف الشمال (٣٢ بكسل) وبيتحرك يمين.
+       مابيشتغلش لو المكان اللي بدأ منه بيسحب أفقيًا بنفسه (شريط تابات، ثريد محادثة)، ولا لو الحركة
+       رأسية (سكرول). pointer events عشان تشتغل باللمس والماوس بنفس الكود. */
+    (function(){
+      let sx = 0, sy = 0, live = false, blocked = false;
+      const EDGE = 32, MIN = 60;
+      const horizOwner = function(node){
+        for (let n = node; n && n !== el; n = n.parentNode){
+          if (!n.getBoundingClientRect) continue;
+          const cs = getComputedStyle(n);
+          if (/(auto|scroll)/.test(cs.overflowX) && n.scrollWidth > n.clientWidth + 4) return true;
+        }
+        return false;
+      };
+      el.addEventListener('pointerdown', function(ev){
+        if (ev.isPrimary === false) return;
+        live = false; blocked = false;
+        if (ev.clientX > EDGE) return;
+        if (horizOwner(ev.target)) { blocked = true; return; }
+        sx = ev.clientX; sy = ev.clientY; live = true;
+      }, true);
+      el.addEventListener('pointermove', function(ev){
+        if (!live || blocked) return;
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (Math.abs(dy) > Math.abs(dx) + 12){ live = false; return; }
+        if (dx > MIN){ live = false; try { back(); } catch(e){} }
+      }, true);
+      el.addEventListener('pointerup', function(){ live = false; blocked = false; }, true);
+      el.addEventListener('pointercancel', function(){ live = false; blocked = false; }, true);
+    })();
+
     /* ===== الشريط بياخد ضغطته الأول، ومحدش يخطفها =====
        محمد: «لما بدوس على المكتب تحت بيفتح لي صفحة الشات». الضغطة الحقيقية على الزرار في الهارنس
        بتوصل صح، يعني فيه مستمع تاني في اللايف (بيظهر مع جلسة حقيقية) بياخد نفس الضغطة أو بيغيّر
@@ -2803,7 +2835,8 @@
       let next = r || 'scene';
       if (!routeOpen(next)) next = 'scene';
       const prev = route;
-      if (prev && prev !== next) { hist.push(prev); if (hist.length > 24) hist.shift(); }
+      /* الرجوع مايحطّش الشاشة اللي سابها في الستاك تاني، وإلا الرجوع يفضل يترنّح بين شاشتين */
+      if (!fromHistory && prev && prev !== next) { hist.push(prev); if (hist.length > 24) hist.shift(); }
       route = next;
       if (!fromHistory && next !== 'scene' && next !== prev){
         try { history.pushState({ mj: 'v5', route: next }, ''); } catch(e){}
