@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1140-v6cast397';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1200-v6cast399';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -12929,26 +12929,22 @@ function chatRule(){
     return { teams: teams, kinds: kinds };
   } catch(e){ return null; }
 }
+try { window.__myPersonId = myPersonId; } catch(e){}
 function mayChatWith(p){
   if (!p) return false;
-  /* the agent switch is asked before anything else: an AI employee this account may not talk to is not a
-     conversation it can open, whatever the department rule would have said */
-  try { if (isAiPerson(p) && CURRENT && !agentAllowed(CURRENT, p.id)) return false; } catch(e){}
-  /* ===== THE PREVIEW IS NOT THE OWNER =====
-     These two early exits said «the owner may talk to everyone», which is true — and which is exactly why the
-     preview showed him the whole office: he was signed in as the owner while looking through somebody else's caps,
-     so the owner rule answered first and the filter never ran. In preview the caps are the only voice. */
+  /* ===== THE DEFAULT IS EVERYONE =====
+     محمد, 16 December: every real employee has the same permissions — they see everything and work with every
+     agent. A lock is an EXCEPTION for one person, written down, never the rule. So this asks one question: is
+     there an explicit exception for this person? Nothing here filters by kind, by department, or by «does he
+     already have a thread».
+     What the old version did: `chat_kinds` stopped a human from ever reaching an agent (وليد is `["human"]`, so
+     every agent was invisible to him), and `chat_teams` plus «a person with no department is not in a named team»
+     dropped every colleague whose row has no department — the owner among them. Two defaults, both wrong. */
+  try {
+    const ag = capsAgentsOf(CURRENT);
+    if (isAiPerson(p) && ag && typeof ag[String(p.id)] === 'boolean' && ag[String(p.id)] === false) return false;
+  } catch(e){}
   if (!previewOn() && isOwnerAccount()) return true;
-  const rule = chatRule();
-  if (!rule) return threadVisibleToMe(p);
-  const dept = String(p._dept || p.deptId || p.department_id || '');
-  if (rule.teams && rule.teams.length && dept && rule.teams.indexOf(dept) < 0) return false;
-  if (rule.teams && rule.teams.length && !dept) return false;      /* a person with no department is not in a named team */
-  /* the row calls an AI employee «virtual», the permission calls it «ai». One name on the way in. */
-  const raw = String(p._kind || p.kind || '');
-  const kind = raw === 'virtual' ? 'ai' : raw;
-  if (rule.kinds && rule.kinds.length && kind && rule.kinds.indexOf(kind) < 0) return false;
-  if (rule.kinds && rule.kinds.length && !kind) return false;
   return true;
 }
 /* ===== WHO IS IN MY CONVERSATIONS =====
@@ -19404,8 +19400,8 @@ async function shareChatFile(id){
     if (ios && !standalone) return { k: 'ios-install', msg: 'على الآيفون لازم تضيف التطبيق على الشاشة الرئيسية الأول: زرار المشاركة ← «إضافة إلى الشاشة الرئيسية»، وتفتحه من الأيقونة. بعدها ارجع هنا.', btn: '' };
     if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return { k: 'unsupported', msg: 'المتصفح ده مش بيدعم التنبيهات', btn: '' };
     if (Notification.permission === 'denied' && !window.__askedPerm)
-      return { k: 'denied', msg: 'افتح إعدادات الموبايل ← الإشعارات ← مجال أجنسي، وسمح بيها.', btn: 'جرّب تاني', retry: true };
-    if (Notification.permission === 'denied') return { k: 'denied', msg: 'التنبيهات متمنوعة للتطبيق. افتح إعدادات الجهاز ← الإشعارات ← مجال أجنسي وسمح بيها.', btn: '' };
+      return { k: 'denied', msg: 'افتح إعدادات الموبايل ← الإشعارات ← مجال أجنسي، وسمح بها.', btn: 'جرّب تاني', retry: true };
+    if (Notification.permission === 'denied') return { k: 'denied', msg: 'افتح إعدادات الموبايل ← الإشعارات ← مجال أجنسي، وسمح بها.', btn: 'جرّب تاني', retry: true };
     if (Notification.permission === 'default') return { k: 'ask', msg: 'ضغطة واحدة وإجابة على سؤال الجهاز.', btn: 'فعّل التنبيهات' };
     if (window.__pushState === 'nokey-yet')
       return { k: 'granted-off', msg: 'الجهاز مسموح له. مفتاح الإرسال لسه مش منشور على السيرفر، فالتسجيل هيبدأ لوحده أول ما ينشر.', btn: 'جرّب تاني', retry: true };
@@ -19420,6 +19416,20 @@ async function shareChatFile(id){
       return { k: 'granted-off', msg: 'الجهاز مسموح له، بس التسجيل في السيرفر لسه ما تمّش. اضغط جرّب تاني وشوف السبب تحت.', btn: 'جرّب تاني', retry: true };
     return { k: 'on', msg: 'شغّال.', btn: 'شغّال' };
   }
+  /* ===== ONE BANNER, ONE SOURCE =====
+     The notification banner had two copies: these strings, and a second set drawn by the v5 screens. The screen's
+     copy is the one محمد saw («بتتفتح من إعدادات كروم») while this file had already been corrected. The screens ask
+     this and draw exactly the answer: a state, one sentence, one button. It is exposed from inside this closure
+     because pushState lives here and nowhere else. */
+  try {
+    window.__notifBanner = function(){
+      let s = { k: '', msg: '', btn: '', retry: false };
+      try { s = pushState() || s; } catch(e){ s = { k: '', msg: '', btn: '' }; }
+      const k = String(s.k || '');
+      const title = (k === 'unsupported') ? '' : (k === 'ask' ? 'فعّل التنبيهات' : 'التنبيهات متوقفة');
+      return { k: k, title: title, msg: String(s.msg || ''), btn: String(s.btn || ''), retry: !!s.retry };
+    };
+  } catch(e){}
   async function ensureSW(){
     if (swReg || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return swReg;
     /* the version string is part of the URL, so a new sw.js is fetched and activated instead of a cached
@@ -22552,6 +22562,11 @@ async function presencePull(){
        which is what makes the room instant rather than five seconds behind the timer. */
     const _sig = JSON.stringify(next);
     const _same = (__presenceBuilt && _sig === __presenceSig);
+    /* ===== THE ROOM IS NOT THE ONLY PLACE A BADGE LIVES =====
+       applyPresence redraws the 3D floor. The v5 screens (the chats list, today, the departments) draw their own
+       green/grey dot from the same table, and nothing repainted them — so a live, SUBSCRIBED channel changed the
+       room while the dot he was looking at stayed as it was. Repainted here, on a real change only. */
+    const _paintScreens = function(){ try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){} };
     __presenceRows = next; __presenceReadAt = Date.now(); __presenceSig = _sig;
     if (_same) return true;
     /* THE ROOM IS BUILT WHEN THE ANSWER EXISTS. Bodies are only made for people presence says are here, so the
@@ -22563,6 +22578,7 @@ async function presencePull(){
     } else {
       try { applyPresence(); } catch(e){}
     }
+    _paintScreens();
     return true;
   } catch(e){ return false; }
 }
@@ -22775,6 +22791,7 @@ function presenceRealtime(){
           __presenceReadAt = Date.now(); __presenceRTAt = Date.now();
           if (!__presenceBuilt){ __presenceBuilt = true; try { placeAll(); } catch(e){} }
           else { try { applyPresence(); } catch(e){} }
+          try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
         } catch(e){}
       })
       .subscribe(function(status){ __presenceRTStatus = String(status || ''); });

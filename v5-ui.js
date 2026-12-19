@@ -734,16 +734,17 @@
       }
       /* Chrome stops asking once the question has been dismissed twice. Asking again does nothing — so in `denied`
          the button explains instead of re-asking. */
-      if (perm === 'denied'){
-        /* the button sat welded to the end of the sentence, so the line read as one broken sentence:
-           «الإشعارات مقفولة من إعدادات كروم. إزاي أسمح؟». Two lines, and the action says what it does. */
-        /* ===== THE BANNER IS A STATE, NOT A PARAGRAPH =====
-           This said «الإشعارات مقفولة من إعدادات كروم» and then explained itself in a second line. محمد asked for
-           one sentence and named it himself: «التنبيهات متوقفة». The cause and the fix are still one tap away. */
-        autoNotifHow();
-        return '<div class="v5-notif bad"><b>التنبيهات متوقفة</b>' +
-          '<span class="v5-notif-why">بتتفتح من إعدادات كروم.</span>' +
-          '<button data-notif-how="1">إزاي أفتحها؟</button></div>';
+      if (perm === 'denied' || !('PushManager' in window)){
+        /* ===== THE BANNER COMES FROM THE APP, NOT FROM HERE =====
+           These lines used to live in this file as a second copy of the app's own pushState() strings, and the copy
+           is the one that reached the screen: «بتتفتح من إعدادات كروم» while the app had already been corrected.
+           One source now — the app answers, this draws the answer. */
+        const b = (typeof window.__notifBanner === 'function') ? window.__notifBanner() : null;
+        if (!b || !b.msg) return '';
+        return '<div class="v5-notif bad">' +
+          (b.title ? '<b>' + esc(b.title) + '</b>' : '') +
+          '<span class="v5-notif-why">' + esc(b.msg) + '</span>' +
+          (b.btn ? '<button data-notif-retry="1">' + esc(b.btn) + '</button>' : '') + '</div>';
       }
       return '<div class="v5-notif"><b>التنبيهات متوقفة</b>' +
         '<span class="v5-notif-why">هتشوف الرسايل هنا لما تفتح المكتب.</span>' +
@@ -775,7 +776,7 @@
         '<p>قايمة كروم (⋮) → «إضافة إلى الشاشة الرئيسية» → افتحه من الأيقونة → وافق على الإشعارات.</p></div></div>' +
         '<div class="nh-step"><span class="nh-n">٢</span><div><b>أو من جوه الموقع</b>' +
         '<p>دوس على القفل (أو الأيقونة) جنب العنوان → «الأذونات» → «الإشعارات» → «السماح» → اعمل تحديث للصفحة.</p></div></div>' +
-        '<div class="nh-note">الإشعارات مربوطة بالمتصفح: لو قفلتها من إعدادات كروم، المكتب مش يقدر يفتحها لوحده — لازم تفتحها من هناك.</div>' +
+        '<div class="nh-note">الإشعارات مربوطة بجهازك: لو قفلتها من إعدادات الموبايل، المكتب مش يقدر يفتحها لوحده — لازم تفتحها من هناك.</div>' +
         '<div class="nh-build">' + esc(String((typeof window !== 'undefined' && window.__mjBuild) || '')) + '</div>' +
         '<button class="nh-done" data-notif-close="1">تمام</button></div>';
       document.body.appendChild(el);
@@ -792,6 +793,19 @@
     return '';
   }
   function scrChats(c, h) {
+
+    /* ===== AN UNLINKED ACCOUNT IS TOLD, NOT SHOWN AN EMPTY OFFICE =====
+       A profile with no employee row has no conversations and no presence, and the screen drew nothing at all: a
+       blank page with «0 محادثة» on it, which reads as «the office is empty» rather than «this account is not
+       connected to a person yet». One sentence, and the way to fix it. */
+    try {
+      const mp = (typeof root.__myPersonId === 'function') ? String(root.__myPersonId() || '') : '';
+      if (!mp){
+        return '<div class="v5-big-empty"><div class="ic">!</div><div class="t">حسابك مش مربوط بملف موظف</div>' +
+          '<div class="s">المحادثات والحضور بيتحسبوا على ملف الموظف، والحساب ده مش متوصل بملف. ' +
+          'اطلب من الإدارة تربط الحساب بملفك، وبعدها المحادثات كلها هتظهر هنا.</div></div>';
+      }
+    } catch(e){}
     const ch = h.chats;
     /* THE THIRD BOX, ALWAYS THERE. He asked for a box in the same row as the other two, not a section
        that appears when something is unread: a thing that is only visible when it has content reads as
