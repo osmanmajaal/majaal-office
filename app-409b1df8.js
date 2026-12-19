@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-0910-v6cast385';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0925-v6cast386';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6189,7 +6189,7 @@ function assistMount(){
 /* ---------- drawer ---------- */
 function openDrawer(t){
   /* THE BUILD NUMBER, WHERE HE CAN READ IT. Tonight's whole detour was «which build is on his phone?» answered by
-     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast385. */
+     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast386. */
   try { const _dr = document.getElementById('drawer'); if (_dr) _dr.setAttribute('data-build', BUILD); } catch(e){}
   if (t != null) drTab = t;
   layerOpen($('#drawer'), 'drawer');
@@ -17590,6 +17590,8 @@ function convoRender(){
   const nm = $('#cv-name'), rl = $('#cv-role'), av = $('#cv-av');
   const cp = $('#cv-composer');
   const p = convoPeer();
+  /* anything that failed earlier and was never sent comes back with the thread */
+  try { failStoreHydrate(p); } catch(e){}
   /* ===== TWO ROOMS, TWO FEELINGS =====
      A conversation with a colleague should feel like WhatsApp; a conversation with an AI employee should feel like a
      chat assistant — open answers on the page, a wide composer, no bubble on every reply. One class on the layer is
@@ -18229,6 +18231,8 @@ async function insertMessage(p, opts){
       bad._retry = Object.assign({}, opts, { text: opts.text || '' });
       p.chat.push(bad);
       p.chat = chatSort(p.chat);
+      failStoreAdd({ id: bad.id, personId: p.id, opts: bad._retry, ts: row.ts,
+        text: opts.text || '', at: Date.now(), err: bad._failMsg });
       /* a failed message must not leave «اتبعتت — المكتب لسه مجاوبش» standing over it */
       try { awaitClear(); } catch(e){}
       convoRender();
@@ -18243,31 +18247,74 @@ async function insertMessage(p, opts){
   convoRender();
   return local;
 }
+/* ===== A FAILED MESSAGE THAT DIES WITH THE SCREEN IS A LOST MESSAGE =====
+   The failed row lived in the thread object in memory, so leaving the conversation and coming back — or any
+   reload — dropped it: not on screen, not in localStorage, not in the database. His first rule is that nothing
+   is lost. The failure is written to localStorage at the moment it happens, it is put back into the thread when
+   he returns, and it is deleted from there the moment it is actually sent. */
+const FAIL_KEY = 'mjl_failed_msgs';
+function failStoreRead(){
+  try { const a = JSON.parse(localStorage.getItem(FAIL_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; }
+}
+function failStoreWrite(list){
+  try { localStorage.setItem(FAIL_KEY, JSON.stringify((list || []).slice(-50))); } catch(e){}
+}
+function failStoreAdd(entry){
+  if (!entry || !entry.id) return;
+  const l = failStoreRead().filter(x => x && x.id !== entry.id);
+  l.push(entry);
+  failStoreWrite(l);
+}
+function failStoreDrop(id){
+  failStoreWrite(failStoreRead().filter(x => x && x.id !== id));
+}
+/* put a person's stored failures back into their thread, so they are on the screen when he comes back */
+function failStoreHydrate(p){
+  if (!p) return;
+  const rows = failStoreRead().filter(x => x && x.personId === p.id);
+  if (!rows.length) return;
+  let added = 0;
+  rows.forEach(function(x){
+    if ((p.chat || []).some(m => m && m.id === x.id)) return;
+    p.chat = p.chat || [];
+    p.chat.push({ id: x.id, person_id: p.id, who: 'me', ts: x.ts, text: x.text || '',
+      data: (x.opts && x.opts.data) || {}, _failed: true, _failAt: x.at || Date.now(),
+      _failMsg: x.err || '', _retry: x.opts || { text: x.text || '' } });
+    added++;
+  });
+  if (added) p.chat = chatSort(p.chat);
+}
+
 /* ===== ONE TAP TO SEND A MESSAGE THAT NEVER WENT =====
    It re-runs the same insert with the same options the first attempt used, so a message that was going into
    a project thread still goes into it. The failed row is removed only after the insert actually succeeds —
    on a second failure it stays exactly where it is, still marked, still tappable. */
 async function resendFailed(id){
-  const p = convoPeer(); if (!p) return;
+  const entry = failStoreRead().find(x => x && x.id === id);
+  const open = convoPeer();
+  let p = (entry && P(entry.personId)) || null;
+  if (!p && open && (open.chat || []).some(m => m && m.id === id && m._failed)) p = open;
+  if (!p) return;
   const bad = (p.chat || []).find(m => m && m.id === id && m._failed);
-  if (!bad) return;
-  if (navigator.onLine === false){ toast('لسه مفيش نت — أول ما يرجع ابعت'); return; }
-  const opts = bad._retry || { text: bad.text || '', threadId: '' };
+  const opts = (bad && bad._retry) || (entry && entry.opts) || null;
+  if (!opts) return;
+  if (navigator.onLine === false){ toast('لسه مفيش نت — أول ما يرجع هتتبعت لوحدها'); return; }
+  /* the old copy goes first: a second failure writes a fresh row, and two copies of one message is exactly
+     what we are avoiding */
+  const j0 = (p.chat || []).findIndex(m => m && m.id === id && m._failed);
+  if (j0 >= 0) p.chat.splice(j0, 1);
+  failStoreDrop(id);
   let local = null;
   try { local = await insertMessage(p, opts); } catch(e){ local = null; }
-  if (!local) return;                       /* still failed: the marker and the button stay */
-  const j = (p.chat || []).findIndex(m => m && m.id === id && m._failed);
-  if (j >= 0) p.chat.splice(j, 1);
+  if (!local) return;                       /* still failed: insertMessage put it back, marked */
   try { const st0 = document.getElementById('cv-status'); if (st0){ st0.textContent = 'اتبعتت'; } } catch(e){}
   convoRender();
   toast('اتبعتت');
 }
 /* and when the network comes back by itself, the messages that were waiting go without a tap */
 window.addEventListener('online', function(){
-  try {
-    const p = convoPeer(); if (!p) return;
-    (p.chat || []).filter(m => m && m._failed).forEach(m => { resendFailed(m.id); });
-  } catch(e){}
+  /* the thread does not have to be open: the queue is in localStorage, and that is what is retried */
+  try { failStoreRead().forEach(function(x){ if (x && x.id) resendFailed(x.id); }); } catch(e){}
 });
 function uid_(){ return 'm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7); }
 /* put the minted link on the card itself, so the plain anchor is always there to fall back to */
