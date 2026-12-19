@@ -1855,16 +1855,38 @@
      Six tabs, two of which he opens once a week, and the one he opens all day (the leads) was not among them.
      The bar is now the working day: the room, the conversations, the leads, the deliveries, today. «المكاتب» and
      «التقارير» did not disappear — they live in the drawer, where the weekly things belong. */
-  const SEATS = [
+  /* every seat the shell can draw; which five an account gets comes from the role table in the app */
+  const SEATS_ALL = [
     { k: 'scene',  l: 'المكتب',    ic: '⌂' },
     { k: 'chats',  l: 'المحادثات', ic: '✉' },
     { k: 'leads',  l: 'الليدز',    ic: '★' },
+    { k: 'posts',  l: 'البوستات',  ic: '✎' },
     { k: 'deliv',  l: 'التسليمات', ic: '⇪' },
+    { k: 'money',  l: 'الحسابات',  ic: '▤' },
     { k: 'today',  l: 'النهاردة',  ic: '☀' }
   ];
+  /* ===== THE BOTTOM BAR IS THE ACCOUNT'S OWN FIVE =====
+     The same shell drew the same five seats for everybody, so a role with no deliveries still had a delivery tab that
+     opened on nothing. The list now comes from the role table, in the order the approved screens show, with a label
+     the role names itself («المراجعة» instead of «البوستات» for منة). No list, or no answer yet: the old five. */
+  function seatsNow(){
+    let t = null;
+    try { t = EXT.tabs ? EXT.tabs() : null; } catch(e){ t = null; }
+    if (!t || !t.length) return SEATS_ALL.filter(function(x){ return x.k !== 'posts' && x.k !== 'money'; });
+    const out = [];
+    for (let i = 0; i < t.length; i++){
+      const item = t[i];
+      const k = Array.isArray(item) ? String(item[0]) : String(item);
+      const lab = Array.isArray(item) ? String(item[1] || '') : '';
+      const base = SEATS_ALL.filter(function(x){ return x.k === k; })[0];
+      if (base) out.push(lab ? { k: base.k, l: lab, ic: base.ic } : base);
+    }
+    return out.length ? out : SEATS_ALL.filter(function(x){ return x.k !== 'posts' && x.k !== 'money'; });
+  }
 
   function build(o) {
-    const c = root.V5.ctx(o);
+    /* the role's key travels with the context: it decides which four figures the strip asks for */
+    const c = root.V5.ctx(Object.assign({}, o, { roleKey: (EXT.roleKey ? (function(){ try { return EXT.roleKey(); } catch(e){ return ''; } })() : '') }));
     const h = {
       posts: root.V5.posts(c), deliveries: root.V5.deliveries(c), late: root.V5.late(c),
       waiting: root.V5.waiting(c), money: root.V5.money(c), departments: root.V5.departments(c),
@@ -1895,6 +1917,11 @@
     EXT.aiRoster = typeof o.aiRoster === 'function' ? o.aiRoster : null;
     /* staffIds was handed in by the app and dropped here: EXT had no such field, so the staff tab never narrowed */
     EXT.staffIds = typeof o.staffIds === 'function' ? o.staffIds : null;
+    /* the role gates, handed in by the app: which routes this account may open, and whether it may write in an area */
+    EXT.tabs = typeof o.tabs === 'function' ? o.tabs : null;
+    EXT.roleKey = typeof o.roleKey === 'function' ? o.roleKey : null;
+    EXT.capOk = typeof o.capOk === 'function' ? o.capOk : null;
+    EXT.canWrite = typeof o.canWrite === 'function' ? o.canWrite : null;
     /* ===== «الليدز» IN THE BAR DID NOTHING =====
        The office handed `openLeads` in at mount and this side never copied it: EXT had no such field, so the
        handler's `if (EXT.openLeads)` was false and the tap was swallowed without a sound. His words: «كلمة ليدز
@@ -2215,7 +2242,10 @@
             (s.sub ? '<span class="sub">' + esc(s.sub) + '</span>' : '') + '</button>').join('') +
           '</div>' +
         '</div>') +
-        '<div class="v5-nav" id="v5-nav">' + SEATS.map(s => {
+        /* ===== المحادثات من أي صفحة =====
+           محمد: «الشات أهم حاجة بنتعامل عليها طول اليوم». زرار واحد صغير عايم على كل صفحة، بيفتح المحادثات على طول. */
+        '<button class="v5-chatfab" data-go="chats" aria-label="المحادثات">✉</button>' +
+        '<div class="v5-nav" id="v5-nav">' + seatsNow().map(s => {
           const on = route === s.k || (s.k === 'depts' && route.indexOf('dept:') === 0) ||
             (s.k === 'reports' && (route.indexOf('report:') === 0 || route.indexOf('post:') === 0)) ||
             (s.k === 'deliv' && (route === 'late' || route.indexOf('dlvc:') === 0));
@@ -2514,8 +2544,34 @@
        any sub-screen: a post, a department, a report. Now each route change is a history entry, and the app's
        own back control and the phone's back key walk the same path. The root screen pushes nothing, so a press
        on the floor still leaves the app — that one is his to make. */
+    /* ===== A DOOR THAT IS NOT IN THE MENU IS NOT A DOOR =====
+       Hiding a row hides the row; it does not close the route. A typed URL, an old back button or a bookmark used to
+       draw a screen the account may not read. Each route names the key that opens it, and a route the account cannot
+       open lands on the office instead. No answer from the app yet means no locking on a guess. */
+    const ROUTE_CAP = {
+      scene:'office', today:'office', depts:'office', chats:'office',
+      leads:'leads_view', late:'deliveries', deliv:'deliveries', dlvc:'deliveries',
+      /* ===== EVERY ROUTE NAMES ITS OWN KEY =====
+         The first version listed only some of them, so «money» and «posts» were not in the table at all and any
+         account could open them by typing the route. A route with no entry here is a door with no lock: every
+         screen the shell can draw is listed, and one that is missing is a bug, not a permission. */
+      reports:'money', report:'money', money:'money', invoices:'money',
+      post:'posts', posts:'posts', library:'library',
+      clients:'clients', client:'clients', account:'clients', intake:'clients',
+      docs:'docs', pricing:'pricing', tasks:'tasks', team:'team', perms:'team', caps:'manage_permissions',
+      staffrep:'attendance', training:'training', chatlog:'chatlog'
+    };
+    function routeOpen(r){
+      try {
+        const k = String(r || 'scene').split(':')[0];
+        const cap = ROUTE_CAP[k];
+        if (!cap || !EXT.capOk) return true;
+        return !!EXT.capOk({ cap: cap });
+      } catch(e){ return true; }
+    }
     function go(r, fromHistory) {
-      const next = r || 'scene';
+      let next = r || 'scene';
+      if (!routeOpen(next)) next = 'scene';
       const prev = route;
       route = next;
       if (!fromHistory && next !== 'scene' && next !== prev){

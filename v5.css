@@ -1565,3 +1565,33 @@ html.light #v5 .v5-nav button.on{ background:rgba(230,182,76,.16) !important; bo
 html.light #v5 .v5-nav button:not(.on), html.light #v5 .v5-nav button:not(.on) *{ color:#AFC3DA !important; opacity:1 !important }
 html.light #v5 .v5-nav button.on, html.light #v5 .v5-nav button.on *{ color:#F0C36A !important; opacity:1 !important }
 #v5 .v5-nav button{ color:#AFC3DA }
+
+/* ===== 466: المحادثات من أي صفحة =====
+   محمد: «الشات أهم حاجة بنتعامل عليها طول اليوم». زرار واحد عايم، فوق شريط التابات، على يمين الشاشة، وبيفتح
+   المحادثات من أي صفحة — مش محتاج تروح للتاب الأول. */
+#v5 .v5-chatfab{ position:fixed; inset-inline-end:14px; bottom:calc(env(safe-area-inset-bottom,0px) + 84px);
+  width:44px; height:44px; border-radius:50%; z-index:26; display:flex; align-items:center; justify-content:center;
+  font-size:18px; color:#0b1420; background:linear-gradient(150deg,#e6b64c,#c79a35);
+  box-shadow:0 8px 20px rgba(0,0,0,.42); border:0 }
+#v5 .v5-chatfab:active{ transform:scale(.95) }
+
+/* ===== 466: RTL — FROM THE RIGHT, THE WAY HE ASKS FOR IT =====
+   محمد: «الموقع عربي، المنيو من اليمين، والبعث من يمين، والرفع من الشمال». The app already runs right-to-left;
+   what was wrong is the order inside the two flex rows — the menu sat at the far left and the send button at the far
+   left of the composer. `order` moves the item without touching the markup the code binds to. */
+#topbar #btn-menu{ order: -1 }              /* القائمة تبقى أقصى اليمين */
+#cv-composer #cv-send{ order: -1 }          /* زرار البعث أقصى اليمين */
+#cv-composer #cv-attach{ order: 99 }        /* الرفع/الإرفاق أقصى الشمال */
+#cv-composer #cv-mic, #cv-composer #cv-cam, #cv-composer #cv-at{ order: 50 }
+#cv-composer{ direction: rtl }
+
+/* ===== 466: الأرقام الطويلة تبان كاملة =====
+   لافتات منة ومحمد سيستم أطول من غيرها («مستنية المراجعة»، «اعتمدت النهاردة»)، فطلعت مقصوصة بنقط.
+   الخلية بتاخد سطرين صغيرين بدل ما تتقص، والرقم بيفضل كبير جانبهم. */
+#v5 .v5-nums .v5-strip span{ font-size:9px; line-height:1.25; white-space:normal; text-align:center; display:block }
+#v5 .v5-nums .v5-strip button{ align-items:center; gap:4px; padding:9px 3px }
+#v5 .v5-nums .v5-strip b{ flex:0 0 auto }
+
+/* ===== 466: زرار المحادثات العايم مش فوق البيل =====
+   كان على الشمال فوق «الخطة والأسئلة» بالظبط. بقى على اليمين فوق التابات، فمفيش حاجة فوق حاجة. */
+#v5 .v5-chatfab{ inset-inline-end:auto; right:14px; left:auto }

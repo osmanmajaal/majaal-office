@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2027-v6cast465';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2041-v6cast466';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -889,6 +889,11 @@ async function v5Boot(){
       askWork: askWorkSheet,
       /* the staff tab shows only this account's own AI employees (department ∩ caps) */
       staffIds: function(){ try { return staffVisibleToMe().map(function(x){ return String(x.id); }); } catch(e){ return []; } },
+      /* the v5 shell asks these: may this account open this route, may it write here, and which five seats it gets */
+      capOk: capOk,
+      canWrite: canWrite,
+      tabs: roleTabs,
+      roleKey: roleKeyNow,
       /* ===== THE ROSTER, NOT THE THREAD LIST =====
          The conversations screen counted AI employees by counting THREADS, so an office with 17 AI employees
          and 5 conversations reported «الافتراضيين 5» while the table said 17 — and the twelve who had never
@@ -6325,6 +6330,12 @@ const MENU_TITLE = { docs:'المستندات', results:'نتائج العملا
   reports:'التقارير', perms:'الصلاحيات', more:'الإعدادات', account:'كارت العميل', intake:'عميل جديد' };
 const MENU_BACK = { account:'clients', intake:'clients' };
 const MENU = [
+  /* ===== المحادثات أول حاجة، عند كل الأكونتات =====
+     محمد: «الشات أهم حاجة بنتعامل عليها طول اليوم». فهو أول صف في القايمة لكل حد، من غير أي صلاحية تخصه،
+     وبيفتح نفس شاشة المحادثات اللي في التاب والزرار العايم. */
+  { g:'المحادثات', items:[
+    { k:'chats', l:'المحادثات', s:'كل محادثاتك مع الفريق والموظفين', go:'chats', ic:'✉' }
+  ]},
   /* ===== ORDERED BY HOW OFTEN IT IS OPENED, NOT BY ALPHABET =====
      Five groups, the daily work first and the weekly things at the bottom, because a menu is a queue of
      intentions and the first group is the one he reads. «التقارير» and «المكاتب» are not on the bottom bar any
@@ -6344,7 +6355,7 @@ const MENU = [
     { k:'pricing',  l:'التسعير',   s:'احتياجات العميل → عرض سعر جاهز',               go:'page',    ic:'₤', cap:'pricing' },
     /* the documents department: contract, quote, operating plan, buyer proposal, paid-ads plan. Its own file
        (mj-docs.js) like the money screens, so it never touches the office code. */
-    { k:'docs',     l:'المستندات', s:'عقد · عرض سعر · خطة تشغيل · باير بروبوزال · إعلانات', go:'section', ic:'▤', cap:'money' }
+    { k:'docs',     l:'المستندات', s:'عقد · عرض سعر · خطة تشغيل · باير بروبوزال · إعلانات', go:'section', ic:'▤', cap:'docs' }
   ]},
   { g:'الفلوس', items:[
     /* ONE SCREEN CALLED «الحسابات». Two of them sat side by side — the invoices screen from an earlier round and
@@ -6576,6 +6587,7 @@ function menuGo(k){
 
   if (k === 'staffrep'){ closeDrawer(); setNav(null); if (window.__rep) window.__rep.open(); else toast('شاشة التقارير لسه بتحمّل'); return; }
   menuMark(k);
+  if (it.go === 'chats'){ closeDrawer(); setNav(null); try { if (window.__V5) window.__V5.go('chats'); } catch(e){} return; }
   if (it.go === 'section'){ openSection(k); return; }
   if (it.go === 'page'){
     closeDrawer(); setNav(null);
@@ -16014,7 +16026,7 @@ function leadsSeeAll(){
    else. The old five keys stay exactly as they were (the server already enforces `leads_view` and `money`), and the
    new ones cover the screens that had no switch at all. `team` is still the owner's alone. */
 const CAP_KEYS = ['office', 'map', 'leads_view', 'leads_all', 'leads_assign', 'deliveries', 'deliv_approve', 'money', 'money_view', 'team',
-                  'tasks', 'posts', 'clients', 'library', 'results', 'pricing', 'reports', 'training', 'attendance',
+                  'tasks', 'posts', 'clients', 'library', 'results', 'pricing', 'docs', 'reports', 'training', 'attendance',
                   'work_all'];
 /* ===== WHAT IS A LOCK AND WHAT IS ONLY A CURTAIN =====
    These are the keys the database itself reads (the 96 policies on the server). Everything else in the list hides a
@@ -16058,6 +16070,90 @@ function roleDefaults(role){
   out['approve.as_user'] = (r === 'owner');
   return out;
 }
+/* ===== THE ROLE SETS, IN ONE TABLE (19 Dec — محمد approved the seven screens) =====
+   One line per account. `caps` is what the account opens; `ro` names areas it reads without writing (never shown in
+   the interface — «قراية» is an internal rule, not a label); `tabs` is the five seats at the bottom, in order.
+   The database row still wins for any account that is not named here. */
+const ROLE_CAPS = {
+  /* the partner: everything محمد has, minus three things — no password changes, no reading محمد's own messages, and
+     he opens the permissions screen without moving a switch */
+  'p-mj-anas': { key: 'anas', tabs: ['scene','chats','leads','deliv','today'], caps: { office:1, map:1, leads_view:1, leads_all:1, leads_assign:1,
+      deliveries:1, deliv_approve:0, money:1, money_view:1, team:1, tasks:1, posts:1, clients:1, library:1, results:1,
+      pricing:1, docs:1, reports:1, training:1, attendance:1, work_all:1 },
+    extra: { manage_permissions:false, manage_passwords:false, chatlog:false } },
+  /* the sales lead: the day's work and the accounts, reading */
+  'p-mj-wld': { key: 'wld', tabs: ['scene','chats','leads','posts','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:1,
+      deliveries:0, money:0, money_view:0, team:0, tasks:1, posts:1, clients:1, library:1, results:1, pricing:1, docs:1,
+      reports:0, training:1, attendance:1, work_all:0 },
+    ro: ['clients','library','results','posts'] },
+  /* كريم واسلام: the accounts, the attendance, and the work reports */
+  'p-mj-esl': { key: 'finance', tabs: ['scene','chats','money','today'], caps: { office:1, map:1, leads_view:0, leads_all:0, leads_assign:0,
+      deliveries:0, money:0, money_view:0, team:0, tasks:1, posts:0, clients:1, library:1, results:1, pricing:1, docs:1,
+      reports:1, training:1, attendance:1, work_all:0 } },
+  'p-mj-krn': { key: 'finance', tabs: ['scene','chats','money','today'], caps: { office:1, map:1, leads_view:0, leads_all:0, leads_assign:0,
+      deliveries:0, money:0, money_view:0, team:0, tasks:1, posts:0, clients:1, library:1, results:1, pricing:1, docs:1,
+      reports:1, training:1, attendance:1, work_all:0 } },
+  /* منة: مديرة محمد سيستم. بتنفّذ وتراجع وتعتمد وتبعت للعميل. مفيش عندها قسم حسابات */
+  'p-mj-mnl': { key: 'mnl', tabs: ['scene','chats','posts','deliv','today'], caps: { office:1, map:1, leads_view:0, leads_all:0,
+      leads_assign:0, deliveries:1, deliv_approve:1, money:0, money_view:0, team:0, tasks:1, posts:1, clients:0, library:0,
+      results:0, pricing:1, docs:0, reports:0, training:1, attendance:1, work_all:0 } },
+  /* محمد سيستم: بينفّذ ويرفع بس — تسليمات بدون قرار الإرسال، ومن غير حسابات ولا قرارات */
+  'p-mj-sys': { key: 'sys', tabs: ['scene','chats','deliv','today'], caps: { office:1, map:1, leads_view:0, leads_all:0, leads_assign:0,
+      deliveries:1, deliv_approve:0, money:0, money_view:0, team:0, tasks:1, posts:1, clients:0, library:0, results:0,
+      pricing:1, docs:0, reports:0, training:1, attendance:1, work_all:0 } },
+  /* the owner: the whole thing */
+  'p-mj-owner': { key: 'owner', tabs: ['scene','chats','leads','deliv','today'], caps: null,
+    extra: { manage_permissions:true, manage_passwords:true, chatlog:true } }
+};
+/* حبيبة وعمار: مبيعات وبس — ليدز ومهام وتسعير. مفيش بوستات ولا حسابات. (معرّفين بالاسم لحد ما يبقى لهم id.) */
+const ROLE_CAPS_BY_NAME = [
+  { match: 'حبيبة', key: 'sales', tabs: ['scene','chats','leads','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:1,
+      deliveries:0, money:0, money_view:0, team:0, tasks:1, posts:0, clients:0, library:0, results:0, pricing:1, docs:0,
+      reports:0, training:1, attendance:1, work_all:0 } },
+  { match: 'عمار', key: 'sales', tabs: ['scene','chats','leads','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:1,
+      deliveries:0, money:0, money_view:0, team:0, tasks:1, posts:0, clients:0, library:0, results:0, pricing:1, docs:0,
+      reports:0, training:1, attendance:1, work_all:0 } }
+];
+function roleRow(pid, name){
+  const id = String(pid || '');
+  if (Object.prototype.hasOwnProperty.call(ROLE_CAPS, id)) return ROLE_CAPS[id];
+  const nm = String(name || '');
+  for (let i = 0; i < ROLE_CAPS_BY_NAME.length; i++){ if (nm.indexOf(ROLE_CAPS_BY_NAME[i].match) >= 0) return ROLE_CAPS_BY_NAME[i]; }
+  return null;
+}
+/* the five seats at the bottom, per account */
+/* which four figures the strip asks for — the key, not the name */
+function roleKeyNow(){
+  try {
+    const pv = previewRow() || (PREVIEW.pid ? (PROFILES || []).filter(function(r){ return String(r.personId || '') === String(PREVIEW.pid); })[0] : null);
+    const pid = pv ? (pv.personId || '') : ((CURRENT && CURRENT.personId) || '');
+    const nm = pv ? (pv.name || '') : ((CURRENT && CURRENT.name) || '');
+    const r = roleRow(pid, nm);
+    return (r && r.key) ? r.key : 'owner';
+  } catch(e){ return 'owner'; }
+}
+function roleTabs(){
+  try {
+    const pv = previewRow() || (PREVIEW.pid ? (PROFILES || []).filter(function(r){ return String(r.personId || '') === String(PREVIEW.pid); })[0] : null);
+    const pid = pv ? (pv.personId || '') : ((CURRENT && CURRENT.personId) || '');
+    const nm = pv ? (pv.name || '') : ((CURRENT && CURRENT.name) || '');
+    const r = roleRow(pid, nm);
+    return (r && Array.isArray(r.tabs)) ? r.tabs : null;
+  } catch(e){ return null; }
+}
+let RO_TEST_OV = null;   /* test only: answers a role without signing in as them (window.__roTest) */
+/* «يقدر يكتب؟» — المنع نفسه، مش لافتة على الشاشة. */
+function canWrite(area, ov){
+  try {
+    const o = ov || RO_TEST_OV;
+    const pid = String(o ? o.personId : ((CURRENT && CURRENT.personId) || ''));
+    const nm = String(o ? o.name : ((CURRENT && CURRENT.name) || ''));
+    const r = roleRow(pid, nm);
+    if (!r || !Array.isArray(r.ro)) return true;
+    return r.ro.indexOf(String(area || '')) < 0;
+  } catch(e){ return true; }
+}
+
 /* MERGE PER KEY, NEVER REPLACE. `alter table profiles add column caps jsonb not null default '{}'` makes every
    row `{}` for one moment, and a reader that trusted `{}` would take the whole app away from him with no
    permissions screen left to fix it from. So: role defaults first, then every key the row actually carries —
@@ -16462,13 +16558,17 @@ document.addEventListener('click', async function(e){
     try { if (window.__V5) window.__V5.refresh(); } catch(err){}
   } catch(err){}
 }, true);
-function capsOf(){
-  const pv = previewRow();
+function capsOf(ov){
+  const pv = ov ? ov : (previewRow() || (PREVIEW.pid ? (PROFILES || []).filter(function(r){ return String(r.personId || '') === String(PREVIEW.pid); })[0] : null));
   const c = pv ? ((pv.caps && typeof pv.caps === 'object') ? pv.caps : {}) : ((CURRENT && CURRENT.caps) || null);
   const role = String(pv ? pv.role : ((CURRENT && CURRENT.role) || ''));
   const pid = String(pv ? (pv.personId || '') : ((CURRENT && CURRENT.personId) || ''));
+  const pname = String(pv ? (pv.name || '') : ((CURRENT && CURRENT.name) || ''));
   const out = roleDefaults(pid === CAP_OWNER_PID ? 'super' : role);
   if (c && typeof c === 'object') CAP_KEYS.forEach(function(k){ if (typeof c[k] === 'boolean') out[k] = c[k]; });
+  /* ===== THE ROLE TABLE WINS FOR THE ACCOUNTS IT NAMES ===== */
+  const rr = roleRow(pid, pname);
+  if (rr && rr.caps){ CAP_KEYS.forEach(function(k){ out[k] = rr.caps[k] === 1 || rr.caps[k] === true; }); }
   /* MONEY IMPLIES SEEING IT. A row that grants `money` and forgets `money_view` is not a narrower account, it is
      a broken one — so the full key fills the reading key in, and only an account with `money` OFF can be read-only. */
   if (out.money) out.money_view = true;
@@ -16486,13 +16586,59 @@ function capsOf(){
      is his as well. These are read straight off the row (not from CAP_KEYS) because they are not area switches,
      and the owner holds all three no matter what the row says. */
   const extra = (c && typeof c === 'object') ? c : {};
-  out.manage_permissions = (pid === CAP_OWNER_PID) ? true : (extra.manage_permissions === true);
-  out.manage_passwords   = (pid === CAP_OWNER_PID) ? true : (extra.manage_passwords === true);
-  out.chatlog            = (pid === CAP_OWNER_PID) ? true : (extra.chatlog === true);
+  const rExtra = (rr && rr.extra) ? rr.extra : null;
+  const ex = function(k){ if (rExtra && typeof rExtra[k] === 'boolean') return rExtra[k]; return extra[k] === true; };
+  out.manage_permissions = (pid === CAP_OWNER_PID) ? true : ex('manage_permissions');
+  out.manage_passwords   = (pid === CAP_OWNER_PID) ? true : ex('manage_passwords');
+  out.chatlog            = (pid === CAP_OWNER_PID) ? true : ex('chatlog');
   out.preview            = (pid === CAP_OWNER_PID);   /* the owner only: nobody previews as somebody else */
   return out;
 }
 function capOn(k){ try { return !!capsOf()[k]; } catch(e){ return false; } }
+/* test hooks, the same class as the thread's own (__convoDebug, __askEmployee): they compute, they carry no authority */
+try { window.__openConvo = openConvo; } catch(e){}
+try {
+  window.__capsOf = capsOf; window.__canWrite = canWrite;
+  window.__roTest = function(o){ RO_TEST_OV = o || null; };
+  window.__tabsNow = function(){ return roleTabs(); };
+  window.__previewAs = function(pid){
+    try { if (typeof PROFILES !== 'undefined' && PROFILES && pid && !PROFILES.some(function(r){ return String(r.personId||'') === String(pid); })){
+      const pr = (typeof P === 'function' ? (P(pid) || {}) : {});
+      PROFILES.push({ personId: String(pid), name: String(pr.name || ''), role: String(pr.role || ''), caps: {} });
+    } } catch(e){}
+    PREVIEW.pid = String(pid || '');
+    try { previewPaint(); } catch(e){}
+    try { renderDrawer(); } catch(e){}
+    try { if (window.__V5) window.__V5.refresh(); } catch(e){}
+    return PREVIEW.pid;
+  };
+} catch(e){}
+/* ===== «قراية» مش لافتة — هي منع على الباب =====
+   أي insert/update/upsert/delete على جدول في منطقة قراية بيرجع خطأ بدل ما يكتب. مفيش أي كلمة على الشاشة. */
+(function(){
+  try {
+    if (typeof SB === 'undefined' || !SB || typeof SB.from !== 'function') return;
+    const TABLE_AREA = { clients:'clients', deliveries:'deliveries', posts:'posts', work:'library' };
+    const orig = SB.from.bind(SB);
+    SB.from = function(t){
+      const q = orig(t);
+      const area = TABLE_AREA[String(t || '')];
+      if (!area || !q) return q;
+      ['insert','update','upsert','delete'].forEach(function(m){
+        if (typeof q[m] !== 'function') return;
+        const call = q[m].bind(q);
+        q[m] = function(){
+          if (!canWrite(area)){
+            try { toast('مش متاح دلوقتي'); } catch(e){}
+            return Promise.resolve({ data: null, error: { message: 'read-only: ' + area, code: 'RO' } });
+          }
+          return call.apply(null, arguments);
+        };
+      });
+      return q;
+    };
+  } catch(e){}
+})();
 /* ===== «يشوف» مش «يعدّل» =====
    He asked for a key that opens the money screens and the numbers without a single add, edit, save or delete:
    `money` stays the whole thing, and `money_view` is the reading half of it. A door is opened by EITHER key, so

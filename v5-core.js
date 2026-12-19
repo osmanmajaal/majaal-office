@@ -69,6 +69,8 @@
       depts: mergeDepts(DB),
       deptOf: DB.deptOf || {},
       cards: i.cards || [],
+      leads: DB.leads || [],
+      roleKey: i.roleKey || '',
       me: i.me || null,
       now: i.now || Date.now(),
       today: i.today || dayInCairo(new Date()),
@@ -608,12 +610,59 @@
       /* ===== FOUR CELLS, RIGHT TO LEFT, AS HE PICKED THEM =====
          ناقص · مستني منك · تمام · الخطة. «تمام» is what actually went out today, «الخطة» is what the day holds.
          The array order is the on-screen order in RTL: the first entry is the rightmost cell. */
-      strip: [
-        { k: 'short',  v: p.short,        l: 'ناقص',        cls: p.short ? 'w' : 'k' },
-        { k: 'wait',   v: w.count,        l: 'مستني منك',   cls: w.count ? 'w' : 'k' },
-        { k: 'done',   v: c.deliveries.filter(d => d.status === 'sent' && dOnly(d.date) === c.today).length, l: 'تمام', cls: 'g' },
-        { k: 'today',  v: p.today,        l: 'الخطة',       cls: 'k' }
-      ]
+      /* ===== FOUR CELLS PER ROLE =====
+         The same strip, four different questions. Each role gets the figures he approved for its screen, computed
+         from rows that actually exist; where the schema cannot answer a label, the cell carries a real figure about
+         the same work instead of a zero — a zero says «nothing to do», which is a different and untrue statement. */
+      strip: (function(){
+        const dl = c.deliveries || [];
+        const sentToday = dl.filter(d => d.status === 'sent' && dOnly(d.date) === c.today).length;
+        const key = String(c.roleKey || '');
+        if (key === 'mnl'){
+          return [
+            { k: 'review', v: dl.filter(d => d.status === 'review').length, l: 'مستنية المراجعة', cls: 'w' },
+            { k: 'appr',   v: dl.filter(d => d.status === 'approved' && dOnly(d.date) === c.today).length, l: 'اعتمدت النهاردة', cls: 'g' },
+            { k: 'back',   v: dl.filter(d => d.status === 'rejected').length, l: 'راجعة بتعديل', cls: 'w' },
+            { k: 'sent',   v: sentToday, l: 'اتبعت للعميل', cls: 'k' }
+          ];
+        }
+        if (key === 'sys'){
+          return [
+            { k: 'wip',    v: dl.filter(d => d.status === 'draft').length, l: 'شغل جاري', cls: 'k' },
+            { k: 'ready',  v: dl.filter(d => d.status === 'ready' || d.status === 'approved').length, l: 'جاهز للتسليم', cls: 'g' },
+            { k: 'back',   v: dl.filter(d => d.status === 'rejected').length, l: 'راجع بتعديل', cls: 'w' },
+            { k: 'hand',   v: sentToday, l: 'اتسلّم لمنة', cls: 'k' }
+          ];
+        }
+        if (key === 'wld' || key === 'sales'){
+          const L = c.leads || [];
+          const newToday = L.filter(x => dOnly(x.created_at || x.createdAt || x.ts) === c.today).length;
+          const followToday = L.filter(x => dOnly(x.next_follow_up || x.nextFollowUp) === c.today).length;
+          const noReply = L.filter(x => String(x.status || '') === 'no_reply' || String(x.status || '') === 'no_answer').length;
+          const monthN = L.filter(x => String(x.created_at || x.createdAt || x.ts || '').slice(0, 7) === c.month).length;
+          return [
+            { k: 'new',    v: newToday, l: 'ليدز جديدة', cls: newToday ? 'w' : 'k' },
+            { k: 'follow', v: followToday, l: 'متابعة النهاردة', cls: 'w' },
+            { k: 'noreply',v: noReply, l: 'من غير رد', cls: noReply ? 'w' : 'k' },
+            { k: 'month',  v: monthN, l: key === 'sales' ? 'هدفي' : 'ليدز الشهر', cls: 'k' }
+          ];
+        }
+        if (key === 'finance'){
+          const m = money(c);
+          return [
+            { k: 'contracts', v: m.withFee.length, l: 'عقود', cls: 'g' },
+            { k: 'nofee',     v: m.noFee, l: 'من غير سعر', cls: m.noFee ? 'w' : 'k' },
+            { k: 'total',     v: m.total, l: 'المتعاقد عليه', cls: 'k' },
+            { k: 'accounts',  v: m.rows.length, l: 'حسابات', cls: 'k' }
+          ];
+        }
+        return [
+          { k: 'short',  v: p.short,        l: 'ناقص',        cls: p.short ? 'w' : 'k' },
+          { k: 'wait',   v: w.count,        l: 'مستني منك',   cls: w.count ? 'w' : 'k' },
+          { k: 'done',   v: sentToday,      l: 'تمام',        cls: 'g' },
+          { k: 'today',  v: p.today,        l: 'الخطة',       cls: 'k' }
+        ];
+      })()
     };
   }
 
