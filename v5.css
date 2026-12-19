@@ -886,3 +886,10 @@ body.locked #v5, body.locked #bottomnav, body.locked #drawer, body.locked #toast
 .cv-msg.cv-sw-r .cv-sw-arrow{inset-inline-start:-34px}
 .cv-msg.cv-sw-l .cv-sw-arrow{inset-inline-end:-34px}
 @keyframes cvin{from{opacity:0; transform:translateY(-50%) scale(.7)}to{opacity:1; transform:translateY(-50%) scale(1)}}
+/* ===== AN EMOJI NEEDS A FONT THAT HAS IT =====
+   A glyph with no font in the stack draws an empty square — which is what «🔥» did on a machine with no colour
+   emoji font, right beside the reaction count. The stack is spelled out everywhere a glyph is drawn, with the
+   system emoji fonts at the end so a phone uses its own. */
+.cv-rx, .cv-rxs, .cv-rxrow button, .cv-rxmenu button, .cv-menu .cvi, .cv-sw-arrow{
+  font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Emoji", sans-serif;
+}
