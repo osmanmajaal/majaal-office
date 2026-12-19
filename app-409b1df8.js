@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1750-v6cast443';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2350-v6cast456';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -692,6 +692,7 @@ const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who:r.w
      `deleted_at` is the soft delete: the row is never removed, so nothing anybody said disappears from the record.
      mapMsg had no field for it, so the screen could not know a row had been deleted even after the column existed. */
   deletedAt:r.deleted_at || '', deletedBy:r.deleted_by || '',
+  mediaUrls:(Array.isArray(r.media_urls) ? r.media_urls : ((r.data && Array.isArray(r.data.media_urls)) ? r.data.media_urls : [])),
   threadId:r.thread_id || '', createdAt:r.created_at || '' });
 
 /* ===== THE ORDER OF A THREAD =====
@@ -859,17 +860,19 @@ function incompleteCards(){ try { return (V5_CARDS || []).filter(function(r){ re
 async function v5Boot(){
   if (typeof V5UI === 'undefined') return;
   if (window.__V5){ try { window.__V5.refresh(); } catch(e){} return; }
-  await v5LoadCards();
-  /* the departments table is what the v5 IA draws. The legacy shell only loaded it on demand, so the
-     new screens were reading an empty DB.depts and would have fallen back to ids. Load it before paint. */
-  if (!DB.depts || !DB.depts.length) { try { await loadShell(); } catch(e){} }
-  try {
+  /* ===== THE SCREEN DOES NOT WAIT FOR THE CARDS, AND NOT FOR THE 3D ROOM =====
+     This used to await the cards and the departments before it mounted anything, and the route it opened on was
+     «scene» — the office render. On his phone the room never finished, so the route stayed «scene» for 27 seconds
+     and «النهاردة» did not exist until 38: a white page for over a minute. The screens are drawn from what is in
+     memory the moment this runs, on «النهاردة», and the cards, the departments and the room arrive afterwards and
+     refresh it. Nothing the user is looking at may depend on the 3D scene. */
+  const mountNow = () => { try {
     window.__V5 = V5UI.mount({
       DB: () => DB, cards: () => completeCards(), me: () => ME(), isMine: convoIsMine, agency: DB.agency,
       /* read is per person now (message_reads), so the screens ask the same function the office does */
       isRead: function(m){ return isReadByMe(m); },
       unreadTotal: function(){ try { return visiblePeople().reduce(function(n,p){ return n + (isMuted(p.id) ? 0 : unreadOf(p.chat || [])); }, 0); } catch(e){ return 0; } },
-      route: 'scene',
+      route: 'today',
       /* the card cannot reach these as globals: this script keeps them in its own scope */
       pathOf: delivPathOf,
       signedUrl: delivSignedUrl,
@@ -927,9 +930,26 @@ async function v5Boot(){
           return { ok: true, rows: (r && r.data) || [] };
         } catch(e){ return { ok: false, msg: (e && e.message) || '' }; }
       },
-      onRoute: function(r){ V5_ROUTE = String(r || 'scene'); document.body.classList.toggle('v5-panel', r !== 'scene'); try { saveScreenState(); } catch(e){} }
+      onRoute: function(r){ V5_ROUTE = String(r || 'today'); document.body.classList.toggle('v5-panel', r !== 'scene'); try { saveScreenState(); } catch(e){} }
     });
   } catch(e){ console.warn('[v5] mount', e); }
+  };
+  /* 1) draw what is already in memory, on «النهاردة», before anything is awaited */
+  mountNow();
+  /* 2) then the cards and the departments arrive in the background and the screens redraw themselves */
+  (async function(){
+    try { await v5LoadCards(); } catch(e){}
+    try { if (!DB.depts || !DB.depts.length) await loadShell(); } catch(e){}
+    try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+    try { var sk = document.getElementById('boot-sk'); if (sk) sk.remove(); } catch(e){}
+  })();
+  /* 3) a room that never loads is optional: after eight seconds the office is a button, not a gate */
+  setTimeout(function(){
+    try {
+      var sk = document.getElementById('boot-sk'); if (sk) sk.remove();
+      document.documentElement.classList.add('scene-slow');
+    } catch(e){}
+  }, 8000);
 }
 
 /* THE ONE READ WITH NO ORDER AND NO WINDOW. `select('*')` returns rows in whatever order the table is
@@ -1016,7 +1036,18 @@ async function loadMessages(){
   try { window.__msgRead = MSG_READ_INFO; } catch(e){}
   return used;
 }
-async function loadAll(){
+/* ===== ONE LOAD, NOT FOUR =====
+   loadAll() was called from several places during boot and every call re-read every table: `messages?select=*`
+   five times, `employees` five times, and so on — 99 requests in one open, 43 seconds of them added together.
+   Concurrent callers now share the same run. A later refresh still gets a fresh read: the shared promise is
+   dropped as soon as it settles, so nothing is ever served stale from this cache. */
+let __loadAllP = null;
+function loadAll(){
+  if (__loadAllP) return __loadAllP;
+  __loadAllP = (async function(){ try { return await loadAllOnce(); } finally { __loadAllP = null; } })();
+  return __loadAllP;
+}
+async function loadAllOnce(){
   /* TEST SEED: ?v6=1 is a screenshot fixture, so it must not be unioned with the account's rows */
   if (/[?&]v6=1/.test(location.search)){ try { normalize(); } catch(e){} return; }
 
@@ -1337,7 +1368,14 @@ function liveStart(){
        simply never receives a row, which looks exactly like «الرسائل مش بتوصل». supabase-js reads the current
        session when called with no argument, so one call after the account is known is enough. */
     try { if (SB && SB.realtime && SB.realtime.setAuth) SB.realtime.setAuth(); } catch(e){}
-    const ch = SB.channel('majaal-office-live');
+    /* ===== THE CHANNEL IS PRIVATE =====
+       «Allow public access to channels» is open, and the publishable key is in a public bundle: anybody holding it
+       could join this project's channels. Closing that switch rejects every non-private channel, so this one has
+       to be private BEFORE it is closed — and the two channels move together, never one of them. The server side
+       already carries the policies: SELECT for `office staff receive office live` on majaal-office-live and on
+       presence-live, INSERT/SELECT for call broadcasts, all `to authenticated`, and nothing for anon. setAuth()
+       is called on the line above, so the socket carries the session and not the anon key. */
+    const ch = SB.channel('majaal-office-live', { config: { private: true } });
     ['employees','clients','tasks','deliveries','office'].forEach(t => {
       ch.on('postgres_changes', { event:'*', schema:'public', table:t }, p => liveApply(t, p));
     });
@@ -1417,7 +1455,7 @@ function awaitHTML(){
   /* both sentences say only what is true: the row went in, and nothing has answered it. Neither claims
      an employee is working on it, because we do not know that — the whole reason this line exists is
      that the thing that answers can be silent for minutes. */
-  if (st === 'late') return '<div class="cv-await late">اتبعتت — لسه مفيش رد من المكتب. الرد بيظهر هنا أول ما يوصل، ومش محتاج تعمل حاجة.</div>';
+  if (st === 'late') return '<div class="cv-await late">لسه مفيش رد من المكتب. الرد بيظهر هنا أول ما يوصل، ومش محتاج تعمل حاجة.</div>';
   return '<div class="cv-await working"><i></i> اتبعتت — المكتب لسه مجاوبش…</div>';
 }
 /* a feed that says it is alive but delivers nothing is worse than a dead one: if the channel
@@ -11290,8 +11328,11 @@ function threadStatus(list, name){
   const last = list[list.length - 1];
   if (!convoIsMine(last)) return '';
   /* what we can actually prove: the row went into the database. We do not track the other side opening the
-     thread, so we never claim it was read — that was the line he objected to this morning. */
-  return 'اتبعتت';
+     thread, so we never claim it was read — that was the line he objected to this morning.
+     AND A BARE WORD IS NOT A STATUS: it drew «اتبعتت» alone above the composer with nothing around it, which
+     reads as a stray label, not as information. The tick inside the bubble already says it went, so this line
+     says nothing. */
+  return '';
 }
 
 /* ---------- taking a message out of the chat ----------
@@ -11464,8 +11505,21 @@ function apprHTML(m, dv){
       '<button class="lnk" data-act="dact" data-msg="' + esc(m.id) + '" data-do="reset">تغيير القرار</button></div>' +
       '<div class="cv-appr one"><button data-act="dact" data-msg="' + esc(m.id) + '" data-do="changes">تعديل</button></div>';
   }
+  /* `edited` comes back as `changes`: the card says what the row says, not what was tapped */
+  if (st.decision === 'changes'){
+    return '<div class="cv-state"><span class="pill warn">مطلوب تعديل</span>' +
+      (st.note ? '<span class="why">' + esc(st.note) + '</span>' : '') +
+      '<button class="lnk" data-act="dact" data-msg="' + esc(m.id) + '" data-do="reset">تغيير القرار</button></div>';
+  }
+  if (st.panel === 'edit'){
+    return '<div class="cv-reason"><textarea data-er="' + esc(m.id) + '" placeholder="إيه المشكلة في التسليم؟">' + esc(st.draft || '') + '</textarea>' +
+      '<textarea data-em="' + esc(m.id) + '" placeholder="إيه اللي لازم يتغير؟ (ده اللي الموظف هيمشي عليه)">' + esc(st.must || '') + '</textarea>' +
+      '<div class="row"><button class="ok" data-act="dedit" data-msg="' + esc(m.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'بيتبعت…' : 'ابعت التعديل') + '</button>' +
+      '<button data-act="dact" data-msg="' + esc(m.id) + '" data-do="cancel">إلغاء</button></div></div>';
+  }
   if (st.panel === 'reason'){
     return '<div class="cv-reason"><textarea data-reason="' + esc(m.id) + '" placeholder="اكتب سبب الرفض — الموظف هيشوفه">' + esc(st.draft || '') + '</textarea>' +
+      '<label class="cv-never"><input type="checkbox" data-never="' + esc(m.id) + '"' + (st.never ? ' checked' : '') + '><span>متتكررش تاني — اتكتب قاعدة تمنعها</span></label>' +
       '<div class="row"><button class="no" data-act="drej" data-msg="' + esc(m.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'بيتسجل…' : 'ابعت الرفض') + '</button>' +
       '<button data-act="dact" data-msg="' + esc(m.id) + '" data-do="cancel">إلغاء</button></div></div>';
   }
@@ -11477,31 +11531,54 @@ function apprHTML(m, dv){
 }
 /* the same call the post card makes, with the same fallback: v2 records who decided, v1 is the older
    function that only recorded the decision. A missing v2 must not make the button dead. */
-async function chatReview(deliveryId, decision, note, target){
-  /* the screen half is not the lock: every path that records a decision asks this first */
-  if (!canApproveDeliv()){ try { toast('القرار ده للإدارة — إنت بتشوف الحالة بس'); } catch(e){} return; }
-  const args = { p_delivery_id: deliveryId, p_decision: decision, p_note_target: target || 'design' };
-  if (note) args.p_note = note;
-  let r = null;
-  try { r = await SB.rpc('review_delivery_v2', args); } catch(e){ r = { error: e }; }
-  const missing = r && r.error && /does not exist|not find|404|PGRST202|42883/i.test(String((r.error && (r.error.message || r.error.code)) || ''));
-  if (!r || r.error){
-    if (!missing) throw srvErr(r && r.error, 'review failed');
-    r = await SB.rpc('review_delivery', args);
-    if (r && r.error) throw srvErr(r.error, 'review failed');
+/* ===== THE BUTTON ON THE DELIVERY NOW SPEAKS TO THE FUNCTION, NOT TO THE TABLE =====
+   The three buttons recorded a decision with an RPC from the browser, and the sentence that decides what the
+   employee learns — `work_feedback`, and the rule in `llm_standards` that stops a mistake coming back — was
+   written by nobody. The function does all three writes in one step, so the button calls the function.
+   The contract, as the hosting side measured it (not as guessed):
+     POST bright-responder  { action:'review', delivery_id, verdict, reason?, must_change?, never_again? }
+     verdict is `approved` / `edited` / `rejected` — «approve» is a 400.
+     The actor comes from the token; an `actor` in the body is ignored. No token, 401.
+     The reply carries `review_decision`, which is what the card must show: `edited` comes back `changes`. */
+async function reviewCall(deliveryId, verdict, opts){
+  opts = opts || {};
+  const { data: sess } = await SB.auth.getSession();
+  const tok = sess && sess.session && sess.session.access_token;
+  const body = { action: 'review', delivery_id: String(deliveryId || ''), verdict: String(verdict || '') };
+  if (opts.reason) body.reason = String(opts.reason);
+  if (opts.must_change) body.must_change = String(opts.must_change);
+  if (opts.never_again) body.never_again = true;
+  if (!tok){
+    const e = new Error('لازم تسجيل دخول'); e.status = 401; e.sent = body;
+    try { window.__reviewLast = { at: new Date().toISOString(), status: 401, sent: body, got: null }; } catch(x){}
+    throw e;
   }
-  /* a tap on the bar and a word in the chat now write the same field on the same piece */
+  let res = null, j = {};
   try {
-    const dr = await SB.from('deliveries').select('id,data').eq('id', deliveryId).maybeSingle();
-    if (dr && dr.data){
-      const dd = JSON.parse(JSON.stringify(dr.data.data || {}));
-      const piece = (dd.verdict && dd.verdict.piece) || dd.piece || null;
-      dd.verdict = { state: decision, note: note || '', msg_id: null,
-        at: new Date().toISOString(), by: 'button', piece: piece };
-      await SB.from('deliveries').update({ data: dd }).eq('id', deliveryId);
-    }
-  } catch(e){}
-  return (r && r.data) || {};
+    res = await fetch(AI_ROUTER.url, { method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json',
+                 'apikey': (typeof SB_KEY !== 'undefined' ? SB_KEY : '') },
+      body: JSON.stringify(body) });
+    try { j = await res.json(); } catch(e){ j = {}; }
+  } catch(e){
+    try { window.__reviewLast = { at: new Date().toISOString(), status: 0, sent: body, got: String(e && e.message || e) }; } catch(x){}
+    const er = new Error('مش قادر أوصل للسيرفر — جرّب تاني'); er.sent = body; throw er;
+  }
+  try { window.__reviewLast = { at: new Date().toISOString(), status: res.status, sent: body, got: j }; } catch(x){}
+  if (res.status === 401){ const e = new Error('لازم تسجيل دخول'); e.status = 401; e.sent = body; throw e; }
+  /* a 400 carries a finished Arabic sentence from the function: it is shown as it came, not replaced */
+  if (!res.ok || (j && j.ok === false)){
+    const e = new Error(String((j && j.error) || 'فشل تسجيل القرار'));
+    e.status = res.status; e.got = j; e.sent = body; throw e;
+  }
+  return j || {};
+}
+/* kept under its old name because every caller already uses it; the shape of the call is the function's now */
+async function chatReview(deliveryId, decision, note, target, extra){
+  if (!canApproveDeliv()){ try { toast('القرار ده للإدارة — إنت بتشوف الحالة بس'); } catch(e){} return null; }
+  const opts = Object.assign({}, extra || {});
+  if (note && !opts.reason) opts.reason = note;
+  return await reviewCall(deliveryId, decision, opts);
 }
 function focusReason(id){
   try { const t = $('#cv-thread').querySelector('[data-reason="' + id + '"]'); if (t) t.focus(); } catch(e){}
@@ -11560,12 +11637,11 @@ async function delivAction(id, what){
   const hit = msgById(id); if (!hit) return;
   const m = hit.m, dv = dvFor(m), inp = $('#cv-in');
   if (what === 'changes'){
-    if (!inp){ toast('المحادثة مش مفتوحة'); return; }
-    const base = DACT_TEXT.changes;
-    if (inp.value.indexOf(base) !== 0) inp.value = base + inp.value;
-    inp.focus();
-    try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch(e){}
-    toast('زوّد كلامك لو عايز، وابعت — الطلب بيروح للموظف زي أي رسالة');
+    /* «تعديل» asks two questions the function needs: what is wrong, and what must change. It used to drop a
+       sentence into the composer, which wrote a chat message and recorded nothing against the delivery. */
+    APPR[m.id] = { decision: '', panel: 'edit', draft: (APPR[m.id] && APPR[m.id].draft) || '', must: (APPR[m.id] && APPR[m.id].must) || '' };
+    convoRender();
+    try { const a = $('#cv-thread').querySelector('[data-er="' + m.id + '"]'); if (a) a.focus(); } catch(e){}
     return;
   }
   if (what === 'rejected'){
@@ -11585,17 +11661,19 @@ async function delivAction(id, what){
          happens so an approval is never lost — the piece stays marked on the message and the next attempt
          can create the delivery. */
       let made = false;
-      if (dv) await chatReview(dv.id, 'approved', '', 'design');
+      let rec = null;
+      if (dv) rec = await chatReview(dv.id, 'approved', '', 'design');
       else {
         made = await deliveryFromMessage(m);
         if (!made) await messageReview(m.id, 'approved', '');
       }
-      APPR[m.id] = { decision: 'approved', note: '', at: new Date().toISOString() };
+      const dec = String((rec && rec.review_decision) || 'approved');
+      APPR[m.id] = { decision: dec, note: '', at: new Date().toISOString() };
       convoRender();
       toast(made ? 'معتمد واتسجل في تسليمات العميل ✓' : 'معتمد — دلوقتي تقدر تبعته للعميل');
     } catch(e){
       delete APPR[m.id]; convoRender();
-      toast('الاعتماد ماتسجلش' + errNote(e, 'app'));
+      toast(reviewErr(e, 'الاعتماد ماتسجلش'));
     }
     return;
   }
@@ -11607,6 +11685,8 @@ async function delivReject(id){
   const st = APPR[m.id] || {};
   let ta = null; try { ta = $('#cv-thread').querySelector('[data-reason="' + id + '"]'); } catch(e){}
   const note = String((ta && ta.value) || st.draft || '').trim();
+  let never = !!(st && st.never);
+  try { const cb = $('#cv-thread').querySelector('[data-never="' + id + '"]'); if (cb) never = !!cb.checked; } catch(e){}
   if (!note){
     toast('اكتب سبب الرفض الأول — مفيش رفض من غير سبب');
     if (ta) ta.focus();
@@ -11614,18 +11694,65 @@ async function delivReject(id){
   }
   if (!dv && !isDeliverable(m)){ toast('مفيش حاجة على الرسالة دي تترفض'); return; }
   if (st.busy) return;
-  APPR[m.id] = { decision: '', panel: 'reason', draft: note, busy: true };
+  APPR[m.id] = { decision: '', panel: 'reason', draft: note, never: never, busy: true };
   convoRender();
   try {
-    if (dv) await chatReview(dv.id, 'rejected', note, 'design');
+    let rec = null;
+    if (dv) rec = await chatReview(dv.id, 'rejected', note, 'design', { reason: note, never_again: never });
     else await messageReview(m.id, 'rejected', note);
-    APPR[m.id] = { decision: 'rejected', note: note, at: new Date().toISOString() };
+    APPR[m.id] = { decision: String((rec && rec.review_decision) || 'rejected'), note: note, at: new Date().toISOString() };
     convoRender();
-    toast('الرفض اتسجل والسبب اتحفظ مع التسليم');
+    toast(never ? 'اترفض — واتكتبت قاعدة إنه مايتكررش' : 'الرفض اتسجل والسبب اتحفظ مع التسليم');
   } catch(e){
-    APPR[m.id] = { decision: '', panel: 'reason', draft: note };
+    APPR[m.id] = { decision: '', panel: 'reason', draft: note, never: never };
     convoRender();
-    toast('الرفض ماتسجلش' + errNote(e, 'app'));
+    toast(reviewErr(e, 'الرفض ماتسجلش'));
+  }
+}
+/* what the screen says when the function refuses: 401 is a sign-in, anything else is the function's own
+   Arabic sentence, and only a missing sentence falls back to the old wording */
+function reviewErr(e, fallback){
+  try {
+    if (e && e.status === 401) return 'لازم تسجيل دخول';
+    const m = String((e && e.message) || '').trim();
+    if (m && m !== 'failed') return m;
+  } catch(x){}
+  return fallback;
+}
+/* «تعديل»: two answers — the problem, and the change — then one call. The change is the rule the employee
+   walks away with, so an empty one is refused here rather than sent as a wish. */
+async function delivEdit(id){
+  const hit = msgById(id); if (!hit) return;
+  const m = hit.m, dv = dvFor(m);
+  if (m && m.bar === 'off'){ toast('الصف ده مش قابل للتعديل'); return; }
+  const st = APPR[m.id] || {};
+  let er = null, em = null;
+  try {
+    er = $('#cv-thread').querySelector('[data-er="' + id + '"]');
+    em = $('#cv-thread').querySelector('[data-em="' + id + '"]');
+  } catch(e){}
+  const reason = String((er && er.value) || st.draft || '').trim();
+  const must = String((em && em.value) || st.must || '').trim();
+  if (!reason && !must){
+    toast('اكتب إيه المشكلة وإيه اللي يتغير');
+    if (er) er.focus();
+    return;
+  }
+  if (!dv && !isDeliverable(m)){ toast('مفيش حاجة على الرسالة دي تتعدل'); return; }
+  if (st.busy) return;
+  APPR[m.id] = { decision: '', panel: 'edit', draft: reason, must: must, busy: true };
+  convoRender();
+  try {
+    let rec = null;
+    if (dv) rec = await chatReview(dv.id, 'edited', '', 'design', { reason: reason, must_change: must });
+    else await messageReview(m.id, 'changes', must || reason);
+    APPR[m.id] = { decision: String((rec && rec.review_decision) || 'changes'), note: must || reason, at: new Date().toISOString() };
+    convoRender();
+    toast('التعديل اتبعت — الموظف هيمشي على اللي كتبته');
+  } catch(e){
+    APPR[m.id] = { decision: '', panel: 'edit', draft: reason, must: must };
+    convoRender();
+    toast(reviewErr(e, 'التعديل ماتسجلش'));
   }
 }
 /* retry only what failed, into the same row. The files live in this page's memory, so after a reload the
@@ -11826,6 +11953,98 @@ function mediaHTML(m, path, kind, dl){
   return '<div class="cv-mwrap"><div class="cv-media" data-media-kind="image" data-media-path="' + p + '" data-act="media" data-msg="' + esc(m.id) + '">' +
     (fresh ? '<img alt="' + esc(m.fileName || 'التصميم') + '" src="' + esc(hit.url) + '">'
            : '<span class="ph">بتفتح…</span>') + '</div>' + mediaDL(m, dl || path) + '</div>';
+}
+/* ===== A TILE THAT IS STILL BEING MADE IS NOT A MISSING MESSAGE =====
+   The engine now writes the row the moment it starts making the picture or the clip, with no file on it yet,
+   and UPDATEs that same row when the file lands. Until this, a row with no path drew nothing at all: the
+   bubble was a line of text and the work looked lost, then the media appeared out of nowhere and the thread
+   jumped. So the row carries a tile from the first second — the same box the picture will fill, shimmering,
+   with one word on it — and when the UPDATE arrives the same row, in the same place, is the picture.
+   NOT A NEW ROW, NOT A SECOND BUBBLE: the row id never changes, so the thread never re-orders.
+   The contract, exactly:
+     start : data.working = true,  data.kind = 'image' | 'video'
+     done  : data.working = false, data.kind = 'image' | 'video', and the file on the row
+             (media_urls: ['...'] as a link, or attachment_path as a storage path)         */
+function pendingMediaOf(m){
+  /* ===== ONE CONTRACT, NOT FOUR =====
+     The engine writes `data.working: true` and `data.kind: 'image' | 'video'` on the row the moment it starts,
+     and the same row comes back with `working: false` and the file on it when the picture or the clip is done.
+     Nothing else is read: an alias table is four contracts to keep in step, and three of them would rot. */
+  if (!m || m.working !== true) return null;
+  if (m.filePath || mediaUrlsOf(m).length) return null;
+  const k = String(m.kind || (m.__raw && m.__raw.kind) || '').toLowerCase();
+  if (k !== 'image' && k !== 'video') return null;
+  const w = Number(m.w || m.width || 0), h = Number(m.h || m.height || 0);
+  return { kind: k, w: w, h: h };
+}
+/* the finished file, when the engine hands it over as a link rather than a storage path */
+function mediaUrlsOf(m){
+  if (!m) return [];
+  const a = m.mediaUrls || m.media_urls || (m.__raw && m.__raw.media_urls) || (m.data && m.data.media_urls) || [];
+  return Array.isArray(a) ? a.filter(x => typeof x === 'string' && x) : [];
+}
+function pendingMediaHTML(m, pend){
+  const k = pend.kind;
+  /* the box is the shape of the thing being made, so nothing moves when it arrives: a reel is tall, a
+     post is square-ish, and the file's own size wins when the engine sent it */
+  /* the finished picture is capped at 240 wide, so the tile is 240 wide too: nothing jumps sideways.
+     A square design (most posts) is the default, and when the engine knows the real size it wins. */
+  const bw = 240;
+  const bh = (pend.w > 0 && pend.h > 0) ? Math.max(96, Math.round(bw * pend.h / pend.w))
+                                        : (k === 'video' ? 135 : 240);
+  /* the shape is on the BOX, not on the sweep inside it: an aspect-ratio on the inner span left a strip of
+     flat colour under the shimmer on the video tile, which read as a broken card */
+  return '<div class="cv-mwrap"><div class="cv-media cv-wk" data-media-kind="' + k + '" data-wk-msg="' + esc(m.id) + '"' +
+    ' style="height:' + bh + 'px" role="img" aria-label="' + (k === 'video' ? 'فيديو' : 'صورة') + ' بيتجهز">' +
+    '<span class="wk-tile"></span>' +
+    '<span class="wk-lbl"><i></i>' + (k === 'video' ? 'الفيديو بيتجهز…' : 'الصورة بتتجهز…') + '</span>' +
+    '</div></div>';
+}
+function linkMediaHTML(m, url, kind){
+  const u = esc(url);
+  if (kind === 'video'){
+    return '<div class="cv-mwrap"><div class="cv-media cv-mlink" data-media-kind="video" style="height:135px">' +
+      '<video src="' + u + '" controls playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;display:block"></video>' +
+      '</div></div>';
+  }
+  return '<div class="cv-mwrap"><div class="cv-media cv-mlink" data-media-kind="image" data-act="media" data-msg="' + esc(m.id) + '" style="height:240px">' +
+    '<img alt="' + esc(m.fileName || 'التصميم') + '" src="' + u + '" style="width:100%;height:100%;object-fit:cover;display:block">' +
+    '</div></div>';
+}
+/* ===== THE SOCKET IS NOT THE ONLY WAY TO HEAR «خلصت» =====
+   `pull()` asks for rows by created_at, and an UPDATE to an old row does not move created_at: if the realtime
+   socket was asleep when the file landed, the tile shimmered for ever. While a thread holds a working tile this
+   asks for those rows by id — the same read the app already makes, no new permission — and merges them, so the
+   tile resolves even with the socket down. It stops the moment nothing is working. */
+let __wkTimer = null, __wkBusy = false;
+function wkPendingIds(){
+  try {
+    const list = convoList(convoPeer()) || [];
+    return list.filter(pendingMediaOf).map(x => String(x.id));
+  } catch(e){ return []; }
+}
+function wkWatch(){
+  const ids = wkPendingIds();
+  if (!ids.length){ if (__wkTimer){ clearTimeout(__wkTimer); __wkTimer = null; } return; }
+  if (__wkTimer) return;
+  const tick = async function(){
+    __wkTimer = null;
+    const now = wkPendingIds();
+    if (!now.length) return;
+    if (!__wkBusy && SB){
+      __wkBusy = true;
+      try {
+        const { data, error } = await SB.from('messages').select('*').in('id', now);
+        if (!error && data && data.length){
+          data.forEach(r => { try { mergeRow('messages', r); } catch(e){} });
+          try { liveRender(); } catch(e){}
+        }
+      } catch(e){}
+      __wkBusy = false;
+    }
+    if (wkPendingIds().length) __wkTimer = setTimeout(tick, 4000);
+  };
+  __wkTimer = setTimeout(tick, 4000);
 }
 function filesStripHTML(m){
   const fs = (m.files || []).filter(f => f && f.path);
@@ -15167,7 +15386,15 @@ function convoThreadHTML(p){
     let inner = esc(stripIds(m.text || ''));
     const mpath = chatMediaPath(m, dvFor(m));
     const mkind = chatMediaKind(m, dvFor(m));
-    if (m.filePath && /^audio\//i.test(m.fileMime || '')){
+    const _wk = pendingMediaOf(m);
+    const _murls = mediaUrlsOf(m);
+    if (_wk){
+      /* still being made: the box is already here, in the row the picture will live in */
+      inner = inner + pendingMediaHTML(m, _wk);
+    } else if (!m.filePath && _murls.length && (String(m.kind || '').toLowerCase() === 'image' || String(m.kind || '').toLowerCase() === 'video')){
+      /* the engine finished and sent a link: the same box the tile was, now holding the thing itself */
+      inner = inner + linkMediaHTML(m, _murls[0], String(m.kind || '').toLowerCase());
+    } else if (m.filePath && /^audio\//i.test(m.fileMime || '')){
       inner = '<div class="cv-voice"><button data-act="playv" data-msg="' + m.id + '">▶</button>' +
         '<div class="bar"><i></i></div><span class="dur">' + durLabel(m.dur) + '</span></div>' +
         (m.transcript ? '<span class="cv-tr">' + esc(m.transcript) + '</span>' : '<span class="cv-tr missing">مفيش نص للرسالة دي — الصوت محفوظ</span>');
@@ -15224,6 +15451,10 @@ function convoThreadHTML(p){
     const _dlv = !!(m && (m.delivered_at || (m.__raw && m.__raw.delivered_at)));
     h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + (_read > 0 ? ' is-read' : '') +
       ((_dlv && !(_read > 0)) ? ' is-deliv' : '') + '" data-msg="' + esc(m.id) + '">' +
+      /* ===== THE ARROW IS ON THE MESSAGE, NOT BEHIND A GESTURE =====
+         Every action on a message (رد · تحويل · نسخ · تفاعل · امسح) existed only behind a long press, so it was
+         invisible: nothing on the screen said a message could be answered or forwarded. One small arrow sits on
+         the bubble itself and opens the same menu the long press opens — same handlers, one way in. */
       /* ===== «مرسل غير معروف» IS NOT A NAME =====
          An office of twenty-five named people does not have a sender called «unknown». When nothing can name the
          row the line is simply not drawn — no placeholder, no invented name — and the bubble still shows what it
@@ -15242,6 +15473,8 @@ function convoThreadHTML(p){
       ((String(m.text || '').trim() && !m.filePath && speechOK() && arVoices().length)
         ? '<button class="cv-spk" data-act="speak" data-msg="' + esc(m.id) + '" aria-label="اقرا الرسالة">🔊</button>' : '') +
       '<button class="cv-rxb" data-act="rx" data-msg="' + esc(m.id) + '" aria-label="تفاعل">♥</button>' +
+      '<button class="cv-marr" data-marr="' + esc(String(m.id)) + '" aria-label="خيارات الرسالة" ' +
+        'type="button">&#8943;</button>' +
       '<span class="when">' + fmtClock(m.ts) + '</span>' +
       apprHTML(m, dv) +
       '</div>';
@@ -15751,7 +15984,11 @@ function roleDefaults(role){
      line he drew himself, and it is expressed here in the defaults rather than as a name check anywhere else. */
   if (r === 'owner') CAP_KEYS.forEach(function(k){ out[k] = true; });
   else if (r === 'super'){ CAP_KEYS.forEach(function(k){ if (k !== 'team') out[k] = true; }); }
-  else if (r === 'manager'){ ['leads_view','leads_all','deliveries','money','reports'].forEach(function(k){ out[k] = true; }); }
+  /* ===== A MANAGER IS NOT LESS THAN A COLLEAGUE =====
+     The manager branch granted thirteen keys while the plain-staff branch granted nineteen, so أنس — the operations
+     manager and partner — saw LESS than منة. His rule is «كل الناس ما عدا هو — بيشوفوا كل حاجة», and أنس is on the
+     staff set like everybody else, so the branch is gone and a manager falls through to the same defaults. */
+
   /* ===== EVERYBODY ELSE IS A FULL EMPLOYEE =====
      محمد's decision (16 Dec): «كل الناس ما عدا هو — بيشوفوا كل حاجة ويشتغلوا مع كل الموظفين». أنس is a partner and
      has the staff set too. The only things a non-owner does not get are the two owner-only switches (changing
@@ -19308,6 +19545,8 @@ function convoRender(){
   /* the bell is repainted with the list it is supposed to agree with, not on a timer of its own */
   try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
   const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = false;
+  /* one working tile in this thread is one reason to keep asking whether it is done */
+  try { wkWatch(); } catch(e){}
 }
 /* what the videos in the thread were doing before a rebuild, keyed by the file they are playing */
 const THREAD_SIG = { key: '', html: '' };
@@ -19479,7 +19718,24 @@ function convoPushNote(p, on){
     box.style.display = 'block';
   } catch(e){}
 }
+/* ===== ONE PRESS, ONE MESSAGE =====
+   He sent «طيب قول لي كده عايزين نعمل تصميم لدريم» and it landed twice in the same second, and مصطفى answered
+   the same line twice sixteen milliseconds apart. The send button is reachable from a tap, from Enter and from
+   the form's submit, and every path called this function again while the first insert was still in flight.
+   One flag around the whole send is the fix: a second call while one is running does nothing, and the button is
+   disabled for exactly as long as the write takes. */
+let __sending = false;
 async function convoSend(){
+  if (__sending) return null;
+  __sending = true;
+  try { var b0 = document.getElementById('cv-send'); if (b0){ b0.disabled = true; b0.classList.add('busy'); } } catch(e){}
+  try { return await convoSendOnce(); }
+  finally {
+    __sending = false;
+    try { var b1 = document.getElementById('cv-send'); if (b1){ b1.disabled = false; b1.classList.remove('busy'); } } catch(e){}
+  }
+}
+async function convoSendOnce(){
   if (previewWriteBlocked()) return;   /* no message goes out under somebody else's permissions */
   const inp = $('#cv-in');
   const text = ((inp && inp.value) || '').trim();
@@ -19504,8 +19760,11 @@ async function convoSend(){
   if (kindNow) dataNow.kind = kindNow;
   /* the reply rides in the row's own data: a snapshot of the line it answers */
   if (cvReply) dataNow.reply_to = cvReply;
+  /* who was called out in this message, by person id — empty means an ordinary message */
+  try { if (typeof MENTIONS !== 'undefined' && MENTIONS.length) dataNow.mentions = MENTIONS.slice(); } catch(e){}
   const sent = await insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow });
   if (sent) cvQuoteClear();
+  try { if (typeof MENTIONS !== 'undefined') MENTIONS = []; } catch(e){}
   if (!sent) {
     awaitClear();
     /* ===== ONE COPY OF THE MESSAGE, NOT TWO =====
@@ -19522,7 +19781,109 @@ async function convoSend(){
   try { pushRegistered(String(p.personId || p.id || '')).then(function(reg){ convoPushNote(p, reg); }); } catch(e){}
   /* the choice belongs to the message he just sent, not to the next one */
   if (cvKind){ cvKind = ''; convoRender(); }
+  /* an employee answers himself — the answer comes from the router, never from a canned line in the client */
+  if (sent) { try { askEmployee(p); } catch(e){ window.__aiErr = String(e && e.message || e); } }
 }
+
+/* ===== THE EMPLOYEE'S ANSWER COMES FROM THE ROUTER =====
+   One URL, one switch, and the body carries the employee's OWN identity: `role`, `agent_id` and `agent_name`
+   come from the employee record, because an undefined role makes every employee the same person, and `client_id`
+   is the client open on the screen, because that is the difference between a design for this client and a generic
+   one. The reply is shown exactly as it arrives — no rewriting, no summarising, no invented fallback. */
+const AI_ROUTER = { url: SB_URL + '/functions/v1/bright-responder', on: true };
+
+function aiPerson(p){
+  try {
+    if (!p) return false;
+    if (p._kind === 'human') return false;
+    if (p._kind === 'virtual' || p.kind === 'virtual' || p._kind === 'ai' || p.isAi) return true;
+    const ids = window.__aiIds || [];
+    return ids.indexOf(p.id) >= 0 || ids.indexOf(p.personId) >= 0;
+  } catch(e){ return false; }
+}
+function openClientId(){
+  try { if (window.MJ_CRM && MJ_CRM.openClientId) return String(MJ_CRM.openClientId() || ''); } catch(e){}
+  return '';
+}
+function aiThreadMessages(p){
+  let list = [];
+  try { list = chatSort(convoMsgList(p) || []); } catch(e){ list = (p && p.chat) || []; }
+  const myp = String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })());
+  return list.filter(function(m){ return m && !m._failed && (m.text || m.body); }).slice(-24).map(function(m){
+    const sp = String(m.senderPersonId || '');
+    return { role: (sp && myp && sp === myp) ? 'user' : 'assistant', content: String(m.text || m.body || '') };
+  });
+}
+async function askEmployee(p){
+  if (!AI_ROUTER.on || !aiPerson(p)) return null;
+  const me = (typeof ME === 'function' ? (ME() || {}) : {});
+  /* the employee's role_key is the office's own short code; the router speaks in job families. The mapping is
+     explicit so an unknown code says «staff» instead of leaking a code the router cannot read. */
+  const ROLE_MAP = { cnt:'content', soc:'content', acc:'accounting', dev:'coding', prog:'coding', data:'coding',
+    sec:'coding', qa:'coding', dsg:'design', uiux:'design', vid:'video', mgr:'manager', hr:'manager',
+    med:'manager', sales:'sales', sls:'sales' };
+  const roleKey = String(p.role || p.roleCode || '').trim();
+  const role = ROLE_MAP[roleKey] || (roleKey ? 'staff' : 'staff');
+  const body = {
+    role: role,
+    role_key: roleKey,
+    agent_id: String(p.id || p.personId || ''),
+    agent_name: String(p.name || ''),
+    client_id: openClientId() || null,
+    messages: aiThreadMessages(p)
+  };
+  /* nothing to answer: an empty thread would ask the router to invent a conversation */
+  if (!body.messages.length) return null;
+  let out = null, err = null;
+  try {
+    const { data: sess } = await SB.auth.getSession();
+    const tok = sess && sess.session && sess.session.access_token;
+    if (!tok) { err = 'no-session'; }
+    else {
+      const res = await fetch(AI_ROUTER.url, {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json',
+                   'apikey': (typeof SB_KEY !== 'undefined' ? SB_KEY : '') },
+        body: JSON.stringify(body)
+      });
+      const j = await res.json().catch(function(){ return {}; });
+      window.__aiLast = { at: new Date().toISOString(), status: res.status, sent: body, got: j };
+      if (!res.ok) err = 'http-' + res.status + (j && j.error ? ' — ' + j.error : '');
+      else out = j;
+    }
+  } catch(e){ err = String(e && e.message || e); }
+  if (err){
+    /* a failed call is SAID, not swallowed and not replaced with a fake reply */
+    try { toast('الموظف مجاوبش — ' + err); } catch(e){}
+    try { awaitClear(); } catch(e){}
+    return null;
+  }
+  /* ===== THE FUNCTION WRITES THE REPLY, NOT THE CLIENT =====
+     Main's architecture: the function reads the message and inserts its answer as a NEW row in `messages`, and the
+     open subscription delivers it. So this call is fire-and-forget on purpose — inserting the reply here as well
+     would put the same answer in twice. The unique index on the ack stage is the server's own guard; this line is
+     the client's: never draw a reply the function is going to write. */
+  try { awaitClear(); } catch(e){}
+  return out;
+  /* eslint-disable no-unreachable */
+  const text = String((out && out.text) || '').trim();
+  if (!text){ return null; }
+  /* needs_client: the router asked which client — show its question and let him pick, do not invent one */
+  const data = { ai: 1, agent: String(p.id || ''), role: String(body.role || '') };
+  if (out && out.client_name) data.client = String(out.client_name);
+  if (out && out.needs_client && Array.isArray(out.client_candidates)) data.candidates = out.client_candidates;
+  try {
+    await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), text: text, data: data });
+  } catch(e){ try { toast('الرد وصل بس مش قادر أسجّله'); } catch(_){} }
+  try { awaitClear(); } catch(e){}
+  return out;
+}
+/* the same kind of test hook the thread already exposes (__convoDebug, __lastFail): it lets a build be checked
+   without a live session, and it carries no authority — it only runs the same function the send path runs */
+try { window.__askEmployee = askEmployee; } catch(e){}
+/* one call, readable: JSON.stringify(__aiLast, null, 2) is what he is asked to send back, so make it one word */
+try { window.__aiLastJson = function(){ return JSON.stringify(window.__aiLast || null, null, 2); }; } catch(e){}
+
 function shareLink(url, title, text){
   const payload = { title: title || '', text: (text ? text + '\n' : '') + (url || '') };
   try {
@@ -19557,9 +19918,25 @@ function msgById(id){
   DB.people.forEach(p => { (p.chat || []).forEach(m => { if (m.id === id) found = { p: p, m: m }; }); });
   return found;
 }
+/* ===== ONE ANSWER TO «WHO AM I» =====
+   The office asked `auth/v1/user` five times in a single load because every caller asked the network again. The
+   id cannot change inside one page load without a sign-in event, so the first answer is kept and every later
+   caller shares it — and a sign-out clears it. */
+let __uidCache = '', __uidP = null;
 async function myUid(){
-  try { const r = await SB.auth.getUser(); return (r && r.data && r.data.user) ? r.data.user.id : ''; } catch(e){ return ''; }
+  if (__uidCache) return __uidCache;
+  if (__uidP) return __uidP;
+  __uidP = (async function(){
+    try {
+      const r = await SB.auth.getUser();
+      __uidCache = (r && r.data && r.data.user) ? r.data.user.id : '';
+      return __uidCache;
+    } catch(e){ return ''; }
+    finally { __uidP = null; }
+  })();
+  return __uidP;
 }
+try { SB.auth.onAuthStateChange(function(evt){ if (evt === 'SIGNED_OUT' || evt === 'SIGNED_IN'){ __uidCache = ''; __uidP = null; } }); } catch(e){}
 function safeName(name){
   return String(name || 'file').replace(/[^\w.\-\u0600-\u06FF]+/g, '_').slice(-80);
 }
@@ -19831,6 +20208,8 @@ async function insertMessage(p, opts){
   /* a caller may name the row's status; nobody else's rows change, because the column keeps its own
      default when the option is absent */
   if (opts.status) row.status = opts.status;
+  /* the row's real sender: an employee answering in his own thread is not «me» */
+  if (opts.senderPersonId) row.sender_person_id = String(opts.senderPersonId);
   /* THE SPLIT CONVERSATION: thread_id was only set when the caller passed one, so the person screen
      wrote rows with a NULL thread id while the department screen wrote rows with one, and the department
      view (which reads by thread_id) could not see the person screen's half. The thread is a property of
@@ -20480,6 +20859,17 @@ async function shareChatFile(id){
   }
   function banner(n, played){
     const el = $('#nt-banner'); if (!el) return;
+    /* ===== NOT OVER THE THREAD HE IS ALREADY READING =====
+       A banner slid down over the header and the filter chips six seconds after a message arrived in the
+       conversation that was open on the screen — the same words he was already looking at, covering the
+       thing he was reading. The notification is for the thread that is not in front of him; when it is the
+       one he has open, the banner has nothing to tell him. It is still added to the list and the bell. */
+    try {
+      const cvEl = $('#convo');
+      const openPid = String((typeof cvPerson !== 'undefined' && cvPerson) ? cvPerson : '');
+      if (!document.hidden && cvEl && cvEl.classList.contains('open') && openPid &&
+          String(n && (n.who || n.ref) || '') === openPid){ el.className = ''; return; }
+    } catch(e){}
     el.innerHTML = '<div class="nt-ic ' + n.kind + '">' + (KIND[n.kind] || KIND.finished).icon + '</div><div class="nt-tx"><b>' + E(n.title) + '</b><span>' + E(n.sub) + '</span></div>' +
       (played ? '' : '<i class="nt-mute">بدون صوت</i>');
     el.className = 'show'; el.setAttribute('data-id', n.id);
@@ -20925,17 +21315,23 @@ async function shareChatFile(id){
       try { const myp = myPersonId(); if (myp && row.sender_person_id && String(row.sender_person_id) === String(myp)) return; } catch(e){}
       const created = Date.parse(row.created_at || row.ts || '') || 0;
       if (created && created < (window.__ntStart || 0) - 2000) return;  /* history, not news */
-      const p = P(row.person_id); const who = p ? p.name : '';
+      /* ===== THE BANNER NAMED THE WRONG PERSON =====
+         `person_id` is the owner of the chat the row was written into, and for a message from the team that is
+         the owner himself: the banner said «أنس رد عليك» about a message منة wrote. The row's home person is
+         the same resolution the thread uses to place it, so the banner, the list row and the open thread all
+         name the same human — and the banner can now tell it is about the thread already on the screen. */
+      const home = (function(){ try { return String(msgHomePersonId(row) || row.person_id || ''); } catch(e){ return String(row.person_id || ''); } })();
+      const p = P(home); const who = p ? p.name : '';
       const wsId = (row.data && row.data.workspace) || '';
       const ws = wsId ? ((DB.accounts || []).find(a => a && a.id === wsId) || {}).name || '' : '';
       /* TWO EVENTS, TWO SENTENCES. An acknowledgement says the message arrived and claims nothing else; only a
          row that is not an acknowledgement is announced as a reply. */
       if (isAckMsg(row)){
-        add('ack', row.person_id, 'رسالتك وصلت لـ ' + (who || 'الفريق'), ws ? ws : '', row.person_id, 'person');
+        add('ack', home, 'رسالتك وصلت لـ ' + (who || 'الفريق'), ws ? ws : '', home, 'person');
         return;
       }
       const title = who ? (who + ' رد عليك' + (ws ? ' · ' + ws : '')) : ((ws || 'موظف') + ' رد عليك');
-      add('message', row.person_id, title, String(row.body || '').slice(0, 90), row.person_id, 'person');
+      add('message', home, title, String(row.body || '').slice(0, 90), home, 'person');
     } catch(e){}
   }
   window.__ntMessage = notifyMessage;
@@ -22225,6 +22621,16 @@ try {
   });
 } catch(e){}
 $('#cv-newmsg').addEventListener('click', () => { threadBottom($('#cv-thread')); showNewPill(false); });
+$('#cv-thread').addEventListener('click', function(e){
+  const ab = e.target.closest && e.target.closest('[data-marr]');
+  if (ab){
+    e.preventDefault(); e.stopPropagation();
+    const id0 = ab.getAttribute('data-marr');
+    const r0 = ab.getBoundingClientRect();
+    try { cvMenuOpen(ab, id0, r0.left + r0.width / 2, r0.top); } catch(err){}
+    return;
+  }
+}, true);
 $('#cv-thread').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.msg;
@@ -22243,6 +22649,7 @@ $('#cv-thread').addEventListener('click', e => {
   if (b.dataset.act === 'fshare') shareChatFile(id);
   if (b.dataset.act === 'dact') delivAction(id, b.dataset.do);
   if (b.dataset.act === 'drej') delivReject(id);
+  if (b.dataset.act === 'dedit') delivEdit(id);
   if (b.dataset.act === 'dsend') delivSendClient(id);
   if (b.dataset.act === 'retry'){ retryFailed(id); return; }
   if (b.dataset.act === 'wkopen'){ WK_OPEN[id] = true; convoRender(); return; }
@@ -22383,7 +22790,130 @@ function recStop(cancel){
     finally { REC_BUSY = false; REC_CH = []; }
   };
 }
+/* ===== THE MIC IS HELD, NOT JUST TAPPED =====
+   Hold it and the recording runs while the finger is down: release sends, swipe left throws it away. A short tap
+   keeps the free recording the app already had (tap to start, tap to stop) — the same button, two ways, and the
+   release only sends when the press was a real hold. */
+(function(){
+  const b = document.getElementById('cv-mic'); if (!b) return;
+  let downAt = 0, downX = 0, held = false;
+  b.addEventListener('pointerdown', function(e){
+    downAt = Date.now(); downX = e.clientX; held = true;
+    if (!REC) recStart();
+    b.classList.add('rec');
+  });
+  b.addEventListener('pointermove', function(e){
+    if (REC && held && (downX - e.clientX) > 70){ try { recStop(true); } catch(err){} b.classList.remove('rec'); held = false; toast('اتلغى التسجيل'); }
+  });
+  const end = function(){
+    b.classList.remove('rec');
+    if (!held) return;
+    held = false;
+    const dur = Date.now() - downAt;
+    if (dur < 450) return;              /* a tap, not a hold: leave it recording */
+    if (REC) recStop(false);            /* release sends */
+  };
+  b.addEventListener('pointerup', end);
+  b.addEventListener('pointercancel', end);
+  b.addEventListener('pointerleave', function(){ if (held && REC){ /* finger left the button: stop and send */ } });
+})();
 $('#cv-mic').addEventListener('click', () => { if (REC) recStop(false); else recStart(); });
+
+/* ===== @ : A NAME, NOT A TYPED WORD =====
+   Typing «@» at the start of a word opens the people in this conversation above the composer. Picking one puts a
+   chip in the field, the message carries `mentions: [id, ...]` so the other side knows who was called out, and the
+   name is drawn gold in the bubble. With no mention the message is an ordinary message. */
+let MENTIONS = [];
+function mentionCandidates(q){
+  try {
+    const all = (typeof visiblePeople === 'function' ? visiblePeople() : (DB.people || []));
+    const t = String(q || '').trim();
+    return all.filter(function(p){ return p && p.name && (!t || String(p.name).indexOf(t) >= 0); }).slice(0, 8);
+  } catch(e){ return []; }
+}
+/* the name in the sent message is a NAME, not the word he typed: every @ followed by a person's own name is
+   painted gold in the bubble. Names carry spaces, so the longest name is matched first. */
+function paintMentions(root){
+  try {
+    const box = root || document.getElementById('cv-thread'); if (!box) return;
+    const names = (typeof visiblePeople === 'function' ? visiblePeople() : (DB.people || []))
+      .map(function(p){ return String((p && p.name) || '').trim(); })
+      .filter(Boolean).sort(function(a, b){ return b.length - a.length; });
+    if (!names.length) return;
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, null);
+    const hits = [];
+    let n; while ((n = walker.nextNode())){ if (n.nodeValue && n.nodeValue.indexOf('@') >= 0 && !(n.parentNode && n.parentNode.classList && n.parentNode.classList.contains('cv-ment-n'))) hits.push(n); }
+    hits.forEach(function(node){
+      let html = String(node.nodeValue).replace(/[&<>]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]; });
+      let touched = false;
+      names.forEach(function(nm){
+        const needle = '@' + nm;
+        if (html.indexOf(needle) >= 0){
+          html = html.split(needle).join('<span class="cv-ment-n">@' + nm.replace(/[&<>]/g, '') + '</span>');
+          touched = true;
+        }
+      });
+      if (!touched) return;
+      const span = document.createElement('span');
+      span.innerHTML = html;
+      if (node.parentNode) node.parentNode.replaceChild(span, node);
+    });
+  } catch(e){}
+}
+try {
+  const th = document.getElementById('cv-thread');
+  if (th && !th.__mentObs){
+    th.__mentObs = new MutationObserver(function(){ paintMentions(th); });
+    th.__mentObs.observe(th, { childList: true, subtree: true });
+  }
+} catch(e){}
+
+function mentionBox(){
+  let b = document.getElementById('cv-ment');
+  if (b) return b;
+  b = document.createElement('div');
+  b.id = 'cv-ment'; b.className = 'cv-ment hide';
+  const cp = document.getElementById('cv-composer');
+  if (cp && cp.parentNode) cp.parentNode.insertBefore(b, cp);
+  return b;
+}
+function mentionRender(q){
+  const b = mentionBox(); if (!b) return;
+  const list = mentionCandidates(q);
+  if (!list.length){ b.classList.add('hide'); b.innerHTML = ''; return; }
+  b.innerHTML = list.map(function(p){
+    return '<button type="button" data-ment="' + esc(String(p.id)) + '" data-nm="' + esc(String(p.name)) + '">' +
+      '<b>' + esc(String(p.name)) + '</b><i>' + esc(String(p.role_ar || p.role || '')) + '</i></button>';
+  }).join('');
+  b.classList.remove('hide');
+}
+function mentionInsert(id, name){
+  const inp = document.getElementById('cv-in'); if (!inp) return;
+  const v = String(inp.value || '');
+  inp.value = v.replace(/@[^\s@]*$/, '@' + name + ' ');
+  if (MENTIONS.indexOf(id) < 0) MENTIONS.push(id);
+  const b = mentionBox(); if (b){ b.classList.add('hide'); b.innerHTML = ''; }
+  try { inp.focus(); } catch(e){}
+  inp.dispatchEvent(new Event('input', { bubbles: true }));
+}
+document.addEventListener('input', function(e){
+  if (!e.target || e.target.id !== 'cv-in') return;
+  const v = String(e.target.value || '');
+  const m = v.match(/@([^\s@]*)$/);
+  if (m) mentionRender(m[1]); else { const b = document.getElementById('cv-ment'); if (b) b.classList.add('hide'); }
+}, true);
+$('#cv-at') && $('#cv-at').addEventListener('click', function(){
+  const inp = document.getElementById('cv-in'); if (!inp) return;
+  const v = String(inp.value || '');
+  if (!/@\s*$/.test(v)) inp.value = v + (v && !/\s$/.test(v) ? ' ' : '') + '@';
+  inp.focus();
+  inp.dispatchEvent(new Event('input', { bubbles: true }));
+});
+document.addEventListener('click', function(e){
+  const b = e.target.closest && e.target.closest('[data-ment]');
+  if (b){ e.preventDefault(); mentionInsert(b.getAttribute('data-ment'), b.getAttribute('data-nm')); }
+}, true);
+
 $('#rec-x').addEventListener('click', () => recStop(true));
 $('#rec-ok').addEventListener('click', () => recStop(false));
 $('#cv-thread').addEventListener('click', e => {
@@ -24296,7 +24826,7 @@ function presenceRealtime(){
   if (__presenceRT) return __presenceRT;
   try {
     if (!SB || typeof SB.channel !== 'function'){ __presenceRTErr = 'no realtime on this client'; return null; }
-    __presenceRT = SB.channel('presence-live')
+    __presenceRT = SB.channel('presence-live', { config: { private: true } })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'presence' }, function(payload){
         try {
           const row = (payload && (payload.new || payload.old)) || {};
