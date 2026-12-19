@@ -2073,6 +2073,86 @@
     window.addEventListener('resize', () => setTimeout(syncPad, 60));
     window.addEventListener('orientationchange', () => setTimeout(syncPad, 220));
 
+    /* ===== THE HOME SCREEN IS NOT THE SCENE =====
+       On the office route `render()` drew the header, the numbers bar and the nav — and nothing in between. The
+       middle was the 3D canvas and only the canvas: a phone whose WebGL never drew (or drew an empty room) had a
+       white rectangle between two working bars, with no content and nothing to tap. The screen now has a body of
+       its own — a scene slot with a skeleton, and the day's work under it — and the office is a layer that appears
+       inside the slot when it is ready. Nothing on this screen waits for the scene. */
+    function homeBody(c, h) {
+      const p = h.posts || {}, w = h.waiting || {};
+      const items = (p.todayItems || []).slice(0, 3);
+      const out = [];
+      out.push('<div class="v5-scene-slot" id="v5-scene-slot">' +
+        '<div class="v5-scene-sk" id="v5-scene-sk"><i></i><span>بنجهّز المكتب…</span></div>' +
+        '<div class="v5-scene-err hide" id="v5-scene-err"><b>المشهد مش بيتحمّل</b>' +
+          '<span>الشغل تحت شغال عادي.</span>' +
+          '<button type="button" data-scene-retry="1">جرّب تاني</button></div>' +
+        '</div>');
+      out.push('<div class="v5-home-cards">');
+      /* today's work, three of it, tappable */
+      out.push('<div class="v5-sec">خطة النهاردة<span class="ln"></span><span class="n">' + num(p.today || 0) + '</span></div>');
+      if (!items.length) {
+        out.push('<div class="v5-card"><h3>مفيش حاجة مخططة النهاردة</h3>' +
+          '<div class="why">الخطة بتتبني من عناصر الشهر المنشور.</div></div>');
+      } else {
+        out.push('<div class="v5-rows">' + items.map(x => {
+          const ready = (function(){ try { return U.cardReady(x); } catch(e){ return false; } })();
+          return '<button class="v5-row" data-go="post:' + esc(x.item_id) + '">' +
+            '<span class="main"><span class="t">' + esc(x.title || 'بدون عنوان') + '</span>' +
+            '<span class="s">' + esc(root.V5.POST_TYPES[x.item_type] || x.item_type || '') + ' · ' + esc(acct(c, x.client_id)) + '</span>' +
+            (ready ? '<span class="v5-pill ok">تمام</span>' : '<span class="v5-pill warn">ناقص</span>') +
+            '</span></button>';
+        }).join('') + '</div>');
+        if ((p.today || 0) > items.length)
+          out.push('<button class="v5-more" data-go="today">كل خطة النهاردة (' + num(p.today) + ') ‹</button>');
+      }
+      /* who is waiting on him */
+      out.push('<div class="v5-sec">مستني منك<span class="ln"></span><span class="n">' + num(w.count || 0) + '</span></div>');
+      out.push('<div class="v5-card' + (w.count ? ' gold' : '') + '"><h3>' +
+        (w.count ? (w.count + ' ' + (w.count === 1 ? 'سؤال مستنياك' : 'أسئلة مستنياك')) : 'مفيش حد مستني') + '</h3>' +
+        '<div class="why">' + (w.count && w.oldest
+          ? ('أقدم واحد ' + esc(w.oldest.name) + '، مستني من ' + esc(U.ago(w.oldest.minutes)) + '.')
+          : 'آخر رسالة في كل محادثة منك.') + '</div>' +
+        (w.count ? '<button class="v5-more" data-go="report:replies">افتح الأسئلة ‹</button>' : '') + '</div>');
+      /* the last thing that happened, and who is here now */
+      let last = null;
+      try { last = ((h.chats && h.chats.rows) || [])[0] || null; } catch(e){ last = null; }
+      let online = 0;
+      try {
+        ((h.chats && h.chats.rows) || []).forEach(function(r){
+          const pid = r && (r.personId || r.id);
+          let on = null; try { if (EXT.presenceOf && pid) on = EXT.presenceOf(pid); } catch(e){ on = null; }
+          if (on) online++;
+        });
+      } catch(e){}
+      if (last || online) {
+        out.push('<div class="v5-sec">المكتب دلوقتي<span class="ln"></span><span class="n">' + num(online) + ' أونلاين</span></div>');
+        out.push('<div class="v5-card"><h3>' + (last ? esc(String(last.name || last.title || 'آخر رسالة')) : 'مفيش رسايل لسه') + '</h3>' +
+          '<div class="why">' + (last ? esc(String(last.text || last.last || last.preview || '—')) : 'أول رسالة هتظهر هنا.') + '</div>' +
+          '<button class="v5-more" data-go="chats">افتح المحادثات ‹</button></div>');
+      }
+      out.push('</div>');
+      return out.join('');
+    }
+    /* the slot's own clock: the skeleton goes when the office has drawn one frame, and the small message takes
+       its place when it has not — after twelve seconds, or the moment the scene reports a failure. */
+    let __sceneTimer = null;
+    function sceneWatch() {
+      const slot = document.getElementById('v5-scene-slot'); if (!slot) return;
+      const sk = document.getElementById('v5-scene-sk'), err = document.getElementById('v5-scene-err');
+      const ok = function(){ slot.classList.add('ready'); if (sk) sk.style.display = 'none'; if (err) err.classList.add('hide'); };
+      const bad = function(){ if (sk) sk.style.display = 'none'; if (err) err.classList.remove('hide'); };
+      if (window.__sceneReady) return ok();
+      if (window.__sceneFail) return bad();
+      if (__sceneTimer) clearInterval(__sceneTimer);
+      const t0 = Date.now();
+      __sceneTimer = setInterval(function(){
+        if (window.__sceneReady){ clearInterval(__sceneTimer); __sceneTimer = null; return ok(); }
+        if (window.__sceneFail || Date.now() - t0 > 12000){ clearInterval(__sceneTimer); __sceneTimer = null; return bad(); }
+      }, 400);
+    }
+
     function render() {
       EXT.render = render;
       /* ===== THE LIST KEEPS ITS PLACE =====
@@ -2103,7 +2183,8 @@
           (route === 'chats' ? '<button class="v5-newtop" data-v5newchat="1" aria-label="محادثة جديدة">+</button>' : '') +
           (onScene ? '<button class="v5-act" data-go="today">النهاردة ‹</button>' : '') +
         '</div>' +
-        (onScene ? '' : '<div class="v5-scr">' + safeBody(route) + '</div>') +
+        (onScene ? '<div class="v5-scr v5-home">' + homeBody(c, h) + '</div>'
+                 : '<div class="v5-scr">' + safeBody(route) + '</div>') +
         '<div class="v5-hud' + (onScene ? ' on' : '') + (hudMin ? ' min' : '') + '">' +
           '<button class="v5-hudtog" data-hudtog="1" aria-label="' + (hudMin ? 'كبّر شريط الأرقام' : 'صغّر شريط الأرقام') + '">' + (hudMin ? '▴' : '▾') + '</button>' +
           '<div class="v5-strip">' + h.home.strip.map(s =>
@@ -2132,6 +2213,7 @@
         }
       } catch(e){}
       el.querySelectorAll('[data-shot]').forEach(hydrateShot);
+      if (onScene) { try { sceneWatch(); } catch(e){} }
       syncPad();
     }
 
@@ -2292,6 +2374,9 @@
       } catch(e){}
     });
     el.addEventListener('click', ev => {
+      /* the scene's own retry: reload is the honest retry for a canvas that never drew */
+      const sr = ev.target.closest('[data-scene-retry]');
+      if (sr){ try { location.reload(); } catch(e){} return; }
       const tg = ev.target.closest('[data-hudtog]');
       if (tg){
         hudMin = !hudMin;

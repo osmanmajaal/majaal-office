@@ -1337,3 +1337,56 @@ html:not(.light) .cv-reason .row button{ color:#E8EEF4; background:#1B2C40; bord
 /* the sentence a decision carries must be readable, not grey on grey */
 .cv-state .why{ color:#3D4854 }
 html:not(.light) .cv-state .why{ color:#C8D2DC }
+
+/* ===== THE HOME SCREEN HAS A BODY OF ITS OWN =====
+   The office route used to draw header + numbers + nav and leave the middle to the canvas. This is that middle:
+   a scene slot (with a skeleton, and a small message if the office never draws) and the day's work under it. */
+#v5 .v5-scr.v5-home{ background:transparent; -webkit-backdrop-filter:none; backdrop-filter:none; margin:0;
+  padding:0 0 calc(96px + env(safe-area-inset-bottom,0px)); overflow-y:auto }
+.v5-scene-slot{ position:relative; height:min(44vh,360px); min-height:200px; overflow:hidden;
+  border-radius:0 0 20px 20px; background:transparent }
+.v5-scene-sk{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
+  background:linear-gradient(100deg,#0d1a29 0%,#15263c 42%,#0d1a29 82%); background-size:220% 100%;
+  animation:v5skSweep 1.6s linear infinite; color:#93a8c2; font-size:12px; transition:opacity .35s }
+.v5-scene-sk i{ width:26px; height:26px; border-radius:50%; border:2px solid rgba(230,182,76,.35);
+  border-top-color:#e6b64c; animation:v5skSpin .9s linear infinite }
+@keyframes v5skSweep{ 0%{ background-position:130% 0 } 100%{ background-position:-30% 0 } }
+@keyframes v5skSpin{ to{ transform:rotate(360deg) } }
+.v5-scene-err{ position:absolute; inset-inline:14px; bottom:14px; display:flex; align-items:center; gap:10px;
+  padding:10px 12px; border-radius:14px; background:rgba(1,22,51,.92); border:1px solid rgba(230,182,76,.35);
+  color:#e8eef7; font-size:12px }
+.v5-scene-err.hide{ display:none }
+.v5-scene-err b{ font-size:12.5px }
+.v5-scene-err span{ color:#93a8c2; font-size:11.5px }
+.v5-scene-err button{ margin-inline-start:auto; flex:0 0 auto; padding:8px 14px; border-radius:10px;
+  background:#e6b64c; color:#20160a; font:inherit; font-size:12px; font-weight:800 }
+.v5-home-cards{ position:relative; margin:-16px 6px 0; padding:14px 10px 10px; border-radius:20px 20px 0 0;
+  background:rgba(1,22,51,.94); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px) }
+.v5-more{ display:block; width:100%; margin-top:8px; padding:10px 12px; border-radius:12px;
+  background:var(--w06); border:1px solid var(--line); color:var(--gold); font:inherit; font-size:12.5px; font-weight:700 }
+@media (prefers-reduced-motion: reduce){
+  .v5-scene-sk{ animation:none } .v5-scene-sk i{ animation:none }
+}
+
+/* a failed upload stays on the screen, says why, and can be retried with the same file */
+.cv-upfail{ display:flex; align-items:center; gap:8px; margin:0 8px 6px; padding:10px 12px; border-radius:12px;
+  background:rgba(226,86,74,.14); border:1px solid rgba(226,86,74,.45); color:#ffd9d4; font-size:12px; direction:rtl }
+.cv-upfail .tx{ flex:1; min-width:0; line-height:1.6 }
+.cv-upfail button{ flex:0 0 auto; padding:7px 12px; border-radius:9px; border:1px solid rgba(226,86,74,.5);
+  background:rgba(226,86,74,.22); color:#fff; font:inherit; font-size:12px; font-weight:800 }
+.cv-upfail button.x{ padding:6px 9px; background:transparent; border-color:transparent; color:#ffb7ab }
+html.light .cv-upfail{ background:#FDECEA; border-color:#E9B4AD; color:#8A2B21 }
+html.light .cv-upfail button{ color:#8A2B21; border-color:#E9B4AD; background:#F8D7D2 }
+
+/* a picture that did not come back says so, and offers the one thing that can fix it */
+.cv-media .cv-mfail{ display:flex; flex-direction:column; gap:4px; padding:14px 12px; border-radius:12px;
+  background:rgba(226,86,74,.10); border:1px solid rgba(226,86,74,.38); color:#ffd9d4; font-size:12px;
+  min-width:180px; direction:rtl }
+.cv-media .cv-mfail b{ font-size:12.5px; font-weight:800 }
+.cv-media .cv-mfail span{ color:#e7b3ac; font-size:11.5px; line-height:1.6 }
+.cv-media .cv-mfail button{ align-self:flex-start; margin-top:4px; padding:7px 14px; border-radius:9px;
+  border:1px solid rgba(226,86,74,.5); background:rgba(226,86,74,.22); color:#fff; font:inherit;
+  font-size:12px; font-weight:800 }
+html.light .cv-media .cv-mfail{ background:#FDECEA; border-color:#E9B4AD; color:#8A2B21 }
+html.light .cv-media .cv-mfail span{ color:#A5443A }
+html.light .cv-media .cv-mfail button{ color:#8A2B21; border-color:#E9B4AD; background:#F8D7D2 }

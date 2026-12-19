@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2350-v6cast456';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1900-v6cast458';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -12046,6 +12046,39 @@ function wkWatch(){
   };
   __wkTimer = setTimeout(tick, 4000);
 }
+/* ===== A PICTURE THAT NEVER ARRIVES IS NOT A WHITE SQUARE =====
+   The bubble draws the <img> and walks away: a signed link that expired, a file that moved, a slow phone — and
+   what he sees is an empty white box with no word on it and nothing to press. Every picture in a thread now
+   watches itself: it says it is loading, it fails out loud after eight seconds or on the element's own error,
+   and the line it leaves behind has «جرّب تاني» on it, which mints a fresh link and tries the same path again. */
+const MEDIA_WAIT_MS = 8000;
+function mediaFailHTML(what){
+  return '<div class="cv-mfail"><b>' + esc(what || 'الصورة مش راجعة') + '</b>' +
+    '<span>اللينك بتاعها انتهى أو الملف مش موجود.</span>' +
+    '<button type="button" data-mretry="1">جرّب تاني</button></div>';
+}
+function watchChatMedia(root){
+  try {
+    (root || document).querySelectorAll('.cv-media img').forEach(function(im){
+      if (im.__w) return; im.__w = 1;
+      const box = im.closest('.cv-media') || im.parentNode;
+      const path = (box && box.getAttribute('data-media-path')) || '';
+      const fail = function(){
+        if (!im.isConnected) return;
+        try { console.error('media failed', { path: path, src: String(im.currentSrc || im.src || '').slice(0, 80) }); } catch(e){}
+        if (box) box.innerHTML = mediaFailHTML('الصورة مش راجعة');
+        const rb = box && box.querySelector('[data-mretry]');
+        if (rb) rb.onclick = function(){
+          if (box){ box.innerHTML = '<span class="ph">بتفتح…</span>'; }
+          try { delete MEDIA_CACHE[path]; } catch(e){}
+          try { convoRender(); } catch(e){}
+        };
+      };
+      im.addEventListener('error', fail, { once: true });
+      setTimeout(function(){ if (im.isConnected && !im.naturalWidth) fail(); }, MEDIA_WAIT_MS);
+    });
+  } catch(e){}
+}
 function filesStripHTML(m){
   const fs = (m.files || []).filter(f => f && f.path);
   if (!fs.length) return '';
@@ -19545,6 +19578,8 @@ function convoRender(){
   /* the bell is repainted with the list it is supposed to agree with, not on a timer of its own */
   try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
   const sendBtn = $('#cv-send'); if (sendBtn) sendBtn.disabled = false;
+  /* every picture in the thread reports for itself, once */
+  try { watchChatMedia($('#cv-thread')); } catch(e){}
   /* one working tile in this thread is one reason to keep asking whether it is done */
   try { wkWatch(); } catch(e){}
 }
@@ -19991,9 +20026,40 @@ async function makeThumb(file){
   } catch(e){ return null; }   /* never let a preview stop the upload */
 }
 /* upload the original, then its preview next to it. Returns the original path and, when it worked, the preview path. */
+/* ===== `audio/webm;codecs=opus` IS NOT A CONTENT TYPE STORAGE ACCEPTS =====
+   Chrome hands the recorder exactly that string, the File keeps it, and the upload sent it as the content type:
+   the bucket's allow-list is matched against `audio/webm`, so every voice note was refused at the door and the
+   screen only said «مش قادر أرفع التسجيل». The parameter after the semicolon is a codec hint for the player,
+   never part of the type. Stripped here, once, for every file the app uploads. */
+function contentTypeOf(file){
+  const raw = String((file && file.type) || '');
+  const t = raw.split(';')[0].trim().toLowerCase();
+  return t || 'application/octet-stream';
+}
+/* the failure, in words he can act on, with the raw line kept for the console */
+function upReason(err, mime, bytes){
+  const e = (err && (err.error || err)) || {};
+  const code = String(e.statusCode || e.status || e.code || '');
+  const msg = String(e.message || e.error_description || e || '').toLowerCase();
+  const mb = (Math.round((Number(bytes) || 0) / 1024 / 102.4) / 10);
+  try { console.error('upload failed: ' + code + ' ' + String(e.message || e) + ' ' + mime + ' ' + bytes); } catch(x){}
+  if (code === '413' || /too large|payload|exceeded|size/.test(msg)) return 'الملف كبير — ' + mb + ' م.ب أكبر من المسموح';
+  if (code === '415' || /mime|content.?type|not supported/.test(msg)) return 'نوع الملف مش مسموح (' + mime + ')';
+  if (code === '403' || /policy|denied|permission|unauthor|row-level/.test(msg)) return 'مفيش صلاحية ترفع الملف ده';
+  if (/network|fetch|timeout|failed to fetch|load failed/.test(msg)) return 'الشبكة قطعت — جرّب تاني';
+  if (code === '409' || /already exists|duplicate/.test(msg)) return 'الملف موجود بالفعل — جرّب تاني';
+  return 'الرفع فشل (' + (code || 'خطأ') + ')' + (mime ? ' · ' + mime : '');
+}
 async function uploadWithThumb(bucket, path, file){
-  const up = await SB.storage.from(bucket).upload(path, file, { contentType: file.type || 'application/octet-stream' });
-  if (up && up.error) throw srvErr(up.error, 'upload failed');
+  /* the type the file carries is what goes up — unchanged. The log line is the only addition. */
+  const ct = String((file && file.type) || 'application/octet-stream');
+  const up = await SB.storage.from(bucket).upload(path, file, { contentType: ct });
+  if (up && up.error){
+    /* the raw storage error is carried on the thrown one: the code is what turns «فشل» into «نوع الملف مش مسموح» */
+    const e = srvErr(up.error, 'upload failed');
+    try { e.raw = up.error; } catch(x){}
+    throw e;
+  }
   let previewPath = null;
   try {
     const th = await makeThumb(file);
@@ -20013,7 +20079,12 @@ async function uploadChatFile(file){
   const path = uid + '/' + Date.now() + '-' + safeName(file.name);
   let up;
   try { up = await uploadWithThumb(CHAT_BUCKET, path, file); }
-  catch(e){ toast('الرفع فشل' + errNote(e, 'upload')); return null; }
+  catch(e){
+    /* the raw error is kept so the bar can name the real reason instead of «فشل» */
+    try { window.__lastUpErr = (e && (e.raw || e)) || e; } catch(x){}
+    toast(upReason(window.__lastUpErr, contentTypeOf(file), file.size));
+    return null;
+  }
   return { path: path, previewPath: up.previewPath, name: file.name, mime: file.type || '', size: file.size };
 }
 /* ===== a batch of pictures, one message row =====
@@ -22595,8 +22666,16 @@ $('#cv-file').addEventListener('change', async e => {
   const ft = (cvProj && cvProj !== '__general') ? cvProj : null;
   /* one file keeps the old single-attachment shape; two or more become one row with the set */
   if (fs.length === 1){
-    const info = await uploadChatFile(fs[0]);
+    const f0 = fs[0];
+    const info = await uploadChatFile(f0);
     if (info) await insertMessage(p, { file: info, text: '', taskId: ft });
+    /* the file stays in hand: one tap sends the same picture again, and the line says why it did not */
+    else showUpFail(upReason(window.__lastUpErr, contentTypeOf(f0), f0.size), async function(){
+      clearUpFail();
+      const again = await uploadChatFile(f0);
+      if (again) await insertMessage(p, { file: again, text: '', taskId: ft });
+      else showUpFail(upReason(window.__lastUpErr, contentTypeOf(f0), f0.size), null);
+    });
     return;
   }
   await uploadBatch(fs, p, ft);
@@ -22615,9 +22694,15 @@ try {
     e.target.value = '';
     if (!fs.length || !p) return;
     const ft = (cvProj && cvProj !== '__general') ? cvProj : null;
-    const info = await uploadChatFile(fs[0]);
+    const f1 = fs[0];
+    const info = await uploadChatFile(f1);
     if (info) await insertMessage(p, { file: info, text: '', taskId: ft });
-    else toast('الصورة مابعتتش');
+    else showUpFail(upReason(window.__lastUpErr, contentTypeOf(f1), f1.size), async function(){
+      clearUpFail();
+      const again = await uploadChatFile(f1);
+      if (again) await insertMessage(p, { file: again, text: '', taskId: ft });
+      else showUpFail(upReason(window.__lastUpErr, contentTypeOf(f1), f1.size), null);
+    });
   });
 } catch(e){}
 $('#cv-newmsg').addEventListener('click', () => { threadBottom($('#cv-thread')); showNewPill(false); });
@@ -22763,6 +22848,50 @@ async function recStart(){
     } catch(e){}
   } catch(e){ toast(e && e.name === 'NotAllowedError' ? 'الميكروفون ممنوع للتطبيق — اسمح بيه من إعدادات الجهاز' : 'مش قادر أفتح الميكروفون'); }
 }
+/* ===== A FAILED UPLOAD IS A SENTENCE WITH A BUTTON, NOT A TOAST THAT LEAVES =====
+   «مش قادر أرفع التسجيل» told him nothing he could act on and disappeared after two seconds, taking the
+   recording with it. The bar stays where it is, says the reason in words, keeps the file it was about, and
+   sends it again on one tap. */
+let UPFAIL = null;
+function showUpFail(text, retry){
+  UPFAIL = { text: String(text || 'الرفع فشل'), retry: typeof retry === 'function' ? retry : null };
+  renderUpFail();
+}
+function clearUpFail(){ UPFAIL = null; renderUpFail(); }
+function renderUpFail(){
+  try {
+    let el = document.getElementById('cv-upfail');
+    const cv = document.getElementById('cv-composer');
+    if (!UPFAIL){ if (el) el.remove(); return; }
+    if (!el){
+      el = document.createElement('div');
+      el.id = 'cv-upfail';
+      el.className = 'cv-upfail';
+      if (cv && cv.parentNode) cv.parentNode.insertBefore(el, cv); else document.body.appendChild(el);
+    }
+    el.innerHTML = '<span class="tx">' + esc(UPFAIL.text) + '</span>' +
+      (UPFAIL.retry ? '<button type="button" data-upretry="1">جرّب تاني</button>' : '') +
+      '<button type="button" class="x" data-upx="1" aria-label="اقفل">✕</button>';
+    const rb = el.querySelector('[data-upretry]');
+    if (rb) rb.onclick = function(){ const f = UPFAIL && UPFAIL.retry; if (f){ try { f(); } catch(e){} } };
+    const xb = el.querySelector('[data-upx]');
+    if (xb) xb.onclick = function(){ clearUpFail(); };
+  } catch(e){}
+}
+/* the recording is kept in memory, so «جرّب تاني» is the same file, not a new recording */
+async function recRetry(file, dur){
+  if (!file) return;
+  const keep = UPFAIL; clearUpFail();
+  try {
+    const info = await uploadChatFile(file);
+    if (!info){ showUpFail(upReason(window.__lastUpErr, contentTypeOf(file), file.size), function(){ recRetry(file, dur); }); return; }
+    const p = convoPeer() || opsManager();
+    const ftv = (cvProj && cvProj !== '__general') ? cvProj : null;
+    if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { dur: dur, transcript: '', kind: 'voice' } });
+  } catch(e){
+    showUpFail(upReason(e, contentTypeOf(file), file.size), function(){ recRetry(file, dur); });
+  }
+}
 function recStop(cancel){
   if (!REC) return;
   clearInterval(REC_TIMER);
@@ -22781,8 +22910,13 @@ function recStop(cancel){
       const blob = new Blob(REC_CH, { type: type });
       const ext = /mp4|m4a/.test(type) ? 'm4a' : 'webm';
       const file = new File([blob], 'voice-' + Date.now() + '.' + ext, { type: type });
+      /* A ZERO-BYTE RECORDING IS NOT AN UPLOAD PROBLEM, IT IS AN EMPTY RECORDING — say which one it is */
+      if (!blob.size){ showUpFail('التسجيل طلع فاضي (٠ بايت) — جرّب تسجل تاني', null); return; }
       const info = await uploadChatFile(file);
-      if (!info){ toast('مش قادر أرفع التسجيل'); return; }
+      if (!info){
+        showUpFail(upReason(window.__lastUpErr, type, blob.size), function(){ recRetry(file, dur); });
+        return;
+      }
       const p = convoPeer() || opsManager();
       const ftv = (cvProj && cvProj !== '__general') ? cvProj : null;
       if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { dur: dur, transcript: REC_TX || '', kind: 'voice' } });
@@ -23223,11 +23357,13 @@ function __tickGuard(e){
   const msg = String((e && (e.message || e)) || '');
   if (__tickErrs === 1){ __tickErrMsg = msg; try { console.error('tick failed:', msg); } catch(x){} }
   try { window.__tickErrors = { n: __tickErrs, first: __tickErrMsg }; } catch(x){}
+  /* the shell draws a small message instead of an empty box when the office cannot draw at all */
+  if (__tickErrs >= 3){ try { window.__sceneFail = __tickErrMsg || 'tick'; } catch(x){} }
 }
 function loop(){
   /* while an opaque panel is up the office is not on screen: skip the frame rather than drawing a scene
      nobody can see. The loop keeps its slot, so it resumes the moment the panel closes. */
-  if (!sceneHidden()){ try { tick(); } catch(e){ __tickGuard(e); } }
+  if (!sceneHidden()){ try { tick(); window.__sceneReady = true; } catch(e){ __tickGuard(e); } }
   frames++;
   if (FRAMES && frames >= FRAMES) return;
   requestAnimationFrame(loop);
