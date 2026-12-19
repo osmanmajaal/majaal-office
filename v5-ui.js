@@ -2086,6 +2086,11 @@
               ? '<div class="sub">' + esc(tp.sub) + ' <span class="v5-clock" id="v5-clock">· ' + clockTime() + '</span></div>'
               : '<div class="v5-clock solo" id="v5-clock">' + clockText() + '</div>') +
           '</div>' +
+          /* ===== THE ROUND BUTTON IS A PHONE THING =====
+             On a wide screen a floating + sits on the rows as they scroll past — padding only protects the last one.
+             At 768 and up the same tap lives in the header, at the size of the other header buttons, and nothing
+             floats over the list at all. The CSS decides which of the two is visible. */
+          (route === 'chats' ? '<button class="v5-newtop" data-v5newchat="1" aria-label="محادثة جديدة">+</button>' : '') +
           (onScene ? '<button class="v5-act" data-go="today">النهاردة ‹</button>' : '') +
         '</div>' +
         (onScene ? '' : '<div class="v5-scr">' + safeBody(route) + '</div>') +

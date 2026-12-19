@@ -764,7 +764,7 @@ body.convo-open #backbar{display:none}
 .dr-outbtn.armed{background:rgba(226,86,74,.20); border-color:#e2564a; color:#ffd9d4}
 
 /* the round button must not sit on the last row: the list keeps a pocket at the bottom for it */
-.v5-scr{padding-bottom:150px}
+.v5-scr{padding-bottom:calc(56px + 24px + env(safe-area-inset-bottom, 0px))}
 /* the office layer never draws under the lock screen: its fixed lines sat on top of the lock's own footer */
 body.locked #v5, body.locked #bottomnav, body.locked #drawer, body.locked #toast{display:none !important}
 /* and the lock's own footer is three separate lines, spaced, never overlapping */
@@ -773,9 +773,13 @@ body.locked #v5, body.locked #bottomnav, body.locked #drawer, body.locked #toast
 /* ===== THE ROUND BUTTON NEVER SITS ON A ROW, ON ANY WIDTH =====
    At 1280 it overlapped «منة الله حامد»'s avatar by 42×47 px. The list keeps a pocket the width of the button plus
    24 px on the side the button lives, and the button itself moves into the margin on a wide screen. */
+/* ===== ONE RULE THAT SCALES, INSTEAD OF A NUMBER THAT WAS MEASURED ONCE =====
+   The + sat on a different row on two phones of the same width, because its position was a fixed number that had
+   been worked out on one screen. Everything about it is relative now: its size, its distance from the edge, its
+   distance from the bottom (including the notch), and the pocket the list keeps for it. */
 @media (min-width:768px){
-  .v5-scr{padding-inline-end:84px}
-  .v5-fab{inset-inline-end:26px; bottom:34px; width:58px; height:58px}
+  .v5-scr{padding-inline:max(14px, calc((100% - 720px) / 2))}
+  .v5-fab{inset-inline-end:max(18px, calc((100% - 720px) / 2 - 58px - 10px)); bottom:24px}
 }
 /* whose account this is, at the top of the conversations */
 .v5-me{display:flex; align-items:center; gap:10px; padding:6px 2px 10px; margin:0 0 6px;
@@ -797,3 +801,34 @@ body.locked #v5, body.locked #bottomnav, body.locked #drawer, body.locked #toast
 .dme-tx i{font-style:normal; font-size:11.5px; color:var(--mut)}
 .dme-tag{flex:0 0 auto; font-size:10.5px; font-weight:700; color:var(--gold);
   background:rgba(230,182,76,.14); border:1px solid rgba(230,182,76,.35); border-radius:9px; padding:2px 8px}
+
+/* ===== THE ROUND BUTTON, ON EVERY WIDTH ===== */
+.v5-fab{
+  width:clamp(48px, 6vw, 58px);
+  height:clamp(48px, 6vw, 58px);
+  font-size:clamp(24px, 3vw, 28px);
+  inset-inline-end:clamp(12px, 2.5vw, 22px);
+  bottom:calc(env(safe-area-inset-bottom, 0px) + clamp(70px, 11vh, 92px));
+}
+/* the list keeps a pocket exactly the height of the button plus 24 px, on every screen */
+.v5-scr{padding-bottom:calc(clamp(48px, 6vw, 58px) + 24px + env(safe-area-inset-bottom, 0px))}
+/* on every width the pocket is the button's own height plus 24 px, measured from the same expression the button
+   uses — so it cannot be short by a few pixels the way a hand-written number was */
+.v5-scr{padding-bottom:calc(clamp(48px, 6vw, 58px) + 24px + env(safe-area-inset-bottom, 0px) + 70px)}
+@media (min-width:768px){
+  .v5-scr{padding-bottom:calc(clamp(48px, 6vw, 58px) + 48px + env(safe-area-inset-bottom, 0px))}
+}
+/* ===== ONE + PER SCREEN, NEVER TWO =====
+   Phone: the round button floats, in the empty space under the last row. Wide: it is a header button beside the
+   bell, the same size as its neighbours, and nothing floats over the list while it scrolls. */
+.v5-newtop{display:none}
+@media (min-width:768px){
+  .v5-fab{display:none}
+  .v5-newtop{display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;
+    width:36px; height:36px; margin-inline-start:8px; border-radius:11px;
+    background:linear-gradient(150deg,var(--gold),var(--gold2)); color:#1a1206;
+    border:0; font-size:21px; font-weight:800; line-height:1; font-family:inherit}
+  .v5-newtop:active{transform:scale(.96)}
+  /* and with no floating button there is no pocket to keep */
+  .v5-scr{padding-bottom:calc(18px + env(safe-area-inset-bottom, 0px))}
+}
