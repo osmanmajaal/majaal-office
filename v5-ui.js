@@ -783,7 +783,8 @@
         '<div class="nh-step"><span class="nh-n">٢</span><div><b>أو من جوه الموقع</b>' +
         '<p>دوس على القفل (أو الأيقونة) جنب العنوان → «الأذونات» → «الإشعارات» → «السماح» → اعمل تحديث للصفحة.</p></div></div>' +
         '<div class="nh-note">الإشعارات مربوطة بجهازك: لو قفلتها من إعدادات الموبايل، المكتب مش يقدر يفتحها لوحده — لازم تفتحها من هناك.</div>' +
-        '<div class="nh-build">' + esc(String((typeof window !== 'undefined' && window.__mjBuild) || '')) + '</div>' +
+        /* الفوتر بيقري رقم المنتج، مش سلسلة البيلد الداخلية (قرار محمد: «v1.2.2» على الشاشة) */
+        '<div class="nh-build">' + esc(String((typeof window !== 'undefined' && (window.__mjPublic || window.__mjBuild)) || '')) + '</div>' +
         '<button class="nh-done" data-notif-close="1">تمام</button></div>';
       document.body.appendChild(el);
       el.addEventListener('click', function(ev){
@@ -2698,6 +2699,10 @@
         if (!b) return;
         const want = b.getAttribute('data-go');
         if (!want) return;
+        /* ===== الليدز مش شاشة v5 =====
+           الزرار بيفتح شاشة المكتب نفسها (EXT.openLeads). الكود كان كمان بيحوّل راوت v5 لـ'leads'،
+           ومفيش شاشة v5 بالاسم ده — فالشاشة كانت بتفضل فاضية وتبان «معلّقة». التاب مابيغيّرش راوت v5. */
+        if (String(want) === 'leads'){ ev.preventDefault(); ev.stopPropagation(); return; }
         ev.preventDefault();
         ev.stopPropagation();
         try { go(want); } catch(e){}
@@ -2880,22 +2885,44 @@
        محمد: بيدخل المحادثات، يروح الجروبات، يطلع، يرجع المحادثات — عايز يلاقي نفسه في الجروبات.
        الذاكرة دي في الرام مش على الجهاز: الفتح البارد بيرجع المشهد دايمًا، وده مش بيتغير. */
     const tabMem = {};
+    /* ===== تاب بيفتكر صفحاته هو بس =====
+       محمد: «المكتب ساعات يفتح المحادثات، والليدز بيهنّج». السبب واحد: الذاكرة كانت بترجّع أي صفحة
+       اتخزنت تحت التاب، حتى لو مش بتاعته، أو صفحة مش موجودة — فالشاشة تقعد على الفاضي (هنّج) أو تفتح
+       تاب تاني. الجدول ده هو الحد: التاب مايقدرش يرجّع غير صفحة من صفحته، وغير كده يرجع لجذره. */
+    const TAB_PAGES = {
+      scene: ['scene'],
+      chats: ['chats','groups','team','agents','online','waiting'],
+      leads: ['leads','clients','client','account','intake','money','invoices','pricing','docs','tasks'],
+      deliv: ['deliv','late','dlvc','library'],
+      today: ['today','post','depts','dept','reports','report'],
+    };
+    const TAB_ROOTS = ['scene','chats','leads','deliv','today'];
     function tabOf(x){
       const k = String(x || '').split(':')[0];
-      if (['groups','team','agents','online','waiting','chats'].indexOf(k) >= 0) return 'chats';
-      if (['today','post','depts','dept','reports','report'].indexOf(k) >= 0) return 'today';
-      if (['deliv','late','dlvc','library'].indexOf(k) >= 0) return 'deliv';
-      if (['leads','clients','client','account','intake','money','invoices','pricing','docs','tasks'].indexOf(k) >= 0) return 'leads';
-      if (k === 'scene' || k === 'home') return 'scene';
+      for (const t in TAB_PAGES){ if (TAB_PAGES[t].indexOf(k) >= 0) return t; }
       return '';
+    }
+    /* صفحة مسموحة للتاب ده؟ (المفتاح قبل النقطتين: dlvc:12 بتتحسب dlvc) */
+    function pageOfTab(tab, page){
+      const k = String(page || '').split(':')[0];
+      return (TAB_PAGES[tab] || []).indexOf(k) >= 0;
     }
     /* fresh=true: الاختيار الصريح بيكسب الذاكرة. من غيرها، «المحادثات» من صفحة الجروبات كانت بترجّعه
        للجروبات تاني (الذاكرة بتاعت تاب المحادثات = groups) ويبان زرار مابيعملش حاجة. */
     function go(r, fromHistory, fresh) {
       let next = r || 'scene';
+      /* 'leads' بيتمنع من الأول: مفيش شاشة v5 بالاسم ده، وأي محاولة توصلها بتسيب الشاشة فاضية */
+      if (String(next) === 'leads') return;
       /* اختيار تاب: لو ليه صفحة داخلية محفوظة، نرجّعها — إلا لو الطلب نفسه صفحة معيّنة */
-      const asTab = ['scene','chats','leads','deliv','today'].indexOf(String(next)) >= 0;
-      if (asTab && !fresh && tabMem[next] && tabMem[next] !== next) next = tabMem[next];
+      const asTab = TAB_ROOTS.indexOf(String(next)) >= 0;
+      if (asTab && !fresh){
+        const mem = tabMem[next];
+        /* الرجوع مشروط بثلاثة: من نفس التاب، والصفحة موجودة، والراوت بيفتح. أي واحدة تفشل → جذر التاب. */
+        if (mem && mem !== next && pageOfTab(next, mem) && routeOpen(mem)) next = mem;
+        else next = next;                      /* جذر التاب، مش المشهد */
+      }
+      /* الصفحة اللي مش بتفتح مابتتحوّلش للمشهد وهي جوه تاب: بترجع لجذر تابها */
+      if (!routeOpen(next)) next = asTab ? String(r || 'scene') : 'scene';
       if (!routeOpen(next)) next = 'scene';
       const prev = route;
       /* قبل ما نسيب الشاشة الحالية، نحفظها تحت تابها */

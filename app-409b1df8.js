@@ -512,12 +512,14 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0024-v1.2.2';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0040-v1.2.3';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.2.2';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.2.3';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
+/* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
+try { window.__mjPublic = PUBLIC_VERSION; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
    replaced twice today under the same name — so a cache keyed on the URL alone would serve a stale body
    after a new build, which is the one thing this must never do. With ?v=<build> on the URL, a new build
@@ -6421,7 +6423,8 @@ const MENU = [
        فالكروت نزلت هنا باسمها — مش اتشالت. */
     /* الفريق والجروبات كانوا في الشريط القديم وخرجوا منه لما رجع الشريط الخمسة. مكانهم هنا باسمهم،
        عشان مايضيعوش — نفس الصفحات بنفس الأسماء. */
-    { k:'team',    l:'الفريق',    s:'الموظفين الحقيقيين ومحادثاتهم', go:'v5', route:'team',   ic:'⚇' },
+    /* الفريق اتشال من ☰ بقرار محمد: الحاجة الوحيدة اللي بتفتح حاجة جوه الشات هي المحادثات نفسها.
+       أي صف بيودّي على ثريد مالوش مكان هنا. */
 
   ]},
   { g:'المحادثات', items:[
