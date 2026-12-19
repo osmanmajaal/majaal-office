@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1535-v6cast427';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1600-v6cast428';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -11751,6 +11751,15 @@ function fileCardHTML(m, path, name, size, kind, tf){
     '<button data-act="fdown" data-msg="' + mid + '">تنزيل</button>' +
     '<button data-act="fshare" data-msg="' + mid + '">شير</button></div></div>';
 }
+/* one rule for where a thumbnail lives, so the bubble and the media screen cannot disagree */
+function thumbCandsOf(pth){
+  const p2 = String(pth || '');
+  if (!p2 || /\.thumb\.webp$/i.test(p2)) return [];
+  const base = p2.replace(/\.[^./]+$/, '');
+  const out = [p2 + '.thumb.webp'];
+  if (base && base !== p2) out.push(base + '.thumb.webp');
+  return out;
+}
 function mediaDL(m, path){
   /* ===== A RAW UPLOAD NAME IS NOT A LABEL =====
      «IMG_20261219_131201_817792361906116612899.png» under a picture tells him nothing and reads like a fault. A long
@@ -11937,14 +11946,7 @@ async function hydrateChat(){
        phone, on mobile data, while he is over the egress limit. Storage keeps a `.thumb.webp` beside the file
        (738 bytes in the case that was measured), so the bubble asks for that first and falls back to the original
        only when there is no thumbnail. The tap still opens the ORIGINAL: the element's data-media-path is unchanged. */
-    const _thumbCands = function(pth){
-      const p2 = String(pth || '');
-      if (!p2 || /\.thumb\.webp$/i.test(p2)) return [];
-      const base = p2.replace(/\.[^./]+$/, '');
-      const out = [p2 + '.thumb.webp'];
-      if (base && base !== p2) out.push(base + '.thumb.webp');
-      return out;
-    };
+    const _thumbCands = thumbCandsOf;
     /* a list of pictures must not fetch all of them at once, and must not fetch any that nobody is looking at */
     try { img.loading = 'lazy'; img.decoding = 'async'; img.setAttribute('loading', 'lazy'); } catch(e){}
     img.onload = () => { if (ph) ph.remove(); img.__ok = 1; };
@@ -13484,6 +13486,152 @@ function canStartChatWith(p){
        is still the one thing that hides an agent. */
     return mayChatWith(p);
   } catch(e){ return false; }
+}
+/* ============================================================
+   البروفايل · الميديا واللينكات
+   A tap on the name opens the person: who they are, and everything that ever passed between the two of us — the
+   pictures, the files and the links, split by who sent it. Built on the same messages the thread is built from, so it
+   cannot show a file from a conversation the viewer is not in: the list IS the thread.
+   ============================================================ */
+function mediaItemsFor(pid){
+  const out = { mine: [], theirs: [] };
+  try {
+    const p = P(pid); if (!p) return out;
+    const list = (function(){ try { return convoMsgList(p); } catch(e){ return p.chat || []; } })();
+    list.forEach(function(m){
+      if (!m || isDelForAll(m) || isDelForMe(m)) return;
+      const bucket = convoIsMine(m) ? out.mine : out.theirs;
+      const path = String(m.filePath || '');
+      const mime = String(m.fileMime || '').toLowerCase();
+      if (path){
+        const isImg = /^image\//.test(mime) || /\.(png|jpe?g|webp|gif|heic)$/i.test(path);
+        const isVid = /^video\//.test(mime) || /\.(mp4|webm|mov|m4v)$/i.test(path);
+        bucket.push({ kind: isImg ? 'image' : isVid ? 'video' : 'file', path: path,
+          preview: String(m.previewPath || ''), name: String(m.fileName || ''), ts: Number(m.ts) || 0, id: String(m.id || '') });
+      }
+      const txt = String(m.text || '');
+      const links = txt.match(/https?:\/\/[^\s]+/g);
+      if (links) links.forEach(function(u){ bucket.push({ kind: 'link', url: u, ts: Number(m.ts) || 0, id: String(m.id || '') }); });
+    });
+  } catch(e){}
+  out.mine.sort(function(a, b){ return b.ts - a.ts; });
+  out.theirs.sort(function(a, b){ return b.ts - a.ts; });
+  return out;
+}
+async function mediaHydrate(root){
+  try {
+    const els = root.querySelectorAll('[data-mpath]:not([data-mdone])');
+    for (const el of els){
+      el.setAttribute('data-mdone', '1');
+      const path = el.getAttribute('data-mpath') || '';
+      const img = el.querySelector('img');
+      if (!img || !path) continue;
+      let u = '';
+      for (const cand of thumbCandsOf(path)){ try { u = await chatMediaUrl(cand); } catch(e){ u = ''; } if (u) break; }
+      if (!u){ try { u = await chatMediaUrl(path); } catch(e){ u = ''; } }
+      if (u) img.src = u;
+    }
+  } catch(e){}
+}
+function mediaSheetHTML(pid, tab, side){
+  const it = mediaItemsFor(pid);
+  const list = side === 'mine' ? it.mine : it.theirs;
+  const pics = list.filter(function(x){ return x.kind === 'image'; });
+  const files = list.filter(function(x){ return x.kind === 'file' || x.kind === 'video'; });
+  const links = list.filter(function(x){ return x.kind === 'link'; });
+  const chip = function(k, l, n){
+    return '<button data-mtab="' + k + '" style="flex:1;padding:8px;border-radius:10px;font-family:inherit;font-size:12px;' +
+      'border:1px solid ' + (tab === k ? 'rgba(230,182,76,.6)' : 'rgba(255,255,255,.12)') + ';background:' +
+      (tab === k ? 'rgba(230,182,76,.14)' : 'transparent') + ';color:' + (tab === k ? '#e6b64c' : '#9fb2c9') + '">' +
+      l + ' ' + n + '</button>';
+  };
+  const tile = function(x){
+    if (x.kind === 'image'){
+      return '<button data-mopen="' + esc(x.path) + '" data-mmsg="' + esc(x.id) + '" style="width:31%;aspect-ratio:1;margin:1%;' +
+        'border-radius:10px;overflow:hidden;border:0;padding:0;background:#0e2038;position:relative">' +
+        '<span data-mpath="' + esc(x.preview || x.path) + '" style="display:block;width:100%;height:100%">' +
+        '<img alt="" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block"></span></button>';
+    }
+    if (x.kind === 'link'){
+      return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener" style="display:block;padding:9px 10px;margin:0 0 6px;' +
+        'border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);color:#9fd0ff;' +
+        'font-size:11.5px;text-decoration:none;word-break:break-all">' + esc(x.url) + '</a>';
+    }
+    return '<button data-mopen="' + esc(x.path) + '" data-mmsg="' + esc(x.id) + '" style="display:flex;align-items:center;gap:8px;' +
+      'width:100%;padding:9px 10px;margin:0 0 6px;border-radius:10px;background:rgba(255,255,255,.04);' +
+      'border:1px solid rgba(255,255,255,.09);font-family:inherit;color:#eef4fc;text-align:start">' +
+      '<span style="flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+      esc(x.name || 'ملف') + '</span><span style="font-size:11px;color:#9fb2c9">فتح</span></button>';
+  };
+  const body = tab === 'pics' ? (pics.length ? '<div style="display:flex;flex-wrap:wrap">' + pics.map(tile).join('') + '</div>'
+      : '<div style="color:#9fb2c9;font-size:12px;text-align:center;padding:16px">مفيش صور</div>')
+    : tab === 'files' ? (files.length ? files.map(tile).join('') : '<div style="color:#9fb2c9;font-size:12px;text-align:center;padding:16px">مفيش ملفات</div>')
+    : (links.length ? links.map(tile).join('') : '<div style="color:#9fb2c9;font-size:12px;text-align:center;padding:16px">مفيش لينكات</div>');
+  return '<div style="display:flex;gap:6px;margin:0 0 8px">' + chip('pics', 'صور', pics.length) + chip('files', 'ملفات', files.length) + chip('links', 'لينكات', links.length) + '</div>' +
+    '<div style="display:flex;gap:6px;margin:0 0 10px">' +
+    '<button data-mside="theirs" style="flex:1;padding:7px;border-radius:10px;font-family:inherit;font-size:11.5px;border:1px solid ' +
+      (side === 'theirs' ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.1)') + ';background:' + (side === 'theirs' ? 'rgba(255,255,255,.1)' : 'transparent') +
+      ';color:' + (side === 'theirs' ? '#eef4fc' : '#9fb2c9') + '">اللي وصلني · ' + it.theirs.length + '</button>' +
+    '<button data-mside="mine" style="flex:1;padding:7px;border-radius:10px;font-family:inherit;font-size:11.5px;border:1px solid ' +
+      (side === 'mine' ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.1)') + ';background:' + (side === 'mine' ? 'rgba(255,255,255,.1)' : 'transparent') +
+      ';color:' + (side === 'mine' ? '#eef4fc' : '#9fb2c9') + '">اللي بعته · ' + it.mine.length + '</button></div>' +
+    body;
+}
+function mediaOpen(pid, tab, side){
+  const p = P(pid); if (!p) return;
+  tab = tab || 'pics'; side = side || 'theirs';
+  const old = document.getElementById('mediash'); if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'mediash';
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,12,22,.72);display:flex;align-items:flex-end';
+  el.innerHTML = '<div style="width:100%;max-height:86vh;overflow:auto;background:#0b1f3a;border-radius:18px 18px 0 0;' +
+    'padding:14px 12px 18px;box-sizing:border-box;font-family:inherit">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
+    '<b style="color:#eef4fc;font-size:14px">ميديا ولينكات · ' + esc(String(p.name || '')) + '</b>' +
+    '<button data-mclose="1" style="background:none;border:0;color:#9fb2c9;font-size:18px;font-family:inherit">✕</button></div>' +
+    '<div id="media-body">' + mediaSheetHTML(pid, tab, side) + '</div></div>';
+  document.body.appendChild(el);
+  try { mediaHydrate(el); } catch(e){}
+  el.addEventListener('click', async function(ev){
+    if (ev.target === el){ el.remove(); return; }
+    if (ev.target.closest('[data-mclose]')){ el.remove(); return; }
+    const tb = ev.target.closest('[data-mtab]');
+    if (tb){ const body = document.getElementById('media-body'); if (body) body.innerHTML = mediaSheetHTML(pid, tb.getAttribute('data-mtab'), side); try { mediaHydrate(el); } catch(e){} return; }
+    const sd = ev.target.closest('[data-mside]');
+    if (sd){ side = sd.getAttribute('data-mside'); const body = document.getElementById('media-body'); if (body) body.innerHTML = mediaSheetHTML(pid, tab, side); try { mediaHydrate(el); } catch(e){} return; }
+    const op = ev.target.closest('[data-mopen]');
+    if (op){ const path = op.getAttribute('data-mopen'); try { const u = await chatMediaUrl(path); if (u) window.open(u, '_blank', 'noopener'); } catch(e){ toast('مش قادر أفتح الملف'); } return; }
+  });
+}
+function profileOpen(pid){
+  const p = P(pid); if (!p) return;
+  const it = mediaItemsFor(pid);
+  const old = document.getElementById('profsh'); if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'profsh';
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,12,22,.72);display:flex;align-items:flex-end';
+  el.innerHTML = '<div style="width:100%;max-height:86vh;overflow:auto;background:#0b1f3a;border-radius:18px 18px 0 0;' +
+    'padding:18px 14px;box-sizing:border-box;font-family:inherit;text-align:center">' +
+    '<div style="display:flex;justify-content:flex-end"><button data-pclose="1" style="background:none;border:0;color:#9fb2c9;' +
+    'font-size:18px;font-family:inherit">✕</button></div>' +
+    '<div style="width:74px;height:74px;border-radius:50%;margin:2px auto 10px;background:#12263f;color:#e6b64c;display:flex;' +
+    'align-items:center;justify-content:center;font-size:28px;font-weight:800">' + esc(String(p.name || '؟').trim().charAt(0)) + '</div>' +
+    '<b style="display:block;color:#eef4fc;font-size:16px">' + esc(p.name || '') + '</b>' +
+    '<i style="display:block;color:#9fb2c9;font-size:12px;font-style:normal;margin-top:3px">' +
+    esc(p.role_ar || p.role || (isAiPerson(p) ? 'موظف AI' : 'فريق')) + '</i>' +
+    '<div style="display:flex;gap:8px;margin-top:16px">' +
+    '<button data-pmedia="1" style="flex:1;padding:12px;border-radius:12px;border:1px solid rgba(230,182,76,.45);background:rgba(230,182,76,.1);' +
+    'color:#e6b64c;font-family:inherit;font-size:12.5px">ميديا ولينكات<br><small style="color:#9fb2c9;font-size:10.5px">' +
+    (it.mine.length + it.theirs.length) + ' عنصر</small></button>' +
+    '<button data-pmute="1" style="flex:1;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:none;' +
+    'color:#9fb2c9;font-family:inherit;font-size:12.5px">كتم<br><small style="font-size:10.5px">قريب</small></button></div></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', function(ev){
+    if (ev.target === el){ el.remove(); return; }
+    if (ev.target.closest('[data-pclose]')){ el.remove(); return; }
+    if (ev.target.closest('[data-pmedia]')){ el.remove(); try { mediaOpen(pid); } catch(e){} return; }
+    if (ev.target.closest('[data-pmute]')){ toast('الكتم جاي في البيلد اللي بعده'); return; }
+  });
 }
 /* ============================================================
    الجروبات
@@ -21925,7 +22073,8 @@ try {
     try {
       if (ev.target.closest('#cv-close, #cv-sheetbtn, #cv-voicebtn, #cv-open-list')) return;
       const pid = String(cvPerson || '');
-      if (pid.indexOf('grp:') === 0) groupMembersOpen(pid.slice(4));
+      if (pid.indexOf('grp:') === 0){ groupMembersOpen(pid.slice(4)); return; }
+      if (pid) profileOpen(pid);
     } catch(e){}
   });
 } catch(e){}
