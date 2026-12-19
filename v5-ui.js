@@ -2128,6 +2128,7 @@
        بتنقلهم. فكل بند في شيت الإعدادات كان بينادي EXT.openSection = undefined، يرمي، يتلقط في
        الـtry، ويرجع false — فيقفل الشيت ويسيبه على نفس الصفحة. ده كان سبب «كل بند مابيعملش حاجة». */
     EXT.openSection = typeof o.openSection === 'function' ? o.openSection : null;
+    EXT.closeLayers = typeof o.closeLayers === 'function' ? o.closeLayers : null;
     EXT.assistOpen = typeof o.assistOpen === 'function' ? o.assistOpen : null;
     EXT.render = null;
     /* the app replaces its DB object on every load, so the data comes through getters */
@@ -2964,6 +2965,7 @@
           const t = ev.target;
           if (!t || !t.classList || !t.classList.contains('v5-scr')) return;
           const arr = (window.__scrollLog = window.__scrollLog || []);
+          window.__lastUserScroll = Date.now();
           arr.push({ t: Date.now(), phase: 'user-scroll', route: route, want: null, got: t.scrollTop, h: t.scrollHeight, ch: t.clientHeight });
           if (arr.length > 50) arr.shift();
         } catch(e){}
@@ -3005,7 +3007,12 @@
       /* اختيار تاب: لو ليه صفحة داخلية محفوظة، نرجّعها — إلا لو الطلب نفسه صفحة معيّنة */
       const asTab = TAB_ROOTS.indexOf(String(next)) >= 0;
       /* الرجوع وجهة صريحة: ذاكرة التاب مابتدخّلش فيها. كانت هي اللي بترجّعه لصفحة تانية أو للمنيو. */
-      if (asTab && !fresh && !fromHistory){
+      /* ===== «المحادثات» مالهاش ذاكرة =====
+         قرار محمد: «لما اجي ادوس على المحادثات تفتح الكروت على طول… دي البوابة الرئيسية اللي بتوديني على قسم
+         الرسائل». فدوسة التاب بترجّعه للكروت كل مرة، مش لآخر صفحة كان فيها. الرجوع بالزرار لسه بيمشي على
+         تاريخه الحقيقي (fromHistory)، والتابات التانية (المكتب والتسليمات والنهاردة والليدز) زي ما هي. */
+      const _noMem = String(next) === 'chats';
+      if (asTab && !fresh && !fromHistory && !_noMem){
         const mem = tabMem[next];
         /* الرجوع مشروط بثلاثة: من نفس التاب، والصفحة موجودة، والراوت بيفتح. أي واحدة تفشل → جذر التاب. */
         if (mem && mem !== next && pageOfTab(next, mem) && routeOpen(mem)) next = mem;
@@ -3019,7 +3026,11 @@
       try { const tp = tabOf(prev); if (tp && prev !== next) tabMem[tp] = prev; } catch(e){}
       /* الرجوع مايحطّش الشاشة اللي سابها في الستاك تاني، وإلا الرجوع يفضل يترنّح بين شاشتين */
       if (!fromHistory && prev && prev !== next) { hist.push(prev); if (hist.length > 24) hist.shift(); }
+      /* أي تنقل بيقفل الطبقات اللي فوق (ليدز/درج/شيت/ثريد) — من غير كده الليدز بتفضل على كل حاجة. */
+      if (prev !== next){ try { if (typeof EXT.closeLayers === 'function') EXT.closeLayers(); } catch(e){} }
       route = next;
+      /* الصفحة اللي هو فيها بتتحفظ، عشان لو قفل التطبيق ورجع يلاقي نفسه مكانه — حتى جوه الإعدادات */
+      try { localStorage.setItem('mj_v5_route', String(route)); } catch(e){}
       if (!fromHistory && next !== 'scene' && next !== prev){
         try { history.pushState({ mj: 'v5', route: next }, ''); } catch(e){}
       }
@@ -3131,7 +3142,38 @@
     function refresh() { built = build(snap()); c = built.c; h = built.h; render(); }
 
     render();
-    return { go, back, render, refresh, get ctx() { return c; }, get data() { return h; }, get route() { return route; } };
+    /* ===== الريلود بيرجّعه مكانه، والكروت هي مدخل المحادثات =====
+       الشل بيحاول يسترجع الصفحة المحفوظة، لكن أول محاولة بتحصل قبل ما الصلاحيات والبروفايل يوصلوا،
+       فبترجع false والتطبيق بيفضل على المشهد. هنا بنحاول تاني بنفسنا لحد ما الصفحة تفتح — والمحاولة
+       اليدوية على نفس الشجرة بترجّع groups، فالمشكلة توقيت مش منطق. */
+    try {
+      const _want = (function(){ try { return String(localStorage.getItem('mj_v5_route') || ''); } catch(e){ return ''; } })();
+      if (_want && _want !== 'scene' && _want !== 'leads'){
+        let _n = 0;
+        const _t = setInterval(function(){
+          _n++;
+          try {
+            if (String(route) === _want){ clearInterval(_t); return; }
+            if (restoreRoute() === true){ clearInterval(_t); return; }
+          } catch(e){ clearInterval(_t); return; }
+          if (_n > 16) clearInterval(_t);
+        }, 300);
+      }
+    } catch(e){}
+    /* ===== رجوع لآخر صفحة، ورسم النبضة من غير إعادة بناء ===== */
+    function presenceTick(){ return false; }
+    function restoreRoute(){
+      try {
+        const saved = String(localStorage.getItem('mj_v5_route') || '');
+        if (!saved || saved === 'scene') return false;
+        if (String(saved) === 'leads') return false;
+        if (!routeOpen(saved)) return false;
+        if (route === saved) return true;
+        go(saved, true, true);
+        return true;
+      } catch(e){ return false; }
+    }
+    return { go, back, render, refresh, presenceTick, restoreRoute, get ctx() { return c; }, get data() { return h; }, get route() { return route; } };
   }
 
   /* the page's skeleton is removed by the first real mount — and, whatever happens, after eight seconds:

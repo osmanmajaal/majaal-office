@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0118-v1.2.9';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0127-v1.3.0';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.2.9';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.0';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -944,6 +944,16 @@ async function v5Boot(){
       /* المساعد الذكي وقسم إعدادات الصفحة: مدخلان للشل، مش نسخة تانية من الشاشات */
       assistOpen: function(){ try { return assistOpen(); } catch(e){ return false; } },
       openSection: function(k){ try { openSection(String(k)); return true; } catch(e){ return false; } },
+      /* ===== مخرج من أي طبقة فوق =====
+         الليدز والدرج والشيت والثريد فوق v5 (z-index 50 و60 مقابل 22). لو واحد منهم فضل مفتوح، الضغطة
+         على تاب تاني بتوصل ليه والتطبيق يبان «معلّق» وهو تحته. التنقل بيقفلهم. */
+      closeLayers: function(){
+        try { if (typeof closeLeads === 'function') closeLeads(); } catch(e){}
+        try { if (typeof closeSheet === 'function') closeSheet(); } catch(e){}
+        try { if (typeof closeDrawer === 'function') closeDrawer(); } catch(e){}
+        try { if (typeof closeConvo === 'function') closeConvo(); } catch(e){}
+        return true;
+      },
       canCreateGroup: function(){ try { return canCreateGroup(); } catch(e){ return false; } },
       openGroupMembers: function(tid){ try { return openGroupMembers(tid); } catch(e){ return false; } },
 
@@ -10291,11 +10301,10 @@ try {
       if (document.hidden){ _wasHidden = true; return; }
       if (!_wasHidden) return;
       _wasHidden = false;
-      try { if (typeof closeConvo === 'function') closeConvo(); } catch(e){}
-      try { if (typeof closeSheet === 'function') closeSheet(); } catch(e){}
-      try { if (typeof closeDrawer === 'function') closeDrawer(); } catch(e){}
-      try { if (typeof closeLeads === 'function') closeLeads(); } catch(e){}
-      try { if (window.__V5 && typeof window.__V5.go === 'function') window.__V5.go('home'); } catch(e){}
+      /* ===== الرجوع من الخلفية مابيغيّرش حاجة =====
+         الكود ده كان بيقفل المحادثة والدرج والليدز ويروح الرئيسية كل مرة الموبايل يقفل الشاشة أو يخرج من
+         التطبيق ويرجع — وده «بيرجعني لصفحة المحادثات لوحده». مفيش حاجة بتتحرك غير بإيده. */
+      try { if (window.__V5 && typeof window.__V5.presenceTick === 'function') window.__V5.presenceTick(); } catch(e){}
     } catch(e){}
   });
 } catch(e){}
@@ -10308,17 +10317,29 @@ function restoreScreenState(){
      محمد بيدخل بحسابه فبيوصل على ليستة المحادثات. الحفظ مكانش السبب الوحيد: الاستدعاء ده بيحصل
      قبل ما شاشة v5 تكون اتركّبت، فـ`window.__V5` مش موجود والسطر بيرجع من غير ما يعمل حاجة —
      وبعدها الشل بيمount على اللي كان. الحل: نستنى الشل يجهز (لحد ٦ ثواني) وبعدها نروح الرئيسية. */
-  var _tries = 0;
+  var _saved = '';
+  try { _saved = String(localStorage.getItem('mj_v5_route') || ''); } catch(e){ _saved = ''; }
+  /* صفحة محفوظة بتستاهل نستنى: الصلاحيات والبروفايل بيوصلوا بعد الشل، وقبلهم routeOpen بترفض الصفحة */
+  var _wantRestore = !!_saved && _saved !== 'scene' && _saved !== 'leads';
+  var _tries = 0, _done = false;
   var _toHome = setInterval(function(){
     _tries++;
     try {
       if (window.__V5 && typeof window.__V5.go === 'function'){
-        window.__V5.go('scene');
+        /* ===== الرجوع للصفحة اللي كان فيها، مش للمشهد =====
+           ده كان بيفرض المشهد على أي راوت محفوظ، فالريلود بيرجّعه المكتب حتى لو كان واقف في الجروبات.
+           الترتيب: استرجاع الصفحة المحفوظة، ولو مفيش (أو مش بتفتح) المشهد. ولو فيه صفحة محفوظة بنحاول
+           تاني لحد ٣ ثواني — أول محاولة بتحصل قبل ما الصلاحيات توصل، فبترجع false وهي لسه مش جاهزة. */
+        var _back = false;
+        try { if (typeof window.__V5.restoreRoute === 'function') _back = window.__V5.restoreRoute() === true; } catch(e){ _back = false; }
+        if (_back) _done = true;
+        else if (!_wantRestore || _tries > 20){ window.__V5.go('scene'); _done = true; }
+        if (!_done) return;
         clearInterval(_toHome);
         /* بعد الدخول فيه شغل بيخلص بعد الشل (بروفايل، حضور، صلاحيات) وبيغيّر الشاشة بعده.
            الرئيسية بتتأكد تاني مرتين بعد كده، وبعدها بنسيب المستخدم حر. */
-        setTimeout(function(){ try { if (window.__V5 && window.__V5.route !== 'scene') window.__V5.go('scene'); } catch(e){} }, 700);
-        setTimeout(function(){ try { if (window.__V5 && window.__V5.route !== 'scene') window.__V5.go('scene'); } catch(e){} }, 1600);
+        /* مؤقت كان بيسحبه للمشهد غصب عنه — اتشال. */
+        setTimeout(function(){ try { if (window.__V5 && typeof window.__V5.presenceTick === 'function') window.__V5.presenceTick(); } catch(e){} }, 700);
         return;
       }
     } catch(e){}
@@ -10341,7 +10362,13 @@ function restoreScreenStateOld(){
        محمد: «بقى بيفتح على صفحة الشات، أنا عايزه يفتح الصفحة الرئيسية». الراوت المحفوظ كان بيرجّعه على آخر
        شاشة كان فيها — والشات اللي كان مفتوح كان بيتفتح تاني فوقها. الاتنين اتشالوا: التحميل بيبدأ من المكتب
        (الكروت) دايماً، والشات بيتفتح لما يدوس عليه بس. */
-    if (window.__V5 && typeof window.__V5.go === 'function'){ try { window.__V5.go('home'); } catch(e){} }
+    /* ===== بيفتح على اللي كان فيه =====
+       كان بيرجّعه الرئيسية كل مرة. محمد عايزه يفتح على الصفحة اللي سابها — حتى لو جوه الإعدادات.
+       الشل بيقرا الراوت المحفوظ بنفسه في v5-ui؛ السطر ده بيسيبه يعمل كده بدل ما يفرض الرئيسية. */
+    try {
+      if (window.__V5 && typeof window.__V5.restoreRoute === 'function') window.__V5.restoreRoute();
+      else if (window.__V5 && typeof window.__V5.go === 'function') window.__V5.go('home');
+    } catch(e){}
     if (st.leads){ try { openLeads(); } catch(e){} }
     /* THE BOOT CAN OPEN A PANEL BY ITSELF (a sales account lands on الليدز), and الليدز sits above the chat, so a
        restored chat behind it would be invisible. What he left on is what he comes back to. */
@@ -15007,6 +15034,27 @@ function visiblePeople(){
   });
   /* one row per conversation: the group is already in DB.people once syncGroupPeople has run, so it is added here
      only when it is not — the list must never draw the same group twice */
+  /* ===== ليه الموظف الذكي مش ظاهر =====
+     أنس عنده ١٨ ثريد في الجدول ومش شايفهم. الفلتر هنا فيه تلات بوابات — mayChatWith وagentAllowed
+     وagentPermits. السجل ده بيقول أي واحدة فيهم رفضته، لكل موظف، قبل ما نلمس أي فلتر. */
+  try {
+    const diag = [];
+    let aiTotal = 0;
+    (DB.people || []).forEach(function(p){
+      if (!p) return;
+      let ai = false; try { ai = isAiPerson(p); } catch(e){}
+      if (!ai) return;
+      aiTotal++;
+      let may = false, allowed = false, permits = false, own = false;
+      try { may = mayChatWith(p); } catch(e){}
+      try { allowed = agentAllowed(CURRENT, p.id); } catch(e){}
+      try { own = isOwnerAccount(); } catch(e){}
+      try { permits = own ? true : agentPermits(_me, p.id); } catch(e){}
+      if (!(may && allowed && permits)) diag.push({ id: String(p.id), name: String(p.name || ''), may: may, allowed: allowed, permits: permits, own: own });
+    });
+    window.__aiRead = { me: _me, people: (DB.people || []).length, ai: aiTotal, rejected: diag.slice(0, 25), rejectedCount: diag.length, at: new Date().toISOString() };
+  } catch(e){ try { window.__aiRead = { error: String(e && e.message || e) }; } catch(_){} }
+
   const _seen = {}; _peopleRows.forEach(function(p){ _seen[String(p.id)] = 1; });
   return _peopleRows.concat(_grp.filter(function(g){ return !_seen[String(g.id)]; }));
 }
@@ -23927,7 +23975,11 @@ function tick(){
 /* Panels that cover the whole screen with a solid background. Only these stop the scene: anything translucent,
    or anything we are not sure about, keeps rendering, because a frozen office behind a see-through sheet
    would look broken. Add a selector here only after checking its background is opaque. */
-const OPAQUE_COVERS = ['#convo.open', '#leads.open'];
+/* ===== المشهد بيتوقف لما ميكونش على الشاشة =====
+   القايمة كانت بتغطي المحادثة والليدز وبس. شاشات v5 (المحادثات · الفريق · التسليمات · النهاردة) مش
+   مذكورة، فالمكتب التلاتي الأبعاد كان بيفضل بيرسم كل فريم تحت شاشة معتمة — وده اللي بيخلي المحادثات
+   تتلخم على موبايل قديم. body.v5-panel بيتحط من onRoute على أي صفحة مش المشهد. */
+const OPAQUE_COVERS = ['#convo.open', '#leads.open', '#drawer.open', 'body.v5-panel'];
 function sceneHidden(){
   try {
     if (document.hidden) return true;
@@ -23952,6 +24004,7 @@ function loop(){
   /* while an opaque panel is up the office is not on screen: skip the frame rather than drawing a scene
      nobody can see. The loop keeps its slot, so it resumes the moment the panel closes. */
   if (!sceneHidden()){
+    try { window.__sceneTicks = (window.__sceneTicks || 0) + 1; } catch(x){}
     try {
       tick();
       /* ===== «READY» MEANS A FRAME ON THE GLASS, NOT «tick() DID NOT THROW» =====
@@ -24996,6 +25049,16 @@ async function ppBeat(){
 async function ppLoad(){
   try {
     const r = await SB.from('person_presence').select('person_id,last_seen_at');
+    /* ===== ليه مفيش أونلاين =====
+       RLS بترجّع فاضي مش خطأ، فالسجل ده بيفرّق بين: الطلب فشل، الطلب رجع صفر صف، والصفوف موجودة. */
+    try {
+      window.__presenceRead = {
+        ok: !!(r && !r.error), rows: (r && Array.isArray(r.data)) ? r.data.length : -1,
+        err: (r && r.error) ? String(r.error.message || r.error.code || 'error') : '',
+        code: (r && r.error) ? String(r.error.code || '') : '',
+        mine: String(myPersonId() || ''), at: new Date().toISOString()
+      };
+    } catch(e){}
     if (!r || r.error) return false;
     const next = {};
     (r.data || []).forEach(function(x){
@@ -25003,7 +25066,15 @@ async function ppLoad(){
       if (x && x.person_id && !isNaN(t)) next[String(x.person_id)] = t;
     });
     PP = next; PP_AT = Date.now();
-    try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+    /* ===== النبضة مابتـرسمش تحت إيده =====
+       كانت بتنادي refresh() كل ٣٠ ثانية، وrefresh بيعيد بناء الشاشة كلها. على موبايل قديم ده بيرسم
+       فوق التمرير نفسه — «كل ما أنزل بتقعد تطلع لفوق». الرسم بيحصل بس لما يكون ساكن ومش بيتصفح. */
+    try {
+      const quiet = (Date.now() - Number(window.__lastUserScroll || 0)) > 1500;
+      const rt = String((window.__V5 && window.__V5.route) || '');
+      const onPresenceScreen = ['scene','home','chats','team','agents','online','waiting'].indexOf(rt) >= 0;
+      if (quiet && !document.hidden && onPresenceScreen && window.__V5 && window.__V5.refresh) window.__V5.refresh();
+    } catch(e){}
     return true;
   } catch(e){ return false; }
 }

@@ -264,9 +264,12 @@ body.v5-panel #leads, body.v5-panel #posts, body.v5-panel #training{
 /* ---- honesty footer ---- */
 .v5-note{font-size:11.5px; color:var(--mut2); line-height:1.6; padding:14px 4px 4px; text-align:center}
 
-@media (prefers-reduced-motion:no-preference){
-  .v5-scr{scroll-behavior:smooth}
-}
+/* ===== التمرير مابيتزحلقش تحت صباعه =====
+   كان `.v5-scr{scroll-behavior:smooth}` جوه media query للحركة. معناها إن أي كتابة على scrollTop بتتحرك
+   بأنيميشن بدل ما تنزل مكانها — والتطبيق بيكتب scrollTop في ست أماكن، وآخر سطر في go() بيكتب 0 مع كل تنقل.
+   والمتصفح بيطنّش تمرير المستخدم طول الـglide. على موبايل قديم الـglide طويلة، فالتمرير بيبان بيحارب إيده.
+   اتشالت خلاص، لكل الأجهزة، مش بس مع reduced-motion. */
+.v5-scr{scroll-behavior:auto !important}
 
 /* ---- post card: captions, copy, blockers ---- */
 .v5-ptype{flex:0 0 auto; padding:3px 9px; border-radius:8px; background:rgba(230,182,76,.14);
