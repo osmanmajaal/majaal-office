@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0040-v1.2.3';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0051-v1.2.4';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.2.3';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.2.4';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -1021,7 +1021,11 @@ async function v5Boot(){
   /* 2) then the cards and the departments arrive in the background and the screens redraw themselves */
   (async function(){
     try { await v5LoadCards(); } catch(e){}
-    try { if (!DB.depts || !DB.depts.length) await loadShell(); } catch(e){}
+    /* ===== الشرط كان بيقيس الأقسام، مش الثريدات =====
+       أول نداء لـloadShell بيحصل قبل ما الجلسة تجهز: الأقسام (قراءة عامة) بترجع، والثريدات (RLS) بترجع
+       فاضية. وبعدها الشرط `!DB.depts.length` بقى false، فمفيش إعادة محاولة أبدًا — وDB.threads تفضل []
+       طول الجلسة. وده اللي بيعمل «0 جروب» لحسابين الاتنين، وبيخلي شاشة الجروب فاضية. */
+    try { if (!DB.threads || !DB.threads.length || DB.threadsState === 'fail') await loadShell(); } catch(e){}
     try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
     try { var sk = document.getElementById('boot-sk'); if (sk) sk.remove(); } catch(e){}
   })();
@@ -20133,7 +20137,7 @@ function openConvo(personId){
   convoRender();
   try { threadBottom($('#cv-thread')); } catch(e){}
   saveScreenState();
-  if (!DB.depts || !DB.depts.length) loadShell().then(() => convoRender());
+  if (!DB.threads || !DB.threads.length) loadShell().then(() => convoRender());
   paintPortraits();
 }
 function closeConvo(){ try { speakStop(); } catch(e){} try { document.body.classList.remove('convo-open'); } catch(e){} cvPerson = null; layerClose($('#convo'), 'convo'); setNav('office'); saveScreenState(); }
