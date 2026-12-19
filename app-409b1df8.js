@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1015-v6cast389';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1020-v6cast390';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6189,7 +6189,7 @@ function assistMount(){
 /* ---------- drawer ---------- */
 function openDrawer(t){
   /* THE BUILD NUMBER, WHERE HE CAN READ IT. Tonight's whole detour was «which build is on his phone?» answered by
-     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast389. */
+     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast390. */
   try { const _dr = document.getElementById('drawer'); if (_dr) _dr.setAttribute('data-build', BUILD); } catch(e){}
   if (t != null) drTab = t;
   layerOpen($('#drawer'), 'drawer');
@@ -7967,7 +7967,7 @@ function viewAccount(){
   if (!a) return viewClients();
   const cols = (a.brand.colors || []);
   let h = '<div class="card"><div class="hd"><b style="font-size:15px">' + esc(a.name) + '</b><i>' + esc(a.status || '') + '</i></div>' +
-    '<p>' + (a.platforms || []).join(' · ') + (clientFee(a) ? ' · ' + clientFee(a) + ' ج/شهر' : '') + '</p></div>';
+    '<p>' + (a.platforms || []).join(' · ') + '</p></div>';
   /* brand kit */
   h += '<div class="sec"><b>براند كيت</b><span>يتحط في كل طلب</span></div><div class="card">';
   h += '<div class="kit">' + cols.map(c => '<span class="sw"><i style="background:' + c.hex + '"></i>' + esc(c.name || '') + ' ' + esc(c.hex) + '</span>').join('') + '</div>';
@@ -8012,7 +8012,8 @@ function viewAccount(){
        '<b style="width:52px;text-align:center;font-weight:700">اتعمل</b>' +
        '<span style="width:43px"></span></div>';
   items.forEach((i, idx) => {
-    const unit = i.k === 'ads' ? ' <small style="opacity:.7;font-size:9px">ج.م</small>' : '';
+    const unit = '';   /* money does not appear on an operating screen */
+    if (i.k === 'ads') return;   /* the ads row carries an amount: it belongs to الحسابات, not to the plan */
     if (canEdit){
       h += '<div class="plan-row"><span>' + esc(i.l) + unit + '</span>' +
         '<input data-pt="' + idx + '" type="number" value="' + i.t + '" style="width:52px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;color:#fff;font-size:11px;padding:5px;text-align:center">' +
@@ -8031,7 +8032,7 @@ function viewAccount(){
   const pct = totT ? Math.min(100, Math.round(totD / totT * 100)) : 0;
   const ads = items.find(i => i.k === 'ads');
   h += '<div class="bar"><i style="width:' + pct + '%"></i></div><p>' + pct + '% · ' + totD + ' من ' + totT +
-       (ads ? ' · إعلانات ' + (ads.d || 0) + ' من ' + (ads.t || 0) + ' ج.م' : '') + '</p></div>';
+       '</p></div>';
   h += '<button class="btn ghost" data-act="back-clients">رجوع للعملاء</button>';
   return h;
 }
@@ -8884,7 +8885,10 @@ function viewIntake(){
   h += '<div class="row"><div class="field"><label>رقم التليفون</label>' + fld('in-phone', a.phone, { ph:'01xxxxxxxxx', num:true, ltr:true }) + '</div>';
   h += '<div class="field"><label>رقم التواصل</label>' + fld('in-contact', a.contactPhone, { ph:'01xxxxxxxxx', num:true, ltr:true }) + '</div></div>';
   h += '<div class="row"><div class="field"><label>الباقة</label>' + fld('in-pack', a.packageName, { ph:'أساسي · بريميوم · مخصص' }) + '</div>';
-  h += '<div class="field"><label>المبلغ (ج.م)</label>' + fld('in-amount', (clientFee(a) || ''), { ph:'0', num:true, ltr:true }) + '</div></div>';
+  /* ===== THE OPERATING SCREENS CARRY NO MONEY =====
+     «التشغيل مفيش فيه فلوس، الفلوس في الحسابات للاطلاع». The amount is not deleted from the row — it stops
+     being shown and edited here, and it is read and changed in the accounts screens. */
+  h += '</div>';
   h += '</div>';
 
   /* 2 · سوشيال */
@@ -8984,7 +8988,8 @@ function viewIntake(){
   h += '<div class="plan-row" style="opacity:.62;font-size:10px;margin-bottom:3px"><span>البند</span>' +
        '<b style="width:52px;text-align:center">الهدف</b><b style="width:52px;text-align:center">اتعمل</b><span style="width:8px"></span></div>';
   planOf(a).forEach((i, idx) => {
-    const unit = i.k === 'ads' ? ' <small style="opacity:.7;font-size:9px">ج.م</small>' : '';
+    const unit = '';   /* money does not appear on an operating screen */
+    if (i.k === 'ads') return;   /* the ads row carries an amount: it belongs to الحسابات, not to the plan */
     const INP = 'width:52px;text-align:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;color:#fff;font-size:11px;padding:6px';
     if (canEditPlan()){
       h += '<div class="plan-row"><span>' + esc(i.l) + unit + '</span>' +
@@ -9022,7 +9027,9 @@ function intakeCollect(){
   a.phone = g('in-phone'); a.contactPhone = g('in-contact');
   a.packageName = g('in-pack');
   /* the form's «المبلغ» is the agreed monthly fee, so it goes to the column the rest of the app reads */
-  a.fee = Number(String(g('in-amount') || '').replace(/[^0-9.]/g, '')) || 0;
+  /* the field is not on this screen any more: the stored amount is left exactly as it is, not zeroed */
+  { const feeEl = document.getElementById('in-amount');
+    if (feeEl) a.fee = Number(String(feeEl.value || '').replace(/[^0-9.]/g, '')) || 0; }
   delete a.amount;
   a.social = { instagram:g('in-instagram'), facebook:g('in-facebook'), tiktok:g('in-tiktok'), linkedin:g('in-linkedin') };
   if (!a.links || typeof a.links !== 'object') a.links = freshLinks();
@@ -9499,7 +9506,7 @@ function planPdfHtml(a){
   if (a.activity) meta.push(['النشاط', a.activity]);
   if ((a.platforms || []).length) meta.push(['المنصات', a.platforms.join(' · ')]);
   if (a.packageName) meta.push(['الباقة', a.packageName]);
-  if (clientFee(a)) meta.push(['القيمة الشهرية', clientFee(a) + ' ج.م']);
+  /* the monthly value is money: it lives in الحسابات, not on the client's operating card */
   if (logo) meta.push(['لوجو العميل', '<img class="pf-clogo" src="' + logo + '" alt="">']);
   H.push('<div class="pf-meta">' + meta.map(m => '<div class="pf-m"><b>' + pdfSafe(m[0]) + '</b><span>' + (m[0] === 'لوجو العميل' ? m[1] : pdfSafe(m[1])) + '</span></div>').join('') + '</div>');
 
@@ -9515,7 +9522,7 @@ function planPdfHtml(a){
 
   H.push('<div class="pf-sec">أهداف الشهر</div>');
   H.push('<table class="pf-tab"><thead><tr><th>البند</th><th>الهدف</th><th>اتعمل</th></tr></thead><tbody>' +
-    planOf(a).map(i => '<tr><td>' + pdfSafe(i.l) + (i.k === 'ads' ? ' (ج.م)' : '') + '</td><td>' + (i.t || 0) + '</td><td>' + (i.d || 0) + '</td></tr>').join('') +
+    planOf(a).filter(i => i.k !== 'ads').map(i => '<tr><td>' + pdfSafe(i.l) + '</td><td>' + (i.t || 0) + '</td><td>' + (i.d || 0) + '</td></tr>').join('') +
     '</tbody></table>');
 
   H.push('<div class="pf-sec">البلان — ' + c.post + ' بوست · ' + c.reel + ' ريل · ' + c.story + ' ستوري' +
