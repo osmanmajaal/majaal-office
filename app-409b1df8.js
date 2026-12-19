@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1100-v6cast394';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1115-v6cast395';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -724,7 +724,7 @@ function assemble(pe, cl, ta, de, ms, of){
      list is empty; if one ever arrives without it, the row is still on the window (__orphans) instead of vanishing
      between the table and the screen, which is the failure this app has paid for twice. */
   out.orphanMsgs = [];
-  (ms || []).forEach(r => { const p = byId[r.person_id]; if (p) p.chat.push(mapMsg(r)); else out.orphanMsgs.push(r); });
+  (ms || []).forEach(r => { const home = msgHomePersonId(r); const p = byId[home]; if (p) p.chat.push(mapMsg(r)); else out.orphanMsgs.push(r); });
   try { window.__orphans = out.orphanMsgs.map(function(r){ return { id:r.id, thread:r.thread_id || '', ts:r.ts || '', person:r.person_id || null, body:String(r.body || '').slice(0,60) }; }); } catch(e){}
   /* sort once, here: every screen that reads p.chat afterwards (this thread, the person sheet, the
      chats list, and every "who spoke last" check) then gets the real order without knowing about it */
@@ -1163,7 +1163,7 @@ function mergeRow(t, row){
   else if (t === 'clients'){ const r = mapClient(row); const i = DB.accounts.findIndex(x => x.id === r.id); if (i >= 0) DB.accounts[i] = r; else DB.accounts.push(r); }
   else if (t === 'tasks'){ const r = mapTask(row); const i = DB.tasks.findIndex(x => x.id === r.id); if (i >= 0) DB.tasks[i] = r; else DB.tasks.unshift(r); }
   else if (t === 'deliveries'){ const r = mapDeliv(row); const i = DB.deliveries.findIndex(x => x.id === r.id); if (i >= 0) DB.deliveries[i] = r; else DB.deliveries.unshift(r); }
-  else if (t === 'messages'){ const m = mapMsg(row); const p = P(row.person_id); if (!p) return; const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m); p.chat = chatSort(p.chat); }
+  else if (t === 'messages'){ const m = mapMsg(row); const p = P(msgHomePersonId(row)); if (!p) return; const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m); p.chat = chatSort(p.chat); }
 }
 
 async function pull(){
@@ -1183,7 +1183,7 @@ async function pull(){
     if (!data || !data.length) continue;
     if (t === 'messages'){
       const touched = [];
-      data.forEach(r => { const p = P(r.person_id); if (!p) return; const m = mapMsg(r);
+      data.forEach(r => { const p = P(msgHomePersonId(r)); if (!p) return; const m = mapMsg(r);
         const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m);
         if (touched.indexOf(p) < 0) touched.push(p);
         try { if (window.__ntMessage) window.__ntMessage(r); } catch(e){} });
@@ -11109,8 +11109,20 @@ function convoIsMine(m){
       return false;   /* the row names a sender and we cannot name ourselves: not ours */
     } catch(e){}
   }
-  /* `author` is written by the sending client from whatever account it had, and the agent rows all share one — so
-     it is not asked. sender_person_id answered above; `who` is the legacy column and the last resort. */
+  /* ===== A ROW WITH NO sender_person_id WAS READ FROM THE WRONG SIDE =====
+     His own rows are written from the office's shared service account, so the column the trigger fills from the
+     auth user stays empty on them and «is this mine» fell through to `who` — which the writing client sets to
+     'me' on every phone. That is how «اختبار الاتجاه — من محمد» was drawn as منة's own green bubble on HER phone.
+     The row carries `data.author`, stamped by the client that wrote it from the username it had: when that name
+     is not mine, the row is not mine. This only ever turns a «mine» into «theirs» — it can never claim a row the
+     other side wrote — and rows with no author at all keep the old answer. */
+  if (!sp && m && m.who === 'me'){
+    try {
+      const au = String((m.author || (m.__raw && m.__raw.author)) || '').trim();
+      const meU = String((ME() || {}).username || '').trim();
+      if (au && meU && au !== meU) return false;
+    } catch(e){}
+  }
   return m.who === 'me';
 }
 /* ===== ONE QUESTION, ONE ANSWER, EVERYWHERE =====
@@ -12924,6 +12936,69 @@ try { window.__threadProbe = function(pid){
   return { person: String(pid || ''), thread: threadIdForPerson(pid),
            viaThread: t ? String(t.id) : '', kind: t ? String(t.kind || '') : '',
            dm: t ? isDmThread(t) : false, me: String(myPersonId() || '') };
+}; } catch(e){}
+/* ===== صاحب المحادثة، من الطرفين، واحد =====
+   A row is drawn in the chat of the person named in `person_id` (assemble, mergeRow and pull all attach it that
+   way). insertMessage wrote `p.id` — the person the WRITER was looking at — so the two phones disagreed: منة's own
+   rows were stamped p-mj-owner and landed in محمد's chat with himself, and his rows were stamped p-mj-mnl. Six rows
+   are in that state in the table today. A conversation belongs to ONE person and both phones must name the same one:
+   for a DM that is the thread's own owner_person_id (th-dm-menna → p-mj-mnl, on both phones), and only when the
+   thread is not a DM does it fall back to the person the screen is talking to. */
+function dmCanonicalPerson(t){
+  try {
+    if (!t || !isDmThread(t)) return '';
+    const owner = String(t.owner || '');
+    if (!owner) return '';
+    const me = String(myPersonId() || (CURRENT && CURRENT.personId) || '');
+    const ends = [me].concat(threadPartnersOf(t).map(String));
+    /* the owner has to be one of the two ends, or the row would be filed under a stranger */
+    return ends.indexOf(owner) >= 0 ? owner : '';
+  } catch(e){ return ''; }
+}
+function convoPersonIdFor(p, threadId){
+  try {
+    const tid = String(threadId || '');
+    if (tid){
+      const t = (DB.threads || []).find(function(x){ return x && String(x.id) === tid; }) || null;
+      const canon = dmCanonicalPerson(t);
+      if (canon) return canon;
+    }
+  } catch(e){}
+  return String((p && p.id) || '');
+}
+/* ===== والصفوف اللي اتكتبت غلط بتتصلّح وهي بتتقري =====
+   The write fix stops new rows from landing on the wrong side; it does not move the six that already did. Until the
+   SQL file runs (and if it is never run), a row sitting in MY OWN chat is drawn in the chat of the other end: nobody
+   chats with himself, so a row there is mis-filed by definition. The writer is the row's own sender_person_id; when
+   the row is mine, the other end is the DM's other participant. Both phones then agree, because each side draws the
+   conversation under the person it is with. */
+function msgHomePersonId(row){
+  try {
+    const pid = String((row && row.person_id) || '');
+    if (!pid) return pid;
+    const me = String(myPersonId() || (CURRENT && CURRENT.personId) || '');
+    if (!me || pid !== me) return pid;                 /* not in my own chat: nothing to repair */
+    const th = String((row && row.thread_id) || '');
+    const t = th ? ((DB.threads || []).find(function(x){ return x && String(x.id) === th; }) || null) : null;
+    if (th && !(/^th-dm-/.test(th) || isDmThread(t))) return pid;   /* a department thread is not a DM */
+    const sp = String((row && row.sender_person_id) || '');
+    if (sp && sp !== me) return P(sp) ? sp : pid;      /* somebody else wrote it: it belongs in their chat */
+    const others = t ? threadPartnersOf(t).map(String).filter(function(x){ return x && x !== me; }) : [];
+    if (others.length === 1 && P(others[0])) return others[0];
+    return pid;
+  } catch(e){ return String((row && row.person_id) || ''); }
+}
+/* WHAT THE SCREEN DID WITH ONE ROW, readable from the window: stored container, drawn container, and why */
+try { window.__msgHome = function(id){
+  try {
+    const p = (DB.people || []).find(function(x){ return (x.chat || []).some(function(m){ return m && m.id === id; }); });
+    const raw = p ? (p.chat || []).find(function(m){ return m && m.id === id; }) : null;
+    if (!raw) return { found: false, id: String(id) };
+    return { found: true, id: String(id), drawnIn: String(p.id), storedPersonId: String(raw.personId || ''),
+             senderPersonId: String(raw.senderPersonId || ''), who: String(raw.who || ''),
+             mine: (typeof convoIsMine === 'function') ? !!convoIsMine(raw) : null,
+             thread: String(raw.threadId || '') };
+  } catch(e){ return { found: false, err: String(e && e.message || e) }; }
 }; } catch(e){}
 function lastThreadPeerId(){
   try {
@@ -18397,6 +18472,8 @@ async function insertMessage(p, opts){
      conversation with one person is their DM; `threadIdForPerson` answers with it and only falls back to an owned
      thread when no DM exists. */
   row.thread_id = opts.threadId || threadIdForPerson(p) || null;
+  /* the container the row is drawn in, decided from the thread and the same on both phones (see convoPersonIdFor) */
+  row.person_id = convoPersonIdFor(p, row.thread_id);
   if (opts.file){
     row.attachment_path = opts.file.path;
     row.attachment_name = opts.file.name;
