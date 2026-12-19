@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0127-v1.3.0';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0145-v1.3.1';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.0';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.1';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -10471,7 +10471,7 @@ async function boot(){
     }
   } catch (e) {}
 }
-try { var __b = document.getElementById('lk-build'); if (__b) __b.textContent = BUILD; } catch(e){}
+try { var __b = document.getElementById('lk-build'); if (__b) __b.textContent = PUBLIC_VERSION; } catch(e){}
 /* THE FOOTER LABEL IS READ, NOT REMEMBERED. It was a hand-bumped constant, so 118 shipped with 115 written
    on its own lock screen and the one line either of us uses to tell builds apart was lying. version.json is
    the deployed truth: this reads it at load and prints what the server is actually serving. When the page's
@@ -10481,11 +10481,11 @@ async function paintBuildLabel(){
   let served = '';
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
-    if (r.ok){ const j = await r.json(); served = String((j && j.build) || ''); }
+    if (r.ok){ const j = await r.json(); served = String((j && (j.public || j.build)) || ''); }
   } catch(e){}
   try {
     const b = document.getElementById('lk-build'); if (!b) return;
-    b.textContent = !served ? BUILD : (served === BUILD ? served : served + ' · الصفحة ' + BUILD);
+    b.textContent = !served ? PUBLIC_VERSION : (served === PUBLIC_VERSION ? served : served + ' · الصفحة ' + PUBLIC_VERSION);
     b.setAttribute('data-served', served || '');
     b.setAttribute('data-page', BUILD);
   } catch(e){}
