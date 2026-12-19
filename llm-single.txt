@@ -778,12 +778,13 @@ async function loadClients(): Promise<{ id: string; name: string }[]> {
   return rows;
 }
 
-async function loadClientBundle(clientId: string) {
+async function loadClientBundle(clientId: string, clientName?: string) {
   const enc = encodeURIComponent(clientId);
+  const encName = encodeURIComponent(clientName ?? clientId);
   const [brand, edits, work] = await Promise.all([
     getRows(`client_brand?client_id=eq.${enc}&select=*&limit=1`),
     getRows(`client_edits?client_id=eq.${enc}&select=kind,before,after,note&order=created_at.desc&limit=5`),
-    getRows(`client_work?client_id=eq.${enc}&select=kind,title,summary&order=created_at.desc&limit=5`),
+    loadWork(clientId, clientName),
   ]);
   const b = brand?.[0] ?? null;
   return {
@@ -801,8 +802,52 @@ async function loadClientBundle(clientId: string) {
         }
       : null,
     edits: (edits ?? []).slice(0, 5),
-    work: (work ?? []).slice(0, 5),
+    work,
+    work_source: work.length ? "deliveries" : "none",
   };
+}
+
+/**
+ * The last 5 things actually delivered for this client.
+ * Read-only: `deliveries` is the office's real table; `client_work` is only a fallback.
+ * Column names are guessed defensively because the schema was built by someone else.
+ */
+async function loadWork(clientId: string, clientName?: string) {
+  const enc = encodeURIComponent(clientId);
+  const encName = encodeURIComponent(clientName ?? clientId);
+  const tries = [
+    `deliveries?select=*&client_id=eq.${enc}&limit=50`,
+    `deliveries?select=*&client=eq.${enc}&limit=50`,
+    `deliveries?select=*&client_name=eq.${encName}&limit=50`,
+  ];
+  const results = await Promise.all(tries.map((t) => getRows(t)));
+  let rows = results.find((r) => r) ?? null;
+
+  // last resort: read a page and filter here, in case the client column has another name
+  if (!rows) {
+    const page = await getRows("deliveries?select=*&limit=200");
+    if (page) {
+      rows = page.filter((r) => {
+        const vals = [r.client_id, r.client, r.client_name, r.clientId].map((v) => String(v ?? "").trim());
+        return vals.includes(clientId) || (clientName ? vals.includes(clientName) : false);
+      });
+    }
+  }
+
+  const map = (r: any) => ({
+    kind: pick(r, ["kind", "type", "category", "content_type"]),
+    title: pick(r, ["title", "name", "label", "subject"]),
+    summary: pick(r, ["summary", "description", "caption", "notes", "text"]),
+    at: pick(r, ["created_at", "delivered_at", "date", "updated_at", "sent_at"]),
+  });
+
+  let items = (rows ?? []).map(map).filter((x) => x.title || x.summary);
+  if (!items.length) {
+    const fallback = await getRows(`client_work?client_id=eq.${enc}&select=kind,title,summary&order=created_at.desc&limit=5`);
+    items = (fallback ?? []).map(map).filter((x) => x.title || x.summary);
+  }
+  items.sort((a, b) => Date.parse(b.at ?? "") - Date.parse(a.at ?? "") || 0);
+  return items.slice(0, 5);
 }
 
 async function loadAgentProfile(agentId: string) {
@@ -986,8 +1031,8 @@ Deno.serve(async (req: Request) => {
   }
 
   const bundle = resolved.client
-    ? await loadClientBundle(resolved.client.id).catch(() => ({ brand: null, edits: [], work: [] }))
-    : { brand: null, edits: [], work: [] };
+    ? await loadClientBundle(resolved.client.id, resolved.client.name).catch(() => ({ brand: null, edits: [], work: [] }))
+    : { brand: null, edits: [], work: [], work_source: "none" };
 
   const client = resolved.client
     ? {
@@ -1047,6 +1092,7 @@ Deno.serve(async (req: Request) => {
     prompt_chars: composed.chars,
     prompt_tokens_est: composed.tokens_est,
     layers: composed.layers,
+    work_source: (bundle as any).work_source ?? "none",
     budget: {
       prompt_tokens_est: composed.tokens_est,
       max_output_tokens: maxTokens,
