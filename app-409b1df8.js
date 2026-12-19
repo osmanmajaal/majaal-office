@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1200-v6cast399';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1210-v6cast400';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -12932,19 +12932,27 @@ function chatRule(){
 try { window.__myPersonId = myPersonId; } catch(e){}
 function mayChatWith(p){
   if (!p) return false;
-  /* ===== THE DEFAULT IS EVERYONE =====
-     محمد, 16 December: every real employee has the same permissions — they see everything and work with every
-     agent. A lock is an EXCEPTION for one person, written down, never the rule. So this asks one question: is
-     there an explicit exception for this person? Nothing here filters by kind, by department, or by «does he
-     already have a thread».
-     What the old version did: `chat_kinds` stopped a human from ever reaching an agent (وليد is `["human"]`, so
-     every agent was invisible to him), and `chat_teams` plus «a person with no department is not in a named team»
-     dropped every colleague whose row has no department — the owner among them. Two defaults, both wrong. */
+  /* an explicit switch on one agent wins, in both directions */
   try {
     const ag = capsAgentsOf(CURRENT);
     if (isAiPerson(p) && ag && typeof ag[String(p.id)] === 'boolean' && ag[String(p.id)] === false) return false;
   } catch(e){}
   if (!previewOn() && isOwnerAccount()) return true;
+  const rule = chatRule();
+  if (!rule) return threadVisibleToMe(p);
+  const raw = String(p._kind || p.kind || '');
+  const kind = raw === 'virtual' ? 'ai' : raw;
+  /* ===== PEOPLE TALK TO PEOPLE. ALWAYS. =====
+     محمد, 19 Dec: every real employee sees every other one — no kind, no department, no exception. The lock he asked
+     for is on the AGENTS: «مين فيهم يكلم مين، واللي يكلمه بس هو اللي يظهر عنده». */
+  if (kind !== 'ai') return true;
+  /* ===== THE AGENT'S DEPARTMENT IS THE RULE (محمد, 18 Dec 13:18) =====
+     «وليد ما لوش تدخل خالص مع تيم الأوبريشن، تدخله بس مع تيم السيلز. تيم الأوبريشن كلهم يختفوا من عنده.» So an
+     agent is shown only when its department is in this account's `chat_teams`. `chat_kinds` no longer decides this
+     — an account whose row still says `["human"]` would then see no agent at all, and teams is what he asked for. */
+  const dept = String(p._dept || p.deptId || p.department_id || '');
+  if (rule.teams && rule.teams.length && dept && rule.teams.indexOf(dept) < 0) return false;
+  if (rule.teams && rule.teams.length && !dept) return false;
   return true;
 }
 /* ===== WHO IS IN MY CONVERSATIONS =====
