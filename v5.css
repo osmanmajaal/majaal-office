@@ -1524,3 +1524,44 @@ body.v5-scene #assist-btn, body.v5-scene #cast-light-btn{ display:none !importan
 #v5:has(.v5-top.on-scene) .v5-nums{ background:var(--navy); border:0; border-radius:0; margin:0; padding:0 12px 9px;
   box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; border-bottom:1px solid var(--line) }
 #v5:has(.v5-top.on-scene) .v5-nums .v5-strip{ background:var(--navy2); border:1px solid var(--w10); border-radius:14px }
+
+/* ===== 464: THE TAB BAR IS ITS OWN LAYER, NOT A STRIP =====
+   Mohamed: the bottom layer has to read as a separate surface sitting on the office, with its inner space visible
+   and every tab its own box. So: a surface darker than the page, a real top edge, and a box per tab — the active one
+   filled faintly in gold with a gold label, the rest muted. Five tabs, same icons, same labels, same unread dot. */
+#v5 .v5-nav{
+  height:auto; display:flex; align-items:stretch; justify-content:space-between; gap:6px;
+  padding:9px 9px calc(env(safe-area-inset-bottom,0px) + 9px);
+  background:#070c14; border-top:1px solid rgba(255,255,255,.11);
+  box-shadow:0 -12px 28px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);
+}
+#v5 .v5-nav button{
+  flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  padding:8px 3px 7px; border-radius:13px; background:rgba(255,255,255,.045);
+  border:1px solid rgba(255,255,255,.07); color:#8ea3bd; font-size:9.5px; font-weight:700; letter-spacing:.1px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+}
+/* the raised gold disc belongs to the old flat bar: inside a box it read as a button inside a button */
+#v5 .v5-nav button .ic{ font-size:17px; opacity:.95; width:auto; height:auto; background:none; box-shadow:none; transform:none }
+#v5 .v5-nav button.on{
+  color:var(--gold); background:rgba(230,182,76,.13); border-color:rgba(230,182,76,.45);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 0 0 1px rgba(230,182,76,.12);
+}
+#v5 .v5-nav button.on .ic{ color:var(--gold); background:none; box-shadow:none; transform:none; opacity:1 }
+#v5 .v5-nav button.on::after{ display:none }
+/* the unread count keeps its corner, on the box now */
+#v5 .v5-nav button .dot{ position:absolute; top:2px; left:calc(50% + 10px); background:var(--bad); color:#fff;
+  border:1px solid rgba(255,255,255,.22); font-size:9px; min-width:15px; height:15px; line-height:15px }
+/* light theme keeps the same boxes on its own dark surface */
+html.light #v5 .v5-nav{ background:#060b12 !important; border-top:1px solid rgba(255,255,255,.11) !important }
+html.light #v5 .v5-nav button{ background:rgba(255,255,255,.06) !important; border-color:rgba(255,255,255,.1) !important; color:rgba(255,255,255,.74) !important }
+html.light #v5 .v5-nav button.on{ background:rgba(230,182,76,.16) !important; border-color:rgba(230,182,76,.5) !important; color:#F0C36A !important }
+
+/* ===== 464, THE LABEL COLOUR THAT ACTUALLY WINS =====
+   The muted label measured #4B5561 on #1A2532 (2.05:1) in the render: `html.light .v5-nav button:not(.on) *`
+   sets the label colour with !important, and that rule beat the box colour silently. Same lesson as the strip
+   labels in 462 — a higher-specificity rule wins over the one you just wrote. These carry the id as well, so they
+   win in both modes, and the labels come up to a readable grey. */
+html.light #v5 .v5-nav button:not(.on), html.light #v5 .v5-nav button:not(.on) *{ color:#AFC3DA !important; opacity:1 !important }
+html.light #v5 .v5-nav button.on, html.light #v5 .v5-nav button.on *{ color:#F0C36A !important; opacity:1 !important }
+#v5 .v5-nav button{ color:#AFC3DA }
