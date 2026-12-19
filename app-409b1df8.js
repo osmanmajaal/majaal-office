@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1050-v6cast393';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1100-v6cast394';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6222,7 +6222,7 @@ function assistMount(){
 /* ---------- drawer ---------- */
 function openDrawer(t){
   /* THE BUILD NUMBER, WHERE HE CAN READ IT. Tonight's whole detour was «which build is on his phone?» answered by
-     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast393. */
+     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast394. */
   try { const _dr = document.getElementById('drawer'); if (_dr) _dr.setAttribute('data-build', BUILD); } catch(e){}
   if (t != null) drTab = t;
   layerOpen($('#drawer'), 'drawer');
@@ -11262,10 +11262,32 @@ async function messageReview(msgId, decision, note){
   if (hit && hit.m) hit.m.review = data.review;
   return data.review;
 }
+/* ===== WHO MAY ACCEPT OR REFUSE A DELIVERY =====
+   «الاستلام — الموافقة والرفض على استلام البوست — صلاحياتها أنا ومنة وأنس فقط.» The decision belongs to three
+   people, by person id, and to anybody the permissions row explicitly grants `deliv_approve` — which is off for
+   every role by default, so nobody else gets it by accident. A button that is shown and then refused tells the
+   person they were supposed to be able to; this one is not drawn at all. The real lock is on the server (the
+   review RPC); this is the screen half of the same rule. */
+const DELIV_APPROVERS = ['p-mj-owner', 'p-mj-mnl', 'p-mj-anas'];
+function canApproveDeliv(){
+  try { const me = String(myPersonId() || ''); if (me && DELIV_APPROVERS.indexOf(me) >= 0) return true; } catch(e){}
+  try { return !!capOn('deliv_approve'); } catch(e){ return false; }
+}
+try { window.__canApproveDeliv = canApproveDeliv; } catch(e){}
+
 function apprHTML(m, dv){
   if (m && m.bar === 'off') return '';   /* marked not-an-approval: the file stays, the bar does not */
   if (!dv && !isDeliverable(m)) return '';
   const st = apprOf(m, dv);
+  /* ===== SEE IT, DO NOT DECIDE IT =====
+     Everyone still reads the state of a delivery — the rule is about who may decide, not about who may look.
+     Without the right, the row says what the decision was and draws no control at all. */
+  if (!canApproveDeliv()){
+    if (st.decision === 'approved') return '<div class="cv-state"><span class="pill ok">✓ معتمد</span></div>';
+    if (st.decision === 'rejected') return '<div class="cv-state"><span class="pill no">مرفوض</span>' +
+      (st.note ? '<span class="why">' + esc(st.note) + '</span>' : '') + '</div>';
+    return '<div class="cv-state"><span class="pill grey">مستني قرار من الإدارة</span></div>';
+  }
   if (st.decision === 'approved'){
     return '<div class="cv-state"><span class="pill ok">✓ معتمد</span>' +
       '<button class="lnk" data-act="dact" data-msg="' + esc(m.id) + '" data-do="reset">تغيير القرار</button></div>' +
@@ -11291,6 +11313,8 @@ function apprHTML(m, dv){
 /* the same call the post card makes, with the same fallback: v2 records who decided, v1 is the older
    function that only recorded the decision. A missing v2 must not make the button dead. */
 async function chatReview(deliveryId, decision, note, target){
+  /* the screen half is not the lock: every path that records a decision asks this first */
+  if (!canApproveDeliv()){ try { toast('القرار ده للإدارة — إنت بتشوف الحالة بس'); } catch(e){} return; }
   const args = { p_delivery_id: deliveryId, p_decision: decision, p_note_target: target || 'design' };
   if (note) args.p_note = note;
   let r = null;
@@ -14341,7 +14365,7 @@ function leadsSeeAll(){
    «الصلاحيات مش بالجملة» — every screen has its own key, so an account can be given the work it does and nothing
    else. The old five keys stay exactly as they were (the server already enforces `leads_view` and `money`), and the
    new ones cover the screens that had no switch at all. `team` is still the owner's alone. */
-const CAP_KEYS = ['office', 'map', 'leads_view', 'leads_all', 'leads_assign', 'deliveries', 'money', 'team',
+const CAP_KEYS = ['office', 'map', 'leads_view', 'leads_all', 'leads_assign', 'deliveries', 'deliv_approve', 'money', 'team',
                   'tasks', 'posts', 'clients', 'library', 'results', 'pricing', 'reports', 'training', 'attendance',
                   'work_all'];
 /* ===== WHAT IS A LOCK AND WHAT IS ONLY A CURTAIN =====
@@ -14365,6 +14389,12 @@ function roleDefaults(role){
   else if (r === 'super'){ CAP_KEYS.forEach(function(k){ if (k !== 'team') out[k] = true; }); }
   else if (r === 'manager'){ ['leads_view','leads_all','deliveries','money','reports'].forEach(function(k){ out[k] = true; }); }
   else { out.leads_view = true; }        /* sales — and anything unknown or empty lands here, the least it can be */
+  /* ===== NOT BY ROLE: BY NAME =====
+     «صلاحياتها أنا ومنة وأنس فقط». Accepting a delivery is the one permission a role must not hand out — the
+     owner role grants everything else by default and it must not grant this. Only the three person ids in
+     DELIV_APPROVERS pass, plus a row that explicitly carries `deliv_approve: true` (the merge applies row keys
+     after this, so an explicit grant still wins). */
+  out.deliv_approve = false;
   return out;
 }
 /* MERGE PER KEY, NEVER REPLACE. `alter table profiles add column caps jsonb not null default '{}'` makes every
