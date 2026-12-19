@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1355-v6cast415';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1400-v6cast416';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -12978,11 +12978,14 @@ function cvMenuOpen(anchor, id, x, y){
   box.className = 'cv-menu'; box.id = 'cv-menu';
   box.style.left = Math.max(8, Math.min(window.innerWidth - 168, (x || 12))) + 'px';
   box.style.top = Math.max(8, Math.min(window.innerHeight - 190, (y || 12))) + 'px';
-  box.innerHTML = '<button data-cvm="reply">رد</button>' +
-    '<button data-cvm="forward">تحويل</button>' +
-    '<button data-cvm="copy">نسخ النص</button>' +
-    '<button data-cvm="react">تفاعل ♥</button>' +
-    '<button data-cvm="del" class="cv-mi-del">امسح</button>';
+  /* ===== AN ICON BESIDE EVERY WORD =====
+     Five rows of text is a list to read; five rows with a glyph are a menu to hit. Same order as WhatsApp: رد,
+     تحويل, نسخ, تفاعل, امسح. */
+  box.innerHTML = '<button data-cvm="reply"><i class="cvi">↩</i>رد</button>' +
+    '<button data-cvm="forward"><i class="cvi">↪</i>تحويل</button>' +
+    '<button data-cvm="copy"><i class="cvi">⧉</i>نسخ النص</button>' +
+    '<button data-cvm="react"><i class="cvi">♥</i>تفاعل</button>' +
+    '<button data-cvm="del" class="cv-mi-del"><i class="cvi">🗑</i>امسح</button>';
   document.body.appendChild(box);
   box.addEventListener('click', function(ev){
     const b = ev.target.closest('[data-cvm]'); if (!b) return;
@@ -13037,7 +13040,42 @@ function cvForwardOpen(id){
    broken character. A reaction is never a read: read_at stays the only read fact. */
 const RX = [ {k:'heart', g:'♥'}, {k:'like', g:'👍'}, {k:'laugh', g:'😂'}, {k:'fire', g:'🔥'}, {k:'check', g:'✓'}, {k:'question', g:'؟'} ];
 function rxGlyph(k){ const h = RX.find(x => x.k === k); return h ? h.g : ''; }
-function rxOf(m){ return Array.isArray(m && m.reactions) ? m.reactions.filter(x => x && x.by && rxGlyph(x.k)) : []; }
+/* ===== REACTIONS LIVE IN THEIR OWN TABLE NOW =====
+   They were stored inside `messages.data`, and `messages_guard` resets `data` to its old value for anybody who is
+   not the writer — so a reaction on somebody else's message showed for a moment and then went back. Nobody could
+   react to anybody. The rows now live in `message_reactions (message_id, person_id, emoji)`, one row per person per
+   message, and this side reads THAT first. If the table is not there yet the old array is still read, so the build
+   works before and after the migration instead of breaking on whichever side of it it happens to load. */
+let RX_TABLE = null;                 /* null = not asked yet · false = the table is not there · true = it is */
+let RX_ROWS = {};                    /* message id -> [{ by, k }] */
+let RX_LOADED_FOR = '';
+function rxOf(m){
+  try {
+    const id = String((m && m.id) || '');
+    if (RX_TABLE === true && id && RX_ROWS[id]) return RX_ROWS[id].filter(x => x && x.by && rxGlyph(x.k));
+  } catch(e){}
+  return Array.isArray(m && m.reactions) ? m.reactions.filter(x => x && x.by && rxGlyph(x.k)) : [];
+}
+async function rxLoad(list){
+  try {
+    const ids = (list || []).map(function(m){ return String((m && m.id) || ''); }).filter(Boolean);
+    if (!ids.length) return;
+    const sig = ids.slice().sort().join(',');
+    if (sig === RX_LOADED_FOR) return;
+    RX_LOADED_FOR = sig;
+    const r = await SB.from('message_reactions').select('message_id,person_id,emoji').in('message_id', ids);
+    if (r && r.error){ RX_TABLE = false; return; }        /* not there yet: the old array stays the source */
+    RX_TABLE = true;
+    const map = {};
+    (r.data || []).forEach(function(row){
+      const mid = String(row.message_id || '');
+      if (!mid) return;
+      (map[mid] = map[mid] || []).push({ by: String(row.person_id || ''), k: String(row.emoji || '') });
+    });
+    RX_ROWS = map;
+    try { convoRender(); } catch(e){}
+  } catch(e){ RX_TABLE = false; }
+}
 function rxMine(m){ const me = meEmployeeId(); return !!(me && rxOf(m).some(x => x.by === me)); }
 function rxHTML(m){
   const rows = rxOf(m); if (!rows.length) return '';
@@ -13070,6 +13108,35 @@ async function rxToggle(id, k){
   const me = meEmployeeId();
   if (!me){ toast('مش عارف حسابك — التفاعل محتاج حساب موظف'); return; }
   const m = hit.m;
+  if (RX_TABLE === true){
+    /* ===== THE ROW IS THE TRUTH, NOT THE TAP =====
+       One row per person per message: reacting again with the same glyph removes it, a different glyph replaces it.
+       The screen shows the change at once, then the row is read back — if it is not there, the screen goes back to
+       what the database actually holds instead of staying on a lie. */
+    const mineNow = (RX_ROWS[String(id)] || []).filter(function(x){ return x.by === String(me); });
+    const same = mineNow.length === 1 && mineNow[0].k === k;
+    const before = (RX_ROWS[String(id)] || []).slice();
+    const after = same ? before.filter(function(x){ return x.by !== String(me); })
+                       : before.filter(function(x){ return x.by !== String(me); }).concat([{ by:String(me), k:k }]);
+    RX_ROWS[String(id)] = after;
+    try { convoRender(); } catch(e){}
+    try {
+      let w = null;
+      if (same) w = await SB.from('message_reactions').delete().eq('message_id', id).eq('person_id', String(me));
+      else w = await SB.from('message_reactions').upsert({ message_id:id, person_id:String(me), emoji:k }, { onConflict:'message_id,person_id' });
+      if (w && w.error) throw w.error;
+      const back = await SB.from('message_reactions').select('message_id,person_id,emoji').eq('message_id', id);
+      if (back && back.error) throw back.error;
+      const rows = (back.data || []).map(function(r){ return { by:String(r.person_id || ''), k:String(r.emoji || '') }; });
+      RX_ROWS[String(id)] = rows;
+      try { convoRender(); } catch(e){}
+    } catch(e){
+      RX_ROWS[String(id)] = before;
+      try { convoRender(); } catch(e2){}
+      toast('التفاعل مابعتش — رجع زي ما كان');
+    }
+    return;
+  }
   const before = rxOf(m).slice();
   const mine = before.filter(x => x.by === me);
   let after;
@@ -18347,6 +18414,8 @@ function convoRender(){
   const nm = $('#cv-name'), rl = $('#cv-role'), av = $('#cv-av');
   const cp = $('#cv-composer');
   const p = convoPeer();
+  /* the reactions of the rows on screen, read from their own table once per set of messages */
+  try { rxLoad(convoList(p)); } catch(e){}
   /* anything that failed earlier and was never sent comes back with the thread */
   try { failStoreHydrate(p); } catch(e){}
   try { restoreDraft(); } catch(e){}
@@ -21381,20 +21450,62 @@ try {
   const th = document.getElementById('cv-thread');
   if (th && !th.__lpBound){
     th.__lpBound = 1;
+    /* ===== ONE GESTURE, ONE RESULT =====
+       A long press opens the menu. A horizontal drag is a different act entirely: right is رد, left is تحويل, with
+       the arrow showing while the finger is still down so the direction is visible before he lets go. The two cannot
+       both fire — the moment the finger travels far enough sideways the press timer is cancelled, and the moment the
+       press timer fires the drag is dead. A drag that stays under the threshold does nothing at all. */
+    const SW_MIN = 12;          /* this much sideways and it is a drag, not a press */
+    const SW_FIRE = 64;         /* this much and letting go acts */
     th.addEventListener('pointerdown', function(ev){
       const el = ev.target.closest && ev.target.closest('.cv-msg[data-msg]');
       if (!el) return;
+      try { const _h = msgById(el.getAttribute('data-msg')); if (_h && isDelForAll(_h.m)) return; } catch(e){}
+      const id = el.getAttribute('data-msg');
       const x0 = ev.clientX, y0 = ev.clientY;
-      let moved = false;
+      let moved = false, dragging = false, dir = 0, fired = false;
+      const arrow = function(on, d){
+        try {
+          el.classList.toggle('cv-sw-r', on && d > 0);
+          el.classList.toggle('cv-sw-l', on && d < 0);
+          if (!el.querySelector('.cv-sw-arrow')){
+            const a = document.createElement('span'); a.className = 'cv-sw-arrow'; el.appendChild(a);
+          }
+          const a = el.querySelector('.cv-sw-arrow');
+          if (a) a.textContent = d > 0 ? '↩' : '↪';
+        } catch(e){}
+      };
       const t = setTimeout(function(){
-        if (!moved) cvMenuOpen(el, el.getAttribute('data-msg'), x0 - 60, y0 - 40);
+        if (!moved && !dragging) cvMenuOpen(el, id, x0 - 60, y0 - 40);
       }, 480);
       const mv = function(e2){
-        if (Math.abs(e2.clientX - x0) > 12 || Math.abs(e2.clientY - y0) > 12){ moved = true; clearTimeout(t); }
+        const dx = e2.clientX - x0, dy = e2.clientY - y0;
+        if (Math.abs(dy) > 26 && !dragging){ moved = true; clearTimeout(t); }
+        if (Math.abs(dx) > SW_MIN && Math.abs(dy) < 26){
+          dragging = true; moved = true; clearTimeout(t);
+          dir = dx > 0 ? 1 : -1;
+          arrow(true, dir);
+        }
       };
-      const up = function(){ clearTimeout(t); th.removeEventListener('pointermove', mv); th.removeEventListener('pointerup', up); };
+      const up = function(){
+        clearTimeout(t);
+        th.removeEventListener('pointermove', mv);
+        th.removeEventListener('pointerup', up);
+        th.removeEventListener('pointercancel', up);
+        const d = dir;
+        try { el.classList.remove('cv-sw-r', 'cv-sw-l'); const a = el.querySelector('.cv-sw-arrow'); if (a) a.remove(); } catch(e){}
+        if (!dragging || fired) return;
+        fired = true;
+        if (Math.abs(lastDx) >= SW_FIRE){
+          if (d > 0){ const h = msgById(id); if (h && h.m) cvQuoteSet(h.m); }
+          else cvForwardOpen(id);
+        }
+      };
+      let lastDx = 0;
+      th.addEventListener('pointermove', function(e3){ lastDx = e3.clientX - x0; });
       th.addEventListener('pointermove', mv);
       th.addEventListener('pointerup', up);
+      th.addEventListener('pointercancel', up);
     });
   }
 } catch(e){}
