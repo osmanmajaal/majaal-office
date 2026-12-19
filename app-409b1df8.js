@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0011-v1.1.0';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0013-v1.2.0';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.1.0';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.2.0';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -926,6 +926,12 @@ async function v5Boot(){
       visiblePeople: function(){ try { return visiblePeople(); } catch(e){ return []; } },
       /* الرجوع بيقفل الطبقة المفتوحة الأول (ثريد/شيت/درج) قبل ما يتحرك في الستاك */
       closeTopLayer: function(){ try { return !!closeTopLayer(); } catch(e){ return false; } },
+      /* المساعد الذكي وقسم إعدادات الصفحة: مدخلان للشل، مش نسخة تانية من الشاشات */
+      assistOpen: function(){ try { return assistOpen(); } catch(e){ return false; } },
+      openSection: function(k){ try { openSection(String(k)); return true; } catch(e){ return false; } },
+      canCreateGroup: function(){ try { return canCreateGroup(); } catch(e){ return false; } },
+      openGroupMembers: function(tid){ try { return openGroupMembers(tid); } catch(e){ return false; } },
+
 
       /* ===== إعدادات الجروب =====
          الشاشة بتقرا من نفس صفوف `threads` اللي التطبيق بيقرا منها (id · title · owner · people)،

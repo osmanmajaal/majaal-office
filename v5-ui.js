@@ -2409,6 +2409,10 @@
              On a wide screen a floating + sits on the rows as they scroll past — padding only protects the last one.
              At 768 and up the same tap lives in the header, at the size of the other header buttons, and nothing
              floats over the list at all. The CSS decides which of the two is visible. */
+          /* ===== ☰ إعدادات الصفحة (لكل صفحة، منفصل عن قايمة الموقع) =====
+             محمد طلبها تلات مرات: «مفيش صفحة ليها إعداداتها». الزرار ده بيفتح إعدادات الصفحة نفسها بس،
+             وجنبه ☰ الموقع في الشريط العلوي — اتنين مختلفين بوظيفتين مختلفتين. */
+          (route === 'scene' ? '' : '<button class="v5-pgset" data-v5pgset="1" aria-label="إعدادات الصفحة">☰</button>') +
           (route === 'chats' ? '<button class="v5-newtop" data-v5newchat="1" aria-label="محادثة جديدة">+</button>' : '') +
           (onScene ? '<button class="v5-planpill" data-go="today">الخطة والأسئلة<span class="chev">‹</span></button>' : '') +
         '</div>' +
@@ -2431,9 +2435,13 @@
             (s.sub ? '<span class="sub">' + esc(s.sub) + '</span>' : '') + '</button>').join('') +
           '</div>' +
         '</div>') +
-        /* ===== المحادثات من أي صفحة =====
-           محمد: «الشات أهم حاجة بنتعامل عليها طول اليوم». زرار واحد صغير عايم على كل صفحة، بيفتح المحادثات على طول. */
-        '<button class="v5-chatfab" data-go="chats" aria-label="المحادثات">✉</button>' +
+        /* ===== رصّة ثابتة تحت المحتوى، مش طايرة فوقه =====
+           محمد: «الزرّين بيغطوا الكلام». الأزرار بقت في صفّ داخل تخطيط الشاشة (بعد منطقة السكرول
+           وقبل الشريط السفلي)، فالمحتوى بيخلص فوقها ومفيش حاجة بتتغطى — مش padding ولا مساحة وهمية. */
+        '<div class="v5-dock" id="v5-dock">' +
+          '<button class="v5-dock-btn" data-v5assist="1" aria-label="المساعد الذكي">✦</button>' +
+          '<button class="v5-dock-btn" data-go="chats" aria-label="المحادثات">✉</button>' +
+        '</div>' +
         '<div class="v5-nav" id="v5-nav">' + seatsNow().map(s => {
           const on = route === s.k || (s.k === 'depts' && route.indexOf('dept:') === 0) ||
             (s.k === 'reports' && (route.indexOf('report:') === 0 || route.indexOf('post:') === 0)) ||
@@ -2782,6 +2790,10 @@
       }
       const gg = ev.target.closest('[data-v5go]');
       if (gg){ go(String(gg.getAttribute('data-v5go') || 'home')); return; }
+      const pgs = ev.target.closest('[data-v5pgset]');
+      if (pgs){ try { openPageSettings(); } catch(e){} return; }
+      const asb = ev.target.closest('[data-v5assist]');
+      if (asb){ try { if (typeof EXT.assistOpen === 'function') EXT.assistOpen(); } catch(e){} return; }
       const nch = ev.target.closest('[data-v5newchat]');
       if (nch){ try { if (typeof EXT.startConversation === 'function') EXT.startConversation(); else v5toast('ابدأ محادثة من الفريق', false); } catch(e){} return; }
       const tt = ev.target.closest('[data-v5team]');
@@ -2910,6 +2922,49 @@
     /* one real step: every go() records the screen it left, back() returns to it. With nothing
        recorded the step is home, never a blank screen and never the same screen twice. */
     const hist = [];
+    /* ===== إعدادات الصفحة: ☰ بتاعها هي، مش قايمة الموقع =====
+       كل بند هنا بيعمل حاجة حقيقية (بيفتح شاشة موجودة أو إجراء موجود) — مفيش بند شكله إعداد ومالوش وظيفة. */
+    function pageSettingsItems(){
+      const out = [];
+      const add = (label, sub, run) => out.push({ l: label, s: sub, run: run });
+      if (route === 'team'){
+        add('صلاحيات الفريق', 'مين يوافق على إيه', function(){ try { EXT.openSection('perms'); } catch(e){} });
+        add('الموظفين', 'الفريق ومكاتبهم', function(){ try { EXT.openSection('staff'); } catch(e){} });
+      } else if (route === 'chats'){
+        add('محادثة جديدة', 'ابدأ محادثة مع حد', function(){ try { EXT.startConversation(); } catch(e){} });
+      } else if (route === 'groups' || route.indexOf('groups') === 0){
+        add('المحادثات', 'كل محادثاتك', function(){ go('chats'); });
+      } else if (route === 'deliv' || route === 'late'){
+        add('مكتبة الأعمال', 'كل اللي اتعمل', function(){ try { EXT.openSection('library'); } catch(e){} });
+      } else if (route === 'today'){
+        add('الخطة والأسئلة', 'اللي مستني قرار', function(){ go('report:replies'); });
+      } else if (route === 'leads'){
+        add('العملاء', 'كل عميل وبرانده', function(){ try { EXT.openSection('clients'); } catch(e){} });
+      }
+      add('إعدادات الحساب', 'بيانات الشركة والحساب', function(){ try { EXT.openSection('more'); } catch(e){} });
+      return out;
+    }
+    function openPageSettings(){
+      closePageSettings();
+      const items = pageSettingsItems();
+      const _k = String(route).split(':')[0];
+      const _seat = SEATS_ALL.filter(function(x){ return x.k === _k; })[0];
+      const tp = { t: (T[_k] && T[_k].t) || (_seat && _seat.l) || 'الصفحة' };
+      const box = document.createElement('div');
+      box.id = 'v5-pgset-sheet';
+      box.innerHTML = '<div class="pg-wrap"><div class="pg-head"><b>إعدادات ' + esc(tp.t || 'الصفحة') + '</b>' +
+        '<button class="pg-x" data-pgclose="1" aria-label="إغلاق">✕</button></div>' +
+        items.map(function(it, i){ return '<button class="pg-row" data-pgi="' + i + '"><span><b>' + esc(it.l) + '</b>' +
+          (it.s ? '<i>' + esc(it.s) + '</i>' : '') + '</span><span class="pg-chev">‹</span></button>'; }).join('') +
+        '</div>';
+      el.appendChild(box);
+      box.addEventListener('click', function(ev){
+        if (ev.target.closest('[data-pgclose]') || ev.target === box){ closePageSettings(); return; }
+        const b = ev.target.closest('[data-pgi]');
+        if (b){ const it = items[Number(b.getAttribute('data-pgi'))]; closePageSettings(); if (it) setTimeout(function(){ try { it.run(); } catch(e){} }, 60); }
+      });
+    }
+    function closePageSettings(){ try { const b = document.getElementById('v5-pgset-sheet'); if (b) b.remove(); } catch(e){} }
     function back() {
       const r = route;
       /* ===== الطبقة المفتوحة الأول =====
