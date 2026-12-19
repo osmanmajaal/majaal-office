@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1215-v6cast403';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1225-v6cast403b';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -22954,6 +22954,12 @@ function presenceStart(){
   try { window.addEventListener('pagehide', function(){ attendanceClose('pagehide'); presenceAway(); }); } catch(e){}
   /* beforeunload is the desktop path and the last chance on a phone: some Android WebViews fire it and not pagehide */
   try { window.addEventListener('beforeunload', function(){ attendanceClose('unload'); }); } catch(e){}
+  /* ===== `freeze` IS THE ONE ANDROID ACTUALLY SENDS FIRST =====
+     Chrome on Android freezes a backgrounded page before it is hidden for good or thrown away, and `freeze` arrives
+     earlier than `pagehide` in exactly the case that matters — the system reclaiming the app. So the close is written
+     here too, and `resume` puts him back the moment the page is thawed. */
+  try { document.addEventListener('freeze', function(){ attendanceClose('freeze'); }); } catch(e){}
+  try { document.addEventListener('resume', function(){ attendanceBeat(__presenceUid, true); presencePull(); }); } catch(e){}
   try { window.addEventListener('pageshow', function(){
     if (!document.hidden){ attendanceBeat(__presenceUid, true); presenceBeat(); presencePull(); }
   }); } catch(e){}
