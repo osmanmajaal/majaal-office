@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0107-v1.2.6';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0112-v1.2.7';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.2.6';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.2.7';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -685,7 +685,18 @@ function paintPortraits(root){
     });
   } catch(e){}
 }
-const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who:r.who || 'me', ts:r.ts ? new Date(r.ts).getTime() : Date.now(),
+/* ===== «أنا» مش عمود =====
+   الصف بيتخزن فيه who='me' من ناحية اللي كتبه، فأنس لما يفتح الجروب كان بيشوف رسالته هو كأنها رسالته.
+   الملكية بتتحسب وقت العرض بمقارنة sender_person_id باللي فاتح الشاشة. العمود يفضل كاحتياط للصفوف القديمة بس. */
+const msgIsMine = function(r){
+  try {
+    const sp = String((r && r.sender_person_id) || '');
+    const me = String((typeof myPersonId === 'function' && myPersonId()) || '');
+    if (sp && me) return sp === me;
+  } catch(e){}
+  return String((r && r.who) || 'me') === 'me';
+};
+const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who: msgIsMine(r) ? 'me' : 'them', ts:r.ts ? new Date(r.ts).getTime() : Date.now(),
   text:r.body || '', taskId:r.task_id || undefined, title:r.title || undefined,
   senderId:r.sender_id || '', senderPersonId:r.sender_person_id || '', readAt:r.read_at || null,
   filePath:r.attachment_path || '', fileName:r.attachment_name || '',
@@ -14488,6 +14499,29 @@ async function groupCreate(title, pids){
   try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
   return { ok:true, id:id };
 }
+/* ===== ثريد الجروب من الجدول، مش من نسخة في الرام ===== */
+async function reloadGroupThread(tid){
+  try {
+    const t = String(tid || '');
+    if (!t) return false;
+    const r = await SB.from('messages').select('*').eq('thread_id', t).order('ts');
+    if (r && r.error){
+      try { toast('مش قادر أقرا رسايل الجروب: ' + String(r.error.message || r.error.code || '').slice(0, 60)); } catch(e){}
+      try { window.__grpRead = { tid: t, err: String(r.error.message || r.error.code || 'error'), at: new Date().toISOString() }; } catch(e){}
+      return false;
+    }
+    const gp = groupAsPerson((DB.threads || []).filter(function(x){ return x && String(x.id) === t; })[0] || { id: t, title: '' });
+    if (!gp) return false;
+    gp.chat = chatSort((r && Array.isArray(r.data) ? r.data : []).map(mapMsg));
+    const at = (DB.people || []).map(function(x){ return String(x.id); }).indexOf(gp.id);
+    if (at >= 0) DB.people[at] = Object.assign({}, DB.people[at], { chat: gp.chat }); else DB.people.push(gp);
+    try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
+    try { convoRender(); } catch(e){}
+    try { window.__grpRead = { tid: t, rows: gp.chat.length, err: '', at: new Date().toISOString() }; } catch(e){}
+    return true;
+  } catch(e){ return false; }
+}
+
 async function openGroup(tid){
   try {
     const t = (DB.threads || []).filter(function(x){ return x && String(x.id) === String(tid); })[0];
@@ -20227,6 +20261,11 @@ async function convoSendOnce(){
   try { if (typeof MENTIONS !== 'undefined' && MENTIONS.length) dataNow.mentions = MENTIONS.slice(); } catch(e){}
   const sent = await insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow });
   if (sent) cvQuoteClear();
+  /* ===== الجروب بيقرا من الداتابيز بعد كل بعت ===== */
+  try {
+    const _pid = String((p && p.id) || '');
+    if (sent && _pid.indexOf('grp:') === 0){ await reloadGroupThread(_pid.slice(4)); }
+  } catch(e){}
   try { if (typeof MENTIONS !== 'undefined') MENTIONS = []; } catch(e){}
   if (!sent) {
     awaitClear();
