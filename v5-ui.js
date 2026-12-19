@@ -2412,6 +2412,17 @@
          and put back after it, on the same screen only. */
       let _sy = 0, _route = route;
       try { const _s = document.querySelector('#v5 .v5-scr'); if (_s) _sy = _s.scrollTop || 0; } catch(e){}
+      /* ===== سجل بسيط: مين بيرسم وامتى، والتمرير قبل وبعد ===== */
+      const __slog = function(phase, extra){
+        try {
+          const s = document.querySelector('#v5 .v5-scr');
+          const arr = (window.__scrollLog = window.__scrollLog || []);
+          arr.push(Object.assign({ t: Date.now(), phase: phase, route: route, want: _sy,
+            got: s ? s.scrollTop : null, h: s ? s.scrollHeight : 0, ch: s ? s.clientHeight : 0 }, extra || {}));
+          if (arr.length > 50) arr.shift();
+        } catch(e){}
+      };
+      __slog('render-start');
       const tp = topFor(route);
       const onScene = route === 'scene';
       /* the office page has its own chrome rules; the body carries the route so the stylesheet can name it */
@@ -2482,10 +2493,24 @@
             (s.k === 'chats' && h.chats && h.chats.unread ? '<span class="dot">' + h.chats.unread + '</span>' : '') + '</button>';
         }).join('') + '</div>';
       el.hidden = false;
+      /* ===== الرجوع بعد الرسم، مش قبله =====
+         الكتابة المتزامنة كانت بتتحصل والحاوية لسه قصيرة (innerHTML اتستبدل والارتفاع مالحقش)،
+         فالبراوزر بيقصّها لصفر — وده «بينط لفوق لوحده» بالظبط. بنرجّع في rAF ونعيد المحاولة. */
       try {
         if (_sy && _route === route){
-          const _s2 = document.querySelector('#v5 .v5-scr');
-          if (_s2) _s2.scrollTop = _sy;
+          let tries = 0;
+          const restore = function(){
+            try {
+              if (!_sy || _route !== route) return;
+              const s2 = document.querySelector('#v5 .v5-scr');
+              if (!s2) return;
+              s2.scrollTop = _sy;
+              __slog('restore-' + tries);
+              const short = (s2.scrollHeight - s2.clientHeight) < _sy;
+              if (s2.scrollTop < _sy && short && tries < 3){ tries++; requestAnimationFrame(restore); }
+            } catch(e){}
+          };
+          requestAnimationFrame(restore);
         }
       } catch(e){}
       el.querySelectorAll('[data-shot]').forEach(hydrateShot);
@@ -2932,6 +2957,9 @@
     /* ===== كل تاب بيفتكر آخر صفحة جواها (في الجلسة بس) =====
        محمد: بيدخل المحادثات، يروح الجروبات، يطلع، يرجع المحادثات — عايز يلاقي نفسه في الجروبات.
        الذاكرة دي في الرام مش على الجهاز: الفتح البارد بيرجع المشهد دايمًا، وده مش بيتغير. */
+    /* البراوزر بيرجّع التمرير بنفسه مع history — بنوقفه عشان إحنا اللي بنتحكم فيه */
+    try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch(e){}
+
     const tabMem = {};
     /* ===== تاب بيفتكر صفحاته هو بس =====
        محمد: «المكتب ساعات يفتح المحادثات، والليدز بيهنّج». السبب واحد: الذاكرة كانت بترجّع أي صفحة
