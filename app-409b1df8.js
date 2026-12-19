@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1230-v6cast401';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1245-v6cast402';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6152,7 +6152,7 @@ function assistCards(){
     if (sentToday >= 5) out.push({ k: 'cheer', key: 'msgs-today', title: 'شغل النهاردة', text: arDigits(sentToday) + ' رسالة النهاردة. ده يوم شغل حقيقي.' });
   } catch(e){}
   try {
-    if (capOn('money')){
+    if (capSeeMoney()){
       const inv = (typeof INV !== 'undefined' && INV && INV.rows) || [];
       const late = inv.filter(function(r){ return r && r.status !== 'paid' && r.due_date && Date.parse(r.due_date) < now; }).length;
       if (late) out.push({ k: 'remind', key: 'inv-late', title: 'فلوس مستحقة', text: 'فيه ' + arDigits(late) + ' فاتورة فات ميعادها. واحدة منهم تكفي النهاردة.' });
@@ -6280,7 +6280,7 @@ const MENU = [
     /* ONE SCREEN CALLED «الحسابات». Two of them sat side by side — the invoices screen from an earlier round and
        the monthly money screen from this one — and he read the pair as «ليه بتفتح صفحتين لنفس الحاجة». The older
        row leaves the menu; the screen itself still exists and still opens from a client or an invoice link. */
-    { k:'money',    l:'الحسابات', s:'الإدارة والمصروف والمرتبات وصافي كل عميل', go:'section', ic:'▤', cap:'money' },
+    { k:'money',    l:'الحسابات', s:'الإدارة والمصروف والمرتبات وصافي كل عميل', go:'section', ic:'▤', cap:'money', view:'money_view' },
     { k:'reports',  l:'تقارير العملاء', s:'بلان الشهر واللي اتسلّم منه',           go:'section', ic:'▥', cap:'reports' }
   ]},
   { g:'الإدارة', items:[
@@ -6407,8 +6407,7 @@ function viewMenu(){
        A group whose rows were all filtered out by the account's tabs list used to keep its gold heading and draw an
        empty space under it — «الشغل اليومي» with nothing in it reads as a broken screen, not as a permission. */
     const visible = (grp.items || []).filter(function(it){
-      if (it.cap === 'owner') return isOwnerAccount();
-      if (it.cap && !capOn(it.cap)) return false;
+      if (!capOk(it)) return false;
       const tabsWanted = (function(){ try { const c = activeCapsRaw(); return (c && Array.isArray(c.tabs) && c.tabs.length) ? c.tabs : null; } catch(e){ return null; } })();
       if (tabsWanted && ['office','map','more','preview','chatlog','caps'].indexOf(it.k) < 0 && tabsWanted.indexOf(it.k) < 0) return false;
       return true;
@@ -6417,7 +6416,7 @@ function viewMenu(){
     h += '<div class="mg"><b>' + esc(grp.g) + '</b><i></i></div>';
     visible.forEach(function(it){
       /* a door that opens on a refusal is not drawn at all */
-      if (it.cap && !capOn(it.cap)) return;
+      if (!capOk(it)) return;
       /* ===== THE TABS LIST =====
          `caps.tabs` is the account's own list of screens. When it exists, a row that is not on it is not drawn —
          except the office (open to everyone by his own rule), the map, and the settings row that owns the switches.
@@ -6498,7 +6497,7 @@ function menuGo(k){
   /* ===== THE DOOR IS CHECKED HERE TOO, NOT ONLY IN THE DRAWER =====
      A row can be hidden and the screen still reachable — a saved last-screen, a deep link, a tap from a card. So the
      cap is asked at the door as well, and a refusal says why instead of opening an empty screen. Unknown is closed. */
-  if (it.cap === 'owner' ? !isOwnerAccount() : (it.cap && !capOn(it.cap))){
+  if (!capOk(it)){
     closeDrawer();
     try { toast('«' + (it.l || 'الشاشة دي') + '» مش من صلاحياتك'); } catch(e){}
     return;
@@ -14571,7 +14570,7 @@ function leadsSeeAll(){
    «الصلاحيات مش بالجملة» — every screen has its own key, so an account can be given the work it does and nothing
    else. The old five keys stay exactly as they were (the server already enforces `leads_view` and `money`), and the
    new ones cover the screens that had no switch at all. `team` is still the owner's alone. */
-const CAP_KEYS = ['office', 'map', 'leads_view', 'leads_all', 'leads_assign', 'deliveries', 'deliv_approve', 'money', 'team',
+const CAP_KEYS = ['office', 'map', 'leads_view', 'leads_all', 'leads_assign', 'deliveries', 'deliv_approve', 'money', 'money_view', 'team',
                   'tasks', 'posts', 'clients', 'library', 'results', 'pricing', 'reports', 'training', 'attendance',
                   'work_all'];
 /* ===== WHAT IS A LOCK AND WHAT IS ONLY A CURTAIN =====
@@ -14840,7 +14839,7 @@ const NAV_SEATS = [
   { id:'deliv',  label:'التسليمات',  icon:'⇪', cap:'deliveries' },
   { id:'clients',label:'العملاء',    icon:'▣', cap:'clients' },
   { id:'posts',  label:'البوستات',   icon:'✎', cap:'posts' },
-  { id:'money',  label:'الحسابات',   icon:'▤', cap:'money' },
+  { id:'money',  label:'الحسابات',   icon:'▤', cap:'money', view:'money_view' },
   { id:'tasks',  label:'المهام',     icon:'✓', cap:'tasks' },
   { id:'pricing',label:'التسعير',    icon:'₤', cap:'pricing' },
   { id:'office', label:'المكتب',     icon:'◉', cap:'office' }
@@ -14860,7 +14859,7 @@ function navSeats(){
   NAV_SEATS.forEach(function(seat){
     if (out.length >= 5) return;
     let ok = false;
-    try { ok = (seat.cap === 'office') ? capOn('office') : capOn(seat.cap); } catch(e){ ok = false; }
+    try { ok = capOk(seat); } catch(e){ ok = false; }
     if (!ok) return;
     if (out.some(function(x){ return x.id === seat.id; })) return;
     out.push(seat);
@@ -15006,6 +15005,9 @@ function capsOf(){
   const pid = String(pv ? (pv.personId || '') : ((CURRENT && CURRENT.personId) || ''));
   const out = roleDefaults(pid === CAP_OWNER_PID ? 'super' : role);
   if (c && typeof c === 'object') CAP_KEYS.forEach(function(k){ if (typeof c[k] === 'boolean') out[k] = c[k]; });
+  /* MONEY IMPLIES SEEING IT. A row that grants `money` and forgets `money_view` is not a narrower account, it is
+     a broken one — so the full key fills the reading key in, and only an account with `money` OFF can be read-only. */
+  if (out.money) out.money_view = true;
   /* the owner keeps the permissions screen and the office even if a row says otherwise: a switch that can lock
      him out of the only screen that turns switches back on is not a feature */
   /* ===== THE OFFICE IS OPEN TO EVERYONE =====
@@ -15027,6 +15029,25 @@ function capsOf(){
   return out;
 }
 function capOn(k){ try { return !!capsOf()[k]; } catch(e){ return false; } }
+/* ===== «يشوف» مش «يعدّل» =====
+   He asked for a key that opens the money screens and the numbers without a single add, edit, save or delete:
+   `money` stays the whole thing, and `money_view` is the reading half of it. A door is opened by EITHER key, so
+   the check lives here once and every menu row, every seat and every deep link asks it — a second copy of the
+   rule in each screen is how the two answers drift apart. */
+function capSeeMoney(){ try { return !!(capOn('money') || capOn('money_view')); } catch(e){ return false; } }
+/* one door: an item is open if its own key is on, or if it carries a `view` key that is on. `money`'s row carries
+   `view:'money_view'`, so a reading account opens the money screen — and ONLY that row: the documents row keeps
+   the strict key, because a document screen writes. */
+function capOk(it){
+  try {
+    if (!it) return false;
+    if (it.cap === 'owner') return isOwnerAccount();
+    if (!it.cap) return true;
+    if (capOn(it.cap)) return true;
+    if (it.view && capOn(it.view)) return true;
+    return false;
+  } catch(e){ return false; }
+}
 /* ===== WHAT THE ACCOUNT SEES =====
    A sales account is «ليدز وبس» in his words: no office, no AI room, no internal chat, and no tab left behind
    that opens on nothing. This hides the doors; the database still refuses the work itself, which is where the
@@ -22885,7 +22906,7 @@ try { presenceStart(); } catch(e){}
    profiles is the record.
    ============================================================ */
 const CAP_LBL = [['office','المكتب'],['map','الخريطة'],['leads_view','الليدز'],['leads_all','أرقام كل الليدز'],
-                 ['leads_assign','يعيّن ليد لحد'],['deliveries','التسليمات'],['money','الحسابات'],
+                 ['leads_assign','يعيّن ليد لحد'],['deliveries','التسليمات'],['money','الحسابات'],['money_view','الحسابات — عرض بس'],
                  ['tasks','المهام'],['posts','البوستات'],['clients','العملاء'],['library','مكتبة الأعمال'],
                  ['results','نتائج العملاء'],['pricing','التسعير'],['reports','تقارير العملاء'],
                  ['training','مكتبة التدريب'],['attendance','الحضور'],['work_all','شغل المكتب كله'],['team','إدارة الفريق']];
@@ -22896,6 +22917,7 @@ function capsOfProfile(p){
   const out = roleDefaults(p && p.role);
   const c = p && p.caps;
   if (c && typeof c === 'object') CAP_KEYS.forEach(function(k){ if (typeof c[k] === 'boolean') out[k] = c[k]; });
+  if (out.money) out.money_view = true;
   return out;
 }
 function capsErrText(e){

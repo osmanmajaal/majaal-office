@@ -35,7 +35,21 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  /* ===== «يشوف» مش «يعدّل» =====
+     `cap()` is the WRITE half and it does not move: every button, every form and every call that puts a row in the
+     database asks it. `capView()` is the reading half, and the screen and its reads ask that one — so an account
+     with `money_view` and no `money` opens the accounts, reads the numbers, and finds no control at all. */
   function cap() { if (window.__mjMoneyForce) return true; try { return !!(window.capOn && capOn('money')); } catch (e) { return false; } }
+  function capView() {
+    if (window.__mjMoneyForce) return true;
+    try { return !!(window.capOn && (capOn('money') || capOn('money_view'))); } catch (e) { return false; }
+  }
+  /* every action that writes, by its data-mm name. Read actions (tab, back, open-client, exp-type, refresh) are
+     not on it: looking at a client's page or switching a tab is not editing. */
+  var WRITE_ACTIONS = ['form','cform','void-inv','del-inv','del-pay','del-led','save-sal','save-cinv','save-cexp',
+    'save-cpay','save-cedit','save-client','do-deposit','save-walset','save-ledger','gen','pay','unpay','save-item',
+    'toggle-item','save-exp','save-con','invoice-month'];
+  function isWrite(a){ return WRITE_ACTIONS.indexOf(String(a || '')) >= 0; }
   function egp(n) { return '\u2066' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 }) + '\u2069 ج'; }
   function num(n) { return '\u2066' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 }) + '\u2069'; }
   function mon(v) {
@@ -88,7 +102,7 @@
   function load(force) {
     if (S.loading) return Promise.resolve(false);
     if (S.at && !force) return Promise.resolve(true);
-    if (!cap()) { S.err = ''; S.at = Date.now(); return Promise.resolve(true); }
+    if (!capView()) { S.err = ''; S.at = Date.now(); return Promise.resolve(true); }
     S.loading = true; S.err = ''; S.warn = '';
     var c;
     try { c = db(); } catch (e) { S.loading = false; S.err = (e && e.message) || ''; return Promise.resolve(false); }
@@ -176,6 +190,9 @@
 
   function empty(t, s) { return '<div class="empty"><b>' + esc(t) + '</b>' + esc(s || '') + '</div>'; }
   function secRow(b, s) { return '<div class="sec"><b>' + esc(b) + '</b><span>' + esc(s || '') + '</span></div>'; }
+  /* a heading that exists only to introduce a button. A reading account gets the heading taken away with the
+     button, otherwise the screen keeps a title with nothing under it and reads as broken. */
+  function secRowW(b, s) { return '<div class="sec" data-wonly="1"><b>' + esc(b) + '</b><span>' + esc(s || '') + '</span></div>'; }
   function backRow() {
     return '<button data-mm="back" style="display:flex;align-items:center;gap:6px;background:none;border:0;color:#93a8c2;font:inherit;font-size:12.5px;padding:4px 2px 10px;cursor:pointer">‹ القايمة</button>';
   }
@@ -196,7 +213,42 @@
 
   /* ---------- الرسم ---------- */
   function render() {
-    if (!cap()) return empty('الحسابات مش متاحة للحساب ده', 'الفلوس بتتفتح لحساب عليه صلاحية money.');
+    if (!capView()) return empty('الحسابات مش متاحة للحساب ده', 'الفلوس بتتفتح لحساب عليه صلاحية money أو money_view.');
+    /* a reading account gets the whole screen with every control taken out of it, and a line that says why */
+    var _html = renderBody();
+    if (!cap()) return readOnlyNote() + stripWrites(_html);
+    return _html;
+  }
+  function readOnlyNote() {
+    return '<div style="margin:0 0 8px;font-size:11.5px;color:#93a8c2;background:rgba(147,168,194,.10);' +
+      'border:1px solid rgba(147,168,194,.28);border-radius:10px;padding:7px 10px">' +
+      'عرض بس — الحساب ده بيشوف الأرقام والكشوف، ومش بيعدّل فيها.</div>';
+  }
+  /* ===== THE CONTROLS LEAVE THE PAGE, NOT JUST THE CLICK =====
+     Hiding a save button and leaving the form on screen reads as a screen that is broken. Every write control is
+     removed from the markup before it reaches the DOM, and a form card whose save button was removed leaves with
+     it, so a reading account sees numbers and nothing to press. */
+  function stripWrites(html) {
+    try {
+      var box = document.createElement('div');
+      box.innerHTML = String(html || '');
+      /* a heading that only introduced a control leaves with it */
+      Array.prototype.forEach.call(box.querySelectorAll('[data-wonly]'), function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
+      var els = box.querySelectorAll('[data-mm]');
+      Array.prototype.forEach.call(els, function (b) {
+        if (!isWrite(b.getAttribute('data-mm'))) return;
+        var card = b.closest ? b.closest('.card') : null;
+        if (card && card.querySelector('[data-f]') && card.parentNode) { card.parentNode.removeChild(card); return; }
+        var p = b.parentNode;
+        if (p) p.removeChild(b);
+        if (p && p !== box && !String(p.textContent || '').replace(/\s+/g, '') && !p.querySelector('button,input,select,textarea') && p.parentNode) {
+          p.parentNode.removeChild(p);
+        }
+      });
+      return box.innerHTML;
+    } catch (e) { return String(html || ''); }
+  }
+  function renderBody() {
     if (S.err) return empty('مش قادر أفتح الحسابات', S.err);
     if (!S.at) return empty('بجهّز الحسابات…', 'بقرا الإدارة والمصروف.');
     if (S.open) return clientPage(S.open);
@@ -717,7 +769,7 @@
       }).join('');
     }
 
-    h += secRow('البنود المتكررة', S.items.length ? S.items.length + '' : '');
+    h += secRowW('البنود المتكررة', S.items.length ? S.items.length + '' : '');
     h += '<button class="btn" data-mm="form" data-id="rec" style="width:100%;margin:0 0 8px">' +
       (S.form === 'rec' ? 'إلغاء' : '＋ بند متكرر جديد') + '</button>';
     if (S.form === 'rec') h += itemForm();
@@ -857,7 +909,7 @@
       }).join('');
     }
 
-    h += secRow('إعداد المحفظة', 'النسبة لكل عميل');
+    h += secRowW('إعداد المحفظة', 'النسبة لكل عميل');
     h += '<button class="btn" data-mm="form" data-id="walset" style="width:100%;margin:0 0 8px">' +
       (S.form === 'walset' ? 'إلغاء' : '⚙ إعداد نسب عميل') + '</button>';
     if (S.form === 'walset') {
@@ -1420,7 +1472,7 @@
     }
 
     /* البنود */
-    h += secRow('المرتبات المسجلة', items.length ? items.length + '' : '');
+    h += secRowW('المرتبات المسجلة', items.length ? items.length + '' : '');
     h += '<button class="btn" data-mm="form" data-id="sal" style="width:100%;margin:0 0 8px">' +
       (S.form === 'sal' ? 'إلغاء' : '＋ مرتب موظف') + '</button>';
     if (S.form === 'sal') h += salaryForm();
@@ -1501,6 +1553,14 @@
     if (!b) return;
     var a = b.getAttribute('data-mm'), id = b.getAttribute('data-id') || '';
     var root = S.root || body() || document;
+    /* THE SCREEN IS NOT THE WALL, BUT IT IS NOT A DOOR EITHER: a control that somehow survives on a reading
+       account still refuses here. The real wall is the server (the money policies read `money`), and this build
+       ships with the SQL that makes `money_view` read-only there. */
+    if (isWrite(a) && !cap()) {
+      S.msg = 'الحساب ده للعرض بس — التعديل مقفول.';
+      paint();
+      return;
+    }
     if (a === 'back') { S.tab = 'over'; S.form = ''; S.msg = ''; paint(); return; }
     if (a === 'tab') { S.tab = id; S.form = ''; S.open = ''; S.cform = ''; S.msg = ''; paint(); return; }
     if (a === 'form') { S.form = (S.form === id) ? '' : id; S.msg = ''; paint(); return; }
