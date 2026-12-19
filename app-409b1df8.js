@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1345-v6cast413';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1350-v6cast414';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -11294,8 +11294,18 @@ function msgMenuClose(){
   const m = $('#cv-msgmenu'); if (m){ m.remove(); }
   __pressEl = null;
 }
+/* ===== ONE MENU AT A TIME =====
+   There are four menus on a message (#cv-msgmenu, #cv-menu, #cv-rxmenu, #cv-del-menu) and each one only closed
+   itself: a long press and a contextmenu both fired, so the emoji menu and the رد/تحويل menu drew on top of each
+   other, cut through one another, and he had to dismiss two things to get back to the thread. Every opener now
+   clears the whole set first, so opening anything closes what was open. */
+function menusCloseAll(){
+  try { ['cv-msgmenu','cv-menu','cv-rxmenu','cv-del-menu'].forEach(function(id){ var e = document.getElementById(id); if (e) e.remove(); }); } catch(e){}
+  try { document.querySelectorAll('.cv-menu, .cv-msgmenu, .cv-rxmenu').forEach(function(e){ e.remove(); }); } catch(e){}
+  try { __pressEl = null; } catch(e){}
+}
 function msgMenuOpen(el, id, x, y){
-  msgMenuClose();
+  menusCloseAll();
   const hit = msgById(id); if (!hit) return;
   const m = hit.m;
   const box = document.createElement('div');
@@ -12863,7 +12873,7 @@ function isDelForAll(m){ return !!(m && (m.deletedAt || m.deleted_at || (m.__raw
 function isDelForMe(m){ return !!m && delMineList().indexOf(String(m.id)) >= 0; }
 function delByOf(m){ return String((m && (m.deletedBy || m.deleted_by)) || ''); }
 function cvDeleteAsk(id){
-  try { cvMenuClose(); } catch(e){}
+  try { menusCloseAll(); } catch(e){}
   const hit = msgById(id); if (!hit || !hit.m) return;
   const mm = hit.m;
   if (isDelForAll(mm)){ toast('الرسالة دي ممسوحة عند الكل'); return; }
@@ -12950,7 +12960,7 @@ function quoteHTML(q){
 }
 /* the menu: four things, in the order they are used */
 function cvMenuOpen(anchor, id, x, y){
-  try { cvMenuClose(); } catch(e){}
+  try { menusCloseAll(); } catch(e){}
   const m = msgById(id); if (!m || !m.m) return;
   const box = document.createElement('div');
   box.className = 'cv-menu'; box.id = 'cv-menu';
@@ -13027,7 +13037,7 @@ function rxHTML(m){
 }
 /* the row of six, opened by the small button on the bubble's edge and by the long press menu, one builder */
 function rxMenuOpen(anchor, id, x, y){
-  msgMenuClose();
+  menusCloseAll();
   const hit = msgById(id); if (!hit) return;
   const box = document.createElement('div');
   box.id = 'cv-rxmenu'; box.className = 'cv-rxmenu';
