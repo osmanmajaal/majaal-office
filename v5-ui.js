@@ -886,13 +886,13 @@
         '<span class="hm-av"' + (img ? ' style="background-image:url(\'' + esc(img) + '\')"' : '') + '>' +
           (img ? '' : '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.6-3.6 4.2-5.2 7.5-5.2s5.9 1.6 7.5 5.2"/></svg>') +
         '</span>' +
-        '<span class="hm-hi"><b>' + esc(greet(c)) + (first ? ' يا ' + esc(first) : '') + '</b><i>ده المكتب النهاردة</i></span>' +
+        '<span class="hm-hi"><b>' + esc(greet(c)) + (first ? ' يا ' + esc(first) : '') + '</b><i>' + esc((function(){ try { return window.__V5 && window.__V5.route === 'chats'; } catch(e){ return false; } })() ? '' : 'ده المكتب النهاردة') + '</i></span>' +
         '<button class="hm-3d" data-v5go="scene" aria-label="المكتب ثلاثي الأبعاد">◲</button>' +
       '</div>' +
       '<div class="hm-pills">' + pill('online', 'أون لاين', online, 'ok') + pill('waiting', 'مستني ردك', wait, 'gold') + '</div>' +
       /* صف أفعال قصير، سطر واحد: مين أونلاين دلوقتي · ابدأ محادثة · مين مستني ردك */
       '<div class="hm-quick">' +
-        '<button data-v5go="online">أونلاين دلوقتي</button>' +
+        '<button data-v5go="online">أونلاين</button>' +
         '<button data-v5newchat="1">محادثة جديدة</button>' +
         '<button data-v5go="waiting">مستنيين ردك</button>' +
       '</div>' +
