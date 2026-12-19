@@ -403,10 +403,239 @@ function systemFor(role: string | undefined | null): string {
   return `${BASE}\n${ROLE[mapped] ?? ROLE.generic}`;
 }
 
+/** The exact job text for a role, for the brain's employee layer. */
+function jobOf(role: string | undefined | null): string {
+  const key = String(role ?? "").trim().toLowerCase();
+  const mapped = ALIAS[key] ?? key;
+  return ROLE[mapped] ?? ROLE.generic;
+}
+
+/** Things this role must never do (the employee layer shows them). */
+const BANNED: Record<string, string[]> = {
+  design: ["متكتبش كابشن أو محتوى منشور — ده شغل دينا", "متعملش خطة نشر"],
+  content: ["متصممش ومتقولش مواصفات تصميم — ده شغل مصطفى"],
+  video: ["متكتبش كابشن ولا تصمم بوست"],
+  coding: ["متعملش تصميم ولا محتوى"],
+  sales: ["متعملش تسليم تصميم أو كود"],
+  accounting: ["متوعدش العميل بمواعيد تسليم"],
+  manager: ["متنفّذش شغل قسم بنفسك — وزّعه"],
+};
+
+function bannedFor(role: string | undefined | null): string[] {
+  const key = String(role ?? "").trim().toLowerCase();
+  return BANNED[ALIAS[key] ?? key] ?? [];
+}
+
 function roleKnown(role: string | undefined | null): boolean {
   const key = String(role ?? "").trim().toLowerCase();
   return Boolean(ROLE[ALIAS[key] ?? key]);
 }
+
+// ---------- brain.ts ----------
+// brain.ts — builds the system prompt from 5 layers, and refuses to guess the client.
+// Every layer is optional: if a table is missing, the layer is skipped and the office keeps working.
+
+type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
+
+type Employee = {
+  id: string;
+  name?: string | null;
+  role: string;
+  job: string;
+  tone?: string | null;
+  banned: string[];
+};
+
+type Client = {
+  id: string;
+  name: string;
+  industry?: string | null;
+  audience?: string | null;
+  tone?: string | null;
+  colors: string[];
+  fonts: string[];
+  logo?: string | null;
+  templates: { name?: string; platform?: string; size?: string; url?: string }[];
+  dos: string[];
+  donts: string[];
+};
+
+type Edit = { kind?: string | null; before?: string | null; after?: string | null; note?: string | null };
+type Work = { kind?: string | null; title?: string | null; summary?: string | null };
+
+type ComposeInput = {
+  employee: Employee;
+  client: Client | null;
+  edits: Edit[];
+  work: Work[];
+  standards: string[];
+  conversation: ChatMsg[];
+  request: string;
+  maxChars?: number;
+};
+
+type ComposeResult = {
+  system: string;
+  layers: { name: string; chars: number; kept: boolean }[];
+  chars: number;
+  tokens_est: number;
+  budget_chars: number;
+};
+
+const TOKENS_PER_CHAR = 1 / 3; // conservative for Arabic-heavy text
+
+function estimateTokens(text: string): number {
+  return Math.ceil(text.length * TOKENS_PER_CHAR);
+}
+
+function bullets(items: (string | null | undefined)[], max = 8): string {
+  return items.filter(Boolean).slice(0, max).map((x) => `- ${x}`).join("\n");
+}
+
+// ---------- layer 1: the employee
+function employeeLayer(e: Employee): string {
+  const lines = [
+    `انت ${e.name ? `${e.name}، ` : ""}موظف في وكالة «مجال» (تسويق ومحتوى مصرية)، وبتكلّم صاحب الوكالة أستاذ محمد جوه المكتب.`,
+    `شغلك بالظبط: ${e.job}`,
+    e.tone ? `أسلوبك: ${e.tone}` : "أسلوبك: مصري عامّي، قصير ومباشر، من غير مقدمات ولا حشو.",
+    "قواعد ثابتة: متقولش إنك عملت حاجة ما عملتهاش. متخترعش أرقام أو أسعار أو مواعيد. متخمّنش العميل.",
+  ];
+  if (e.banned.length) lines.push(`ممنوع عليك:\n${bullets(e.banned, 6)}`);
+  return lines.join("\n");
+}
+
+// ---------- layer 2: the client
+function clientLayer(c: Client): string {
+  const out = [`العميل اللي بنشتغل عليه: ${c.name}`];
+  if (c.industry) out.push(`مجاله: ${c.industry}`);
+  if (c.audience) out.push(`جمهوره: ${c.audience}`);
+  if (c.tone) out.push(`نبرة صوته: ${c.tone}`);
+  if (c.colors.length) out.push(`ألوانه: ${c.colors.join(" · ")}`);
+  if (c.fonts.length) out.push(`خطوطه: ${c.fonts.join(" · ")}`);
+  if (c.logo) out.push(`اللوجو: ${c.logo}`);
+  if (c.templates.length) {
+    out.push(`تمبلتات معتمدة:\n${bullets(c.templates.map((t) =>
+      [t.name, t.platform, t.size].filter(Boolean).join(" — ") + (t.url ? ` (${t.url})` : "")), 6)}`);
+  }
+  if (c.dos.length) out.push(`مطلوب:\n${bullets(c.dos, 5)}`);
+  if (c.donts.length) out.push(`مرفوض عند العميل ده:\n${bullets(c.donts, 5)}`);
+  return out.join("\n");
+}
+
+// ---------- layer 3: what Mohamed corrected before (the most important layer)
+function feedbackLayer(edits: Edit[]): string {
+  if (!edits.length) return "";
+  const rows = edits.map((e) => {
+    const kind = e.kind ? `${e.kind}: ` : "";
+    if (e.before && e.after) return `${kind}«${e.before}» ← اتغيّرت لـ «${e.after}»${e.note ? ` (${e.note})` : ""}`;
+    if (e.after) return `${kind}${e.after}${e.note ? ` (${e.note})` : ""}`;
+    return e.note ? `${kind}${e.note}` : "";
+  }).filter(Boolean);
+  return rows.length ? `تعديلات أستاذ محمد على شغل سابق — دي القاعدة، اتبعها:\n${bullets(rows, 5)}` : "";
+}
+
+function workLayer(work: Work[]): string {
+  if (!work.length) return "";
+  const rows = work.map((w) => [w.kind, w.title, w.summary].filter(Boolean).join(" — ")).filter(Boolean);
+  return rows.length ? `آخر شغل اتعمل للعميل:\n${bullets(rows, 5)}` : "";
+}
+
+function standardsLayer(rules: string[]): string {
+  return rules.length ? `قواعد المكتب اللي لازم تلتزم بيها:\n${bullets(rules, 12)}` : "";
+}
+
+function conversationLayer(msgs: ChatMsg[], max = 8): string {
+  const tail = msgs.filter((m) => m.role !== "system").slice(-max);
+  if (!tail.length) return "";
+  const rows = tail.map((m) => `${m.role === "assistant" ? "الموظف" : "محمد"}: ${m.content.slice(0, 600)}`);
+  return `آخر الكلام في المحادثة:\n${rows.join("\n")}`;
+}
+
+// ---------- assembly with a hard character budget
+// The request goes LAST on purpose: the model reads the context, then the instruction.
+function composePrompt(input: ComposeInput): ComposeResult {
+  const budget = input.maxChars ?? 9000;
+  const requestText = `الطلب الحالي من أستاذ محمد:\n${input.request}`;
+  let employeeText = employeeLayer(input.employee);
+
+  // the two mandatory layers are reserved first, so optional context can never push the request out
+  if (employeeText.length + requestText.length > budget) {
+    employeeText = employeeText.slice(0, Math.max(0, budget - requestText.length - 10));
+  }
+  let used = employeeText.length + requestText.length;
+
+  const optional: { name: string; text: string }[] = [
+    { name: "client", text: input.client ? clientLayer(input.client) : "" },
+    { name: "feedback", text: feedbackLayer(input.edits), },
+    { name: "standards", text: standardsLayer(input.standards) },
+    { name: "conversation", text: conversationLayer(input.conversation) },
+    { name: "work", text: workLayer(input.work) },
+  ];
+
+  const keptOptional: string[] = [];
+  const report: { name: string; chars: number; kept: boolean }[] = [
+    { name: "employee", chars: employeeText.length, kept: true },
+    { name: "request", chars: requestText.length, kept: true },
+  ];
+
+  for (const l of optional) {
+    if (!l.text) { report.push({ name: l.name, chars: 0, kept: false }); continue; }
+    const room = budget - used;
+    if (room < 150) { report.push({ name: l.name, chars: 0, kept: false }); continue; }
+    const text = l.text.length > room ? l.text.slice(0, room - 20) + "\n…" : l.text;
+    keptOptional.push(text);
+    used += text.length;
+    report.push({ name: l.name, chars: text.length, kept: true });
+  }
+
+  const system = [employeeText, ...keptOptional, requestText].join("\n\n");
+  return {
+    system, layers: report, chars: system.length,
+    tokens_est: estimateTokens(system), budget_chars: budget,
+  };
+}
+
+// ---------- client resolution
+function norm(s: string): string {
+  return String(s ?? "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/[ًٌٍَُِّْـ]/g, "").trim();
+}
+
+function resolveClient(opts: {
+  explicitId?: string | null;
+  explicitName?: string | null;
+  text: string;
+  clients: { id: string; name: string }[];
+}): { client: { id: string; name: string } | null; ambiguous: boolean; candidates: string[] } {
+  const { clients } = opts;
+  if (opts.explicitId) {
+    const hit = clients.find((c) => c.id === opts.explicitId);
+    return { client: hit ?? { id: opts.explicitId, name: opts.explicitName ?? opts.explicitId }, ambiguous: false, candidates: [] };
+  }
+  const t = norm(opts.text);
+  const hits = clients.filter((c) => {
+    const n = norm(c.name);
+    if (!n) return false;
+    if (t.includes(n)) return true;
+    const first = n.split(/\s+/)[0];
+    return first.length >= 4 && new RegExp(`(^|[^\\p{L}])${first}([^\\p{L}]|$)`, "u").test(t);
+  });
+  if (hits.length === 1) return { client: hits[0], ambiguous: false, candidates: [] };
+  if (hits.length > 1) return { client: null, ambiguous: true, candidates: hits.map((h) => h.name) };
+  return { client: null, ambiguous: clients.length >= 2, candidates: clients.map((c) => c.name).slice(0, 8) };
+}
+
+const CLIENT_FACING = new Set(["design", "video", "content", "sales", "coding", "dev", "developer", "copy", "copywriter", "social", "smm", "ui", "ux", "media"]);
+const WORK_WORDS = /(اعمل|إعمل|صمم|صمّم|اكتب|جهز|حضّر|حضر|عايز|محتاج|بوست|كابشن|تصميم|لوجو|فيديو|حملة|إعلان|اعلان|برومبت|عرض سعر|محتوى|ريلز|ستوري)/;
+
+/** Should the employee stop and ask which client, instead of guessing? */
+function shouldAskClient(opts: { role: string; text: string; resolved: boolean; ambiguous: boolean; clientsCount: number }): boolean {
+  if (opts.resolved) return false;
+  if (!CLIENT_FACING.has(String(opts.role).toLowerCase())) return false;
+  if (!WORK_WORDS.test(opts.text)) return false;
+  return opts.ambiguous || opts.clientsCount >= 2;
+}
+
+const ASK_CLIENT_TEXT = "بنشتغل على أنهي عميل؟ لو قلتلي الاسم هجهّز الشغل على هويته الصح.";
 
 // ---------- db.ts ----------
 // db.ts — the only place that talks to Postgres (through PostgREST, service role).
@@ -459,6 +688,7 @@ type HelpRow = {
   agent_name: string | null;
   attempts: unknown;
   path?: string;
+  client_id?: string | null;
 };
 
 async function enqueueHelp(row: HelpRow): Promise<string | null> {
@@ -474,6 +704,7 @@ async function enqueueHelp(row: HelpRow): Promise<string | null> {
 
 type ReviewRow = {
   person_id: string | null;
+  client_id?: string | null;
   kind: string;
   content: string;
   agent_name: string | null;
@@ -493,9 +724,96 @@ async function enqueueReview(row: ReviewRow): Promise<string | null> {
   return rows?.[0]?.id ?? null;
 }
 
+// ---------- brain reads. Every one of these is optional: a missing table returns null, never an error.
+
+async function getRows(path: string, timeoutMs = 1500): Promise<any[] | null> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${url()}/rest/v1/${path}`, { headers: headers(), signal: ctl.signal });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return Array.isArray(rows) ? rows : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const pick = (row: any, keys: string[]): string | null => {
+  for (const k of keys) {
+    const v = row?.[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return null;
+};
+const arr = (row: any, keys: string[]): string[] => {
+  for (const k of keys) {
+    const v = row?.[k];
+    if (Array.isArray(v)) return v.filter((x) => typeof x === "string" && x.trim()).map((x: string) => x.trim());
+    if (typeof v === "string" && v.trim()) return v.split(",").map((x) => x.trim()).filter(Boolean);
+  }
+  return [];
+};
+
+let clientsCache: { rows: { id: string; name: string }[]; exp: number } = { rows: [], exp: 0 };
+
+/** The client list, from `clients` if it exists, otherwise from `client_brand`. */
+async function loadClients(): Promise<{ id: string; name: string }[]> {
+  if (clientsCache.exp > Date.now()) return clientsCache.rows;
+  const fromClients = await getRows("clients?select=*&limit=200");
+  if (fromClients) {
+    const rows = fromClients
+      .map((r) => ({ id: String(r.id ?? r.client_id ?? r.slug ?? ""), name: pick(r, ["name", "display_name", "client_name", "title", "brand"]) ?? "" }))
+      .filter((r) => r.id && r.name);
+    clientsCache = { rows, exp: Date.now() + 60_000 };
+    return rows;
+  }
+  const fromBrand = await getRows("client_brand?select=client_id,display_name&limit=200");
+  const rows = (fromBrand ?? [])
+    .map((r) => ({ id: String(r.client_id ?? ""), name: String(r.display_name ?? "") }))
+    .filter((r) => r.id && r.name);
+  clientsCache = { rows, exp: Date.now() + 60_000 };
+  return rows;
+}
+
+async function loadClientBundle(clientId: string) {
+  const enc = encodeURIComponent(clientId);
+  const [brand, edits, work] = await Promise.all([
+    getRows(`client_brand?client_id=eq.${enc}&select=*&limit=1`),
+    getRows(`client_edits?client_id=eq.${enc}&select=kind,before,after,note&order=created_at.desc&limit=5`),
+    getRows(`client_work?client_id=eq.${enc}&select=kind,title,summary&order=created_at.desc&limit=5`),
+  ]);
+  const b = brand?.[0] ?? null;
+  return {
+    brand: b
+      ? {
+          industry: pick(b, ["industry", "sector", "field"]),
+          audience: pick(b, ["audience", "target_audience", "target"]),
+          tone: pick(b, ["tone", "voice", "brand_tone"]),
+          colors: arr(b, ["colors", "color", "brand_colors", "palette"]),
+          fonts: arr(b, ["fonts", "font", "brand_fonts"]),
+          logo: pick(b, ["logo_url", "logo", "logo_path"]),
+          templates: Array.isArray(b.templates) ? b.templates.slice(0, 6) : [],
+          dos: arr(b, ["dos", "must", "requirements"]),
+          donts: arr(b, ["donts", "avoid", "banned"]),
+        }
+      : null,
+    edits: (edits ?? []).slice(0, 5),
+    work: (work ?? []).slice(0, 5),
+  };
+}
+
+async function loadAgentProfile(agentId: string) {
+  const rows = await getRows(`agent_profiles?agent_id=eq.${encodeURIComponent(agentId)}&select=name,tone,banned&limit=1`);
+  return rows?.[0] ?? null;
+}
+
 // ---------- index.ts ----------
 // index.ts — Supabase Edge Function "llm": the office's only door to a model.
-// Deno runtime, no imports beyond the local files, so there is nothing to install.
+// It composes the prompt (employee + client + Mohamed's corrections + conversation + rules + request),
+// then hands it to the router that walks the free providers.
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -520,6 +838,8 @@ const NOT_READY_TEXT =
 const BUSY_TEXT =
   "معلش يا فندم — كل السيرفرات المجانية خلص رصيدها دلوقتي. طلبك محفوظ باسمك وأستاذ محمد هيجاوبك بنفسه أول ما يرجع. مفيش حاجة اتلغت.";
 
+const CONTEXT_ASSUMED = 128_000;
+
 // ---- auth: the office login is the key; verified once per instance for 5 minutes
 const authCache = new Map<string, { id: string; exp: number }>();
 const hash = (s: string) => {
@@ -533,10 +853,7 @@ async function userIdFrom(token: string): Promise<string | null> {
   const hit = authCache.get(k);
   if (hit && hit.exp > Date.now()) return hit.id;
   const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, {
-    headers: {
-      apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "",
-      authorization: `Bearer ${token}`,
-    },
+    headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "", authorization: `Bearer ${token}` },
   });
   if (!res.ok) return null;
   const user = (await res.json()) as { id?: string };
@@ -554,9 +871,7 @@ async function standards(): Promise<string[]> {
     const rules = await loadStandards();
     standardsCache = { rules, exp: Date.now() + 60_000 };
     return rules;
-  } catch {
-    return standardsCache.rules;
-  }
+  } catch { return standardsCache.rules; }
 }
 
 // ---- request body: accept the shapes the office already sends
@@ -565,17 +880,14 @@ type Body = Record<string, any>;
 function messagesFrom(b: Body): ChatMessage[] {
   const raw = b.messages ?? b.history ?? b.conversation ?? null;
   if (Array.isArray(raw) && raw.length) {
-    return raw
-      .map((m: any) => {
-        const role = m?.role === "assistant" || m?.role === "model" || m?.role === "agent"
-          ? "assistant"
-          : m?.role === "system" ? "system" : "user";
-        let content = m?.content ?? m?.text ?? m?.message ?? "";
-        if (Array.isArray(content)) content = content.map((c: any) => c?.text ?? c?.content ?? "").join("");
-        else if (content && typeof content === "object") content = content.text ?? content.content ?? "";
-        return { role, content: String(content) } as ChatMessage;
-      })
-      .filter((m) => m.content.trim().length > 0);
+    return raw.map((m: any) => {
+      const role = m?.role === "assistant" || m?.role === "model" || m?.role === "agent"
+        ? "assistant" : m?.role === "system" ? "system" : "user";
+      let content = m?.content ?? m?.text ?? m?.message ?? "";
+      if (Array.isArray(content)) content = content.map((c: any) => c?.text ?? c?.content ?? "").join("");
+      else if (content && typeof content === "object") content = content.text ?? content.content ?? "";
+      return { role, content: String(content) } as ChatMessage;
+    }).filter((m) => m.content.trim().length > 0);
   }
   const single = b.message ?? b.prompt ?? b.text ?? b.content ?? b.q ?? "";
   return String(single).trim() ? [{ role: "user", content: String(single) }] : [];
@@ -584,6 +896,12 @@ function messagesFrom(b: Body): ChatMessage[] {
 function roleFrom(b: Body): string {
   const raw = b.role ?? b.agent_role ?? b.agent_id ?? b.employee_id ?? b.agent ?? b.staff_id ?? "generic";
   if (raw && typeof raw === "object") return String(raw.role ?? raw.key ?? raw.id ?? raw.slug ?? "generic");
+  return String(raw);
+}
+
+function agentIdFrom(b: Body): string {
+  const raw = b.agent_id ?? b.employee_id ?? b.agent ?? b.staff_id ?? b.role ?? "unknown";
+  if (raw && typeof raw === "object") return String(raw.id ?? raw.key ?? raw.slug ?? "unknown");
   return String(raw);
 }
 
@@ -599,10 +917,11 @@ Deno.serve(async (req: Request) => {
   const u = new URL(req.url);
   const env = (k: string) => Deno.env.get(k);
 
-  // public, secret-free health: which providers are configured and what the router remembers
+  // public, secret-free health
   if (req.method === "GET" && u.searchParams.has("health")) {
     let state: ProviderState[] = [];
     try { state = [...(await loadState()).values()]; } catch { /* tables may not exist yet */ }
+    const clients = await loadClients().catch(() => []);
     return json({
       ok: true,
       paths: {
@@ -612,8 +931,9 @@ Deno.serve(async (req: Request) => {
         deep: buildProviders(env, "deep").map((p) => p.id),
       },
       missing_keys: buildProviders(env, "fast").filter((p) => p.enabled && !p.apiKey).map((p) => p.keyEnv),
-      state,
+      clients_seen: clients.length,
       standards: (await standards()).length,
+      state,
       time: new Date().toISOString(),
     });
   }
@@ -632,14 +952,74 @@ Deno.serve(async (req: Request) => {
   if (!messages.length) return json({ ok: false, error: "مفيش رسالة" }, 400);
 
   const role = roleFrom(body);
-  const path = pickPath({ explicit: body.path ?? body.mode, role, text: promptOf(messages) });
+  const agentId = agentIdFrom(body);
+  const request = promptOf(messages);
+  const path = pickPath({ explicit: body.path ?? body.mode, role, text: request });
   const rules = await standards();
-  const system = [
-    systemFor(role),
-    rules.length ? `قواعد المكتب اللي لازم تلتزم بيها:\n${rules.map((r) => `- ${r}`).join("\n")}` : "",
-    typeof body.system === "string" ? body.system : "",
-  ].filter(Boolean).join("\n\n");
-  const withSystem: ChatMessage[] = [{ role: "system", content: system }, ...messages];
+
+  // ---- layer 1: who is talking
+  const profile = await loadAgentProfile(agentId).catch(() => null);
+  const employee = {
+    id: agentId,
+    name: profile?.name ?? body.agent_name ?? body.name ?? null,
+    role,
+    job: jobOf(role),
+    tone: profile?.tone ?? null,
+    banned: Array.isArray(profile?.banned) && profile.banned.length ? profile.banned : bannedFor(role),
+  };
+
+  // ---- layer 2: which client (never guess)
+  const clients = await loadClients().catch(() => []);
+  const scanText = `${request}\n${messages.filter((m) => m.role !== "system").map((m) => m.content).join("\n").slice(0, 3000)}`;
+  const resolved = resolveClient({
+    explicitId: body.client_id ?? body.clientId ?? null,
+    text: scanText,
+    clients,
+  });
+  if (shouldAskClient({ role, text: request, resolved: Boolean(resolved.client), ambiguous: resolved.ambiguous, clientsCount: clients.length })) {
+    return json({
+      ok: true, answered: true, queued: false, needs_client: true,
+      client_candidates: resolved.candidates,
+      text: ASK_CLIENT_TEXT, reply: ASK_CLIENT_TEXT, provider: null, model: null,
+      path, attempts: [], prompt_chars: 0, prompt_tokens_est: 0,
+    });
+  }
+
+  const bundle = resolved.client
+    ? await loadClientBundle(resolved.client.id).catch(() => ({ brand: null, edits: [], work: [] }))
+    : { brand: null, edits: [], work: [] };
+
+  const client = resolved.client
+    ? {
+        id: resolved.client.id,
+        name: resolved.client.name,
+        industry: bundle.brand?.industry ?? null,
+        audience: bundle.brand?.audience ?? null,
+        tone: bundle.brand?.tone ?? null,
+        colors: bundle.brand?.colors ?? [],
+        fonts: bundle.brand?.fonts ?? [],
+        logo: bundle.brand?.logo ?? null,
+        templates: bundle.brand?.templates ?? [],
+        dos: bundle.brand?.dos ?? [],
+        donts: bundle.brand?.donts ?? [],
+      }
+    : null;
+
+  // ---- layers 3..5 and assembly
+  const composed = composePrompt({
+    employee,
+    client,
+    edits: bundle.edits as any,
+    work: bundle.work as any,
+    standards: rules,
+    conversation: messages,
+    request,
+    maxChars: Number(env("PROMPT_BUDGET_CHARS") ?? 9000) || 9000,
+  });
+
+  const maxTokens = typeof body.max_tokens === "number" ? body.max_tokens : 1200;
+  const system = [composed.system, typeof body.system === "string" ? body.system : ""].filter(Boolean).join("\n\n");
+  const withSystem: ChatMessage[] = [{ role: "system", content: system }, { role: "user", content: request }];
 
   let state = new Map<string, ProviderState>();
   let stateReadError: string | null = null;
@@ -649,11 +1029,9 @@ Deno.serve(async (req: Request) => {
   const missingKeys = providers.filter((p) => p.enabled && !p.apiKey).map((p) => p.keyEnv ?? `${p.id}_API_KEY`);
 
   const result = await completeRequest({
-    messages: withSystem,
-    providers,
-    state,
+    messages: withSystem, providers, state,
     temperature: typeof body.temperature === "number" ? body.temperature : 0.7,
-    maxTokens: typeof body.max_tokens === "number" ? body.max_tokens : 1200,
+    maxTokens,
   });
 
   const persist = saveState(result.state_changes).catch((e) => console.error("state write failed", e));
@@ -662,8 +1040,19 @@ Deno.serve(async (req: Request) => {
 
   const attempts: Attempt[] = result.attempts;
   const base = {
-    attempts,
-    path,
+    attempts, path,
+    client_id: client?.id ?? null,
+    client_name: client?.name ?? null,
+    needs_client: false,
+    prompt_chars: composed.chars,
+    prompt_tokens_est: composed.tokens_est,
+    layers: composed.layers,
+    budget: {
+      prompt_tokens_est: composed.tokens_est,
+      max_output_tokens: maxTokens,
+      context_assumed: CONTEXT_ASSUMED,
+      remaining_tokens: Math.max(0, CONTEXT_ASSUMED - composed.tokens_est - maxTokens),
+    },
     total_ms: result.total_ms,
     failover_ms: result.failover_ms,
     ...(stateReadError ? { state_read_error: stateReadError } : {}),
@@ -676,9 +1065,10 @@ Deno.serve(async (req: Request) => {
     if (wantsReview) {
       const p = enqueueReview({
         person_id: personId,
+        client_id: client?.id ?? null,
         kind: REVIEW_KINDS.has(kind) ? kind : "output",
         content: String(result.text).slice(0, 8000),
-        agent_name: body.agent_name ?? body.name ?? null,
+        agent_name: employee.name,
         provider: result.provider ?? null,
         model: result.model ?? null,
       }).catch((e) => { console.error("review insert failed", e); return null; });
@@ -697,12 +1087,13 @@ Deno.serve(async (req: Request) => {
   const noKeys = !anyTried && attempts.some((a) => /no api key/.test(a.error ?? ""));
   const fails = attempts.filter((a) => a.outcome === "fail");
   const authOnly = fails.length > 0 && fails.every((a) => a.kind === "auth");
+
   let queueId: string | null = null;
   let queueError: string | null = null;
   try {
     queueId = await enqueueHelp({
-      role, person_id: personId, prompt: promptOf(messages),
-      messages: withSystem, agent_name: body.agent_name ?? body.name ?? null, attempts, path,
+      role, person_id: personId, prompt: request, messages: withSystem,
+      agent_name: employee.name, attempts, path, client_id: client?.id ?? null,
     });
   } catch (e) { queueError = String(e).slice(0, 200); }
 
