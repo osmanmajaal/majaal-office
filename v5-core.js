@@ -129,13 +129,29 @@
   }
 
   /* ---------------- post cards ---------------- */
-  const cardReady = c => !!(c && c.design_status === 'ready' && c.content_status === 'ready');
+  /* one rule for both answers: a card is ready when nothing is missing, so the row and every counter that
+     counts rows can never disagree again */
+  const cardReady = c => !!(c && cardMissing(c).length === 0);
   const cardStarted = c => !!(c && (c.design_status || c.content_status));
+  /* ===== THE ROW CANNOT SAY «ناقص: كابشن» OVER THREE CAPTIONS =====
+     The count was read off `content_status`, a column that is not written for every card, so a post whose three
+     captions were sitting right there under the row was still counted as missing its caption — and every number
+     on the screen that counts from this list inherited the lie. The captions decide when they exist; the column
+     is only the fallback for a card that carries no caption data at all. A story is the documented exception:
+     it has no caption to be missing. */
   const cardMissing = c => {
     if (!c) return [];
     const out = [];
     if (c.design_status !== 'ready') out.push('تصميم');
-    if (c.content_status !== 'ready') out.push('كابشن');
+    const caps = (c.captions && typeof c.captions === 'object' && !Array.isArray(c.captions)) ? c.captions : null;
+    const has = function(k){
+      const v = caps && caps[k];
+      if (!v) return false;
+      return !!(typeof v === 'string' ? v.trim() : String(v.text || '').trim());
+    };
+    const three = !!(caps && ['facebook', 'instagram', 'tiktok'].every(has));
+    const isStory = /story|ستوري/i.test(String(c.item_type || '') + ' ' + String(c.type_label || ''));
+    if (!isStory && !three && c.content_status !== 'ready') out.push('كابشن');
     return out;
   };
 
