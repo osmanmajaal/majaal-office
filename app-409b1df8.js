@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1350-v6cast414';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1355-v6cast415';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6559,6 +6559,7 @@ function menuGo(k){
 /* ===== WHOSE ACCOUNT IS THIS =====
    He was on أنس's account and could not tell. The drawer says it in one line, at the top, before the menu. */
 function drawerMe(){
+  try { window.__DRAWER_BUILD = BUILD; } catch(e){}
   try {
     const me = ME(); if (!me) return '';
     const pid = String(myPersonId() || '');
@@ -6569,8 +6570,13 @@ function drawerMe(){
     const img = (p && (p.portrait || p.photo)) || '';
     const av = img ? '<span class="dme-av" style="background-image:url(\'' + esc(img) + '\')"></span>'
                    : '<span class="dme-av">' + esc(nm.trim().charAt(0)) + '</span>';
+    /* ===== THE BUILD NUMBER WHERE HE CAN FIND IT =====
+       He was asked which build his phone was on and could not find it: it sat at the very bottom of الإعدادات, below
+       the sign-out card. It is now on the first line of the side menu, next to his own name — one tap on ☰ and the
+       number is on screen. */
     return '<div class="dme">' + av + '<span class="dme-tx"><b>' + esc(nm) + '</b>' +
-      (role ? '<i>' + esc(role) + '</i>' : '') + '</span><span class="dme-tag">أنت</span></div>';
+      (role ? '<i>' + esc(role) + '</i>' : '') + '<i class="dme-build">نسخة ' + esc(String(BUILD || '').replace('mj-','')) + '</i></span>' +
+      '<span class="dme-tag">أنت</span></div>';
   } catch(e){ return ''; }
 }
 function drawerSignOut(){
@@ -12895,7 +12901,13 @@ function cvDeleteAsk(id){
     try { box.remove(); } catch(e){}
     if (what === 'cancel') return;
     if (what === 'me'){
+      /* ===== NOTHING GOES TO THE SERVER FOR THIS ONE =====
+         «عندي» is this phone's own list: no update, no delete, no request. The row stays exactly as it is for
+         everybody else. And the thread is rebuilt for real — the list keeps a signature so an identical render
+         never touches the DOM, which is right for a tick and wrong here: the cache is invalidated so the row
+         actually leaves the screen now, not on the next visit. */
       delMineAdd(mm.id);
+      try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
       try { convoRender(); } catch(e){}
       toast('اتمسحت عندك');
       return;

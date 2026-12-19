@@ -873,3 +873,4 @@ body.locked #v5, body.locked #bottomnav, body.locked #drawer, body.locked #toast
 #cv-quote #cv-quote-x, .cv-quote > #cv-quote-x{display:flex !important; visibility:visible !important; opacity:1 !important;
   flex:0 0 auto !important; min-width:30px; min-height:30px; align-items:center; justify-content:center;
   font-size:17px; line-height:1; color:#9fb0c6; background:none; border:0; padding:4px 8px}
+.dme-tx .dme-build{display:block; font-size:9.5px; color:#6f7f93; font-style:normal; letter-spacing:.2px; margin-top:1px}
