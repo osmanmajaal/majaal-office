@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1020-v6cast390';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1030-v6cast391';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -1256,6 +1256,38 @@ function liveAdoptPlan(accId, before, after){
     renderDrawer();
   } catch(e){}
 }
+/* ===== ✓✓ MEANS «REACHED THEIR PHONE», NOT «OPENED THE THREAD» =====
+   The second tick used to appear only when the other side opened the conversation, so a phone that was off
+   left a message on one tick for ever and it read as «ما وصلتش». The receiving device now says so itself:
+   the moment the row appears on its screen it writes `data.delivered_at` — the jsonb that is already on the
+   row, no new column and no new permission. Written once, never rewritten, never on my own messages, and a
+   failure is silent: a missing tick is better than a wrong one or an error on his screen. */
+const __ACKED = {};
+function ackDelivered(row){
+  try {
+    if (!row || !row.id) return;
+    if (__ACKED[row.id]) return;
+    const data = (row.data && typeof row.data === 'object') ? row.data : {};
+    if (data.delivered_at) return;                 /* already said, never said again */
+    if (document.hidden) return;                   /* the phone is not showing it: not delivered yet */
+    /* WHOSE ROW IS IT: by the ids that are actually written, never by the legacy `who` column — that column is
+       written from the sender's side and reads «me» on the receiver's device too, which is exactly why asking
+       convoIsMine() here would have stopped every ack. If neither id is on the row, say nothing. */
+    let mePerson = '', meUid = '';
+    try { mePerson = String(myPersonId() || ''); } catch(e){ mePerson = ''; }
+    try { const u = ME() || {}; meUid = String(u.id || u.uid || ''); } catch(e){ meUid = ''; }
+    const sp = String(row.sender_person_id || '');
+    const su = String(row.sender_id || '');
+    if (sp && mePerson && sp === mePerson) return;      /* mine */
+    if (su && meUid && su === meUid) return;            /* mine */
+    if (!sp && !su) return;                             /* cannot tell: do not write */
+    __ACKED[row.id] = 1;
+    const next = Object.assign({}, data, { delivered_at: new Date().toISOString() });
+    try { SB.from('messages').update({ data: next }).eq('id', row.id).then(function(){}, function(){}); } catch(e){}
+  } catch(e){}
+}
+try { window.__ackDelivered = ackDelivered; } catch(e){}
+
 function liveApply(t, payload){
   if (!CURRENT || !payload) return;
   __lastEvent = Date.now();
@@ -1277,6 +1309,7 @@ function liveApply(t, payload){
       livePatchSnap(t, { id }, true);
     } else {
       const row = payload.new; if (!row || !row.id) return;
+      if (t === 'messages') ackDelivered(row);
       let before = null;
       try { before = (MajaalSync.toRows(DB)[t] || []).find(r => r.id === row.id) || null; } catch(e){}
       const full = ev === 'UPDATE' ? liveRowPatch(t, row) : row;
@@ -6189,7 +6222,7 @@ function assistMount(){
 /* ---------- drawer ---------- */
 function openDrawer(t){
   /* THE BUILD NUMBER, WHERE HE CAN READ IT. Tonight's whole detour was «which build is on his phone?» answered by
-     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast390. */
+     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast391. */
   try { const _dr = document.getElementById('drawer'); if (_dr) _dr.setAttribute('data-build', BUILD); } catch(e){}
   if (t != null) drTab = t;
   layerOpen($('#drawer'), 'drawer');
@@ -13776,7 +13809,10 @@ function convoThreadHTML(p){
        nobody takes it as the final word. */
     const needsWork = !!(m && m.data && (m.data.needs_work === true || m.data.needs_work === 'true'));
     const _read = mine ? readCountOf(m) : 0;
-    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + (_read > 0 ? ' is-read' : '') + '" data-msg="' + esc(m.id) + '">' +
+    /* mapMsg spreads data onto the message itself, so the stamp is m.delivered_at (and m.__raw is the data) */
+    const _dlv = !!(m && (m.delivered_at || (m.__raw && m.__raw.delivered_at)));
+    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + (_read > 0 ? ' is-read' : '') +
+      ((_dlv && !(_read > 0)) ? ' is-deliv' : '') + '" data-msg="' + esc(m.id) + '">' +
       /* ===== «مرسل غير معروف» IS NOT A NAME =====
          An office of twenty-five named people does not have a sender called «unknown». When nothing can name the
          row the line is simply not drawn — no placeholder, no invented name — and the bubble still shows what it

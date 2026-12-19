@@ -1365,3 +1365,6 @@ body.bb-on #topbar{background:#0a1420}
    settles it in a glance: he opens the menu and reads the build id. */
 #drawer[data-build]::after{content:attr(data-build);display:block;text-align:center;font:10px/1 ui-monospace,monospace;
   color:#5b6b80;padding:14px 0 18px;letter-spacing:.4px}
+
+/* ✓✓ رمادية = وصلت لجهازه (data.delivered_at)، وزرقا = قراها (message_reads). الترتيب مهم: القراءة بعد التوصيل */
+#convo.mode-human .cv-msg.me.is-deliv::after{content:"✓✓";color:#8fa3bc}
