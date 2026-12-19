@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1030-v6cast391';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1040-v6cast392';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6222,7 +6222,7 @@ function assistMount(){
 /* ---------- drawer ---------- */
 function openDrawer(t){
   /* THE BUILD NUMBER, WHERE HE CAN READ IT. Tonight's whole detour was «which build is on his phone?» answered by
-     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast391. */
+     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast392. */
   try { const _dr = document.getElementById('drawer'); if (_dr) _dr.setAttribute('data-build', BUILD); } catch(e){}
   if (t != null) drTab = t;
   layerOpen($('#drawer'), 'drawer');
@@ -9743,6 +9743,11 @@ function myPersonId(){
       if (row && row.id) return String(row.id);
     }
   } catch(e){}
+  /* ===== THE THREAD CANNOT ASK «IS THIS MINE» WITHOUT AN ANSWER =====
+     With nothing here every side test fell through to the legacy `who` column, which is written from the
+     writer's side and reads «me» on both phones — so his message and hers were drawn identically. The
+     signed-in person the rest of the app uses is the answer of last resort. */
+  try { if (CURRENT && CURRENT.personId) return String(CURRENT.personId); } catch(e){}
   return '';
 }
 /* ---------- a person's name comes from the row, never from the page ----------
@@ -11096,7 +11101,13 @@ function convoIsMine(m){
   /* THE REAL SENDER WINS. messages.sender_person_id holds a person id, so «is this mine» is a comparison and
      not a guess: the stored `who` column was written from the owner's side and inverted on every staff account. */
   const sp = String((m && m.senderPersonId) || '').trim();
-  if (sp){ try { const me = myPersonId(); if (me) return sp === String(me); } catch(e){} }
+  if (sp){
+    try {
+      let me = myPersonId();
+      if (!me && CURRENT && CURRENT.personId) me = String(CURRENT.personId);
+      if (me) return sp === String(me);
+    } catch(e){}
+  }
   /* `author` is written by the sending client from whatever account it had, and the agent rows all share one — so
      it is not asked. sender_person_id answered above; `who` is the legacy column and the last resort. */
   return m.who === 'me';
@@ -13671,6 +13682,10 @@ function senderNameOf(m, p){
          roster cannot. */
       const pr = (PROFILES || []).find(function(x){ return x && String(x.personId || '') === sp; });
       if (pr && pr.name) return pr.name;
+      /* the sending client writes the author's own name onto the row (data.authorName): when neither the roster
+         nor the profiles can name the sender, the row still can */
+      const an = String((m && (m.authorName || (m.__raw && m.__raw.authorName))) || '').trim();
+      if (an) return an;
       return '';
     }
     /* ===== A ROW IN THIS CONVERSATION WAS WRITTEN BY THE PERSON IT IS WITH =====
