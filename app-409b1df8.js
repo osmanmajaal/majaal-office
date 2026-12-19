@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1410-v6cast417';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1420-v6cast418';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -13485,6 +13485,110 @@ function canStartChatWith(p){
     return mayChatWith(p);
   } catch(e){ return false; }
 }
+/* ============================================================
+   الجروبات
+   A group is a thread, not a new kind of object: `threads.kind = 'group'`, a title, and a participants array that can
+   hold people and AI employees alike. Everything the chat already does — messages, replies, reactions, media, tasks —
+   is keyed by thread_id, so it works on a group the moment the thread exists.
+   WHO MAY DO WHAT (the owner's decision, not mine): a group is created by محمد or أنس only; added to by its creator,
+   محمد or أنس; seen by its members plus those two; and any member may leave. If the creator leaves, the group moves
+   to محمد and is never closed.
+   ============================================================ */
+function canMakeGroup(){ try { return !!(isSuper() || isOwnerAccount()); } catch(e){ return false; } }
+function groupIsGroup(t){ try { return String((t && t.kind) || '') === 'group'; } catch(e){ return false; } }
+function myGroups(){
+  try { return myThreads().filter(groupIsGroup); } catch(e){ return []; }
+}
+/* the group is shown to the conversation layer as a person-shaped row: same header, same thread, same composer */
+function groupAsPerson(t){
+  try {
+    if (!t) return null;
+    const ids = (Array.isArray(t.people) ? t.people : []).map(String);
+    return { id: 'grp:' + String(t.id), name: String(t.title || 'جروب'), _kind: 'group', role: 'group',
+      role_ar: ids.length + ' أعضاء', department_id: '', chat: [], __thread: String(t.id) };
+  } catch(e){ return null; }
+}
+function groupCreateOpen(){
+  if (!canMakeGroup()){ toast('الجروبات بتتعمل من حساب المالك أو المدير'); return; }
+  const old = document.getElementById('grpnew'); if (old) old.remove();
+  const myPid = String(myPersonId() || '');
+  const people = (DB.people || []).filter(function(p){ return p && String(p.id) !== myPid; });
+  const isHuman = function(p){ try { return isHumanPerson(p); } catch(e){ return true; } };
+  const row = function(p){
+    return '<label style="display:flex;align-items:center;gap:10px;padding:9px 10px;margin:0 0 6px;border-radius:11px;' +
+      'background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);font-family:inherit">' +
+      '<input type="checkbox" data-grp-pid="' + esc(p.id) + '" style="width:18px;height:18px;accent-color:#e6b64c">' +
+      '<span style="flex:1;min-width:0;color:#eef4fc"><b style="display:block;font-size:13px">' + esc(p.name || '') + '</b>' +
+      '<i style="display:block;font-size:11px;color:#9fb2c9;font-style:normal">' +
+      esc((p.role_ar || p.role || '') || (isHuman(p) ? 'فريق' : 'موظف AI')) + '</i></span></label>';
+  };
+  const humans = people.filter(isHuman), bots = people.filter(function(p){ return !isHuman(p); });
+  const el = document.createElement('div');
+  el.id = 'grpnew';
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,12,22,.72);display:flex;align-items:flex-end';
+  el.innerHTML = '<div style="width:100%;max-height:86vh;overflow:auto;background:#0b1f3a;border-radius:18px 18px 0 0;' +
+    'padding:14px 12px 18px;box-sizing:border-box;font-family:inherit">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
+    '<b style="color:#eef4fc;font-size:14px">جروب جديد</b>' +
+    '<button data-grp-close="1" style="background:none;border:0;color:#9fb2c9;font-size:18px;font-family:inherit">✕</button></div>' +
+    '<input id="grp-name" placeholder="اسم الجروب" style="width:100%;box-sizing:border-box;margin:0 0 10px;padding:11px 12px;' +
+    'border-radius:12px;font-family:inherit;font-size:13.5px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);' +
+    'color:#eef4fc;text-align:right">' +
+    (humans.length ? '<div style="color:#93a8c2;font-size:11px;margin:6px 0">الفريق</div>' + humans.map(row).join('') : '') +
+    (bots.length ? '<div style="color:#93a8c2;font-size:11px;margin:10px 0 6px">الموظفين الافتراضيين</div>' + bots.map(row).join('') : '') +
+    '<button data-grp-make="1" style="width:100%;margin-top:12px;padding:12px;border-radius:12px;border:0;font-family:inherit;' +
+    'font-size:14px;font-weight:800;background:#e6b64c;color:#0d1117">إنشاء الجروب</button>' +
+    '<div id="grp-err" style="color:#f08a7a;font-size:11.5px;margin-top:8px;text-align:center"></div></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', async function(ev){
+    if (ev.target === el) { el.remove(); return; }
+    if (ev.target.closest('[data-grp-close]')){ el.remove(); return; }
+    const mk = ev.target.closest('[data-grp-make]');
+    if (!mk) return;
+    const nm = String((document.getElementById('grp-name') || {}).value || '').trim();
+    const picked = Array.prototype.map.call(el.querySelectorAll('[data-grp-pid]:checked'), function(c){ return c.getAttribute('data-grp-pid'); });
+    const err = document.getElementById('grp-err');
+    if (!nm){ if (err) err.textContent = 'الجروب محتاج اسم'; return; }
+    if (!picked.length){ if (err) err.textContent = 'اختار عضو واحد على الأقل'; return; }
+    mk.disabled = true;
+    const res = await groupCreate(nm, picked);
+    if (!res || !res.ok){ mk.disabled = false; if (err) err.textContent = (res && res.err) || 'مش قادر أعمل الجروب'; return; }
+    el.remove();
+    try { openGroup(res.id); } catch(e){}
+  });
+}
+async function groupCreate(title, pids){
+  const myPid = String(myPersonId() || '');
+  if (!myPid) return { ok:false, err:'مفيش ملف موظف مربوط بحسابك' };
+  const parts = [myPid].concat((pids || []).map(String)).filter(function(v, i, a){ return a.indexOf(v) === i; });
+  const id = ('th-grp-' + myPid + '-' + Date.now().toString(36)).replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 60);
+  const row = { id: id, kind: 'group', title: String(title || '').slice(0, 80), owner_person_id: myPid, participants: parts };
+  try {
+    const r = await SB.from('threads').insert(row);
+    if (r && r.error) return { ok:false, err:(r.error.message || 'السيرفر رفض إنشاء الجروب') };
+  } catch(e){ return { ok:false, err:String((e && e.message) || e) }; }
+  try { (DB.threads = DB.threads || []).push({ id:id, kind:'group', title:row.title, owner:myPid, people:parts }); } catch(e){}
+  return { ok:true, id:id };
+}
+async function openGroup(tid){
+  try {
+    const t = (DB.threads || []).filter(function(x){ return x && String(x.id) === String(tid); })[0];
+    if (!t) return false;
+    const gp = groupAsPerson(t);
+    if (!gp) return false;
+    /* the messages of a group are the messages of its thread — read them the same way the DM reads its own */
+    try {
+      const r = await SB.from('messages').select('*').eq('thread_id', String(tid)).order('ts');
+      if (r && !r.error && Array.isArray(r.data)) gp.chat = r.data.map(mapMsg);
+    } catch(e){}
+    try {
+      DB.people = (DB.people || []).filter(function(x){ return String(x.id) !== String(gp.id); });
+      DB.people.push(gp);
+    } catch(e){}
+    try { openConvo(gp.id); } catch(e){}
+    return true;
+  } catch(e){ return false; }
+}
 async function startThreadWith(pid){
   const p = P(pid);
   if (!p) return { ok: false, err: 'الشخص مش موجود' };
@@ -13594,6 +13698,8 @@ function startConvoPicker(){
   const _q = String(window.__newChatQ || '').trim().toLowerCase();
   const people = (DB.people || []).filter(function(p){
     if (!p || String(p.id) === myPid) return false;
+    /* a group is a conversation, not a colleague: it is not offered as somebody to start a chat with */
+    if (String(p._kind || '') === 'group') return false;
     try { if (!canStartChatWith(p)) return false; } catch(e){ return false; }
     if (!_q) return true;
     return (String(p.name || '') + ' ' + String(p.role_ar || p.role || '')).toLowerCase().indexOf(_q) >= 0;
@@ -13606,6 +13712,7 @@ function startConvoPicker(){
     document.body.appendChild(el);
     el.addEventListener('click', function(ev){
       if (ev.target === el){ el.style.display = 'none'; return; }
+      if (ev.target.closest && ev.target.closest('[data-newgrp]')){ el.style.display = 'none'; try { groupCreateOpen(); } catch(e){} return; }
       const b = ev.target.closest && ev.target.closest('[data-newchat-pid]');
       if (!b) return;
       const pid = b.getAttribute('data-newchat-pid');
@@ -13640,6 +13747,13 @@ function startConvoPicker(){
     '<input id="nc-q" type="search" inputmode="search" autocomplete="off" placeholder="ابحث بالاسم" value="' + esc(String(window.__newChatQ || '')) + '"' +
     ' style="width:100%;box-sizing:border-box;margin:0 0 10px;padding:10px 12px;border-radius:12px;font-family:inherit;font-size:13px;' +
     'background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#eef4fc;text-align:right">' +
+    (canMakeGroup() ? '<button data-newgrp="1" style="display:flex;align-items:center;gap:10px;width:100%;' +
+      'background:rgba(230,182,76,.10);border:1px solid rgba(230,182,76,.35);border-radius:12px;padding:10px;' +
+      'margin:0 0 10px;font-family:inherit;text-align:start;color:#e6b64c">' +
+      '<span style="width:34px;height:34px;border-radius:50%;background:#1b2c44;display:flex;align-items:center;' +
+      'justify-content:center;font-weight:800;flex:0 0 auto">＋</span>' +
+      '<span style="flex:1;min-width:0"><b style="display:block;font-size:13px">جروب جديد</b>' +
+      '<i style="display:block;font-size:11px;color:#9fb2c9;font-style:normal">ناس وموظفين في محادثة واحدة</i></span></button>' : '') +
     (humans.length ? '<div style="color:#93a8c2;font-size:11px;margin:6px 0 6px">الفريق</div>' + humans.map(row).join('') : '') +
     (bots.length ? '<div style="color:#93a8c2;font-size:11px;margin:10px 0 6px">الموظفين الافتراضيين</div>' + bots.map(row).join('') : '') +
     '</div>';
