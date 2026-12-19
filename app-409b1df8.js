@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1750-v6cast443';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2045-v6cast448';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -1337,7 +1337,14 @@ function liveStart(){
        simply never receives a row, which looks exactly like «الرسائل مش بتوصل». supabase-js reads the current
        session when called with no argument, so one call after the account is known is enough. */
     try { if (SB && SB.realtime && SB.realtime.setAuth) SB.realtime.setAuth(); } catch(e){}
-    const ch = SB.channel('majaal-office-live');
+    /* ===== THE CHANNEL IS PRIVATE =====
+       «Allow public access to channels» is open, and the publishable key is in a public bundle: anybody holding it
+       could join this project's channels. Closing that switch rejects every non-private channel, so this one has
+       to be private BEFORE it is closed — and the two channels move together, never one of them. The server side
+       already carries the policies: SELECT for `office staff receive office live` on majaal-office-live and on
+       presence-live, INSERT/SELECT for call broadcasts, all `to authenticated`, and nothing for anon. setAuth()
+       is called on the line above, so the socket carries the session and not the anon key. */
+    const ch = SB.channel('majaal-office-live', { config: { private: true } });
     ['employees','clients','tasks','deliveries','office'].forEach(t => {
       ch.on('postgres_changes', { event:'*', schema:'public', table:t }, p => liveApply(t, p));
     });
@@ -1417,7 +1424,7 @@ function awaitHTML(){
   /* both sentences say only what is true: the row went in, and nothing has answered it. Neither claims
      an employee is working on it, because we do not know that — the whole reason this line exists is
      that the thing that answers can be silent for minutes. */
-  if (st === 'late') return '<div class="cv-await late">اتبعتت — لسه مفيش رد من المكتب. الرد بيظهر هنا أول ما يوصل، ومش محتاج تعمل حاجة.</div>';
+  if (st === 'late') return '<div class="cv-await late">لسه مفيش رد من المكتب. الرد بيظهر هنا أول ما يوصل، ومش محتاج تعمل حاجة.</div>';
   return '<div class="cv-await working"><i></i> اتبعتت — المكتب لسه مجاوبش…</div>';
 }
 /* a feed that says it is alive but delivers nothing is worse than a dead one: if the channel
@@ -11290,8 +11297,11 @@ function threadStatus(list, name){
   const last = list[list.length - 1];
   if (!convoIsMine(last)) return '';
   /* what we can actually prove: the row went into the database. We do not track the other side opening the
-     thread, so we never claim it was read — that was the line he objected to this morning. */
-  return 'اتبعتت';
+     thread, so we never claim it was read — that was the line he objected to this morning.
+     AND A BARE WORD IS NOT A STATUS: it drew «اتبعتت» alone above the composer with nothing around it, which
+     reads as a stray label, not as information. The tick inside the bubble already says it went, so this line
+     says nothing. */
+  return '';
 }
 
 /* ---------- taking a message out of the chat ----------
@@ -15751,7 +15761,11 @@ function roleDefaults(role){
      line he drew himself, and it is expressed here in the defaults rather than as a name check anywhere else. */
   if (r === 'owner') CAP_KEYS.forEach(function(k){ out[k] = true; });
   else if (r === 'super'){ CAP_KEYS.forEach(function(k){ if (k !== 'team') out[k] = true; }); }
-  else if (r === 'manager'){ ['leads_view','leads_all','deliveries','money','reports'].forEach(function(k){ out[k] = true; }); }
+  /* ===== A MANAGER IS NOT LESS THAN A COLLEAGUE =====
+     The manager branch granted thirteen keys while the plain-staff branch granted nineteen, so أنس — the operations
+     manager and partner — saw LESS than منة. His rule is «كل الناس ما عدا هو — بيشوفوا كل حاجة», and أنس is on the
+     staff set like everybody else, so the branch is gone and a manager falls through to the same defaults. */
+
   /* ===== EVERYBODY ELSE IS A FULL EMPLOYEE =====
      محمد's decision (16 Dec): «كل الناس ما عدا هو — بيشوفوا كل حاجة ويشتغلوا مع كل الموظفين». أنس is a partner and
      has the staff set too. The only things a non-owner does not get are the two owner-only switches (changing
@@ -19522,7 +19536,101 @@ async function convoSend(){
   try { pushRegistered(String(p.personId || p.id || '')).then(function(reg){ convoPushNote(p, reg); }); } catch(e){}
   /* the choice belongs to the message he just sent, not to the next one */
   if (cvKind){ cvKind = ''; convoRender(); }
+  /* an employee answers himself — the answer comes from the router, never from a canned line in the client */
+  if (sent) { try { askEmployee(p); } catch(e){ window.__aiErr = String(e && e.message || e); } }
 }
+
+/* ===== THE EMPLOYEE'S ANSWER COMES FROM THE ROUTER =====
+   One URL, one switch, and the body carries the employee's OWN identity: `role`, `agent_id` and `agent_name`
+   come from the employee record, because an undefined role makes every employee the same person, and `client_id`
+   is the client open on the screen, because that is the difference between a design for this client and a generic
+   one. The reply is shown exactly as it arrives — no rewriting, no summarising, no invented fallback. */
+const AI_ROUTER = { url: SB_URL + '/functions/v1/bright-responder', on: true };
+
+function aiPerson(p){
+  try {
+    if (!p) return false;
+    if (p._kind === 'human') return false;
+    if (p._kind === 'virtual' || p.kind === 'virtual' || p._kind === 'ai' || p.isAi) return true;
+    const ids = window.__aiIds || [];
+    return ids.indexOf(p.id) >= 0 || ids.indexOf(p.personId) >= 0;
+  } catch(e){ return false; }
+}
+function openClientId(){
+  try { if (window.MJ_CRM && MJ_CRM.openClientId) return String(MJ_CRM.openClientId() || ''); } catch(e){}
+  return '';
+}
+function aiThreadMessages(p){
+  let list = [];
+  try { list = chatSort(convoMsgList(p) || []); } catch(e){ list = (p && p.chat) || []; }
+  const myp = String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })());
+  return list.filter(function(m){ return m && !m._failed && (m.text || m.body); }).slice(-24).map(function(m){
+    const sp = String(m.senderPersonId || '');
+    return { role: (sp && myp && sp === myp) ? 'user' : 'assistant', content: String(m.text || m.body || '') };
+  });
+}
+async function askEmployee(p){
+  if (!AI_ROUTER.on || !aiPerson(p)) return null;
+  const me = (typeof ME === 'function' ? (ME() || {}) : {});
+  /* the employee's role_key is the office's own short code; the router speaks in job families. The mapping is
+     explicit so an unknown code says «staff» instead of leaking a code the router cannot read. */
+  const ROLE_MAP = { cnt:'content', soc:'content', acc:'accounting', dev:'coding', prog:'coding', data:'coding',
+    sec:'coding', qa:'coding', dsg:'design', uiux:'design', vid:'video', mgr:'manager', hr:'manager',
+    med:'manager', sales:'sales', sls:'sales' };
+  const roleKey = String(p.role || p.roleCode || '').trim();
+  const role = ROLE_MAP[roleKey] || (roleKey ? 'staff' : 'staff');
+  const body = {
+    role: role,
+    role_key: roleKey,
+    agent_id: String(p.id || p.personId || ''),
+    agent_name: String(p.name || ''),
+    client_id: openClientId() || null,
+    messages: aiThreadMessages(p)
+  };
+  /* nothing to answer: an empty thread would ask the router to invent a conversation */
+  if (!body.messages.length) return null;
+  let out = null, err = null;
+  try {
+    const { data: sess } = await SB.auth.getSession();
+    const tok = sess && sess.session && sess.session.access_token;
+    if (!tok) { err = 'no-session'; }
+    else {
+      const res = await fetch(AI_ROUTER.url, {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json',
+                   'apikey': (typeof SB_KEY !== 'undefined' ? SB_KEY : '') },
+        body: JSON.stringify(body)
+      });
+      const j = await res.json().catch(function(){ return {}; });
+      window.__aiLast = { at: new Date().toISOString(), status: res.status, sent: body, got: j };
+      if (!res.ok) err = 'http-' + res.status + (j && j.error ? ' — ' + j.error : '');
+      else out = j;
+    }
+  } catch(e){ err = String(e && e.message || e); }
+  if (err){
+    /* a failed call is SAID, not swallowed and not replaced with a fake reply */
+    try { toast('الموظف مجاوبش — ' + err); } catch(e){}
+    try { awaitClear(); } catch(e){}
+    return null;
+  }
+  const text = String((out && out.text) || '').trim();
+  if (!text){ try { awaitClear(); } catch(e){} return null; }
+  /* needs_client: the router asked which client — show its question and let him pick, do not invent one */
+  const data = { ai: 1, agent: String(p.id || ''), role: String(body.role || '') };
+  if (out && out.client_name) data.client = String(out.client_name);
+  if (out && out.needs_client && Array.isArray(out.client_candidates)) data.candidates = out.client_candidates;
+  try {
+    await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), text: text, data: data });
+  } catch(e){ try { toast('الرد وصل بس مش قادر أسجّله'); } catch(_){} }
+  try { awaitClear(); } catch(e){}
+  return out;
+}
+/* the same kind of test hook the thread already exposes (__convoDebug, __lastFail): it lets a build be checked
+   without a live session, and it carries no authority — it only runs the same function the send path runs */
+try { window.__askEmployee = askEmployee; } catch(e){}
+/* one call, readable: JSON.stringify(__aiLast, null, 2) is what he is asked to send back, so make it one word */
+try { window.__aiLastJson = function(){ return JSON.stringify(window.__aiLast || null, null, 2); }; } catch(e){}
+
 function shareLink(url, title, text){
   const payload = { title: title || '', text: (text ? text + '\n' : '') + (url || '') };
   try {
@@ -19831,6 +19939,8 @@ async function insertMessage(p, opts){
   /* a caller may name the row's status; nobody else's rows change, because the column keeps its own
      default when the option is absent */
   if (opts.status) row.status = opts.status;
+  /* the row's real sender: an employee answering in his own thread is not «me» */
+  if (opts.senderPersonId) row.sender_person_id = String(opts.senderPersonId);
   /* THE SPLIT CONVERSATION: thread_id was only set when the caller passed one, so the person screen
      wrote rows with a NULL thread id while the department screen wrote rows with one, and the department
      view (which reads by thread_id) could not see the person screen's half. The thread is a property of
@@ -24296,7 +24406,7 @@ function presenceRealtime(){
   if (__presenceRT) return __presenceRT;
   try {
     if (!SB || typeof SB.channel !== 'function'){ __presenceRTErr = 'no realtime on this client'; return null; }
-    __presenceRT = SB.channel('presence-live')
+    __presenceRT = SB.channel('presence-live', { config: { private: true } })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'presence' }, function(payload){
         try {
           const row = (payload && (payload.new || payload.old)) || {};

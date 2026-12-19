@@ -3,7 +3,10 @@
    office scene and the old panels are untouched. */
 
 #v5{
-  --navy:#0b1420; --navy2:#101c2b; --navy3:#16243a; --line:rgba(255,255,255,.07);
+  --navy:#0b1420; --navy2:#101c2b; --navy3:#16243a; --line:var(--w07);
+  --w03:rgba(255,255,255,.03); --w04:rgba(255,255,255,.04); --w05:rgba(255,255,255,.05);
+  --w06:rgba(255,255,255,.06); --w07:rgba(255,255,255,.07); --w08:rgba(255,255,255,.08);
+  --w10:rgba(255,255,255,.1); --w12:rgba(255,255,255,.12); --w14:rgba(255,255,255,.14); --w16:rgba(255,255,255,.16);
   --gold:#e6b64c; --gold-d:#b98c2c; --txt:#e8eef7; --mut:#93a8c2; --dim:#5f7a94;
   --mut2:#6b7f99; --ok:#2fbf71; --warn:#e6b64c; --bad:#e2564a; --info:#4f8df0;
   --r:18px; --r2:13px;
@@ -36,8 +39,8 @@ body.v5-on #bottomnav{display:none}
 .v5-top .sub{font-size:12px; color:var(--mut); font-weight:400; margin-top:1px}
 .v5-top .grow{flex:1}
 .v5-back{width:34px; height:34px; border-radius:11px; display:flex; align-items:center; justify-content:center;
-  background:rgba(255,255,255,.06); color:var(--txt); font-size:17px; flex:0 0 auto}
-.v5-back:active{background:rgba(255,255,255,.12)}
+  background:var(--w06); color:var(--txt); font-size:17px; flex:0 0 auto}
+.v5-back:active{background:var(--w12)}
 .v5-act{height:34px; padding:0 13px; border-radius:11px; background:rgba(230,182,76,.14);
   color:var(--gold); font-size:13px; font-weight:600; display:flex; align-items:center; gap:6px; flex:0 0 auto}
 
@@ -71,7 +74,7 @@ body.v5-on #bottomnav{display:none}
    making the whole bar a fold control would take those taps away. One tap folds it to a single line of numbers,
    one tap brings the labels back, and the choice is remembered. */
 .v5-hudtog{position:absolute; right:6px; top:-13px; width:46px; height:22px; border-radius:11px;
-  background:rgba(11,20,32,.94); border:1px solid rgba(255,255,255,.14); color:var(--mut);
+  background:rgba(11,20,32,.94); border:1px solid var(--w14); color:var(--mut);
   font-size:11px; line-height:1; display:grid; place-items:center; z-index:3}
 .v5-hud.min .v5-strip{min-height:34px}
 .v5-hud.min .v5-strip button{padding:2px 4px}
@@ -83,7 +86,7 @@ body.v5-on #bottomnav{display:none}
   box-shadow:0 12px 30px rgba(0,0,0,.42)}
 .v5-strip button{flex:1 1 0; min-width:0; padding:9px 4px; display:flex; flex-direction:column;
   align-items:center; justify-content:center; gap:1px; position:relative}
-.v5-strip button+button::before{content:''; position:absolute; right:0; top:22%; height:56%; width:1px; background:rgba(255,255,255,.08)}
+.v5-strip button+button::before{content:''; position:absolute; right:0; top:22%; height:56%; width:1px; background:var(--w08)}
 .v5-strip b{font-size:20px; font-weight:700; line-height:1.1; font-variant-numeric:tabular-nums}
 .v5-strip b.txt{font-size:13px; line-height:1.55}
 .v5-strip span{font-size:11px; color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
@@ -108,7 +111,7 @@ body.v5-on #bottomnav{display:none}
 .v5-row{display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
   column-gap:10px; row-gap:3px; padding:12px 14px; width:100%; max-width:100%; box-sizing:border-box; text-align:right}
 .v5-row+.v5-row{border-top:1px solid rgba(255,255,255,.09)}
-.v5-row:active{background:rgba(255,255,255,.03)}
+.v5-row:active{background:var(--w03)}
 .v5-row .main{grid-column:1; min-width:0; display:block; overflow-wrap:anywhere}
 .v5-row .t{display:block; width:100%; font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .v5-row .s{display:block; max-width:100%; font-size:12.5px; line-height:1.5; color:var(--mut); white-space:normal; overflow-wrap:anywhere}
@@ -137,10 +140,10 @@ body.v5-on #bottomnav{display:none}
    columns gives it the card's full width, which is what makes the five stages read as a stepper. */
 .v5-ladder{display:flex; align-items:flex-start; padding:12px 4px 7px; position:relative; grid-column:1 / -1; width:100%}
 .v5-ladder .step{flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; gap:6px; position:relative}
-.v5-ladder .step::before{content:''; position:absolute; top:8px; right:50%; width:100%; height:2px; background:rgba(255,255,255,.16)}
+.v5-ladder .step::before{content:''; position:absolute; top:8px; right:50%; width:100%; height:2px; background:var(--w16)}
 .v5-ladder .step:last-child::before{display:none}
 .v5-ladder .step.done::before{background:rgba(230,182,76,.55)}
-.v5-ladder .dot{width:16px; height:16px; border-radius:50%; background:var(--navy3); border:2px solid rgba(255,255,255,.16);
+.v5-ladder .dot{width:16px; height:16px; border-radius:50%; background:var(--navy3); border:2px solid var(--w16);
   position:relative; z-index:1; display:flex; align-items:center; justify-content:center; font-size:9px; color:#0b1420; font-weight:800}
 .v5-ladder .step.done .dot{background:var(--gold); border-color:var(--gold)}
 .v5-ladder .step.now .dot{background:#0b1420; border-color:var(--gold); box-shadow:0 0 0 3px rgba(230,182,76,.16)}
@@ -155,7 +158,7 @@ body.v5-on #bottomnav{display:none}
    line at 11 px on a phone. The rule gives each label its own cell, so the row reads as a stepper
    with five named stages rather than a caption. */
 .v5-ladder .step + .step::after{content:''; position:absolute; right:-1px; top:-2px; width:1px; height:44px;
-  background:rgba(255,255,255,.08)}
+  background:var(--w08)}
 .v5-ladder .step{padding:0 2px}
 .v5-ladder .step.now .lb{font-size:13.5px}
 
@@ -191,7 +194,7 @@ body.v5-on #bottomnav{display:none}
 .v5-bar .hd{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:5px}
 .v5-bar .hd .n{font-size:13px; font-weight:600}
 .v5-bar .hd .v{font-size:12px; color:var(--mut); font-variant-numeric:tabular-nums}
-.v5-bar .tr{height:8px; border-radius:4px; background:rgba(255,255,255,.05); overflow:hidden; display:flex;
+.v5-bar .tr{height:8px; border-radius:4px; background:var(--w05); overflow:hidden; display:flex;
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.055)}
 /* only the ready portion is filled: 0 of 17 has to read as an empty bar, not a full one */
 .v5-bar .tr i{display:block; height:100%}
@@ -200,7 +203,7 @@ body.v5-on #bottomnav{display:none}
 /* ---- department screen: who is in it, what it owes ---- */
 .v5-seats{display:flex; flex-direction:column; gap:2px}
 .v5-seat{display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; column-gap:10px; padding:9px 2px; width:100%; box-sizing:border-box; text-align:right}
-.v5-seat:active{background:rgba(255,255,255,.04); border-radius:10px}
+.v5-seat:active{background:var(--w04); border-radius:10px}
 .v5-seat .go{flex:0 0 auto; width:7px; height:7px;
   border-left:1.6px solid var(--dim); border-bottom:1.6px solid var(--dim);
   transform:rotate(45deg); transform-origin:center}
@@ -215,7 +218,7 @@ body.v5-on #bottomnav{display:none}
 /* ---- tabs inside a screen ---- */
 .v5-tabs{display:flex; gap:7px; padding:2px 0 12px; overflow-x:auto}
 .v5-tabs::-webkit-scrollbar{display:none}
-.v5-tabs button{height:31px; padding:0 13px; border-radius:16px; background:rgba(255,255,255,.05);
+.v5-tabs button{height:31px; padding:0 13px; border-radius:16px; background:var(--w05);
   color:var(--mut); font-size:12.5px; font-weight:600; white-space:nowrap; flex:0 0 auto}
 .v5-tabs button.on{background:rgba(230,182,76,.16); color:var(--gold)}
 
@@ -229,7 +232,7 @@ body.v5-on #bottomnav{display:none}
 .v5-postcard .ttl span{font-size:11.5px; color:var(--mut); display:block; margin-top:3px}
 .v5-postcard .body{padding:0 14px 13px}
 .v5-postcard .who{display:flex; gap:8px; margin-bottom:11px}
-.v5-postcard .who div{flex:1; background:rgba(255,255,255,.04); border-radius:10px; padding:8px 10px}
+.v5-postcard .who div{flex:1; background:var(--w04); border-radius:10px; padding:8px 10px}
 .v5-postcard .who .k{font-size:10.5px; color:var(--mut); margin-bottom:2px}
 .v5-postcard .who .v{font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .v5-postcard .foot{border-top:1px solid var(--line); padding:10px 14px; display:flex; align-items:center; gap:8px}
@@ -258,7 +261,7 @@ body.v5-on #bottomnav{display:none}
 .v5-blocker .hd{font-size:13.5px; font-weight:800; color:#f0857b; margin-bottom:5px}
 .v5-blocker .tx{font-size:12.5px; color:#e6b3ae; line-height:1.65}
 .v5-seg{display:flex; gap:6px; margin-bottom:10px}
-.v5-seg button{flex:1 1 0; min-width:0; height:32px; border-radius:10px; background:rgba(255,255,255,.05);
+.v5-seg button{flex:1 1 0; min-width:0; height:32px; border-radius:10px; background:var(--w05);
   color:var(--mut); font-size:12.5px; font-weight:600; white-space:nowrap}
 .v5-seg button.on{background:rgba(230,182,76,.16); color:var(--gold)}
 .v5-seg button .n{font-size:10.5px; opacity:.7; margin-inline-start:3px}
@@ -270,7 +273,7 @@ body.v5-on #bottomnav{display:none}
 .v5-count.over{color:#f0857b; font-weight:700}
 .v5-copy{margin-inline-start:auto; height:34px; padding:0 16px; border-radius:11px;
   background:var(--gold); color:#0b1420; font-size:13px; font-weight:700; white-space:nowrap}
-.v5-copy[disabled]{background:rgba(255,255,255,.07); color:var(--mut2)}
+.v5-copy[disabled]{background:var(--w07); color:var(--mut2)}
 .v5-toast{position:fixed; left:50%; transform:translate(-50%,10px); z-index:60; opacity:0;
   bottom:calc(env(safe-area-inset-bottom,0px) + 186px); background:rgba(11,28,50,.98);
   border:1px solid rgba(230,182,76,.45); color:#fff; padding:10px 16px; border-radius:999px;
@@ -279,7 +282,7 @@ body.v5-on #bottomnav{display:none}
 .v5-toast.on{opacity:1; transform:translate(-50%,0)}
 .v5-toast.bad{border-color:rgba(226,86,74,.6)}
 
-.v5-seg button.miss{color:var(--mut2); background:rgba(255,255,255,.03); border:1px dashed rgba(147,168,194,.28)}
+.v5-seg button.miss{color:var(--mut2); background:var(--w03); border:1px dashed rgba(147,168,194,.28)}
 .v5-seg button.miss.on{color:var(--mut); background:rgba(147,168,194,.10); border-color:rgba(147,168,194,.42)}
 .v5-seg button .n{font-size:10.5px; opacity:.7; margin-inline-start:3px}
 .v5-cap-empty{border:1px dashed rgba(147,168,194,.28); border-radius:12px; padding:14px}
@@ -287,11 +290,11 @@ body.v5-on #bottomnav{display:none}
 .v5-cap-empty .s{font-size:12px; color:var(--mut); line-height:1.65}
 
 .v5-strip .sub{font-size:9px; line-height:1.35; color:var(--mut2); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
-.v5-copy.ghost{background:rgba(255,255,255,.07); color:var(--txt)}
-.v5-copy.ghost[disabled]{background:rgba(255,255,255,.04); color:var(--mut2)}
+.v5-copy.ghost{background:var(--w07); color:var(--txt)}
+.v5-copy.ghost[disabled]{background:var(--w04); color:var(--mut2)}
 
 /* the design itself, at the item's own ratio */
-.v5-shot{position:relative; width:100%; background:rgba(255,255,255,.04); border:1px solid var(--line);
+.v5-shot{position:relative; width:100%; background:var(--w04); border:1px solid var(--line);
   border-radius:14px; overflow:hidden; display:grid; place-items:center; margin-top:10px}
 .v5-shot-img{width:100%; height:100%; object-fit:contain; display:block; background:#0a1420}
 .v5-shot-msg{font-size:12px; color:var(--mut2); padding:0 16px; text-align:center; line-height:1.6}
@@ -338,9 +341,9 @@ body.v5-on #bottomnav{display:none}
 .v5-row2{display:flex;gap:8px;align-items:stretch}
 .v5-row2>.v5-row{flex:1 1 auto;min-width:0}
 .v5-row2>.v5-dl{flex:0 0 auto;display:flex;align-items:center;justify-content:center;padding:0 12px;
-  border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);
+  border-radius:14px;border:1px solid var(--w14);background:var(--w06);
   color:var(--fg,#f2ede6);font:inherit;font-size:12px;font-weight:600;white-space:nowrap}
-.v5-row2>.v5-dl:active{background:rgba(255,255,255,.14)}
+.v5-row2>.v5-dl:active{background:var(--w14)}
 /* the divider lives between rows, so it has to follow them into their wrapper */
 .v5-row2+.v5-row2>.v5-row{border-top:1px solid rgba(255,255,255,.09)}
 
@@ -371,11 +374,11 @@ body.v5-on #bottomnav{display:none}
 /* ===== A CLIENT IS A CARD ===== */
 .v5-ccards{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; min-width:0}
 .v5-ccard{display:flex; align-items:flex-start; gap:10px; text-align:start; padding:12px; min-width:0; max-width:100%;
-  background:rgba(255,255,255,.05); border:1px solid var(--line); border-radius:16px; color:var(--txt);
+  background:var(--w05); border:1px solid var(--line); border-radius:16px; color:var(--txt);
   font:inherit; min-height:74px}
-.v5-ccard:active{background:rgba(255,255,255,.1)}
+.v5-ccard:active{background:var(--w10)}
 .v5-clogo{width:44px; height:44px; border-radius:13px; flex:0 0 auto; background-size:cover; background-position:center;
-  background-color:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12)}
+  background-color:var(--w08); border:1px solid var(--w12)}
 .v5-clogo.t{display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:700; color:var(--gold)}
 .v5-cbody{display:flex; flex-direction:column; gap:3px; min-width:0}
 .v5-cbody b{font-size:13px; font-weight:700; line-height:1.35; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere}
@@ -431,7 +434,7 @@ body.v5-on #bottomnav{display:none}
 .nh-head{display:flex;align-items:center;justify-content:space-between;padding:10px 0 14px}
 .nh-head b{font-size:16px;color:#f3f7fc;font-weight:800}
 .nh-x{background:transparent;border:0;color:#93a8c2;font-size:16px;padding:8px;cursor:pointer}
-.nh-step{display:flex;gap:11px;background:#15212e;border:1px solid rgba(255,255,255,.07);border-radius:16px;
+.nh-step{display:flex;gap:11px;background:#15212e;border:1px solid var(--w07);border-radius:16px;
   padding:14px;margin-bottom:12px}
 .nh-n{flex:0 0 auto;width:26px;height:26px;border-radius:8px;background:rgba(230,182,76,.15);color:#e6b64c;
   display:grid;place-items:center;font-size:13px;font-weight:800}
@@ -442,13 +445,13 @@ body.v5-on #bottomnav{display:none}
   background:rgba(230,182,76,.12);color:#e6b64c;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer}
 
 /* مصفوفة الصلاحيات */
-.cap-matrix{overflow-x:auto;margin:6px 0 10px;border:1px solid rgba(255,255,255,.07);border-radius:12px}
-.cap-mrow{display:grid;grid-template-columns:96px repeat(16,34px);align-items:center;border-bottom:1px solid rgba(255,255,255,.05)}
+.cap-matrix{overflow-x:auto;margin:6px 0 10px;border:1px solid var(--w07);border-radius:12px}
+.cap-mrow{display:grid;grid-template-columns:96px repeat(16,34px);align-items:center;border-bottom:1px solid var(--w05)}
 .cap-mrow:last-child{border-bottom:0}
-.cap-mhead{background:rgba(255,255,255,.03)}
+.cap-mhead{background:var(--w03)}
 .cap-mname{font-size:11px;font-weight:700;color:#cdd9e6;padding:7px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cap-mcol{font-size:9px;color:#93a8c2;writing-mode:vertical-rl;text-orientation:mixed;height:78px;display:grid;place-items:center;line-height:1.1}
-.cap-cell{width:26px;height:26px;margin:3px auto;border-radius:7px;border:1px solid rgba(255,255,255,.12);
+.cap-cell{width:26px;height:26px;margin:3px auto;border-radius:7px;border:1px solid var(--w12);
   background:transparent;color:#5d6b7d;font-size:12px;font-weight:800;cursor:pointer}
 .cap-cell.on{background:rgba(47,158,107,.18);border-color:rgba(47,158,107,.5);color:#5fd39a}
 .cap-cell.locked{opacity:.45}
@@ -471,7 +474,7 @@ body.v5-on #bottomnav{display:none}
 
 /* «حدّث الحضور» — a quiet line, not a main button */
 .v5-presbar{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
-  background:transparent;border:1px dashed rgba(255,255,255,.14);border-radius:12px;padding:9px 12px;
+  background:transparent;border:1px dashed var(--w14);border-radius:12px;padding:9px 12px;
   margin:0 0 12px;direction:rtl;cursor:pointer;font:inherit}
 .v5-presbar b{font-size:11.5px;color:#b9c8da;font-weight:700}
 .v5-presbar i{font-size:10.5px;color:#7d8fa6;font-style:normal}
@@ -488,7 +491,7 @@ body.v5-on #bottomnav{display:none}
   border:0;background:transparent;color:#e7eef7;border-radius:12px;-webkit-tap-highlight-color:transparent}
 #bb-inline.on{display:grid}
 #bb-inline svg{width:22px;height:22px}
-#bb-inline:active{background:rgba(255,255,255,.10)}
+#bb-inline:active{background:var(--w10)}
 #hdr-title{display:none;flex:1;min-width:0;text-align:center;font-size:14px;font-weight:800;color:#eaf1f9;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px;pointer-events:none}
 /* on a page with a back, the header is: chevron · title · the two buttons. The brand steps aside. */
@@ -514,7 +517,7 @@ body.bb-on #mh-root{padding-top:calc(env(safe-area-inset-top,0px) + 60px)}
 
 /* كارت العميل: اللوجو أكبر حاجة فيه */
 .ac-card{display:flex;align-items:center;gap:12px;width:100%;text-align:right;padding:13px;border-radius:16px;
-  border:1px solid rgba(255,255,255,.08);background:#131c29;margin-bottom:9px;cursor:pointer;font:inherit;direction:rtl}
+  border:1px solid var(--w08);background:#131c29;margin-bottom:9px;cursor:pointer;font:inherit;direction:rtl}
 .ac-logo{flex:0 0 auto;width:52px;height:52px;border-radius:13px;background-size:cover;background-position:center;
   background-color:#1b2634;display:grid;place-items:center;font-size:20px;font-weight:800;color:#e6b64c}
 .ac-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
@@ -542,15 +545,15 @@ body.bb-on #mh-root{padding-top:calc(env(safe-area-inset-top,0px) + 60px)}
   display:inline-flex; align-items:center; justify-content:center; gap:6px;
   transition:transform .12s ease, background .12s ease, border-color .12s ease}
 .btn:active{transform:scale(.97)}
-.btn.ghost{background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.16); color:#e8eef7}
+.btn.ghost{background:var(--w07); border:1px solid var(--w16); color:#e8eef7}
 .btn.sm{min-height:36px; padding:7px 12px; border-radius:10px; font-size:12px; width:auto}
 .tabs button, .sh-tabs button{min-height:34px; padding:0 13px; border-radius:999px; font-size:12px; font-weight:700;
-  border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.05); color:#cfdcee; white-space:nowrap;
+  border:1px solid var(--w12); background:var(--w05); color:#cfdcee; white-space:nowrap;
   transition:background .12s ease, color .12s ease, border-color .12s ease}
 .tabs button.on, .sh-tabs button.on{background:linear-gradient(150deg,var(--gold),var(--gold2)); color:#1a1204;
   border-color:transparent; font-weight:800}
 .v5-seg button{min-height:34px; padding:0 13px; border-radius:999px; font-size:12px; font-weight:700;
-  border:1px solid rgba(255,255,255,.10); background:rgba(255,255,255,.04); color:var(--mut);
+  border:1px solid var(--w10); background:var(--w04); color:var(--mut);
   transition:background .12s ease, color .12s ease, border-color .12s ease}
 .v5-seg button.on{background:rgba(230,182,76,.16); color:var(--gold); border-color:rgba(230,182,76,.45); font-weight:800}
 .v5-seg button:active, .tabs button:active, .sh-tabs button:active{transform:scale(.97)}
@@ -558,9 +561,9 @@ body.bb-on #mh-root{padding-top:calc(env(safe-area-inset-top,0px) + 60px)}
 /* ===== «وريهم كمان» =====
    The same button in both layers, so the tables end the same way wherever he is. */
 .pg-more, .v5-more{display:block; width:100%; margin:10px 0 4px; padding:12px; border-radius:13px;
-  border:1px dashed rgba(147,168,194,.42); background:rgba(255,255,255,.04); color:#cfdcee;
+  border:1px dashed rgba(147,168,194,.42); background:var(--w04); color:#cfdcee;
   font:800 12.5px/1 inherit; cursor:pointer; transition:background .12s ease, transform .12s ease}
-.pg-more:active, .v5-more:active{transform:scale(.985); background:rgba(255,255,255,.07)}
+.pg-more:active, .v5-more:active{transform:scale(.985); background:var(--w07)}
 
 /* ===== the «AI» tag =====
    A gold tag, never a dot: an employee with no phone is always in the room, so «online» beside it would be a
@@ -582,8 +585,8 @@ body.bb-on #mh-root{padding-top:calc(env(safe-area-inset-top,0px) + 60px)}
 
 /* ===== the two conversations tabs ===== */
 .v5-chattabs{display:flex;gap:6px;margin:8px 0 6px}
-.v5-chattab{flex:1;min-height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.12);
-  background:rgba(255,255,255,.03);color:#b9c9dd;font-family:inherit;font-size:13px;font-weight:800}
+.v5-chattab{flex:1;min-height:40px;border-radius:12px;border:1px solid var(--w12);
+  background:var(--w03);color:#b9c9dd;font-family:inherit;font-size:13px;font-weight:800}
 .v5-chattab.on{background:rgba(230,182,76,.16);border-color:rgba(230,182,76,.5);color:var(--gold)}
 .v5-staffrow{display:flex;align-items:center;gap:8px;margin-bottom:7px}
 .v5-staffrow > .v5-seat{flex:1;min-width:0}
@@ -649,7 +652,7 @@ body.convo-open #backbar{display:none}
 /* ===== الكابشن على صف التسليم =====
    «كل بوست ليه صورة وتلات كابشن يتنسخوا بضغطة واحدة». الكابشن مكانه على الصف نفسه، مش مودال. */
 #v5 .v5-capstrip, .v5-capstrip{margin:-2px 0 10px; padding:8px 10px; border-radius:12px;
-  background:rgba(255,255,255,.03); border:1px solid rgba(217,174,105,.18)}
+  background:var(--w03); border:1px solid rgba(217,174,105,.18)}
 #v5 .v5-capseg, .v5-capseg{display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap}
 #v5 .v5-capseg-b, .v5-capseg-b{border:1px solid rgba(217,174,105,.3); background:transparent; color:#b9c7d8;
   border-radius:8px; padding:3px 9px; font:inherit; font-size:11px; font-weight:800; cursor:pointer}
@@ -665,7 +668,7 @@ body.convo-open #backbar{display:none}
 
 /* ===== التصميم على الكارت من برّه ===== */
 #v5 .v5-rowshot, .v5-rowshot{width:64px; height:64px; border-radius:12px; overflow:hidden; flex:0 0 auto;
-  background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.10); display:block; position:relative}
+  background:var(--w05); border:1px solid var(--w10); display:block; position:relative}
 #v5 .v5-rowshot img, .v5-rowshot img{width:100%; height:100%; object-fit:cover; display:block}
 #v5 .v5-rowshot .v5-rowshot-ph, .v5-rowshot .v5-rowshot-ph{position:absolute; inset:0; display:block}
 #v5 .v5-row, .v5-row{gap:10px; align-items:center}
@@ -677,10 +680,10 @@ body.convo-open #backbar{display:none}
   font:700 12px/1 inherit; padding:8px 14px; border-radius:11px; min-height:34px}
 #v5 .v5-dlvb:active, .v5-dlvb:active{background:rgba(217,174,105,.26)}
 #v5 .v5-dlvb[disabled], .v5-dlvb[disabled]{opacity:.55}
-.v5-fb{margin:-2px 0 12px; padding:10px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08)}
+.v5-fb{margin:-2px 0 12px; padding:10px; border-radius:12px; background:var(--w04); border:1px solid var(--w08)}
 .v5-fbl{font-size:11.5px; color:var(--mut); margin-bottom:6px}
 #v5 .v5-fbt, .v5-fbt{width:100%; box-sizing:border-box; resize:vertical; min-height:46px; padding:9px 10px;
-  border-radius:10px; border:1px solid rgba(255,255,255,.14); background:rgba(0,0,0,.25); color:#e8eef6;
+  border-radius:10px; border:1px solid var(--w14); background:rgba(0,0,0,.25); color:#e8eef6;
   font:400 12.5px/1.5 inherit}
 .v5-fbrow{display:flex; align-items:center; gap:10px; margin-top:8px}
 #v5 .v5-fbb, .v5-fbb{border:1px solid rgba(217,174,105,.5); background:rgba(217,174,105,.12); color:#f4e3c6;
@@ -705,7 +708,7 @@ body.convo-open #backbar{display:none}
    ========================================================================== */
 .v5-chathead{padding:0 0 6px}
 .v5-csearch{display:flex; align-items:center; gap:8px; height:40px; padding:0 12px; margin:0 0 9px;
-  background:rgba(255,255,255,.06); border:1px solid var(--line); border-radius:20px}
+  background:var(--w06); border:1px solid var(--line); border-radius:20px}
 .v5-csearch .ic{font-size:16px; color:var(--dim); flex:0 0 auto; line-height:1}
 .v5-csearch input{flex:1; min-width:0; height:100%; background:none; border:0; outline:none;
   color:var(--ink); font:inherit; font-size:14px; text-align:right}
@@ -714,7 +717,7 @@ body.convo-open #backbar{display:none}
 .v5-chips{display:flex; gap:7px; overflow-x:auto; padding:0 0 8px; scrollbar-width:none}
 .v5-chips::-webkit-scrollbar{display:none}
 .v5-chip{flex:0 0 auto; height:31px; padding:0 13px; border-radius:16px; border:1px solid var(--line);
-  background:rgba(255,255,255,.04); color:var(--mut); font:inherit; font-size:12.5px; font-weight:600;
+  background:var(--w04); color:var(--mut); font:inherit; font-size:12.5px; font-weight:600;
   white-space:nowrap; display:inline-flex; align-items:center; gap:6px}
 .v5-chip.on{background:rgba(230,182,76,.16); border-color:rgba(230,182,76,.45); color:var(--gold)}
 .v5-chip .n{font-size:11px; font-weight:700; color:inherit; opacity:.75}
@@ -725,7 +728,7 @@ body.convo-open #backbar{display:none}
 .v5-rows{border:0; border-radius:0; background:none; overflow:visible}
 .v5-rows .v5-seat{grid-template-columns:auto minmax(0,1fr); column-gap:11px; padding:9px 2px;
   border-radius:0; background:none}
-.v5-rows .v5-seat:active{background:rgba(255,255,255,.05)}
+.v5-rows .v5-seat:active{background:var(--w05)}
 .v5-rows .v5-seat+.v5-seat{border-top:1px solid rgba(255,255,255,.055)}
 .v5-rows .v5-avw{flex:0 0 auto}
 .v5-rows .v5-seat .av{width:52px; height:52px; border-radius:50%; font-size:18px}
@@ -858,12 +861,12 @@ body.locked #v5, body.locked #bottomnav, body.locked #drawer, body.locked #toast
   display:flex; align-items:center; justify-content:center}
 /* ===== «اتمسحت رسالة» ===== */
 .cv-msg.del{align-self:center; display:inline-flex; align-items:center; gap:8px; margin:2px auto; padding:5px 12px;
-  border-radius:12px; background:rgba(255,255,255,.05); border:1px dashed rgba(255,255,255,.14); max-width:88%}
+  border-radius:12px; background:var(--w05); border:1px dashed var(--w14); max-width:88%}
 .cv-msg.del .cv-delnote{font-size:11.5px; color:#9fb0c6; font-style:italic}
 .cv-msg.del .when{font-size:10px; color:#6f7f93}
 .cv-qmsg.cv-qgone span{color:#9fb0c6; font-style:italic}
 .cv-delmenu{min-width:190px}
-.cv-delmenu .cv-del-h{font-size:11.5px; color:#9fb0c6; padding:6px 10px 8px; border-bottom:1px solid rgba(255,255,255,.08); margin-bottom:4px}
+.cv-delmenu .cv-del-h{font-size:11.5px; color:#9fb0c6; padding:6px 10px 8px; border-bottom:1px solid var(--w08); margin-bottom:4px}
 .cv-delmenu button[data-cvd="all"]{color:#f08a7a}
 .cv-mi-del{color:#f08a7a !important}
 /* ===== THE ✕ IS HIDDEN BY SOMETHING WE CANNOT SEE =====
@@ -899,10 +902,255 @@ body.locked #v5, body.locked #bottomnav, body.locked #drawer, body.locked #toast
 /* ===== the camera button in the composer =====
    It is a sibling of the attach button and needs the same box: without a rule of its own it had no size at all
    (measured 0×0), so it was in the DOM and invisible — the worst of both. */
-#cv-cam{width:38px;height:38px;flex:0 0 auto;border-radius:12px;background:rgba(255,255,255,.08);
-  border:1px solid rgba(255,255,255,.14);color:#e6b64c;display:flex;align-items:center;justify-content:center;padding:0}
+#cv-cam{width:38px;height:38px;flex:0 0 auto;border-radius:12px;background:var(--w08);
+  border:1px solid var(--w14);color:#e6b64c;display:flex;align-items:center;justify-content:center;padding:0}
 #cv-cam:active{transform:scale(.96)}
 /* the same rule the attach button already had: an AI thread shows only send and attach */
 #convo.mode-ai #cv-composer button:not(#cv-send):not(#cv-attach):not(#cv-cam){display:none}
 /* the camera button has to win over the composer's own «hide everything but send and attach» rule */
 #cv-composer #cv-cam{display:flex !important; width:38px; height:38px}
+/* ============================================================
+   THE LIGHT PALETTE
+   White surfaces, navy ink, gold accent — the colours محمد asked for. The dark theme is still the default; this
+   block is the whole palette in one place, so the switch is a class on #v5 and nothing else has to move.
+   ============================================================ */
+html.light{
+  --navy:#FFFFFF; --navy2:#F7F7F5; --navy3:#EFEFEC;
+  --line:#E6E3DC;
+  --gold:#D9A94E; --gold-d:#B98C2C;
+  --txt:#152537; --mut:#5C6B7A; --dim:#8A96A3; --mut2:#6E7C8A;
+  --ok:#1E9E5A; --warn:#B98C2C; --bad:#C0392B; --info:#2C6FDB;
+  --w03:rgba(21,37,55,.03); --w04:rgba(21,37,55,.04); --w05:rgba(21,37,55,.05);
+  --w06:rgba(21,37,55,.06); --w07:rgba(21,37,55,.07); --w08:rgba(21,37,55,.08);
+  --w10:rgba(21,37,55,.1); --w12:rgba(21,37,55,.12); --w14:rgba(21,37,55,.14); --w16:rgba(21,37,55,.16);
+  background:#F7F7F5; color:var(--txt);
+}
+html.light .v5-top{background:#FFFFFF; border-bottom:1px solid #E6E3DC}
+html.light .v5-scr{background:#F7F7F5}
+html.light .v5-nav{background:#FFFFFF; border-top:1px solid #E6E3DC}
+html.light .v5-card, html.light .v5-seat, html.light .v5-rows > *{background:#FFFFFF; border:1px solid #E6E3DC;
+  box-shadow:0 1px 3px rgba(0,0,0,.06); border-radius:16px}
+html.light .v5-seat .cl-nm, html.light .v5-top b{color:#152537}
+html.light .v5-seat .cl-txt, html.light .v5-seat .cl-when{color:#5C6B7A}
+html.light .v5-sec{color:#8A96A3}
+html.light .v5-ic, html.light .v5-top .ibtn{background:#EFEFEC; color:#152537}
+
+/* ============================================================
+   LIGHT THEME — the app surfaces outside #v5
+   The chats list lives in #v5, but the top bar, the bottom nav and the whole conversation sheet (#convo, its own
+   stylesheet) are siblings of it, so a class on #v5 could never reach them. The palette class is on <html>, so
+   every one of these is the same palette as the list. Nothing here needs a second switch.
+   ============================================================ */
+html.light{ --bg:#FFFFFF; --panel:#FFFFFF; --panel2:#FFFFFF; --line:#E6E3DC; --mut:#6B7280;
+  --gold:#D9A94E; --gold2:#B98C2C; background:#F7F7F5 }
+html.light body{ background:#F7F7F5; color:#152537 }
+
+/* 1) the two bars: white with a hairline, navy icons */
+html.light #topbar{ background:#FFFFFF; border-bottom:1px solid #E6E3DC }
+html.light #topbar button, html.light #topbar .ic, html.light #topbar b, html.light #topbar span,
+html.light #topbar a{ color:#152537 }
+html.light #bottomnav{ background:#FFFFFF; border:1px solid #E6E3DC; box-shadow:0 -1px 3px rgba(0,0,0,.05) }
+html.light #bottomnav button, html.light #bottomnav a, html.light #bottomnav .ic{ color:#152537 }
+html.light #bottomnav button.on, html.light #bottomnav a.on{ background:rgba(217,169,78,.18); color:#152537 }
+
+/* 2) the conversation sheet — header, floor, bubbles, composer, attachment sheet */
+html.light #convo, html.light #convo.mode-human, html.light #convo.mode-ai{ background:#F7F7F5; color:#152537 }
+html.light #cv-top{ background:#FFFFFF; border-bottom:1px solid #E6E3DC }
+html.light #cv-top .who b{ color:#152537 }
+html.light #cv-top .who small{ color:#55606E }
+html.light #cv-top button, html.light #cv-top .ibtn, html.light #cv-top svg{ color:#152537 }
+html.light #cv-kind, html.light #convo.mode-human #cv-kind{ background:#FFFFFF; border-bottom:1px solid #E6E3DC }
+html.light #cv-kind button{ color:#55606E }
+html.light #cv-kind button.on{ background:rgba(217,169,78,.18); color:#152537 }
+html.light #cv-msgs{ background:#F7F7F5 }
+html.light .cv-day{ color:#8A8F98 }
+html.light .cv-day::before, html.light .cv-day::after{ background:rgba(21,37,55,.10) }
+
+html.light #convo .cv-msg.them, html.light #convo.mode-human .cv-msg.them{
+  background:#FFFFFF; color:#152537; border:1px solid #E6E3DC; box-shadow:0 1px 3px rgba(0,0,0,.05) }
+html.light #convo .cv-msg.me, html.light #convo.mode-human .cv-msg.me{
+  background:#F6E9CC; color:#152537; border:1px solid #EDD9AE; box-shadow:0 1px 3px rgba(0,0,0,.05) }
+html.light #convo.mode-ai .cv-msg.them{ background:transparent!important; border:0!important; box-shadow:none!important;
+  color:#152537!important }
+html.light .cv-msg .when, html.light .cv-msg .tm, html.light .cv-msg time{ color:#8A8F98 }
+html.light #convo.mode-human .cv-msg.me::after{ color:#8A8F98 }
+html.light #convo.mode-human .cv-msg.me.is-read::after{ color:#2C6FDB }
+html.light #convo.mode-human .cv-msg.me.is-deliv::after{ color:#8A8F98 }
+html.light .cv-msg .att .fi{ background:rgba(217,169,78,.18); color:#152537 }
+html.light .cv-await{ background:#FBF3E2; border-color:rgba(217,169,78,.55); color:#152537 }
+html.light .cv-await.late{ background:#FBEDEB; border-color:rgba(192,57,43,.45); color:#8E2B20 }
+html.light .cv-empty h4{ color:#152537 }
+html.light .cv-empty p{ color:#55606E }
+html.light .cv-ask{ background:#FFFFFF; border-color:#E6E3DC; color:#152537 }
+html.light .cv-spk{ color:#55606E }
+html.light .cv-voice .bar{ background:rgba(21,37,55,.14) }
+
+html.light #cv-composer{ background:#FFFFFF; border-top:1px solid #E6E3DC }
+html.light #cv-field, html.light #cv-composer input, html.light #cv-composer textarea{
+  background:#F7F7F5; color:#152537; border-color:#E6E3DC }
+html.light #cv-composer input::placeholder, html.light #cv-composer textarea::placeholder{ color:#8A8F98 }
+html.light #cv-attach, html.light #cv-cam, html.light #cv-emoji{
+  background:#EFEFEC; border-color:#E6E3DC; color:#152537 }
+html.light #cv-send, html.light #convo.mode-human #cv-send{ background:#152537; color:#FFFFFF; border-radius:14px }
+html.light #cv-send.ready{ background:#152537; color:#FFFFFF }
+html.light #cv-dictate{ background:#D9A94E; border-color:#D9A94E; color:#152537 }
+html.light #cv-rec{ background:#FFFFFF; border-top:1px solid #E6E3DC }
+html.light #cv-rec i{ color:#8E2B20 }
+html.light #cv-rec button{ background:#EFEFEC; border-color:#E6E3DC; color:#152537 }
+html.light .cv-msgmenu{ background:#FFFFFF; border:1px solid #E6E3DC; box-shadow:0 8px 24px rgba(0,0,0,.12) }
+html.light .cv-msgmenu button{ color:#152537 }
+html.light .cv-msgmenu button:active{ background:rgba(217,169,78,.16) }
+
+/* 3) gold is a fill, never small gold text on white; green leaves the palette */
+html.light .v5-act, html.light .v5-sec.fresh, html.light .v5-sec.fresh .n, html.light .v5-strip .g,
+html.light .v5-nav button.on, html.light .v5-nav button.on .ic, html.light .v5-pill.warn,
+html.light .v5-ladder .step.now .lb, html.light .v5-tabs button.on, html.light .v5-postcard .type,
+html.light .v5-ptype, html.light .v5-who-mine, html.light .v5-note-empty.bad, html.light .v5-clogo.t,
+html.light .nh-n, html.light .nh-done, html.light .tr-row .st.go, html.light .trp-open,
+html.light .v5-seg button.on, html.light .v5-askwork, html.light .v5-chattab.on, html.light .v5-chip.on,
+html.light .v5-me-tag, html.light .v5-seat .av, html.light .cv-spk.on{ color:#152537 }
+html.light .v5-me-tag{ background:rgba(217,169,78,.22) }
+html.light .v5-seat .av{ background:rgba(217,169,78,.20) }
+html.light .v5-rows .v5-seat .cl-badge{ background:#D9A94E; color:#152537 }
+html.light .v5-strip .r, html.light .v5-note-empty.bad{ color:#C0392B }
+/* the messenger room carries its own colours at higher specificity than the plain sheet — these win it back */
+html.light #convo.mode-human #cv-top{ background:#FFFFFF; border-bottom:1px solid #E6E3DC }
+html.light #convo.mode-human #cv-kind{ background:#FFFFFF; border-bottom:1px solid #E6E3DC }
+html.light #convo.mode-human #cv-composer{ background:#FFFFFF; border-top:1px solid #E6E3DC }
+html.light #convo.mode-human #cv-field{ background:#F7F7F5; border:1px solid #E6E3DC; color:#152537 }
+html.light #convo.mode-human #cv-composer input, html.light #convo.mode-human #cv-composer textarea{
+  background:#F7F7F5; color:#152537 }
+html.light .v5-top, html.light .v5-scr, html.light .v5-nav{ color:#152537 }
+html.light .v5-top b, html.light .v5-top .t{ color:#152537 }
+html.light #cv-top .sp, html.light #cv-top .who{ color:#152537 }
+/* the message floor: #cv-thread is the scroller, and the messenger room paints it near-black */
+html.light #cv-thread, html.light #convo.mode-human #cv-thread{ background:#F7F7F5 }
+html.light .cv-hint{ background:#EFEFEC; color:#55606E; border-color:#E6E3DC }
+html.light .cv-msg .who{ color:#152537 }
+html.light .cv-msg .tm, html.light .cv-msg .at{ color:#8A8F98 }
+html.light .v5-sec{ color:#55606E }
+/* the notification strip: cream, navy text — gold stays a fill (the button) */
+html.light .v5-notif{ background:#FBF3E2; border-color:#EADFC6 }
+html.light .v5-notif b, html.light .v5-notif span, html.light .v5-notif .v5-notif-why{ color:#152537 }
+html.light .v5-notif.bad{ background:#FBEDEB; border-color:#EFC9C2 }
+html.light .v5-notif.bad b, html.light .v5-notif.bad span{ color:#8E2B20 }
+/* the row's second line and role label: the dark theme's pale grey, on white, is unreadable */
+html.light .v5-me-tx i, html.light .v5-me-tx span, html.light .v5-me-tx small{ color:#55606E !important; font-weight:500 }
+html.light .v5-me-tx b{ color:#152537 !important }
+html.light .v5-seat .cl-txt, html.light .v5-seat .cl-when, html.light .v5-seat .cl-nm{ color:#55606E }
+html.light .v5-seat .cl-nm{ color:#152537 }
+/* section labels are secondary text, not gold: «وارد جديد» / «الفريق» were the last gold-on-white strings */
+html.light .v5-sec, html.light .v5-sec.fresh, html.light .v5-sec .n, html.light .v5-sec.fresh .n{ color:#55606E !important; font-weight:500 }
+html.light #v5 button:not([class]){ color:#152537 }
+html.light #v5 button:not([class]) *{ color:inherit }
+/* the sender's name inside a bubble, the project chips, and the header's square buttons */
+html.light .cv-msg .who, html.light .cv-msg.them .who, html.light .cv-msg.me .who{ color:#152537 !important }
+html.light .cv-chip{ background:#FFFFFF; border-color:#E6E3DC; color:#152537 }
+html.light .cv-chip.on{ background:#D9A94E; border-color:#D9A94E; color:#152537 }
+html.light .cv-chip .nm, html.light .cv-chip b, html.light .cv-chip .dot{ color:inherit }
+html.light #cv-top .ibtn, html.light #cv-top button{ background:#EFEFEC; border-color:#E6E3DC; color:#152537 }
+html.light #cv-top .av{ background:#D9A94E; color:#152537 }
+/* ===== the conversation header: رجوع ← صورة ← الاسم ← مكالمة / فيديو / ⋮ =====
+   At 360 the old four square buttons pushed the name onto two lines. The name gets the row now, on one line with an
+   ellipsis, and everything that is not a call or the menu lives in the ⋮ list. */
+#cv-top{ gap:8px }
+#cv-top .who{ min-width:0; flex:1 1 auto; overflow:hidden }
+#cv-top .who b{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; max-width:100% }
+#cv-top .who small{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; max-width:100% }
+#cv-top .sp{ display:none }
+#cv-top #cv-back{ flex:0 0 auto }
+#cv-top #cv-call[disabled], #cv-top #cv-vcall[disabled]{ opacity:.45 }
+.cv-menu{ position:absolute; top:calc(100% - 4px); inset-inline-end:12px; z-index:60; min-width:196px;
+  background:#FFFFFF; border:1px solid #E6E3DC; border-radius:14px; box-shadow:0 10px 28px rgba(0,0,0,.14);
+  padding:6px; display:flex; flex-direction:column; gap:2px }
+.cv-menu.hide{ display:none }
+.cv-menu button{ display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:0 12px;
+  border:0; background:none; border-radius:10px; color:#152537; font:inherit; font-size:14px; text-align:right;
+  direction:rtl; cursor:pointer }
+.cv-menu button::after{ content:attr(data-label); order:-1 }
+.cv-menu button:active{ background:#EFEFEC }
+/* the menu is a child of #convo, not of the header: the header is re-rendered when the thread opens and a panel
+   inside it does not survive that. Fixed under the header so it lines up wherever the header sits. */
+.cv-menu{ position:fixed; top:calc(env(safe-area-inset-top,0px) + 74px); inset-inline-end:12px; z-index:70 }
+/* the four actions live in the ⋮ list; until the first ⋮ press they sit in the header, hidden, so the app keeps them */
+#cv-top .cv-moved{ display:none !important }
+.cv-menu .cv-moved{ display:flex !important; width:100%; min-height:44px; justify-content:flex-start }
+/* 360: the name must ellipsis on one line, not wrap — three 44px icons plus the back button leave it 78px */
+#cv-top #cv-name{ white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; display:block }
+#cv-top #cv-role{ white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important }
+#cv-top .ibtn{ width:38px !important; min-width:38px !important; height:38px !important }
+.cv-menu{ top:calc(env(safe-area-inset-top,0px) + 84px) }
+.cv-menu .cv-moved svg{ width:18px; height:18px; flex:0 0 18px }
+/* ===== ٤٤٦ب — the six things Main found in the screenshots ===== */
+/* 1) no office photo strips beside the panel: the whole layer behind a light screen is the light floor */
+html.light #v5{ background:#F7F7F5 }
+html.light #v5 .v5-scr{ background:#F7F7F5 }
+/* 2) contrast: nothing smaller than #6B7280, the time in a bubble is #5A6270, and opacity is forced back to 1
+      because the pale grey he saw was a faded element, not a light colour — the colour scan could not see it */
+html.light .v5-chathead span, html.light .v5-chathead small, html.light .v5-chathead .sub{ color:#55606E !important; font-weight:500; opacity:1 !important }
+html.light .v5-nav button:not(.on) *, html.light .v5-nav button:not(.on){ color:#55606E !important; font-weight:500; opacity:1 !important }
+html.light .v5-nav button.on *{ color:#152537 !important; opacity:1 !important }
+html.light .v5-seat .cl-txt, html.light .v5-seat .cl-when, html.light .v5-seat .cl-meta,
+html.light .v5-seat small{ color:#55606E !important; font-weight:500; opacity:1 !important }
+html.light .cv-msg .when, html.light .cv-msg time, html.light .cv-msg .tm, html.light .cv-msg .at{
+  color:#5A6270 !important; opacity:1 !important }
+html.light #cv-in::placeholder, html.light #cv-composer textarea::placeholder{ color:#55606E !important; font-weight:500; opacity:1 }
+/* 3) the composer is ONE row: field, then + and camera on the right, send on the left */
+#cv-composer{ flex-wrap:nowrap !important; align-items:center !important; gap:6px !important }
+#cv-composer #cv-in, #cv-composer textarea{ flex:1 1 auto !important; min-width:0 !important }
+#cv-composer #cv-attach, #cv-composer #cv-cam, #cv-composer #cv-dictate,
+#cv-composer #cv-mic, #cv-composer #cv-send{ flex:0 0 auto !important; width:40px !important; height:40px !important; border-radius:12px !important }
+#cv-composer #cv-quote, #cv-composer #cv-pushnote{ display:none !important }
+#cv-composer #cv-dictate{ display:none !important }
+/* 4) the send button is a send arrow, not a back arrow; and with an empty field it is the mic instead */
+#cv-composer #cv-send{ display:none !important }
+body.cv-typing #cv-composer #cv-send{ display:grid !important }
+body.cv-typing #cv-composer #cv-mic{ display:none !important }
+#cv-composer #cv-mic{ display:grid !important; place-items:center }
+/* 5) a menu row always has its icon and its label, never a bare square */
+.cv-menu .cv-moved{ background:none !important; border:0 !important; box-shadow:none !important }
+.cv-menu .cv-moved svg{ flex:0 0 18px; width:18px; height:18px; opacity:1 !important }
+.cv-menu button[data-soon]{ color:#152537 }
+/* extra: the last card was cut under the nav */
+html.light #v5 .v5-scr{ padding-bottom:calc(env(safe-area-inset-bottom,0px) + 92px) }
+/* the «قريب» sheet the unfinished menu rows open */
+.cv-soon{ position:fixed; inset:0; z-index:80; display:flex; align-items:flex-end; justify-content:center;
+  background:rgba(21,37,55,.28) }
+.cv-soon .card{ width:100%; max-width:520px; background:#FFFFFF; border-radius:18px 18px 0 0; padding:18px 16px
+  calc(env(safe-area-inset-bottom,0px) + 18px); box-shadow:0 -8px 28px rgba(0,0,0,.16); text-align:center }
+.cv-soon b{ display:block; font-size:15px; color:#152537; margin-bottom:6px }
+.cv-soon p{ margin:0; font-size:12.5px; color:#55606E; line-height:1.7 }
+.cv-soon button{ margin-top:14px; min-height:44px; width:100%; border:0; border-radius:12px; background:#152537;
+  color:#FFFFFF; font:inherit; font-size:14px; font-weight:700 }
+/* 1) the office photo showed as strips beside the panel because the panel is inset on a phone. Below 768 the
+      light screens are full-bleed: no gap, so no room behind them. */
+@media (max-width:767px){
+  html.light #v5, html.light #v5 .v5-wrap, html.light #v5 .v5-scr{
+    margin:0 !important; border-radius:0 !important; width:100% !important; max-width:none !important;
+    border-left:0 !important; border-right:0 !important }
+  html.light #v5 .v5-top{ border-radius:0 !important; margin:0 !important }
+}
+html.light .v5-chatcount, html.light .v5-top small, html.light .v5-top .sub, html.light .v5-chathead .v5-csearch input::placeholder{
+  color:#55606E !important; font-weight:500; opacity:1 !important }
+
+/* the nav labels were clipped at the bottom: the label needs its own line box and room for the safe area */
+html.light .v5-nav{ padding-bottom:calc(env(safe-area-inset-bottom,0px) + 8px) !important }
+html.light .v5-nav button{ padding:6px 2px 4px !important; gap:4px !important }
+html.light .v5-nav button .lbl, html.light .v5-nav button span{ line-height:1.5 !important; font-weight:500 !important }
+html.light #v5{ padding-bottom:env(safe-area-inset-bottom,0px) }
+/* no stray chevron or bullet on a menu row */
+.cv-menu button::before{ content:none !important }
+/* the screen's own subtitle: <span class="s"> inside .v5-top */
+html.light .v5-top span.s, html.light .v5-top .s{ color:#55606E !important; font-weight:500 !important; opacity:1 !important }
+/* the subtitle under the screen title was pale because the FADE was on a parent; force the whole line opaque */
+html.light #v5 .v5-top *{ opacity:1 !important }
+html.light #v5 .v5-top span:not(.t), html.light #v5 .v5-top small{ color:#55606E !important; font-weight:500 !important }
+html.light #v5 .v5-top span.t{ color:#152537 !important }
+/* the mic is grey because the recording is not built yet — a button that does nothing must not sit in the bar.
+   It comes back with the voice build, gold and working. */
+#cv-composer #cv-mic{ display:none !important }
+/* the day divider «النهاردة»: measured #C9D6E6 at 11px/400 — the messenger room's own rule beat the light one.
+   This is the line Main kept seeing as «شبه مش موجودة». */
+html.light #convo .cv-day, html.light #convo.mode-human .cv-day, html.light #convo.mode-ai .cv-day{
+  color:#55606E !important; font-weight:500 !important; opacity:1 !important }
+html.light #convo .cv-day::before, html.light #convo .cv-day::after{ background:rgba(21,37,55,.14) }
