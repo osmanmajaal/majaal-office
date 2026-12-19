@@ -2614,35 +2614,57 @@
       } catch(e){}
     });
     /* ===== سحب بإيدك لليمين = رجوع (محمد، ٢٣:٢٩) =====
-       عربي RTL: الرجوع معناه السحب لليمين، فالسحب بيبدأ من حرف الشمال (٣٢ بكسل) وبيتحرك يمين.
-       مابيشتغلش لو المكان اللي بدأ منه بيسحب أفقيًا بنفسه (شريط تابات، ثريد محادثة)، ولا لو الحركة
-       رأسية (سكرول). pointer events عشان تشتغل باللمس والماوس بنفس الكود. */
+       RTL: الرجوع معناه السحب لليمين، فالسحب بيبدأ من حرف الشمال وبيتحرك يمين.
+       المستمع على document (capture) مش على #v5، عشان يشتغل مهما كانت الطبقة اللي فوق عند الحرف.
+       وفيه حالة ظاهرة على window عشان يتأكد من أي جهاز: window.__v5Swipe */
     (function(){
-      let sx = 0, sy = 0, live = false, blocked = false;
-      const EDGE = 32, MIN = 60;
+      const EDGE = 40, MIN = 50;
+      const S = { armed:false, dx:0, dy:0, fired:0, lastReason:'', lastAt:0 };
+      window.__v5Swipe = S;
+      let sx = 0, sy = 0, live = false;
       const horizOwner = function(node){
-        for (let n = node; n && n !== el; n = n.parentNode){
+        for (let n = node; n && n !== document.body; n = n.parentNode){
           if (!n.getBoundingClientRect) continue;
           const cs = getComputedStyle(n);
           if (/(auto|scroll)/.test(cs.overflowX) && n.scrollWidth > n.clientWidth + 4) return true;
         }
         return false;
       };
-      el.addEventListener('pointerdown', function(ev){
+      const down = function(ev){
         if (ev.isPrimary === false) return;
-        live = false; blocked = false;
-        if (ev.clientX > EDGE) return;
-        if (horizOwner(ev.target)) { blocked = true; return; }
-        sx = ev.clientX; sy = ev.clientY; live = true;
-      }, true);
-      el.addEventListener('pointermove', function(ev){
-        if (!live || blocked) return;
+        live = false; S.armed = false; S.dx = 0; S.dy = 0;
+        if (ev.clientX > EDGE){ S.lastReason = 'not-edge x=' + Math.round(ev.clientX); return; }
+        const t = ev.target;
+        if (t && t.closest && t.closest('input,textarea,[contenteditable]')){ S.lastReason = 'input'; return; }
+        if (horizOwner(t)){ S.lastReason = 'h-scroller'; return; }
+        sx = ev.clientX; sy = ev.clientY; live = true; S.armed = true; S.lastReason = 'armed';
+      };
+      const move = function(ev){
+        if (!live) return;
         const dx = ev.clientX - sx, dy = ev.clientY - sy;
-        if (Math.abs(dy) > Math.abs(dx) + 12){ live = false; return; }
-        if (dx > MIN){ live = false; try { back(); } catch(e){} }
+        S.dx = Math.round(dx); S.dy = Math.round(dy);
+        if (Math.abs(dy) > Math.abs(dx) + 14){ live = false; S.lastReason = 'vertical'; return; }
+        if (dx > MIN){
+          live = false; S.fired++; S.lastAt = Date.now(); S.lastReason = 'fired dx=' + Math.round(dx);
+          try { back(); } catch(e){ S.lastReason = 'back-threw'; }
+        }
+      };
+      const up = function(){ live = false; S.armed = false; };
+      document.addEventListener('pointerdown', down, true);
+      document.addEventListener('pointermove', move, true);
+      document.addEventListener('pointerup', up, true);
+      document.addEventListener('pointercancel', up, true);
+      document.addEventListener('touchstart', function(ev){
+        const t = ev.touches && ev.touches[0]; if (!t) return;
+        down({ isPrimary:true, clientX:t.clientX, clientY:t.clientY, target:ev.target });
       }, true);
-      el.addEventListener('pointerup', function(){ live = false; blocked = false; }, true);
-      el.addEventListener('pointercancel', function(){ live = false; blocked = false; }, true);
+      document.addEventListener('touchmove', function(ev){
+        const t = ev.touches && ev.touches[0]; if (!t) return;
+        move({ clientX:t.clientX, clientY:t.clientY });
+      }, true);
+      document.addEventListener('touchend', up, true);
+      /* للتأكد المباشر من أي جهاز: __v5SwipeTry() بتنفّذ نفس اللي السحب بيعمله */
+      window.__v5SwipeTry = function(){ try { return !!back(); } catch(e){ return false; } };
     })();
 
     /* ===== الشريط بياخد ضغطته الأول، ومحدش يخطفها =====

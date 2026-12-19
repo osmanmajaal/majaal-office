@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2343-v6cast471j';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2354-v6cast471m';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -921,6 +921,62 @@ async function v5Boot(){
       /* the conversations screen draws MY conversations: the same list the unread badge counts, so a row that
          shows is a row that opens and a row that opens is a row that was counted. */
       visiblePeople: function(){ try { return visiblePeople(); } catch(e){ return []; } },
+      /* ===== إعدادات الجروب =====
+         الشاشة بتقرا من نفس صفوف `threads` اللي التطبيق بيقرا منها (id · title · owner · people)،
+         والتعديل بيروح بنفس عميل السوبابيز اللي بيستخدمه إنشاء الجروب — مفيش مسار تاني. */
+      groupInfo: function(tid){
+        try {
+          const t = (DB.threads || []).filter(function(x){ return x && String(x.id) === String(tid); })[0];
+          if (!t) return null;
+          const myPid = String(myPersonId() || '');
+          return {
+            id: String(t.id), title: String(t.title || ''), owner: String(t.owner || ''),
+            mine: !!myPid && String(t.owner || '') === myPid,
+            members: (t.people || []).map(function(pid){
+              const p = P(pid) || {};
+              let ph = ''; try { ph = portraitOf(p) || ''; } catch(e){ ph = ''; }
+              return { id: String(pid), name: String(p.name || ''), role: String(p.role_ar || p.role || ''), photo: ph };
+            })
+          };
+        } catch(e){ return null; }
+      },
+      groupRename: async function(tid, title){
+        try {
+          const nm = String(title || '').trim().slice(0, 80);
+          if (!nm) return { ok: false, err: 'الاسم فاضي' };
+          const r = await SB.from('threads').update({ title: nm }).eq('id', String(tid));
+          if (r && r.error) return { ok: false, err: (r.error.message || 'السيرفر رفض التعديل') };
+          const t = (DB.threads || []).filter(function(x){ return String(x.id) === String(tid); })[0];
+          if (t) t.title = nm;
+          try { syncGroupPeople(); } catch(e){}
+          try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+          return { ok: true };
+        } catch(e){ return { ok: false, err: String((e && e.message) || e) }; }
+      },
+      groupLeave: async function(tid){
+        try {
+          const myPid = String(myPersonId() || '');
+          if (!myPid) return { ok: false, err: 'مفيش ملف موظف مربوط بحسابك' };
+          const t = (DB.threads || []).filter(function(x){ return String(x.id) === String(tid); })[0];
+          if (!t) return { ok: false, err: 'الجروب مش موجود' };
+          const left = (t.people || []).filter(function(pid){ return String(pid) !== myPid; });
+          const r = await SB.from('threads').update({ participants: left }).eq('id', String(tid));
+          if (r && r.error) return { ok: false, err: (r.error.message || 'السيرفر رفض الخروج') };
+          t.people = left;
+          try { syncGroupPeople(); } catch(e){}
+          try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+          return { ok: true };
+        } catch(e){ return { ok: false, err: String((e && e.message) || e) }; }
+      },
+      /* كتم إشعارات الجروب: بيتحفظ على الجهاز، وبيوقف عدّاد غير المقروء للجروب ده بس.
+         مفيش صف في الداتابيز ليه، فمش بندّعي إنه بيوقف الإشعار اللي بيوصل الموبايل. */
+      groupMuted: function(tid){ try { return localStorage.getItem('mj_mute_' + String(tid)) === '1'; } catch(e){ return false; } },
+      groupMute: function(tid, on){
+        try { localStorage.setItem('mj_mute_' + String(tid), on ? '1' : '0'); } catch(e){}
+        try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+        return true;
+      },
+
       /* نوع الموظف من نفس المصدر اللي التطبيق بيستخدمه، عشان الكروت ماتعدّش حد مرتين */
       isAi: function(id){ try { const p = (DB.people || []).filter(function(x){ return String(x && x.id) === String(id); })[0]; return isAiPerson(p); } catch(e){ return false; } },
       /* the third box on the conversations screen opens the unread list, both kinds in one list */
@@ -20581,11 +20637,31 @@ async function uploadBatch(files, p, taskId){
 }
 
 /* one row per attachment, written straight to the messages table so the new columns land */
+/* ===== نفس الرسالة مرتين في دقيقة = رسالة واحدة =====
+   محمد شاف نفس الجملة تلات مرات في ثريد مصطفى (٧:٤٧ · ٧:٥٤ · ٧:٥٨). الضغطة بتتكرر (شبكة بطيئة، أو
+   إعادة إرسال)، والمستخدم مش المفروض يدفع التمن. البوابة هنا: نفس النص + نفس الثريد + نفس المرسل
+   خلال ٢٠ ثانية = بيتم تجاهلها. البوابة على المسار الوحيد اللي بيكتب رسالة، فمفيش مسار بيفوتها. */
+const _recentSends = {};
+function _dupSend(personId, threadId, text){
+  try {
+    const k = String(personId) + '|' + String(threadId || '') + '|' + String(text || '').trim();
+    const now = Date.now();
+    const last = _recentSends[k] || 0;
+    if (last && (now - last) < 20000) return true;
+    _recentSends[k] = now;
+    const keys = Object.keys(_recentSends);
+    if (keys.length > 200) keys.slice(0, 100).forEach(function(x){ delete _recentSends[x]; });
+    return false;
+  } catch(e){ return false; }
+}
 async function insertMessage(p, opts){
   opts = opts || {};
+  if (_dupSend(p && p.id, opts.threadId || (p && p.id), opts.text)) return { ok: true, dup: true };
   const uid = await myUid();
   const row = {
-    id: uid_(), person_id: p.id, who: opts.who || 'me', ts: new Date().toISOString(),
+    /* إعادة الإرسال بتحمل نفس الـid بتاع أول محاولة: لو الرسالة وصلت أصلًا، الإدخال التاني بيصطدم
+       بالمفتاح الأساسي وبيتجاهل — بدل ما يبقى في الداتابيز نسختين من نفس الكلام. */
+    id: opts.rowId || uid_(), person_id: p.id, who: opts.who || 'me', ts: new Date().toISOString(),
     body: opts.text || '', task_id: opts.taskId || null, title: null,
     /* WHO WROTE IT TRAVELS WITH THE ROW. sender_id alone says «some auth user» and nothing on the other
        side could turn that into a name, so a message he wrote arrived in منة الله's thread under her own
@@ -20627,6 +20703,11 @@ async function insertMessage(p, opts){
     row.attachment_size = opts.file.size;
   }
   const ins = await SB.from('messages').insert(row);
+  /* ===== وصلت خلاص؟ مش غلطة =====
+     إعادة الإرسال بتحمل نفس الـid. لو الصف موجود في الداتابيز (المحاولة الأولى وصلت والسيرفر ردّ
+     متأخر)، السيرفر بيرفض بـ23505 — وده معناه إنها اتبعتت، مش إنها فشلت. من غيره كان كل «online»
+     بيعمل نسخة جديدة، وده اللي عمل نفس الجملة تلات مرات في ثريد مصطفى. */
+  if (ins && ins.error && codeOf(ins.error) === '23505') return { ok: true, dup: true };
   if (ins && ins.error){
     toast('مش قادر أبعت' + errNote(ins.error, 'insert'));
     /* ===== A TOAST IS NOT A RECEIPT =====
@@ -20709,8 +20790,9 @@ async function resendFailed(id){
   if (!p && open && (open.chat || []).some(m => m && m.id === id && m._failed)) p = open;
   if (!p) return;
   const bad = (p.chat || []).find(m => m && m.id === id && m._failed);
-  const opts = (bad && bad._retry) || (entry && entry.opts) || null;
-  if (!opts) return;
+  const opts = Object.assign({}, (bad && bad._retry) || (entry && entry.opts) || null);
+  if (!opts || (!opts.text && !opts.filePath)) return;
+  opts.rowId = id;   /* نفس الصف، مش صف جديد */
   if (navigator.onLine === false){ toast('لسه مفيش نت — أول ما يرجع هتتبعت لوحدها'); return; }
   /* the old copy goes first: a second failure writes a fresh row, and two copies of one message is exactly
      what we are avoiding */
