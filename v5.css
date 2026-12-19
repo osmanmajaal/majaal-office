@@ -1807,3 +1807,14 @@ html.light #v5 .hm-quick button{ color:#dbe5f1 !important }
 #v5 .v5-chatfab{ bottom:calc(env(safe-area-inset-bottom,0px) + 84px) !important }
 /* المحتوى بيخلص قبل الرصّة: آخر صف بيتسحب فوقها بدل ما يقعد تحتها */
 #v5 .v5-scr{ padding-bottom:140px }
+
+/* ===== نص رسالة الأجنت بنفس وضوح نص محمد =====
+   محمد: «رد مصطفى مش مقروء». البابل الغامق كان جواه نص رمادي غامق. النص بقى شبه أبيض،
+   والاسم ذهبي واضح، والتوقيت رمادي فاتح مقروء. */
+#convo .cv-msg.them, #convo .cv-msg.them .cv-tx, #convo .cv-msg.them p, #convo .cv-msg.them span:not(.who):not(.when):not(.tm),
+#convo.mode-ai .cv-msg, #convo.mode-ai .cv-msg .cv-tx, #convo.mode-ai .cv-msg p{ color:#eef3fa !important }
+#convo .cv-msg .who, #convo.mode-ai .cv-msg .who{ color:#e6b64c !important; font-weight:800 !important; opacity:1 !important }
+#convo .cv-msg .when, #convo .cv-msg .tm, #convo .cv-msg time{ color:#a8bcd4 !important; opacity:1 !important }
+/* شرائح الفلتر: تتقصّش في نص الكلمة — السطر بيسحب بدل ما يقطع */
+#v5 .v5-tabs{ overflow-x:auto; -webkit-overflow-scrolling:touch }
+#v5 .v5-tabs button{ flex:0 0 auto; max-width:none; overflow:visible; text-overflow:clip; white-space:nowrap }

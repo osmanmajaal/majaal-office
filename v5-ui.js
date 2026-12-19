@@ -2861,10 +2861,28 @@
         return !!EXT.capOk({ cap: cap });
       } catch(e){ return true; }
     }
+    /* ===== كل تاب بيفتكر آخر صفحة جواها (في الجلسة بس) =====
+       محمد: بيدخل المحادثات، يروح الجروبات، يطلع، يرجع المحادثات — عايز يلاقي نفسه في الجروبات.
+       الذاكرة دي في الرام مش على الجهاز: الفتح البارد بيرجع المشهد دايمًا، وده مش بيتغير. */
+    const tabMem = {};
+    function tabOf(x){
+      const k = String(x || '').split(':')[0];
+      if (['groups','team','agents','online','waiting','chats'].indexOf(k) >= 0) return 'chats';
+      if (['today','post','depts','dept','reports','report'].indexOf(k) >= 0) return 'today';
+      if (['deliv','late','dlvc','library'].indexOf(k) >= 0) return 'deliv';
+      if (['leads','clients','client','account','intake','money','invoices','pricing','docs','tasks'].indexOf(k) >= 0) return 'leads';
+      if (k === 'scene' || k === 'home') return 'scene';
+      return '';
+    }
     function go(r, fromHistory) {
       let next = r || 'scene';
+      /* اختيار تاب: لو ليه صفحة داخلية محفوظة، نرجّعها — إلا لو الطلب نفسه صفحة معيّنة */
+      const asTab = ['scene','chats','leads','deliv','today'].indexOf(String(next)) >= 0;
+      if (asTab && tabMem[next] && tabMem[next] !== next) next = tabMem[next];
       if (!routeOpen(next)) next = 'scene';
       const prev = route;
+      /* قبل ما نسيب الشاشة الحالية، نحفظها تحت تابها */
+      try { const tp = tabOf(prev); if (tp && prev !== next) tabMem[tp] = prev; } catch(e){}
       /* الرجوع مايحطّش الشاشة اللي سابها في الستاك تاني، وإلا الرجوع يفضل يترنّح بين شاشتين */
       if (!fromHistory && prev && prev !== next) { hist.push(prev); if (hist.length > 24) hist.shift(); }
       route = next;

@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0000-v1.0.0';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0011-v1.1.0';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.0.0';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.1.0';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -13681,6 +13681,7 @@ function chatRule(){
 try { window.__myPersonId = myPersonId; } catch(e){}
 function mayChatWith(p){
   if (!p) return false;
+  try { if (managerBlocked(myPersonId(), p.id)) return false; } catch(e){}
   /* ===== PEOPLE TALK TO PEOPLE, AND THAT IS THE WHOLE RULE =====
      «احنا كلنا كبشر نقدر نتكلم بعض… الإيجنت بس.» أنس opened the recipient list and found one name, because with no
      chat_teams on his row the rule was `null` and this fell through to «do I already have a thread with him» — a
@@ -13876,11 +13877,23 @@ function lastThreadPeerId(){
    empty for every account that has no caps row yet. The rule is still the rule when there is one; with none, a
    colleague is chattable and an AI employee still needs its own switch. The server decides for real either way —
    an insert it refuses comes back and is shown. */
+/* ===== مين يكلّم مدير الشركة =====
+   محمد، أنس، وليد، منة، كريم، إسلام: أيوه. محمد سيستم، حبيبة، عمار: لأ. وأي حد تاني: أيوه.
+   دي قايمة منع تلاتة، مش قايمة سماح — أي حد جديد بيدخل مسموح افتراضيًا. */
+const MANAGER_PERSON = 'p-mj-mgr';
+const MANAGER_BLOCKED = ['p-mj-sys', 'p-mj-habiba', 'p-mj-ammar'];
+function managerBlocked(meId, targetId){
+  try {
+    if (String(targetId || '') !== MANAGER_PERSON) return false;
+    return MANAGER_BLOCKED.indexOf(String(meId || '')) >= 0;
+  } catch(e){ return false; }
+}
 function canStartChatWith(p){
   try {
     if (!p) return false;
     const me = myPersonId();
     if (me && String(p.id) === String(me)) return false;
+    if (managerBlocked(me, p.id)) return false;
     /* ===== THE RECIPIENT LIST IS THE OFFICE =====
        «متحتاجش صلاحية للظهور في القايمة — أي حد في المكتب يظهر لكل حد.» A human is always there; an agent is there
        unless somebody switched that one agent off for this account. `agentAllowed` used to gate this too, so the
@@ -15612,11 +15625,15 @@ function convoThreadHTML(p){
         (m.transcript ? '<span class="cv-tr">' + esc(m.transcript) + '</span>' : '<span class="cv-tr missing">مفيش نص للرسالة دي — الصوت محفوظ</span>');
     } else if (Array.isArray(m.files) && m.files.length){
       inner = inner + filesStripHTML(m);
-    } else if (mpath && (mkind === 'image' || mkind === 'video')){
+    } else if (mpath && (mkind === 'image' || mkind === 'video' || !mkind)){
+      /* ===== صورة من غير نوع معروف تتجرّب كصورة =====
+         محمد بعت صورة فوصلت صف فيه المسار بس من غير mime، فالفقاعة رسمت «تحميل» بدل الصورة.
+         لو المسار موجود والنوع مش معروف، بنحاول نعرضها كصورة — لو الملف مش صورة، الصورة نفسها
+         بترجع للكارت (onerror)، فمفيش صندوق مكسور بيفضل على الشاشة. */
       /* a design shows as the design and a reel as a reel: the deliverable is the thing itself, in the message.
          THE DOWNLOAD BUTTON SITS BESIDE THE CARD, NOT INSIDE IT: tapping the picture opens it and tapping the
          video plays it, and a button laid over either would be a tap that does the wrong thing. */
-      inner = inner + mediaHTML(m, mpath, mkind);
+      inner = inner + mediaHTML(m, mpath, mkind || 'image');
     } else if (m.filePath){
       /* THE CARD MUST NEVER BE A DEAD TAP.
          The signed link is minted when the thread paints (hydrateChat), not when he taps, so «افتح» opens
