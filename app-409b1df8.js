@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2335-v6cast471i';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2343-v6cast471j';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -15599,6 +15599,20 @@ function convoThreadHTML(p){
     const _read = mine ? readCountOf(m) : 0;
     /* mapMsg spreads data onto the message itself, so the stamp is m.delivered_at (and m.__raw is the data) */
     const _dlv = !!(m && (m.delivered_at || (m.__raw && m.__raw.delivered_at)));
+    /* ===== في الجروب، لازم يبان مين قال إيه =====
+       الثريد الجماعي بيجمع ناس كتير في نفس البابل، فاسم الراوي لوحده مش كفاية — جنبه صورته
+       (من portraitOf لنفس الشخص)، ولو مفيش صورة بنحط أول حرف في دايرة بدل ما نسيب فراغ. */
+    var _avm = '';
+    try {
+      if (String(cvPerson || '').indexOf('grp:') === 0 && !mine){
+        var _sp = String((m && m.senderPersonId) || '');
+        var _q = (DB.people || []).filter(function(x){ return x && String(x.id) === _sp; })[0] || null;
+        var _u = ''; try { _u = portraitOf(_q) || ''; } catch(e2){ _u = ''; }
+        var _Q = String.fromCharCode(39);
+        _avm = _u ? ('<span class="cv-avm" style="background-image:url(' + _Q + esc(_u) + _Q + ')"></span>')
+                  : ('<span class="cv-avm">' + esc(String(nm || '?').slice(0, 1)) + '</span>');
+      }
+    } catch(e3){ _avm = ''; }
     h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + (_read > 0 ? ' is-read' : '') +
       ((_dlv && !(_read > 0)) ? ' is-deliv' : '') + '" data-msg="' + esc(m.id) + '">' +
       /* ===== THE ARROW IS ON THE MESSAGE, NOT BEHIND A GESTURE =====
@@ -15609,7 +15623,7 @@ function convoThreadHTML(p){
          An office of twenty-five named people does not have a sender called «unknown». When nothing can name the
          row the line is simply not drawn — no placeholder, no invented name — and the bubble still shows what it
          says, when, and the work card under it. */
-      (mine ? '' : (nm ? '<span class="who">' + esc(nm) + '</span>' : '')) +
+      (mine ? '' : (_avm + (nm ? '<span class="who">' + esc(nm) + '</span>' : ''))) +
       (m && m.reply_to ? quoteHTML(m.reply_to) : '') +
       (m && m.forwarded_from ? '<div class="cv-fwd">محوّلة' + (m.forwarded_from.name ? ' من ' + esc(String(m.forwarded_from.name)) : '') + '</div>' : '') +
       (needsWork ? '<div class="cv-nw">محتاج مراجعة — الرد مش نهائي</div>' : '') +
