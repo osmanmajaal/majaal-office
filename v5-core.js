@@ -428,7 +428,12 @@
         personId: p.id, name: p.name, role: p.role || '', roleAr: p.role_ar || (p.data && p.data.role_ar) || '',
         /* HUMAN OR VIRTUAL, read from the employee row itself. The split must not ask a different array
            whether somebody is real — that is how it ended up filtering an empty one. */
-        kind: String(p._kind || p.kind || '').trim().toLowerCase(),
+        /* ===== الفريق والفريق الذكي: كل كارت بيعدّ ناسه هو =====
+           `_kind` على الموظف مش enumerable، فأي نسخة من الصف بتضيّعه، وساعتها كل الصفوف بتتحسب
+           «ناس» — والنتيجة إن الفريق يقول 9 مستنيين رد والفريق الذكي يقول نفس الـ9 (تسعة الاتنين
+           واحد). لو النوع مش معانا، بنسأل التطبيق نفسه (isAi) بدل ما نفترض إنه بشري. */
+        kind: String(p._kind || p.kind || '').trim().toLowerCase() ||
+              ((function(){ try { return (typeof c.isAi === 'function' && c.isAi(p.id)) ? 'ai' : 'human'; } catch(e){ return 'human'; } })()),
         dept: p.department_id || p._dept || '',
         /* THE PREVIEW SAYS WHEN IT IS A PREVIEW. It used to be a bare 80-character slice, so a
            sentence written by an employee arrived in the list cut mid-word with nothing to show it had

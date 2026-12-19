@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2310-v6cast471e';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2322-v6cast471g';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -921,6 +921,8 @@ async function v5Boot(){
       /* the conversations screen draws MY conversations: the same list the unread badge counts, so a row that
          shows is a row that opens and a row that opens is a row that was counted. */
       visiblePeople: function(){ try { return visiblePeople(); } catch(e){ return []; } },
+      /* نوع الموظف من نفس المصدر اللي التطبيق بيستخدمه، عشان الكروت ماتعدّش حد مرتين */
+      isAi: function(id){ try { const p = (DB.people || []).filter(function(x){ return String(x && x.id) === String(id); })[0]; return isAiPerson(p); } catch(e){ return false; } },
       /* the third box on the conversations screen opens the unread list, both kinds in one list */
       openUnread: openUnreadList,
       roleOf: roleOf,
@@ -6341,7 +6343,6 @@ const MENU = [
     { k:'office3d', l:'المكتب ثلاثي الأبعاد', s:'ارجع للمكتب بالشكل التلاتي', go:'v5', route:'scene', ic:'◲' },
     /* لوحة الكروت مكانتش صفحة في القايمة، وكانت هي تاب المكتب. محمد طلب المكتب التلاتي الأبعاد في التاب،
        فالكروت نزلت هنا باسمها — مش اتشالت. */
-    { k:'dashboard', l:'الرئيسية · الكروت', s:'الفريق والفريق الذكي والجروبات في شاشة واحدة', go:'v5', route:'home', ic:'⌗' },
     /* الفريق والجروبات كانوا في الشريط القديم وخرجوا منه لما رجع الشريط الخمسة. مكانهم هنا باسمهم،
        عشان مايضيعوش — نفس الصفحات بنفس الأسماء. */
     { k:'team',    l:'الفريق',    s:'الموظفين الحقيقيين ومحادثاتهم', go:'v5', route:'team',   ic:'⚇' },
@@ -14843,8 +14844,10 @@ function visiblePeople(){
     try {
       if (!mayChatWith(p)) return false;
       if (!agentAllowed(CURRENT, p.id)) return false;
-      /* الماتريكس: الأجنت اللي مش في سطر الحساب مش موجود في الليستة أصلًا */
-      if (!agentPermits(_me, p.id)) return false;
+      /* الماتريكس: الأجنت اللي مش في سطر الحساب مش موجود في الليستة أصلًا.
+         المالك مستثنى: حسابه هو الأصل، ولو الربط بالـid اتأخر مايصحّش إن مكتبه يفضل فاضي. */
+      let _own = false; try { _own = isOwnerAccount(); } catch(e){ _own = false; }
+      if (!_own && !agentPermits(_me, p.id)) return false;
     } catch(e){ return false; }
     return true;
   });

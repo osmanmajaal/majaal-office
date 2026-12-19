@@ -25,7 +25,7 @@
     report: { t: 'تقرير', sub: '' },
     post:   { t: 'عنصر', sub: '' },
     reports:{ t: 'التقارير', sub: 'إيه اللي بيشتغل وإيه اللي محتاج بيانات' },
-    chats:{ t: 'المحادثات', sub: 'كل حد في سطر، والمحادثة واحدة' },
+    chats:{ t: 'المحادثات', sub: '' },
     library:{ t: 'المكتبة', sub: 'كل اللي اتعمل لكل براند — اتعمد، اترفض، أو مستني كلمة' },
     results:{ t: 'نتائج العملاء', sub: 'إيه اللي اتعمل الشهر ده، وإيه اللي لسه — من الشغل نفسه' },
     managers:{ t: 'المديرين', sub: '' }
@@ -890,6 +890,12 @@
         '<button class="hm-3d" data-v5go="scene" aria-label="المكتب ثلاثي الأبعاد">◲</button>' +
       '</div>' +
       '<div class="hm-pills">' + pill('online', 'أون لاين', online, 'ok') + pill('waiting', 'مستني ردك', wait, 'gold') + '</div>' +
+      /* صف أفعال قصير، سطر واحد: مين أونلاين دلوقتي · ابدأ محادثة · مين مستني ردك */
+      '<div class="hm-quick">' +
+        '<button data-v5go="online">أونلاين دلوقتي</button>' +
+        '<button data-v5newchat="1">محادثة جديدة</button>' +
+        '<button data-v5go="waiting">مستنيين ردك</button>' +
+      '</div>' +
       card('team', 'الفريق', 'الموظفين الحقيقيين اللي معاك', people.length, 'محادثة',
         '<span class="hm-meta"><i><b class="ok">' + num(onCount(people)) + '</b> أونلاين</i><i><b class="gold">' + num(waitCount(people)) + '</b> مستنيين رد</i></span>', people) +
       card('agents', 'الفريق الذكي', 'موظفين بيشتغلوا معاك على طول', bots.length, 'محادثة',
@@ -2152,7 +2158,10 @@
       if (k === 'dept') return scrDept(c, id, h);
       if (k === 'managers') return scrManagers(c, h);
       if (k === 'reports') return scrReports(c, h);
-      if (k === 'chats') return scrChats(c, h);
+      /* ===== المحادثات = صفحة الكروت (محمد، ٢٣:١٢) =====
+         التاب بيفتح الكروت (الفريق · الفريق الذكي · الجروبات)، ومن الكارت بندخل ليستة القسم نفسه.
+         ليستة المحادثات القديمة (scrChats) فضلت موجودة كدالة، بس مش هي اللي بتترسم على التاب. */
+      if (k === 'chats') return scrHome(c, h);
       if (k === 'team') return scrTeam(c, h);
       if (k === 'home') return scrHome(c, h);
       if (k === 'online' || k === 'waiting' || k === 'agents' || k === 'groups') return scrList(c, h, k);
@@ -2711,6 +2720,8 @@
       }
       const gg = ev.target.closest('[data-v5go]');
       if (gg){ go(String(gg.getAttribute('data-v5go') || 'home')); return; }
+      const nch = ev.target.closest('[data-v5newchat]');
+      if (nch){ try { if (typeof EXT.startConversation === 'function') EXT.startConversation(); else v5toast('ابدأ محادثة من الفريق', false); } catch(e){} return; }
       const tt = ev.target.closest('[data-v5team]');
       if (tt){ teamTab = String(tt.getAttribute('data-v5team') || 'all'); render(); return; }
       if (chat){ try { if (EXT.openPerson) EXT.openPerson(chat.getAttribute('data-v5chat')); } catch(e){} return; }
