@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2300-v6cast382';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-0910-v6cast385';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6189,7 +6189,7 @@ function assistMount(){
 /* ---------- drawer ---------- */
 function openDrawer(t){
   /* THE BUILD NUMBER, WHERE HE CAN READ IT. Tonight's whole detour was «which build is on his phone?» answered by
-     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast382. */
+     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast385. */
   try { const _dr = document.getElementById('drawer'); if (_dr) _dr.setAttribute('data-build', BUILD); } catch(e){}
   if (t != null) drTab = t;
   layerOpen($('#drawer'), 'drawer');
@@ -13700,7 +13700,10 @@ function convoThreadHTML(p){
          says, when, and the work card under it. */
       (mine ? '' : (nm ? '<span class="who">' + esc(nm) + '</span>' : '')) +
       (needsWork ? '<div class="cv-nw">محتاج مراجعة — الرد مش نهائي</div>' : '') +
-      (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner + uploadHTML(m) + work +
+      (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner +
+      (m._failed ? '<div class="cv-fail"><b>مابعتتش — دوس تاني</b>' +
+        '<button class="cv-fail-b" data-act="resend" data-msg="' + esc(m.id) + '">إعادة الإرسال</button></div>' : '') +
+      uploadHTML(m) + work +
       rxHTML(m) +
       '<button class="cv-rxb" data-act="rx" data-msg="' + esc(m.id) + '" aria-label="تفاعل">♥</button>' +
       '<span class="when">' + fmtClock(m.ts) + '</span>' +
@@ -17867,7 +17870,18 @@ async function convoSend(){
   if (wsNow) dataNow.workspace = wsNow;      /* never a guessed workspace, and never an empty one written */
   if (kindNow) dataNow.kind = kindNow;
   const sent = await insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow });
-  if (!sent) { awaitClear(); if (inp) inp.value = text; toast('الرسالة مابعتتش — النص لسه عندك، جرّب تاني'); return; }
+  if (!sent) {
+    awaitClear();
+    /* ===== ONE COPY OF THE MESSAGE, NOT TWO =====
+       The failed message now lives in the thread with a mark and a retry button, so the composer is emptied:
+       keeping the text in both places is how the same message goes out twice — he taps send on the text that
+       is still in the box, and the bubble he already retried is a second copy. WhatsApp does the same thing,
+       which is the shape he already knows. Nothing is lost: the text is in the bubble, one tap resends it. */
+    if (inp){ inp.value = ''; }
+    try { const st0 = document.getElementById('cv-status'); if (st0){ st0.textContent = 'مابعتتش'; st0.classList.add('on'); } } catch(e){}
+    toast('مش قادر أبعت — الرسالة محفوظة في الشات، دوس إعادة الإرسال');
+    return;
+  }
   /* after it is sent, say whether the other side will be told — not before, and not as a guess */
   try { pushRegistered(String(p.personId || p.id || '')).then(function(reg){ convoPushNote(p, reg); }); } catch(e){}
   /* the choice belongs to the message he just sent, not to the next one */
@@ -18198,7 +18212,30 @@ async function insertMessage(p, opts){
     row.attachment_size = opts.file.size;
   }
   const ins = await SB.from('messages').insert(row);
-  if (ins && ins.error){ toast('مش قادر أبعت' + errNote(ins.error, 'insert')); return null; }
+  if (ins && ins.error){
+    toast('مش قادر أبعت' + errNote(ins.error, 'insert'));
+    /* ===== A TOAST IS NOT A RECEIPT =====
+       His words: «لو محمد بعت ومشي، مش هيعرف». The toast is gone in two or three seconds and the only
+       thing left saying the message never went is that the text is still in the composer — which is
+       nothing once he has walked away from the phone. The failed message now stays in the thread with a
+       mark that does not expire and a button that sends it again. The composer text and the toast are
+       untouched: this is added, not a replacement. The row is local only: it is never written to the
+       messages table and never reaches the other side until it is actually sent. */
+    try {
+      const bad = mapMsg(row);
+      bad._failed = true;
+      bad._failAt = Date.now();
+      bad._failMsg = String((ins.error && (ins.error.message || ins.error.hint)) || '');
+      bad._retry = Object.assign({}, opts, { text: opts.text || '' });
+      p.chat.push(bad);
+      p.chat = chatSort(p.chat);
+      /* a failed message must not leave «اتبعتت — المكتب لسه مجاوبش» standing over it */
+      try { awaitClear(); } catch(e){}
+      convoRender();
+      window.__lastFail = { id: bad.id, at: new Date().toISOString(), err: bad._failMsg };
+    } catch(e){ try { window.__failRowErr = String(e && e.message || e); } catch(_){} }
+    return null;
+  }
   const local = mapMsg(row);
   p.chat.push(local);
   p.chat = chatSort(p.chat);   /* his message takes its place by its time, not by being the last appended */
@@ -18206,6 +18243,32 @@ async function insertMessage(p, opts){
   convoRender();
   return local;
 }
+/* ===== ONE TAP TO SEND A MESSAGE THAT NEVER WENT =====
+   It re-runs the same insert with the same options the first attempt used, so a message that was going into
+   a project thread still goes into it. The failed row is removed only after the insert actually succeeds —
+   on a second failure it stays exactly where it is, still marked, still tappable. */
+async function resendFailed(id){
+  const p = convoPeer(); if (!p) return;
+  const bad = (p.chat || []).find(m => m && m.id === id && m._failed);
+  if (!bad) return;
+  if (navigator.onLine === false){ toast('لسه مفيش نت — أول ما يرجع ابعت'); return; }
+  const opts = bad._retry || { text: bad.text || '', threadId: '' };
+  let local = null;
+  try { local = await insertMessage(p, opts); } catch(e){ local = null; }
+  if (!local) return;                       /* still failed: the marker and the button stay */
+  const j = (p.chat || []).findIndex(m => m && m.id === id && m._failed);
+  if (j >= 0) p.chat.splice(j, 1);
+  try { const st0 = document.getElementById('cv-status'); if (st0){ st0.textContent = 'اتبعتت'; } } catch(e){}
+  convoRender();
+  toast('اتبعتت');
+}
+/* and when the network comes back by itself, the messages that were waiting go without a tap */
+window.addEventListener('online', function(){
+  try {
+    const p = convoPeer(); if (!p) return;
+    (p.chat || []).filter(m => m && m._failed).forEach(m => { resendFailed(m.id); });
+  } catch(e){}
+});
 function uid_(){ return 'm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7); }
 /* put the minted link on the card itself, so the plain anchor is always there to fall back to */
 function setFileUrl(el, url){
@@ -20387,6 +20450,7 @@ $('#cv-thread').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.msg;
   if (b.dataset.act === 'rx'){ const r0 = b.getBoundingClientRect(); rxMenuOpen(b, id, r0.left + r0.width / 2, r0.top); return; }
+  if (b.dataset.act === 'resend'){ resendFailed(id); return; }
   if (b.dataset.act === 'fopen') openChatFile(id, false, b.closest('[data-file-path]'));
   if (b.dataset.act === 'fread') readChatFile(id);
   if (b.dataset.act === 'fdown'){

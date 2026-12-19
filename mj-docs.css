@@ -289,3 +289,14 @@
   }
   #mjd-print-root .mjd-sheet:last-child{break-after:auto; page-break-after:auto}
 }
+
+/* the door to the agency details: a full-width row under the document cards, not a buried menu item */
+.mjd-agency{display:block;width:100%;text-align:right;margin:10px 0 2px;padding:11px 13px;border-radius:12px;
+  border:1px solid rgba(230,182,76,.45);background:rgba(230,182,76,.10);color:#e6b64c;font-family:inherit;cursor:pointer}
+.mjd-agency b{display:block;font-size:13px;font-weight:800}
+.mjd-agency small{display:block;font-size:10.5px;color:#93a8c2;margin-top:3px;line-height:1.5}
+.mjd-in{width:100%;box-sizing:border-box;padding:10px 11px;border-radius:10px;border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.04);color:#e8eef7;font-family:inherit;font-size:13px}
+
+/* تاريخ في عقد: معزول عن اتجاه الفقرة، فاليوم قبل الشهر والسنة بعده */
+.mjd-date{unicode-bidi:isolate; direction:rtl; display:inline-block}

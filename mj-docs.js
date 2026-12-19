@@ -72,6 +72,12 @@
     if (isNaN(d.getTime())) d = new Date();
     return d.getDate() + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear();
   }
+  /* ===== A DATE ON A CONTRACT THAT PRINTS «19 2026 ديسمبر» IS A DATE THE CLIENT READS AS WRONG =====
+     The string itself was right («19 ديسمبر 2026»); what moved was the bidi order: inside an RTL
+     paragraph the two numeric runs and the month word are re-ordered around each other, so the year
+     jumped in front of the month. The fix is not a different string, it is an isolate: one RTL island
+     that the surrounding paragraph cannot re-order. Same digits everywhere in the document (Latin). */
+  function dateHTML(s) { return '<span class="mjd-date" dir="rtl">' + esc(s) + '</span>'; }
   function isoToday() {
     var d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -287,7 +293,7 @@
     var p2 =
       h2('٥', 'مدة العقد والتجديد') +
       kv([
-        ['تاريخ البداية', esc(dayAr(start))],
+        ['تاريخ البداية', dateHTML(dayAr(start))],
         ['المدة', '<span class="num">' + months + '</span> شهرًا، تنتهي في ' + esc(dayAr(end))],
         ['التجديد', 'يُجدّد العقد تلقائيًا لمدد مماثلة ما لم يُخطر أحد الطرفين الآخر كتابةً برغبته في عدم التجديد قبل انتهاء المدة بـ <span class="num">' + notice + '</span> يومًا على الأقل.'],
         ['فترة السماح', 'أول شهر تعاقدي يُعدّ شهر تجهيز، وتُسلَّم فيه خطة المحتوى والتصاميم الافتتاحية.']
@@ -373,8 +379,8 @@
         '<li>يُحرَّر هذا العقد من نسختين بيد كل طرف نسخة للعمل بها عند اللزوم.</li>' +
       '</ul>' +
       '<div class="mjd-sign">' +
-        '<div class="b"><b>عن الطرف الأول — ' + esc(a.legal) + '</b><small>' + esc(a.signer) + ' · ' + esc(a.role) + '</small><div class="ln">التوقيع والخاتم</div><div class="ln">التاريخ: ' + esc(d.date) + '</div></div>' +
-        '<div class="b"><b>عن الطرف الثاني — ' + esc(cl.name) + '</b><small>' + ph(f.rep, 'الاسم') + ' · ' + ph(f.repRole, 'الصفة') + '</small><div class="ln">التوقيع والخاتم</div><div class="ln">التاريخ: ' + esc(d.date) + '</div></div>' +
+        '<div class="b"><b>عن الطرف الأول — ' + esc(a.legal) + '</b><small>' + esc(a.signer) + ' · ' + esc(a.role) + '</small><div class="ln">التوقيع والخاتم</div><div class="ln">التاريخ: ' + dateHTML(d.date) + '</div></div>' +
+        '<div class="b"><b>عن الطرف الثاني — ' + esc(cl.name) + '</b><small>' + ph(f.rep, 'الاسم') + ' · ' + ph(f.repRole, 'الصفة') + '</small><div class="ln">التوقيع والخاتم</div><div class="ln">التاريخ: ' + dateHTML(d.date) + '</div></div>' +
       '</div>';
 
     var annex =
@@ -395,7 +401,7 @@
       meta: [
         ['العميل', esc(cl.name)],
         ['رقم العقد', '<span class="num">' + esc(d.no) + '</span>'],
-        ['تاريخ التحرير', esc(d.date)],
+        ['تاريخ التحرير', dateHTML(d.date)],
         ['الأتعاب الشهرية', feeTxt]
       ], agency: a
     }), sheetsWrap(o, [p1, p2, p2b, p3, p3b, annex])].join('');
@@ -466,7 +472,7 @@
       '<p class="mjd-lead">عرض سعر مُعدّ لـ <b>' + esc(cl.name) + '</b> بناءً على نطاق العمل المتفق عليه. كل بند وسعره مأخوذ من قائمة أسعار مجال السارية، والعرض ساري حتى <b>' + esc(dayAr(valid)) + '</b>.</p>' +
       kv([
         ['العميل', esc(cl.name)],
-        ['التاريخ', esc(d.date)],
+        ['التاريخ', dateHTML(d.date)],
         ['رقم العرض', '<span class="num">' + esc(d.no) + '</span>'],
         ['صلاحية العرض', '<span class="num">' + (n2(f.valid) || 14) + '</span> يومًا — حتى ' + esc(dayAr(valid))],
         ['دورة الفوترة', 'شهرية — تُستحق في يوم <span class="num">' + (n2(f.billing) || 1) + '</span> من كل شهر']
@@ -712,7 +718,7 @@
       meta: [
         ['العميل', esc(cl.name)],
         ['الشريحة', esc(p.name || 'العميل الأساسي')],
-        ['التاريخ', esc(d.date)],
+        ['التاريخ', dateHTML(d.date)],
         ['الإصدار', '<span class="num">' + esc(d.no) + '</span>']
       ], agency: a
     }), sheetsWrap(o, [p1, p2, p3])].join('');
@@ -963,11 +969,43 @@
     return '<div class="mjd-h"><b>المستندات</b><span>' + (S.loading ? 'بجيب العملاء…' : nTxt) + '</span></div>' +
       (S.err ? '<div class="mjd-err">' + esc(S.err) + '</div>' : '') +
       '<div class="mjd-grid">' + cards + '</div>' +
+      '<button class="mjd-agency" data-agency="1"><b>بيانات الوكالة</b>' +
+        '<small>الاسم القانوني · السجل التجاري · التليفونات — دي اللي بتطبع في كل عقد</small></button>' +
+      (S.agNote ? '<div class="mjd-note"><b>' + esc(S.agNote) + '</b></div>' : '') +
       (last ? '<div class="mjd-note">آخر مستند فتحته: <b>' + esc((TYPE[last] || {}).ar || '') + '</b></div>' : '') +
       '<div class="mjd-note">كل مستند بيطلع بتمبلت مجال: كحلي وذهبي، خط Cairo، اللوجو، وصور من شغل المكتب. والطباعة بتطلع PDF مقاس A4.</div>';
   }
 
+  /* ===== THE AGENCY'S OWN DETAILS WERE UNREACHABLE =====
+     `saveAgency(patch)` was written and never called: no screen let anyone edit the legal name, the CR, the tax
+     number or the phones, so every contract printed the hard-coded defaults for ever. This is the form, and the
+     door to it sits on the documents home screen where the contract card is — not buried in settings.
+     A blank field KEEPS what is already there: this is the name that prints on a contract, and an empty input must
+     never write an empty value over it. */
+  var AG_FIELDS = [
+    ['legal',  'الاسم القانوني', 'شركة مجال أجنسي للدعاية والإعلان'],
+    ['cr',     'السجل التجاري', ''],
+    ['tax',    'الرقم الضريبي', ''],
+    ['addr',   'العنوان', ''],
+    ['phone',  'التليفونات (بينهم ·)', ''],
+    ['site',   'الموقع الإلكتروني', ''],
+    ['mail',   'الإيميل', ''],
+    ['signer', 'اسم الموقّع', ''],
+    ['role',   'صفة الموقّع', '']
+  ];
+  function agencyFormHTML() {
+    var a = agency();
+    return '<div class="mjd-wrap"><div class="mjd-h"><b>بيانات الوكالة</b><span>بتطبع في كل مستند جديد</span></div>' +
+      '<div class="mjd-form">' + AG_FIELDS.map(function (f) {
+        return fld(f[1], '<input class="mjd-in" data-ag="' + f[0] + '" value="' + esc(a[f[0]] || '') + '" placeholder="' + esc(f[2] || '') + '">');
+      }).join('') +
+      '<div class="mjd-note">الخانة الفاضية بتسيب القيمة اللي موجودة زي ما هي. المستندات اللي اتعملت قبل كده مش بتتغير.</div>' +
+      '</div><div class="mjd-act"><button class="mjd-btn ghost" data-act="agback">رجوع</button>' +
+      '<button class="mjd-btn" data-act="agsave">حفظ البيانات</button></div></div>';
+  }
+
   function render() {
+    if (S.agencyForm) return agencyFormHTML();
     if (S.type) {
       var t = TYPE[S.type];
       return '<div class="mjd-wrap"><div class="mjd-h"><b>' + esc(t.ar) + '</b><span>' + esc(t.d) + '</span></div>' +
@@ -994,6 +1032,25 @@
         S.form = defaultForm(S.type);
         S.err = '';
         try { localStorage[LS_LAST] = JSON.stringify({ type: S.type }); } catch (e) {}
+        paint();
+      };
+    });
+    Array.prototype.forEach.call(r.querySelectorAll('[data-agency]'), function (b) {
+      b.onclick = function () { S.agencyForm = true; S.agNote = ''; paint(); };
+    });
+    Array.prototype.forEach.call(r.querySelectorAll('[data-act="agback"]'), function (b) {
+      b.onclick = function () { S.agencyForm = false; paint(); };
+    });
+    Array.prototype.forEach.call(r.querySelectorAll('[data-act="agsave"]'), function (b) {
+      b.onclick = function () {
+        var patch = {};
+        Array.prototype.forEach.call(r.querySelectorAll('[data-ag]'), function (i) {
+          var v = String(i.value || '').trim();
+          if (v) patch[i.getAttribute('data-ag')] = v;    /* blank keeps the current value */
+        });
+        saveAgency(patch);
+        S.agencyForm = false;
+        S.agNote = 'بيانات الوكالة اتحفظت — المستندات الجديدة هتطلع بيها';
         paint();
       };
     });

@@ -631,3 +631,17 @@ body.convo-open #backbar{display:none}
 
 /* the build id inside the notifications steps: the same cheap diagnosis as the drawer foot */
 .nh-build{font:10px/1 ui-monospace,monospace;color:#5b6b80;text-align:center;letter-spacing:.4px;margin:10px 0 2px}
+
+/* ===== رسالة مابعتتش: علامة دائمة في الشات، مش توست =====
+   التوست بيختفي في ثانيتين، وبعدها الإشارة الوحيدة إن الرسالة مابعتتش كانت إن النص لسه في الكومبوزر —
+   وده مش إشارة لو محمد بعت ومشي. العلامة دي بتفضل لحد ما الرسالة تتبعت فعلاً. */
+#v5 .cv-fail, .cv-fail{
+  display:flex; align-items:center; gap:8px; margin-top:7px; padding:7px 9px; border-radius:12px;
+  background:rgba(226,84,84,.16); border:1px solid rgba(226,84,84,.5); color:#ffdcdc;
+  font-size:12.5px; line-height:1.35; max-width:100%;
+}
+#v5 .cv-fail b, .cv-fail b{font-weight:800; color:#ffd2d2}
+#v5 .cv-fail-b, .cv-fail-b{
+  margin-inline-start:auto; flex:0 0 auto; border:0; border-radius:9px; padding:6px 10px;
+  background:#e25454; color:#fff; font:inherit; font-size:12px; font-weight:800; cursor:pointer;
+}
