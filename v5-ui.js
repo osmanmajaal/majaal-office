@@ -183,6 +183,8 @@
      The data was already per client (`lbAll().per`); only the screen flattened it. Now it opens on the clients,
      and a client opens on his own work. */
   let lbClient = '';
+  /* which client's deliveries are open ('' = the client cards) */
+  let dlvClient = '';
   /* ===== نتائج العملاء =====
      Not a CRM. A CRM tracks people who have not bought yet; these clients already have a plan, work and a history.
      So this screen has no fields and no typing: it reads the work that exists — what was delivered, what was
@@ -323,115 +325,222 @@
       /* the versions are already grouped upstream; the row says how many times the piece was revised, so a post
          that went back and forth reads as one post with a history, not as several posts */
       const revs = (e.versions && e.versions.length > 1) ? ('اتعدّل ' + num(e.versions.length - 1) + ' ' + (e.versions.length === 2 ? 'مرة' : 'مرات')) : '';
-      const sub = [brand, e.label || '', when, revs].filter(Boolean).join(' · ');
+      /* the client's own words, on the row they belong to — carried here from the delivery row, not re-typed */
+      let fbLine = '';
+      try {
+        /* the row itself, or any delivery that makes up the piece (a plan item groups several files) */
+        const bag = [e.row].concat(e.parts || []).filter(Boolean);
+        let f = null;
+        bag.forEach(function (r) {
+          const cand = (r && (r.feedback || (r.data && r.data.feedback))) || null;
+          if (cand && String((cand.text || cand) || '').trim()) f = cand;
+        });
+        const t = f ? String((f && f.text) || f || '').trim() : '';
+        if (t) fbLine = 'فيدباك العميل: ' + t;
+      } catch (err) {}
+      const sub = [brand, e.label || '', when, revs, fbLine].filter(Boolean).join(' · ');
       return row(e.title || e.label || 'بدون عنوان', sub, 'post:' + (e.id || ''), LB_CLASS[e.state] || 'grey', LB_LABEL[e.state] || '');
     }).join('') + '</div>';
     out += v5MoreHTML('library', all.length - _libPage.length);
     return out;
   }
 
-  /* ---------- screen: deliveries ---------- */
+  /* ---------- screen: deliveries — a client first, then his own work ---------- */
+  /* ===== A DELIVERY IS A ROW, AND ITS STATE IS THE ROW'S OWN COLUMN =====
+     `deliveries.status` is the only place a delivery's state lives. «sent» is what «اتسلّم» means — the same
+     definition the rest of the office uses — so nothing here re-invents a second flag. */
+  const DLV_CLOSED = { rejected: 1, superseded: 1, archived: 1 };
+  const dlvSt = d => String((d && d.status) || '');
+  const dlvSent = d => dlvSt(d) === 'sent';
+  const dlvClosed = d => !!DLV_CLOSED[dlvSt(d)];
+  const dlvDate = d => String((d && d.date) || '');
+  const dlvCardOf = (c, d) => (c.cards || []).find(x => x.item_id === (d.taskId || d.id)) || null;
+  const dlvLabel = { draft: 'مسودة', ready: 'جاهز', approved: 'معتمد', sent: 'اتسلّم', rejected: 'مرفوض',
+                     superseded: 'متجاوَز', archived: 'مؤرشف' };
+
+  /* one caption strip, used by the delivery row and by the post screen's copy button */
+  function capStripHTML(card) {
+    const id = esc(card.item_id);
+    let caps = {};
+    try { caps = root.V5.captionsOf(card) || {}; } catch (e) { caps = {}; }
+    const keys = root.V5.PLATFORMS.map(p => p.k).filter(k => caps[k]);
+    if (!keys.length) {
+      const flatText = String(card.caption || '').trim();
+      if (!flatText) return '<div class="v5-capstrip"><span class="v5-capmiss">مفيش كابشن للبوست ده</span></div>';
+      return '<div class="v5-capstrip" data-capfor="' + id + '">' +
+        '<div class="v5-capx clamp" data-p="flat">' + esc(flatText) + '</div>' +
+        '<div class="v5-capacts">' +
+        (flatText.length > 160 ? '<button class="v5-capmore" data-dlmore="' + id + '" data-p="flat">اقرأ المزيد</button>' : '') +
+        '<button class="v5-capcopy" data-dlcopy="' + id + '" data-p="flat">انسخ الكابشن</button></div></div>';
+    }
+    const first = keys[0];
+    let h = '<div class="v5-capstrip" data-capfor="' + id + '">';
+    h += '<div class="v5-capseg">' + keys.map(k => {
+      const pl = root.V5.PLATFORMS.find(z => z.k === k) || { l: k };
+      return '<button class="v5-capseg-b' + (k === first ? ' on' : '') + '" data-dlcap="' + id +
+        '" data-p="' + k + '">' + esc(pl.l) + '</button>';
+    }).join('') + '</div>';
+    keys.forEach(k => {
+      h += '<div class="v5-capx clamp' + (k === first ? '' : ' hide') + '" data-p="' + k + '">' + esc(caps[k].text) + '</div>';
+    });
+    h += '<div class="v5-capacts">' +
+      (String(caps[first].text).length > 160 ? '<button class="v5-capmore" data-dlmore="' + id + '" data-p="' + first + '">اقرأ المزيد</button>' : '') +
+      '<button class="v5-capcopy" data-dlcopy="' + id + '" data-p="' + first + '">انسخ الكابشن</button></div>';
+    h += '</div>';
+    return h;
+  }
+  const dlBtnHTML = card => '<button class="v5-dl" data-v5dl="' + esc(card.item_id) + '" data-lbl="تحميل" ' +
+    'aria-label="نزّل التصميم">تحميل</button>';
+
+  /* ===== WHAT A CLIENT OWES: THREE BUCKETS, COUNTED FROM ROWS =====
+     late  = not sent, not closed, and its date is before today
+     sent  = status 'sent'
+     rest  = everything else that is still open (no date, or a date in the future, or a closed row with its pill)
+     A card in the plan with no delivery row behind it is listed too, as «مفيش تسليم مسجّل» — a scheduled post that
+     nobody recorded is not invisible. */
+  function dlvEntries(c, accId) {
+    const rows = (c.deliveries || []).filter(d => String(d.accountId || '') === String(accId));
+    const out = rows.map(d => ({ d: d, card: dlvCardOf(c, d), date: dlvDate(d), title: d.title || '', type: d.type || '' }));
+    const seen = {};
+    rows.forEach(d => { seen[String(d.taskId || '')] = 1; seen[String(d.id || '')] = 1; });
+    (c.cards || []).forEach(card => {
+      if (String(card.client_id || '') !== String(accId)) return;
+      if (seen[String(card.item_id || '')]) return;
+      out.push({ d: null, card: card, date: String(card.publish_date || ''), title: card.title || '', type: card.item_type || '' });
+    });
+    const late = out.filter(x => x.d && !dlvSent(x.d) && !dlvClosed(x.d) && x.date && x.date < c.today);
+    const sent = out.filter(x => x.d && dlvSent(x.d));
+    const rest = out.filter(x => late.indexOf(x) < 0 && sent.indexOf(x) < 0);
+    return { all: out, late: late, sent: sent, rest: rest };
+  }
+  function dlvClients(c) {
+    const list = [];
+    (c.accounts || []).forEach(a => { if (a && a.id) list.push({ id: a.id, name: a.name || a.id, a: a }); });
+    (c.deliveries || []).forEach(d => {
+      const id = String(d.accountId || '');
+      if (id && !list.some(x => x.id === id)) list.push({ id: id, name: id, a: { id: id, name: id } });
+    });
+    return list.map(x => {
+      const b = dlvEntries(c, x.id);
+      const dates = b.sent.map(e => e.date).filter(Boolean).sort();
+      return Object.assign({}, x, { n: b.all.length, late: b.late.length, sent: b.sent.length,
+        rest: b.rest.length, last: dates.length ? dates[dates.length - 1] : '' });
+    }).sort((a, b) => (b.late - a.late) || (b.n - a.n) || String(a.name).localeCompare(String(b.name)));
+  }
+
   function scrDeliv(c, h) {
-    /* ONE NUMBER, TWO SECTIONS (main's paper, 21:26).
-       The old screen put four equal KPIs in a row - three of them the same number counted three ways - then drew
-       every day with a five-step ladder inside every row, so the one thing he opens this screen for (what is
-       missing today) was the hardest thing to find. The question is "what is missing today", and the answer is
-       the first thing on the screen. */
+    /* THE COUNTER HE ASKS FOR EVERY DAY STAYS, AND IT STAYS FIRST. Everything under it is one card per client. */
     const d = h.deliveries;
     const flat = [];
-    d.days.forEach(day => day.items.forEach(x => flat.push({ card: x.card, missing: x.missing, date: day.date, name: day.name })));
+    d.days.forEach(day => day.items.forEach(x => flat.push({ card: x.card, missing: x.missing || [], date: day.date, name: day.name })));
     const today = flat.filter(x => x.date === c.today);
     const missToday = today.filter(x => (x.missing || []).length);
-    const okToday = today.filter(x => !(x.missing || []).length);
-    const latePast = flat.filter(x => x.date < c.today && (x.missing || []).length);
-    const rest = flat.filter(x => x.date > c.today);
+    const tiles = dlvClients(c);
+    const totalLate = tiles.reduce((n, t) => n + t.late, 0);
 
-    const who = card => { try { return acct(c, card.client_id); } catch (e) { return ''; } };
-    /* THE FILE COMES OFF THE ROW, NOT OFF THE SCREEN BEHIND IT. The download existed on the post screen only, so
-       «هات التصميم» meant: open the row, wait for the card, then press. Download is a read, it cannot send or
-       approve anything, so it can sit on the delivery row itself. Approve and send stay where they are — one
-       action, one place. */
-    const dl = x => '<button class="v5-dl" data-v5dl="' + esc(x.card.item_id) + '" data-lbl="تحميل" ' +
-      'aria-label="نزّل التصميم">تحميل</button>';
-    /* ===== THE CAPTION ON THE DELIVERY ROW =====
-       His ask from day one: «كل بوست ليه صورة وتلات كابشن (فيسبوك/إنستجرام/تيك توك) يتنسخوا بضغطة واحدة».
-       The row showed the title, the client and a download button, and the copy was one tap away on the post
-       screen — which is the same as not being there when he is reviewing the deliveries. It is on the row now:
-       the platforms that have text, the text itself (three lines, with «اقرأ المزيد»), and a copy button that
-       copies the whole caption, not the shortened line. A platform with nothing written shows nothing. */
-    const capStrip = x => {
-      let caps = {};
-      try { caps = root.V5.captionsOf(x.card) || {}; } catch(e){ caps = {}; }
-      const keys = root.V5.PLATFORMS.map(p => p.k).filter(k => caps[k]);
-      const id = esc(x.card.item_id);
-      if (!keys.length){
-        const flat = String(x.card.caption || '').trim();
-        if (!flat) return '<div class="v5-capstrip"><span class="v5-capmiss">مفيش كابشن للبوست ده</span></div>';
-        return '<div class="v5-capstrip" data-capfor="' + id + '">' +
-          '<div class="v5-capx clamp" data-p="flat">' + esc(flat) + '</div>' +
-          '<div class="v5-capacts">' +
-          (flat.length > 160 ? '<button class="v5-capmore" data-dlmore="' + id + '" data-p="flat">اقرأ المزيد</button>' : '') +
-          '<button class="v5-capcopy" data-dlcopy="' + id + '" data-p="flat">انسخ الكابشن</button></div></div>';
-      }
-      const first = keys[0];
-      let h = '<div class="v5-capstrip" data-capfor="' + id + '">';
-      h += '<div class="v5-capseg">' + keys.map(k => {
-        const pl = root.V5.PLATFORMS.find(z => z.k === k) || { l: k };
-        return '<button class="v5-capseg-b' + (k === first ? ' on' : '') + '" data-dlcap="' + id +
-          '" data-p="' + k + '">' + esc(pl.l) + '</button>';
-      }).join('') + '</div>';
-      keys.forEach(k => {
-        h += '<div class="v5-capx clamp' + (k === first ? '' : ' hide') + '" data-p="' + k + '">' + esc(caps[k].text) + '</div>';
-      });
-      h += '<div class="v5-capacts">' +
-        (String(caps[first].text).length > 160 ? '<button class="v5-capmore" data-dlmore="' + id + '" data-p="' + first + '">اقرأ المزيد</button>' : '') +
-        '<button class="v5-capcopy" data-dlcopy="' + id + '" data-p="' + first + '">انسخ الكابشن</button></div>';
-      h += '</div>';
-      return h;
-    };
-    const line = x => {
-      const miss = (x.missing || []).length ? 'ناقص: ' + x.missing.join(' و ') : 'تمام';
-      return '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + miss, 'post:' + x.card.item_id,
-        (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? x.missing.length + ' ناقص' : 'تمام', x.card.item_id) + dl(x) + '</div>' + capStrip(x);
-    };
-    /* THE DAY NAME IS NOT A DATE. «باقي الأسبوع» listed rows as «السبت» and «الأحد» with no number, so he
-       could not tell which week or which day, and a row three days out read the same as tomorrow's. */
-    const dayLine = x => '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name + ' ' + U.fmtDay(x.date), 'post:' + x.card.item_id,
-      (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? 'ناقص' : 'تمام', x.card.item_id) + dl(x) + '</div>' + capStrip(x);
-
-    let out = '';
-    if (!flat.length) {
-      out += '<div class="v5-big-empty"><div class="ic">☾</div><div class="t">مفيش تسليمات في الأسبوع ده</div>' +
-        '<div class="s">الخطة بتتبني من عناصر الشهر المنشور. لو الشهر مش منشور، مفيش تسليمات.</div></div>';
-      return out;
-    }
-
-    out += '<div class="v5-card gold">' +
+    let out = '<div class="v5-card gold">' +
       '<div style="font-size:11.5px;color:var(--mut)">ناقص النهاردة</div>' +
       '<div style="font-size:34px;font-weight:800;line-height:1.15">' + num(missToday.length) + '</div>' +
-      '<div class="why">' + num(okToday.length) + ' من ' + num(today.length) + ' تمامين النهاردة · ' +
-      num(d.weekReady) + ' من ' + num(d.weekCards) + ' في الأسبوع كله</div></div>';
+      '<div class="why">' + num(today.length - missToday.length) + ' من ' + num(today.length) + ' تمامين النهاردة · ' +
+      num(d.weekReady) + ' من ' + num(d.weekCards) + ' في الأسبوع كله · ' +
+      (totalLate ? '<b style="color:#f0857b">' + num(totalLate) + ' تسليم متأخر</b>' : 'مفيش تسليم متأخر') + '</div></div>';
 
-    if (missToday.length) {
-      out += '<div class="v5-sec">النهاردة — ناقص<span class="ln"></span><span class="n">' + missToday.length + '</span></div>';
-      out += '<div class="v5-rows">' + missToday.map(line).join('') + '</div>';
-    } else {
-      out += '<div class="v5-sec">النهاردة<span class="ln"></span></div>' +
-        '<div class="v5-note">مفيش حاجة ناقصة النهاردة.</div>';
+    if (!tiles.length) {
+      out += '<div class="v5-big-empty"><div class="ic">⇪</div><div class="t">مفيش عملاء</div>' +
+        '<div class="s">أول ما يبقى فيه عميل، بيظهر هنا بكارت.</div></div>';
+      return out;
     }
-    if (okToday.length) {
-      out += '<div class="v5-sec">النهاردة — تمام<span class="ln"></span><span class="n">' + okToday.length + '</span></div>';
-      out += '<div class="v5-rows">' + okToday.map(line).join('') + '</div>';
-    }
-    if (latePast.length) {
-      out += '<div class="v5-sec">فات ميعاده<span class="ln"></span><span class="n">' + latePast.length + '</span></div>';
-      out += '<div class="v5-rows">' + latePast.map(x =>
-        '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name, 'post:' + x.card.item_id, 'bad',
-          'ناقص من ' + x.name, x.card.item_id) + dl(x) + '</div>' + capStrip(x)).join('') + '</div>';
-    }
-    if (rest.length) {
-      out += '<div class="v5-sec">باقي الأسبوع<span class="ln"></span><span class="n">' + rest.length + '</span></div>';
-      out += '<div class="v5-rows">' + rest.map(dayLine).join('') + '</div>';
+    out += '<div class="v5-sec">العملاء<span class="ln"></span><span class="n">' + num(tiles.length) + '</span></div>';
+    out += '<div class="v5-ccards">' + tiles.map(t => {
+      const logo = logoOf(t.a);
+      const lg = logo ? '<span class="v5-clogo" style="background-image:url(\'' + esc(logo) + '\')"></span>'
+                      : '<span class="v5-clogo t">' + esc(String(t.name || '?').trim().charAt(0)) + '</span>';
+      const line = [num(t.n) + ' تسليم', t.sent ? num(t.sent) + ' اتسلّم' : '', t.rest ? num(t.rest) + ' لسه' : '']
+        .filter(Boolean).join(' · ');
+      return '<button class="v5-ccard" data-dlvc="' + esc(t.id) + '">' + lg +
+        '<span class="v5-cbody"><b>' + esc(t.name) + '</b>' +
+        '<i>' + esc(line) + '</i>' +
+        (t.late ? '<i class="v5-clate">' + num(t.late) + ' متأخر</i>' : '') +
+        '</span></button>';
+    }).join('') + '</div>';
+    out += '<div class="v5-note">دوس على العميل تشوف تسليماته لوحده: المتأخر، واللي اتسلّم، واللي لسه. ' +
+      '«اتسلّم» بيتسجل على التسليم نفسه، وفيدباك العميل بيتحفظ معاه وبيظهر في مكتبة نفس العميل.</div>';
+    return out;
+  }
+
+  function scrDelivClient(c, h, accId) {
+    const acc = (c.accounts || []).find(a => String(a.id) === String(accId)) || { id: accId, name: accId };
+    const b = dlvEntries(c, accId);
+    const who = (e) => {
+      const card = e.card;
+      const miss = card ? (U.cardMissing ? U.cardMissing(card) : []) : [];
+      const bits = [];
+      if (e.date) bits.push(U.fmtDay(e.date));
+      if (e.type) bits.push(String(e.type));
+      if (miss && miss.length) bits.push('ناقص: ' + miss.join(' و '));
+      return bits.filter(Boolean).join(' · ');
+    };
+    const pillOf = (e) => {
+      if (!e.d) return '<span class="v5-pill grey">مفيش تسليم مسجّل</span>';
+      const st = dlvSt(e.d);
+      const cls = st === 'sent' ? 'ok' : (st === 'rejected' || st === 'superseded') ? 'bad' : 'warn';
+      return '<span class="v5-pill ' + cls + '">' + esc(dlvLabel[st] || st || 'لسه') + '</span>';
+    };
+    /* ===== «اتسلّم» IS THE SAME AUTHORITY AS APPROVING A DELIVERY =====
+       The button writes `status = 'sent'` — the column the send flow writes after an approval — so leaving it open
+       would let anyone skip the approval that is limited to three people. It is the office's own answer to that
+       question (`__canApproveDeliv`), not a second rule invented here. Where it is not allowed the control is not
+       drawn at all: a disabled button invites a tap that can never work. */
+    const canDlv = () => { try { return typeof root.__canApproveDeliv === 'function' ? !!root.__canApproveDeliv() : false; } catch (e) { return false; } };
+    /* an open delivery gets the button; a sent one and a closed one do not — a control that can only repeat
+       what already happened is a lie about what is left to do */
+    const okBtn = (e) => (canDlv() && e.d && !dlvSent(e.d) && !dlvClosed(e.d))
+      ? '<button class="v5-dlvb" data-dlvok="' + esc(e.d.id) + '">اتسلّم</button>' : '';
+    const head = (e) => {
+      const card = e.card;
+      const title = String((card && card.title) || e.title || 'بدون عنوان');
+      const go = card ? 'post:' + card.item_id : '';
+      const r = row(title, who(e), go, e.d && dlvSent(e.d) ? 'ok' : (e.d ? 'warn' : 'grey'), '', card ? card.item_id : '');
+      /* the actions live on one line under the row, in a fixed order: state, then what can be done.
+         The download used to sit inside the row's flex line and pushed itself over the next title at 360. */
+      return '<div class="v5-row2">' + r + '</div>' +
+        '<div class="v5-dlvmeta">' + pillOf(e) + okBtn(e) + (card ? dlBtnHTML(card) : '') + '</div>' +
+        (card ? capStripHTML(card) : '');
+    };
+    const fbBox = (e) => {
+      if (!canDlv()) return '<div class="v5-fbwait">تسجيل التسليم والفيدباك للإدارة</div>';
+      /* mapDeliv spreads the row's `data` onto the delivery object, so the feedback is at the top level of the
+         row (and `row.data` is the raw shape only on a fresh server row). Both are read. */
+      const dd = (e.d && (e.d.data || e.d)) || {};
+      const fb = (e.d && e.d.feedback) || dd.feedback || null;
+      const text = fb && typeof fb === 'object' ? String(fb.text || '') : String(fb || '');
+      const when = fb && typeof fb === 'object' && fb.at ? ('آخر حفظ: ' + String(fb.at).slice(0, 10)) : '';
+      return '<div class="v5-fb"><div class="v5-fbl">فيدباك العميل</div>' +
+        '<textarea class="v5-fbt" rows="2" data-fbfor="' + esc(e.d ? e.d.id : '') + '" ' +
+        'placeholder="اكتب كلام العميل هنا...">' + esc(text) + '</textarea>' +
+        '<div class="v5-fbrow"><button class="v5-fbb" data-dlvfb="' + esc(e.d ? e.d.id : '') + '">حفظ الفيدباك</button>' +
+        (when ? '<span class="v5-fbmeta">' + esc(when) + '</span>' : '') + '</div></div>';
+    };
+
+    const sec = (label, list, withFb) => {
+      if (!list.length) return '';
+      let o = '<div class="v5-sec">' + esc(label) + '<span class="ln"></span><span class="n">' + num(list.length) + '</span></div>';
+      o += '<div class="v5-rows">' + list.map(e => head(e) + (withFb && e.d && dlvSent(e.d) ? fbBox(e) : '')).join('') + '</div>';
+      return o;
+    };
+
+    let out = '<button class="v5-crumb" data-dlvc="">‹ كل العملاء</button>';
+    out += '<div class="v5-kpis">' +
+      kpi('متأخر', b.late.length, b.late.length ? 'فات ميعاده' : 'مفيش متأخر') +
+      kpi('اتسلّم', b.sent.length, b.sent.length ? 'اتسجل على التسليم' : 'لسه مفيش') +
+      kpi('لسه', b.rest.length, b.rest.length ? 'مستني' : 'مفيش حاجة مستنية') +
+      '</div>';
+    out += sec('متأخر', b.late, false);
+    out += sec('لسه', b.rest, false);
+    out += sec('اتسلّم', b.sent, true);
+    if (!b.all.length) {
+      out += '<div class="v5-big-empty"><div class="ic">⇪</div><div class="t">مفيش تسليمات للعميل ده</div>' +
+        '<div class="s">' + esc(acc.name) + ' مالوش صفوف في التسليمات ولا عناصر في خطة الشهر.</div></div>';
     }
     return out;
   }
@@ -1687,6 +1796,12 @@
         t = cd ? (root.V5.POST_TYPES[cd.item_type] || 'عنصر') : 'عنصر';
         sub = cd ? U.dayName(cd.publish_date) + ' ' + U.fmtDay(cd.publish_date) : '';
       }
+      if (k === 'dlvc') {
+        const a = (c.accounts || []).find(x => String(x.id) === String(id)) || null;
+        t = a ? String(a.name || id) : 'تسليمات العميل';
+        const bb = dlvEntries(c, id);
+        sub = bb.late.length ? (bb.late.length + ' متأخر · ' + bb.sent.length + ' اتسلّم') : (bb.sent.length + ' اتسلّم · ' + bb.rest.length + ' لسه');
+      }
       if (k === 'scene') { t = (o.agency && o.agency.name) || 'مجال'; sub = U.dayName(c.today) + ' ' + U.fmtDay(c.today); }
       return { t, sub, scene: !!base.scene };
     }
@@ -1695,6 +1810,7 @@
       const [k, id] = r.split(':');
       if (k === 'today') return scrToday(c, h);
       if (k === 'deliv') return scrDeliv(c, h);
+      if (k === 'dlvc') return scrDelivClient(c, h, id);
       if (k === 'library') return scrLibrary(c, h);
       if (k === 'results') return scrResults(c, h);
       if (k === 'late') return scrLate(c, h);
@@ -1855,7 +1971,7 @@
         '<div class="v5-nav" id="v5-nav">' + SEATS.map(s => {
           const on = route === s.k || (s.k === 'depts' && route.indexOf('dept:') === 0) ||
             (s.k === 'reports' && (route.indexOf('report:') === 0 || route.indexOf('post:') === 0)) ||
-            (s.k === 'deliv' && route === 'late');
+            (s.k === 'deliv' && (route === 'late' || route.indexOf('dlvc:') === 0));
           return '<button class="' + (on ? 'on' : '') + '" data-go="' + s.k + '">' +
             '<span class="ic">' + s.ic + '</span><span>' + esc(s.l) + '</span>' +
             /* ONE NUMBER, ONE MEANING. The dot used to be today's waiting count on «النهاردة», so the screen
@@ -1927,6 +2043,90 @@
       }
     }
 
+    /* ===== «اتسلّم» IS A WRITE ON THE DELIVERY ROW, AND IT IS THE ONLY THING THAT MOVES IT =====
+       status is set to 'sent' — the office's one definition of delivered — with the time and the person stamped in
+       `data`, and a line in `history`. The screen is not the truth: the row is. If the write is refused the row and
+       the screen go back to what they were, so nothing reads «اتسلّم» that the database does not say. */
+    /* ===== THE ROW'S `data` IS READ FROM THE SERVER BEFORE IT IS WRITTEN =====
+       The delivery object the screens hold is the mapped one — mapDeliv spreads the row's `data` onto it and does
+       not keep the raw object — so writing `data` from memory would drop every field the screen never loaded
+       (workspace, kind, the captions copy, an older feedback). One read of the row's own `data`, then the merge.
+       If that read fails the write does not happen at all: a half-known `data` is not worth a lost field. */
+    async function dlvRawData(app, id) {
+      try {
+        const r = await app.SB.from('deliveries').select('id,data').eq('id', id).maybeSingle();
+        if (r && r.error) return { err: r.error };
+        return { data: (r && r.data && r.data.data) || {} };
+      } catch (e) { return { err: e }; }
+    }
+    async function dlvMarkSent(id, btn) {
+      const app = root.__app;
+      if (!app || !app.DB || !app.SB) { v5toast('مفيش اتصال بالداتا', false); return; }
+      const rowD = (app.DB.deliveries || []).find(x => String(x.id) === String(id));
+      if (!rowD) { v5toast('التسليم ده مش موجود في الداتا', false); return; }
+      if (String(rowD.status || '') === 'sent') { v5toast('متسجل اتسلّم خلاص', true); return; }
+      if (btn) { btn.disabled = true; btn.textContent = 'بيسجّل…'; }
+      const raw = await dlvRawData(app, id);
+      if (raw.err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'اتسلّم'; }
+        v5toast('مش قادر أقرا التسليم: ' + String((raw.err && raw.err.message) || raw.err), false);
+        return;
+      }
+      const me = String((app.CURRENT && app.CURRENT.personId) || '');
+      const at = new Date().toISOString();
+      const data = Object.assign({}, raw.data, { delivered_at: at, delivered_by: me, delivered_manual: true });
+      const hist = (rowD.history || []).slice();
+      hist.push({ at: Date.now(), status: 'sent', by: me, manual: true });
+      const before = { status: rowD.status, history: rowD.history, delivered_at: rowD.delivered_at };
+      rowD.status = 'sent'; rowD.history = hist; rowD.delivered_at = at;
+      let err = null;
+      try {
+        const r = await app.SB.from('deliveries').update({ status: 'sent', data: data, history: hist }).eq('id', id);
+        if (r && r.error) err = r.error;
+      } catch (e) { err = e; }
+      if (err) {
+        rowD.status = before.status; rowD.history = before.history; rowD.delivered_at = before.delivered_at;
+        if (btn) { btn.disabled = false; btn.textContent = 'اتسلّم'; }
+        v5toast('مش قادر أسجّل التسليم: ' + String((err && err.message) || err), false);
+        return;
+      }
+      try { refresh(); } catch (e) { try { render(); } catch (e2) {} }
+      v5toast('اتسجل: اتسلّم', true);
+    }
+    /* customer feedback is the client's words on the delivery that went to him — stored on the same row, so it
+       reaches that client's library without a second table and without being typed twice */
+    async function dlvSaveFeedback(id, ta, btn) {
+      const app = root.__app;
+      if (!app || !app.DB || !app.SB) { v5toast('مفيش اتصال بالداتا', false); return; }
+      const rowD = (app.DB.deliveries || []).find(x => String(x.id) === String(id));
+      if (!rowD) { v5toast('التسليم ده مش موجود في الداتا', false); return; }
+      const text = String((ta && ta.value) || '').trim();
+      if (btn) { btn.disabled = true; btn.textContent = 'بيحفظ…'; }
+      const raw = await dlvRawData(app, id);
+      if (raw.err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'حفظ الفيدباك'; }
+        v5toast('مش قادر أقرا التسليم: ' + String((raw.err && raw.err.message) || raw.err), false);
+        return;
+      }
+      const me = String((app.CURRENT && app.CURRENT.personId) || '');
+      const fb = { text: text, at: new Date().toISOString(), by: me };
+      const data = Object.assign({}, raw.data, { feedback: fb });
+      const before = rowD.feedback;
+      rowD.feedback = fb;
+      let err = null;
+      try {
+        const r = await app.SB.from('deliveries').update({ data: data }).eq('id', id);
+        if (r && r.error) err = r.error;
+      } catch (e) { err = e; }
+      if (err) {
+        rowD.feedback = before;
+        if (btn) { btn.disabled = false; btn.textContent = 'حفظ الفيدباك'; }
+        v5toast('مش قادر أحفظ الفيدباك: ' + String((err && err.message) || err), false);
+        return;
+      }
+      try { refresh(); } catch (e) { try { render(); } catch (e2) {} }
+      v5toast(text ? 'الفيدباك اتحفظ على التسليم' : 'اتمسح الفيدباك', true);
+    }
     el.addEventListener('click', ev => {
       const tg = ev.target.closest('[data-hudtog]');
       if (tg){
@@ -1980,6 +2180,16 @@
       if (bk){ back(); return; }
       const vm = ev.target.closest('[data-v5more]');
       if (vm){ const k = vm.getAttribute('data-v5more'); V5_SHOWN[k] = v5Shown(k) + 30; try { render(); } catch(e){} return; }
+      const dvc = ev.target.closest('[data-dlvc]');
+      if (dvc){ const id = dvc.getAttribute('data-dlvc') || ''; dlvClient = id; go(id ? ('dlvc:' + id) : 'deliv'); return; }
+      const dvok = ev.target.closest('[data-dlvok]');
+      if (dvok && !dvok.disabled){ dlvMarkSent(dvok.getAttribute('data-dlvok'), dvok); return; }
+      const dvfb = ev.target.closest('[data-dlvfb]');
+      if (dvfb && !dvfb.disabled){
+        const box = dvfb.closest('.v5-fb');
+        const ta = box ? box.querySelector('.v5-fbt') : null;
+        dlvSaveFeedback(dvfb.getAttribute('data-dlvfb'), ta, dvfb); return;
+      }
       const lbc = ev.target.closest('[data-lbclient]');
       if (lbc){ lbClient = lbc.getAttribute('data-lbclient') || ''; try { render(); } catch(e){} return; }
       const chat = ev.target.closest('[data-v5chat]');
@@ -2047,7 +2257,13 @@
     /* the parent of a route: where «رجوع» goes when nothing else is open */
     function parentOf(r){
       const s = String(r || '');
-      if (s.indexOf(':') > 0) return s.split(':')[0] === 'post' ? 'today' : (s.split(':')[0] === 'dept' ? 'depts' : 'reports');
+      if (s.indexOf(':') > 0) {
+        const k0 = s.split(':')[0];
+        if (k0 === 'post') return 'today';
+        if (k0 === 'dept') return 'depts';
+        if (k0 === 'dlvc') return 'deliv';
+        return 'reports';
+      }
       if (s === 'today' || s === 'deliv' || s === 'late' || s === 'depts' || s === 'reports' || s === 'library') return 'scene';
       return 'scene';
     }

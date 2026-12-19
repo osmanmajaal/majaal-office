@@ -370,7 +370,7 @@ body.v5-on #bottomnav{display:none}
 
 /* ===== A CLIENT IS A CARD ===== */
 .v5-ccards{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; min-width:0}
-.v5-ccard{display:flex; align-items:center; gap:10px; text-align:start; padding:12px; min-width:0; max-width:100%;
+.v5-ccard{display:flex; align-items:flex-start; gap:10px; text-align:start; padding:12px; min-width:0; max-width:100%;
   background:rgba(255,255,255,.05); border:1px solid var(--line); border-radius:16px; color:var(--txt);
   font:inherit; min-height:74px}
 .v5-ccard:active{background:rgba(255,255,255,.1)}
@@ -378,7 +378,7 @@ body.v5-on #bottomnav{display:none}
   background-color:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12)}
 .v5-clogo.t{display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:700; color:var(--gold)}
 .v5-cbody{display:flex; flex-direction:column; gap:3px; min-width:0}
-.v5-cbody b{font-size:13px; font-weight:700; line-height:1.35; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere}
+.v5-cbody b{font-size:13px; font-weight:700; line-height:1.35; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere}
 .v5-cbody i{font-style:normal; font-size:11px; color:var(--mut); line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
 
 /* ===== THE ONLINE DOT, LIKE THE ONE HE KNOWS ===== */
@@ -669,3 +669,29 @@ body.convo-open #backbar{display:none}
 #v5 .v5-rowshot img, .v5-rowshot img{width:100%; height:100%; object-fit:cover; display:block}
 #v5 .v5-rowshot .v5-rowshot-ph, .v5-rowshot .v5-rowshot-ph{position:absolute; inset:0; display:block}
 #v5 .v5-row, .v5-row{gap:10px; align-items:center}
+
+/* ---------- deliveries: a client card, his three buckets, and the «اتسلّم» write ---------- */
+.v5-clate{font-style:normal; font-size:11px; color:#f0857b; line-height:1.4; display:block}
+.v5-dlvmeta{display:flex; align-items:center; gap:8px; margin:-4px 0 10px; flex-wrap:wrap}
+#v5 .v5-dlvb, .v5-dlvb{border:1px solid rgba(217,174,105,.55); background:rgba(217,174,105,.14); color:#f4e3c6;
+  font:700 12px/1 inherit; padding:8px 14px; border-radius:11px; min-height:34px}
+#v5 .v5-dlvb:active, .v5-dlvb:active{background:rgba(217,174,105,.26)}
+#v5 .v5-dlvb[disabled], .v5-dlvb[disabled]{opacity:.55}
+.v5-fb{margin:-2px 0 12px; padding:10px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08)}
+.v5-fbl{font-size:11.5px; color:var(--mut); margin-bottom:6px}
+#v5 .v5-fbt, .v5-fbt{width:100%; box-sizing:border-box; resize:vertical; min-height:46px; padding:9px 10px;
+  border-radius:10px; border:1px solid rgba(255,255,255,.14); background:rgba(0,0,0,.25); color:#e8eef6;
+  font:400 12.5px/1.5 inherit}
+.v5-fbrow{display:flex; align-items:center; gap:10px; margin-top:8px}
+#v5 .v5-fbb, .v5-fbb{border:1px solid rgba(217,174,105,.5); background:rgba(217,174,105,.12); color:#f4e3c6;
+  font:700 12px/1 inherit; padding:9px 14px; border-radius:10px}
+.v5-fbmeta{font-size:10.5px; color:#6b7f99}
+
+/* ===== A CLIENT'S NAME IS NOT A PLACE TO CUT =====
+   At 360 px a two-column card is ~150 px, and «Dream Ideal Education School» came out «Dream Ideal ...ducation» —
+   an ellipsis in the middle of the name of the client he is looking for. One card per row on a phone; two only
+   where there is width for them. */
+@media (max-width: 480px){
+  .v5-ccards{grid-template-columns:1fr}
+}
+.v5-fbwait{margin:-2px 0 12px; font-size:11.5px; color:#6b7f99}
