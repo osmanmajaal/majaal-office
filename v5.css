@@ -832,3 +832,27 @@ body.locked #v5, body.locked #bottomnav, body.locked #drawer, body.locked #toast
   /* and with no floating button there is no pocket to keep */
   .v5-scr{padding-bottom:calc(18px + env(safe-area-inset-bottom, 0px))}
 }
+/* ===== NO FLOATING BUTTON AT ALL =====
+   Mohamed: «مش عاجبني على الشاشة الصغيرة… وارد إن حد يفتح من شاشة صغيرة.» So the + is a header button on every
+   width, the floating one is gone, and the list no longer keeps a pocket for something that is not there. */
+.v5-fab{display:none !important}
+.v5-newtop{display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;
+  width:36px; height:36px; margin-inline-start:8px; border-radius:11px;
+  background:linear-gradient(150deg,var(--gold),var(--gold2)); color:#1a1206;
+  border:0; font-size:21px; font-weight:800; line-height:1; font-family:inherit}
+.v5-newtop:active{transform:scale(.96)}
+.v5-scr{padding-bottom:calc(18px + env(safe-area-inset-bottom, 0px))}
+/* ===== A THUMBNAIL, NOT A WALL =====
+   An image in a bubble is capped at 240×240 with its ratio kept, and a picture that failed to load is a short line
+   with a download button — never a large empty rectangle. */
+.cv-media[data-media-kind="image"]{max-width:240px; max-height:240px; min-height:0}
+.cv-media[data-media-kind="image"] img{max-width:240px; max-height:240px; width:auto; height:auto; object-fit:cover}
+.cv-media .cv-mfail{max-width:240px; padding:10px 12px; font-size:11.5px; color:var(--mut); line-height:1.7}
+.cv-media .cv-mfail b{display:block; color:#f1b36a; font-size:12px; margin-bottom:2px}
+.cv-media .cv-mfail button{margin-top:6px; font:inherit; font-size:11.5px; font-weight:700; color:var(--gold);
+  background:rgba(230,182,76,.12); border:1px solid rgba(230,182,76,.35); border-radius:9px; padding:5px 10px}
+/* ===== THE WAY OFF A WRONG REPLY =====
+   The ✕ was there and too small to hit on a phone: a 15px glyph in 2px of padding. It gets a real tap target and
+   never shrinks, so the bar can always be cancelled. */
+.cv-quote button{flex:0 0 auto; min-width:30px; min-height:30px; font-size:17px; padding:4px 8px; line-height:1;
+  display:flex; align-items:center; justify-content:center}

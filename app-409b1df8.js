@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1420-v6cast410';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1445-v6cast411';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -1710,6 +1710,18 @@ function linksCardHTML(a){
 let signOutArmed = 0;
 async function doSignOut(){
   try { liveStop(); } catch(e){}
+  /* ===== THE ROW STAYS, IT JUST STOPS BEING HIS =====
+     Deleting it meant the next sign-in had nothing to revive and the phone's subscription looked new every time.
+     `dead_at` records that this device stopped being this account's, and the next upsert on the same endpoint
+     clears it. Only this user's rows are touched. */
+  try {
+    const uid = String((ME() || {}).id || '');
+    if (uid){
+      const now = new Date().toISOString();
+      SB.from('push_subscriptions').update({ dead_at: now }).eq('user_id', uid)
+        .then(function(){}, function(){});
+    }
+  } catch(e){}
   try { await SB.auth.signOut({ scope: 'global' }); }
   catch(e){ try { await SB.auth.signOut(); } catch(e2){} }
   try {
@@ -11674,7 +11686,10 @@ function attIcon(kind, name){
 }
 /* one card for every file, and the same card is the fallback when a picture will not open */
 function fileCardHTML(m, path, name, size, kind, tf){
-  const nm = name || (m && m.fileName) || 'ملف', mid = esc((m && m.id) || '');
+  /* a raw id is not a name: «...817792361906116612899» on a card tells him nothing */
+  let _nm = String(name || (m && m.fileName) || '').trim();
+  if (!_nm || /^[\d._-]{14,}$/.test(_nm) || /^[^\s]{24,}$/.test(_nm)) _nm = (kind === 'video' ? 'فيديو' : 'ملف');
+  const nm = _nm, mid = esc((m && m.id) || '');
   /* ===== A VIDEO IS NEVER A FILE CARD =====
      This card is the catch-all every path lands on, and a reel that reached it drew «MP4 · ملف» with
      open/download/share — a work card with three buttons around a video, and a tap on «افتح» pulled the whole
@@ -11864,11 +11879,51 @@ async function hydrateChat(){
     if (el.querySelector('img')) return;
     const img = document.createElement('img');
     img.alt = '';
+    /* ===== THE BUBBLE FETCHES THE THUMBNAIL, NOT THE PHOTOGRAPH =====
+       The file is 2.6 MB and 3120×4160, drawn in 255×340: every open of the thread pulled the whole original, on his
+       phone, on mobile data, while he is over the egress limit. Storage keeps a `.thumb.webp` beside the file
+       (738 bytes in the case that was measured), so the bubble asks for that first and falls back to the original
+       only when there is no thumbnail. The tap still opens the ORIGINAL: the element's data-media-path is unchanged. */
+    const _thumbCands = function(pth){
+      const p2 = String(pth || '');
+      if (!p2 || /\.thumb\.webp$/i.test(p2)) return [];
+      const base = p2.replace(/\.[^./]+$/, '');
+      const out = [p2 + '.thumb.webp'];
+      if (base && base !== p2) out.push(base + '.thumb.webp');
+      return out;
+    };
     /* a list of pictures must not fetch all of them at once, and must not fetch any that nobody is looking at */
     try { img.loading = 'lazy'; img.decoding = 'async'; img.setAttribute('loading', 'lazy'); } catch(e){}
-    img.onload = () => { if (ph) ph.remove(); };
-    img.onerror = () => { toCard(); };
-    img.src = url;
+    img.onload = () => { if (ph) ph.remove(); img.__ok = 1; };
+    /* ===== A PICTURE THAT DID NOT COME IS SAID, NOT DRAWN AS A WHITE BOX =====
+       The signed link failed on his phone and the block became a 255×340 empty rectangle with the raw file name
+       under it — «ده مش صورة، ده صندوق فاضي». A failed load now says so in one small line, keeps the file reachable
+       (تنزيل), and never takes more room than a thumbnail would. */
+    img.onerror = () => {
+      /* the thumbnail was not there for this file: take the original before saying anything failed */
+      if (img.__thumb){
+        img.__thumb = 0;
+        (async function(){
+          try { const u2 = await chatMediaUrl(path); if (u2){ img.src = u2; return; } } catch(e){}
+          try { img.onerror(); } catch(e){}
+        })();
+        return;
+      }
+      try {
+        const mid2 = el.getAttribute('data-msg') || '';
+        el.removeAttribute('data-act');
+        el.innerHTML = '<div class="cv-mfail"><b>الصورة مش بتحميل</b><span>اللينك مش راضي يفتح — الملف نفسه موجود.</span>' +
+          '<button data-act="fdown" data-msg="' + esc(mid2) + '">تنزيل</button></div>';
+      } catch(e){ toCard(); }
+    };
+    /* the thumbnail is minted with its own signed link: the original's token answers 400 on it */
+    let thumbUrl = '';
+    for (const cand of _thumbCands(path)){
+      try { thumbUrl = await chatMediaUrl(cand); } catch(e){ thumbUrl = ''; }
+      if (thumbUrl) break;
+    }
+    if (thumbUrl){ img.__thumb = 1; img.src = thumbUrl; }
+    else img.src = url;
     el.appendChild(img);
   });
   /* a file card mints its link at paint, so the tap opens it with the gesture intact, and it grows a plain
@@ -19488,7 +19543,12 @@ async function shareChatFile(id){
       step = 'session';
       const uid = await myUid();
       if (!uid){ window.__pushState = 'nouid'; window.__pushError = 'مفيش جلسة مسجّلة وقت التسجيل'; return 'nouid'; }
-      const row = { user_id: uid, endpoint: sub.endpoint, p256dh: keys.p256dh || '', auth: keys.auth || '', platform: 'web' };
+      /* ===== THE ROW BELONGS TO WHOEVER IS SIGNED IN NOW =====
+         The phone kept a row for the account that registered it. أنس signed in on the same device, the endpoint did
+         not change, and the row still named محمد — so his notifications went to the wrong person's name. The row is
+         written with THIS session's user id and marked alive, and a dead row for the same endpoint is revived rather
+         than duplicated. Another user's row on another device is never touched. */
+      const row = { user_id: uid, endpoint: sub.endpoint, p256dh: keys.p256dh || '', auth: keys.auth || '', platform: 'web', dead_at: null };
       let rows = [];
       try { const q = await SB.from('push_subscriptions').select('id,endpoint').eq('user_id', uid); rows = (q && q.data) || []; } catch(e){}
       /* ===== ONE ROW PER DEVICE, WHATEVER THE TABLE ALLOWS =====
@@ -19507,6 +19567,11 @@ async function shareChatFile(id){
         try { up = await SB.from('push_subscriptions').upsert(Object.assign({}, row, { vapid_key: key }), { onConflict: 'endpoint' }); } catch(e){ up = { error: e }; }
         if (up && up.error && /column|schema|PGRST204/i.test(String(up.error.message || up.error.code || ''))){
           try { up = await SB.from('push_subscriptions').upsert(row, { onConflict: 'endpoint' }); } catch(e){ up = { error: e }; }
+          /* if `dead_at` is the column this database has not got, the row still goes in without it */
+          if (up && up.error && /column|schema|PGRST204/i.test(String(up.error.message || up.error.code || ''))){
+            const bare = Object.assign({}, row); delete bare.dead_at;
+            try { up = await SB.from('push_subscriptions').upsert(bare, { onConflict: 'endpoint' }); } catch(e){ up = { error: e }; }
+          }
         }
         if (up && up.error){
           /* no unique index (42P10) or any other refusal: clear the endpoint, then write one row */
@@ -19531,6 +19596,9 @@ async function shareChatFile(id){
       window.__pushState = 'ok';
       window.__pushSubscribed = true;      /* only a completed subscribe-and-write may claim this */
       window.__pushLive = true;            /* and the phone is now known to be reachable */
+      /* the banner is drawn from that flag, so it goes away in the same moment — no reload */
+      try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+      try { if (window.__notifBanner) window.__notifBanner(); } catch(e){}
       try { localStorage.setItem(KEYMARK, key); } catch(e){}   /* remembered only after the row is written */
       try { if ($('#notifs').classList.contains('open')) renderList(); } catch(e){}
       return 'ok';
@@ -21297,7 +21365,12 @@ document.addEventListener('change', function(e){
   if (act === 'inv-open-pricing'){ try { closeDrawer(); setNav(null); openPricing(); } catch(e){} return; }
   if (act === 'inv-tax'){ const v = Number(String(b.value || '').replace(/[^\d.]/g, '')); invDraft().tax = (isFinite(v) && v >= 0 && v <= 100) ? v : 14; const box = document.getElementById('inv-quote-box'); if (box) box.innerHTML = invQuoteHTML(); return; }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape'){ if (!closeTopLayer()){ closeSheet(); closeDrawer(); } } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape'){
+  /* ===== A REPLY THAT CANNOT BE CANCELLED IS A TRAP =====
+     He tapped رد by mistake and the bar sat under the box with no way off it. Esc takes the reply away first, and
+     only when there is no reply does it close a sheet or a drawer. */
+  try { if (cvReply){ cvQuoteClear(); const i0 = document.getElementById('cv-in'); if (i0) i0.focus(); return; } } catch(e){}
+  if (!closeTopLayer()){ closeSheet(); closeDrawer(); } } });
 /* THE PRESET IS A FRAME FOR A SCREEN, AND THE SCREEN CAN CHANGE UNDER IT. Rotating to landscape
    resized the renderer and switched the fov to 50, but never re-applied the camera, so 915×412 kept
    the portrait framing — radius 12.4, phi 1.21 — squeezed into a 412 px tall screen with a third of the
