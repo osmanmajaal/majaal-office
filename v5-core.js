@@ -411,7 +411,12 @@
        his own account was «الناس اللي بعت لهم رسائل هم اللي ظاهرين عندي». A HUMAN is listed whether or not a thread
        exists; an agent still needs one, or the list fills with eighteen robots nobody has spoken to. */
     const _isBot = function(p){ try { const k = String((p && (p._kind || p.kind)) || '').toLowerCase(); return k === 'ai' || k === 'virtual'; } catch(e){ return false; } };
-    const _people = (c.people || []).filter(p => p && !(_myPid && String(p.id) === _myPid) &&
+    /* ===== THE LIST READS THE SAME ANSWER THE APP GIVES =====
+       `visiblePeople()` was only used as an allow-list, and the rows themselves came from the people array the app
+       handed in when the screen was mounted — so a conversation created after that (a group, a thread started from
+       the picker) was allowed and still absent. When the app gives its own list, that list IS the source. */
+    const _src = Array.isArray(_mine) ? _mine : (c.people || []);
+    const _people = _src.filter(p => p && !(_myPid && String(p.id) === _myPid) &&
       (!_okIds || _okIds[String(p.id)]) && (_msgCount(p) > 0 || _started[String(p.id)] || !_isBot(p)));
     const rows = _people.map(p => {
       const list = (p.chat || []).filter(m => m && m.who !== 'sys');

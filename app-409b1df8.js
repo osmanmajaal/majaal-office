@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1420-v6cast418';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1525-v6cast426';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -13494,7 +13494,55 @@ function canStartChatWith(p){
    محمد or أنس; seen by its members plus those two; and any member may leave. If the creator leaves, the group moves
    to محمد and is never closed.
    ============================================================ */
-function canMakeGroup(){ try { return !!(isSuper() || isOwnerAccount()); } catch(e){ return false; } }
+/* the two accounts that see every group, by id, from the owner — not inferred from a capability flag */
+const GROUP_ADMIN_PIDS = ['p-mj-owner', 'p-mj-anas', 'p-mj-mnl'];
+function canMakeGroup(){ try { return GROUP_ADMIN_PIDS.indexOf(String(myPersonId() || '')) >= 0 || !!(isSuper() || isOwnerAccount()); } catch(e){ return false; } }
+/* the same three ids, spelled the way the owner spelled it in the brief */
+function myEmployee(){ try { return String(myPersonId() || ''); } catch(e){ return ''; } }
+/* A GROUP IS SEEN BY ITS MEMBERS, AND BY THE TWO WHO OVERSEE THE OFFICE — nobody else. The same test drives the
+   list, the search and the unread counter, so a group cannot appear in one and be missing from another. */
+function groupVisible(t){
+  try {
+    if (!t || String(t.kind || '') !== 'group') return false;
+    const myPid = String(myPersonId() || '');
+    if (!myPid) return false;
+    if (GROUP_ADMIN_PIDS.indexOf(myPid) >= 0) return true;
+    if (String(t.owner || '') === myPid) return true;
+    return (Array.isArray(t.people) ? t.people : []).map(String).indexOf(myPid) >= 0;
+  } catch(e){ return false; }
+}
+function myVisibleGroups(){ try { return (DB.threads || []).filter(groupVisible); } catch(e){ return []; } }
+/* the list draws people, so a group is given the same shape as a person row — one place, called after any change */
+function syncGroupPeople(){
+  try {
+    const mine = myVisibleGroups().map(function(t){ return 'grp:' + String(t.id); });
+    DB.people = (DB.people || []).filter(function(p){
+      return String(p._kind || '') !== 'group' || mine.indexOf(String(p.id)) >= 0;
+    });
+    myVisibleGroups().forEach(function(t){
+      const gp = groupAsPerson(t); if (!gp) return;
+      const at = (DB.people || []).map(function(p){ return String(p.id); }).indexOf(gp.id);
+      if (at >= 0) DB.people[at] = Object.assign({}, DB.people[at], gp); else DB.people.push(gp);
+    });
+    /* ===== THE ROW OPENS THE GROUP ITSELF =====
+       The list's own tap goes through the screens' `openPerson`, and a group id arriving there did not open the
+       thread — measured: the row was tapped, the header stayed on the fallback, nothing opened. The group row is
+       bound here, once, on the container: a tap on `[data-person^="grp:"]` opens the thread directly and stops
+       before the person screen can take it. */
+    try {
+      if (!window.__grpRowBound){
+        window.__grpRowBound = 1;
+        document.addEventListener('click', function(ev){
+          const row = ev.target && ev.target.closest && ev.target.closest('[data-person^="grp:"]');
+          if (!row) return;
+          ev.preventDefault(); ev.stopPropagation();
+          try { openGroup(String(row.getAttribute('data-person')).slice(4)); } catch(e){}
+        }, true);
+      }
+    } catch(e){}
+    return mine.length;
+  } catch(e){ return 0; }
+}
 function groupIsGroup(t){ try { return String((t && t.kind) || '') === 'group'; } catch(e){ return false; } }
 function myGroups(){
   try { return myThreads().filter(groupIsGroup); } catch(e){ return []; }
@@ -13568,6 +13616,8 @@ async function groupCreate(title, pids){
     if (r && r.error) return { ok:false, err:(r.error.message || 'السيرفر رفض إنشاء الجروب') };
   } catch(e){ return { ok:false, err:String((e && e.message) || e) }; }
   try { (DB.threads = DB.threads || []).push({ id:id, kind:'group', title:row.title, owner:myPid, people:parts }); } catch(e){}
+  try { syncGroupPeople(); } catch(e){}
+  try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
   return { ok:true, id:id };
 }
 async function openGroup(tid){
@@ -13576,16 +13626,35 @@ async function openGroup(tid){
     if (!t) return false;
     const gp = groupAsPerson(t);
     if (!gp) return false;
-    /* the messages of a group are the messages of its thread — read them the same way the DM reads its own */
-    try {
-      const r = await SB.from('messages').select('*').eq('thread_id', String(tid)).order('ts');
-      if (r && !r.error && Array.isArray(r.data)) gp.chat = r.data.map(mapMsg);
-    } catch(e){}
     try {
       DB.people = (DB.people || []).filter(function(x){ return String(x.id) !== String(gp.id); });
       DB.people.push(gp);
     } catch(e){}
-    try { openConvo(gp.id); } catch(e){}
+    /* ===== THE GROUP OPENS FIRST, THE MESSAGES ARRIVE AFTER =====
+       The read was awaited before anything was set, so a slow or unreachable read left the screen on the fallback
+       header with nothing open — measured exactly that: `openG` returned a promise, `cvPerson` stayed empty. The
+       thread is opened at once and the rows are painted when they come. */
+    /* ===== THE GROUP OPENS ITSELF =====
+       `openConvo(gp.id)` looked right and was a loop: openConvo sees «grp:», calls openGroup, which called
+       openConvo with the same «grp:» id — a stack that unwound through the catch and left the header on the
+       fallback «المدير» with nothing open. The thread is set here, directly, and the conversation is painted. */
+    try {
+      const cv = document.getElementById('convo');
+      if (cv){ cv.classList.remove('hide'); cv.classList.add('on', 'open'); }
+      document.body.classList.add('convo-open');
+    } catch(e){}
+    cvPerson = gp.id;
+    try { convoRender(); } catch(e){}
+    /* then the messages of the thread, painted when they arrive */
+    (async function(){
+      try {
+        const r = await SB.from('messages').select('*').eq('thread_id', String(tid)).order('ts');
+        if (r && !r.error && Array.isArray(r.data) && r.data.length){
+          gp.chat = r.data.map(mapMsg);
+          try { convoRender(); } catch(e){}
+        }
+      } catch(e){}
+    })();
     return true;
   } catch(e){ return false; }
 }
@@ -13838,7 +13907,12 @@ function visiblePeople(){
      office, so he is in the list. The only person left out is yourself.
      AN AGENT still needs both: the account may talk to it (`mayChatWith` — teams/kinds) and its own switch is on. */
   const _me = String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })());
-  return (DB.people || []).filter(function(p){
+  /* ===== A GROUP IS ONE OF MY CONVERSATIONS =====
+     The list is built from people, and a group is not a person — so it was in the office and not in the chats list.
+     A group I am in (or one the two overseers are allowed to see) is handed in here, with the same row shape, and
+     nothing else about this filter changes: it is still the only place that decides what appears. */
+  const _grp = (function(){ try { return myVisibleGroups().map(function(t){ return groupAsPerson(t); }).filter(Boolean); } catch(e){ return []; } })();
+  const _peopleRows = (DB.people || []).filter(function(p){
     if (!p) return false;
     if (_me && String(p.id) === _me) return false;
     let ai = false;
@@ -13850,6 +13924,10 @@ function visiblePeople(){
     } catch(e){ return false; }
     return true;
   });
+  /* one row per conversation: the group is already in DB.people once syncGroupPeople has run, so it is added here
+     only when it is not — the list must never draw the same group twice */
+  const _seen = {}; _peopleRows.forEach(function(p){ _seen[String(p.id)] = 1; });
+  return _peopleRows.concat(_grp.filter(function(g){ return !_seen[String(g.id)]; }));
 }
 /* ===== READ IS PER PERSON NOW =====
    public.message_reads(message_id, person_id, read_at), primary key (message_id, person_id). A message is unread
@@ -18529,6 +18607,7 @@ function convoRender(){
   const cp = $('#cv-composer');
   const p = convoPeer();
   /* the reactions of the rows on screen, read from their own table once per set of messages */
+  try { syncGroupPeople(); } catch(e){}
   try { rxLoad(convoList(p)); } catch(e){}
   /* anything that failed earlier and was never sent comes back with the thread */
   try { failStoreHydrate(p); } catch(e){}
@@ -18708,6 +18787,8 @@ try {
   });
 } catch(e){}
 function openConvo(personId){
+  /* a group row is a conversation, not a colleague: tapping it opens the group's thread */
+  if (String(personId || '').indexOf('grp:') === 0){ try { openGroup(String(personId).slice(4)); return; } catch(e){} }
   try { document.body.classList.add('convo-open'); } catch(e){}
   /* the door is locked here too, not only in the list: a call from the sheet, a card or the office all pass through
      this one function, and a refused conversation must say so rather than open an empty thread */

@@ -831,6 +831,9 @@
        reply» in the way a colleague does, it is asked for work. */
     const _isBotRow = (r) => {
       const k = String((r && r.kind) || '').trim().toLowerCase();
+      /* a group is neither a colleague nor a robot: filing it as a bot is what kept it out of every section and
+         out of the list entirely — it was «a bot» to the chips, «not a bot» to the bot section, and dropped */
+      if (k === 'group') return false;
       if (k) return k !== 'human';
       try { return !!(window.__aiIds && window.__aiIds.length && window.__aiIds.indexOf(r.personId) >= 0); } catch(e){ return false; }
     };
@@ -980,6 +983,8 @@
     const kindOf = (r) => {
       const k = String((r && r.kind) || '').trim().toLowerCase();
       if (k === 'human') return 'human';
+      /* a group is a conversation, not a colleague and not a robot: it gets its own section */
+      if (k === 'group') return 'group';
       if (k) return 'bot';
       if (_cast && _cast.indexOf(r.personId) >= 0) return 'bot';
       return 'human';
@@ -1026,6 +1031,8 @@
     const _fresh = _rows.filter(r => (r.unread || 0) > 0);
     const _rest = _rows.filter(r => (r.unread || 0) <= 0);
     const _humans = _rest.filter(r => kindOf(r) === 'human');
+    /* groups are their own section, drawn above the people: a group is a conversation he is part of, not a colleague */
+    const _groups = _rest.filter(r => kindOf(r) === 'group');
     /* ===== THE AI EMPLOYEES ARE THE ROSTER TOO, NOT ONLY THE ONES WITH A THREAD =====
        Twelve of seventeen had never been messaged, so they were missing from the list entirely. They are added
        here when the chip is «الافتراضيين» or «الكل», and never while a search is narrowing — a search answers about
@@ -1067,10 +1074,11 @@
         out += '<div class="v5-sec fresh">وارد جديد<span class="ln"></span><span class="n">' + arNum(_fresh.length) + ' محادثة</span></div>';
         out += '<div class="v5-rows fresh">' + _fresh.map(rowHTML).join('') + '</div>';
       }
+      out += _group('الجروبات', _groups);
       out += _group('الفريق', _humans);
       out += _group('الموظفين الافتراضيين', _bots);
     }
-    if (!_fresh.length && !_humans.length && !_bots.length){
+    if (!_fresh.length && !_humans.length && !_bots.length && !_groups.length){
       out += '<div class="v5-note">' + (chatsChip === 'unread' ? 'مفيش حد مستني رد.' : 'مفيش محادثة بالاسم ده.') + '</div>';
     }
     if (!ch.total) out += '<div class="v5-card"><div class="why">مفيش حد في الفريق لسه.</div></div>';
