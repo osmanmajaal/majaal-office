@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2306-v6cast471d';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2310-v6cast471e';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6341,7 +6341,11 @@ const MENU = [
     { k:'office3d', l:'المكتب ثلاثي الأبعاد', s:'ارجع للمكتب بالشكل التلاتي', go:'v5', route:'scene', ic:'◲' },
     /* لوحة الكروت مكانتش صفحة في القايمة، وكانت هي تاب المكتب. محمد طلب المكتب التلاتي الأبعاد في التاب،
        فالكروت نزلت هنا باسمها — مش اتشالت. */
-    { k:'dashboard', l:'الرئيسية · الكروت', s:'الفريق والفريق الذكي والجروبات في شاشة واحدة', go:'v5', route:'home', ic:'⌗' }
+    { k:'dashboard', l:'الرئيسية · الكروت', s:'الفريق والفريق الذكي والجروبات في شاشة واحدة', go:'v5', route:'home', ic:'⌗' },
+    /* الفريق والجروبات كانوا في الشريط القديم وخرجوا منه لما رجع الشريط الخمسة. مكانهم هنا باسمهم،
+       عشان مايضيعوش — نفس الصفحات بنفس الأسماء. */
+    { k:'team',    l:'الفريق',    s:'الموظفين الحقيقيين ومحادثاتهم', go:'v5', route:'team',   ic:'⚇' },
+    { k:'groups',  l:'الجروبات',  s:'جروبات المشاريع والعملاء',     go:'v5', route:'groups', ic:'◫' }
   ]},
   { g:'المحادثات', items:[
     { k:'chats', l:'المحادثات', s:'كل محادثاتك مع الفريق والموظفين', go:'chats', ic:'✉' },
