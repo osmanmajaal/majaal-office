@@ -734,8 +734,8 @@
         /* HIS WORDS ARE THE HEADLINE: «التنبيهات متوقفة». Everything the long version explained lives one tap
            away in the steps sheet, where it belongs — a banner is a state, not a manual. */
         autoNotifHow();
-        return '<div class="v5-notif"><b>الإشعارات مقفولة</b>' +
-          '<span class="v5-notif-why">شغّلها عشان الرسايل توصلك.</span>' +
+        return '<div class="v5-notif"><b>التنبيهات متوقفة</b>' +
+          '<span class="v5-notif-why">المكتب شغال عادي، بس مش هيوصلك تنبيه.</span>' +
           '<button data-notif-how="1">إزاي أشغّلها؟</button></div>';
       }
       /* Chrome stops asking once the question has been dismissed twice. Asking again does nothing — so in `denied`
@@ -752,7 +752,7 @@
           '<span class="v5-notif-why">' + esc(b.msg) + '</span>' +
           (b.btn ? '<button data-notif-retry="1">' + esc(b.btn) + '</button>' : '') + '</div>';
       }
-      return '<div class="v5-notif"><b>الإشعارات مقفولة</b>' +
+      return '<div class="v5-notif"><b>التنبيهات متوقفة</b>' +
         '<span class="v5-notif-why">هتشوف الرسايل هنا لما تفتح المكتب.</span>' +
         '<button data-notif-on="1">شغّلها</button></div>';
     } catch(e){ return ''; }
@@ -2448,98 +2448,3 @@
 
   root.V5UI = { mount, ladderHTML, scrToday, scrDeliv, scrLate, scrDepts, scrDept, scrReports, scrReport, scrPost };
 })(window);
-
-/* ===== the conversation header's own controls =====
-   #convo is built by the app at runtime, so nothing here may assume the menu exists at load time. The menu is
-   created on the first ⋮ press by MOVING the four buttons that were in the header into it — same elements, same
-   handlers, one new home — and «رجوع» is pointed at the close button that was always there. */
-(function(){
-  function ensureMenu(){
-    var convo = document.getElementById('convo'); if (!convo) return null;
-    var m = document.getElementById('cv-menu');
-    if (m) return m;
-    m = document.createElement('div');
-    m.id = 'cv-menu'; m.className = 'cv-menu hide';
-    ['cv-sheetbtn:ملف الموظف','cv-open-list:المشاريع والمحادثات','cv-close:إغلاق المحادثة']
-      .forEach(function(pair){
-        var id = pair.split(':')[0], label = pair.slice(id.length + 1);
-        var b = document.getElementById(id);
-        if (!b) return;
-        b.setAttribute('data-label', label);
-        b.classList.remove('ibtn','sm','cv-moved');
-        m.appendChild(b);
-      });
-    /* the rest of WhatsApp's list: they open a «قريب» sheet instead of pretending to work */
-    var ICO = {
-      search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
-      media:'<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/>',
-      mute:'<path d="M6 9a6 6 0 0 1 12 0v5l2 3H4l2-3z"/><path d="M10 20a2 2 0 0 0 4 0"/><path d="M3 3l18 18"/>',
-      timer:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
-      theme:'<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/>'
-    };
-    [['بحث','بحث في المحادثة','search'],['الميديا واللينكات والمستندات','كل اللي اتبعت في المحادثة','media'],
-     ['كتم الإشعارات','من غير ما تقطع عليك','mute'],['الرسائل المؤقتة','تختفي بعد مدة','timer'],
-     ['ثيم المحادثة','خلفية المحادثة','theme']].forEach(function(row){
-      var b = document.createElement('button');
-      b.setAttribute('data-soon', row[1]);
-      b.setAttribute('data-label', row[0]);
-      b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" ' +
-        'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICO[row[2]] + '</svg>';
-      m.appendChild(b);
-    });
-    convo.appendChild(m);
-    return m;
-  }
-  document.addEventListener('click', function(e){
-    var more = e.target.closest && e.target.closest('#cv-more');
-    if (more){
-      e.preventDefault(); e.stopPropagation();
-      var m = ensureMenu(); if (!m) return;
-      var open = !m.classList.contains('hide');
-      m.classList.toggle('hide', open);
-      more.setAttribute('aria-expanded', open ? 'false' : 'true');
-      return;
-    }
-    var back = e.target.closest && e.target.closest('#cv-back');
-    if (back){
-      e.preventDefault();
-      var c = document.getElementById('cv-close'); if (c) c.click();
-      return;
-    }
-    var soon = e.target.closest && e.target.closest('.cv-menu button[data-soon]');
-    if (soon){
-      e.preventDefault(); e.stopPropagation();
-      var sh = document.createElement('div');
-      sh.className = 'cv-soon';
-      sh.innerHTML = '<div class="card"><b></b><p></p><button type="button">تمام</button></div>';
-      sh.querySelector('b').textContent = soon.getAttribute('data-label');
-      sh.querySelector('p').textContent = soon.getAttribute('data-soon') + ' — قريب.';
-      sh.addEventListener('click', function(ev){ ev.stopPropagation(); sh.remove(); });
-      document.body.appendChild(sh);
-      var m0 = document.getElementById('cv-menu'); if (m0) m0.classList.add('hide');
-      return;
-    }
-    var m2 = document.getElementById('cv-menu');
-    if (m2 && !m2.classList.contains('hide')){
-      if (m2.contains(e.target)) { m2.classList.add('hide'); var mm=document.getElementById('cv-more'); if(mm) mm.setAttribute('aria-expanded','false'); }
-      else { m2.classList.add('hide'); }
-    }
-  }, true);
-})();
-
-/* the composer: an empty field is the mic, a typed field is the send arrow */
-(function(){
-  function wire(){
-    var inp = document.getElementById('cv-in');
-    if (!inp || inp.__typed) return;
-    inp.__typed = 1;
-    var sync = function(){ document.body.classList.toggle('cv-typing', !!(inp.value || '').trim()); };
-    inp.addEventListener('input', sync);
-    inp.addEventListener('keyup', sync);
-    inp.addEventListener('change', sync);
-    sync();
-  }
-  document.addEventListener('input', function(e){ if (e.target && e.target.id === 'cv-in') wire(); }, true);
-  document.addEventListener('click', function(){ setTimeout(wire, 120); }, true);
-  if (document.readyState !== 'loading') setTimeout(wire, 400); else document.addEventListener('DOMContentLoaded', wire);
-})();

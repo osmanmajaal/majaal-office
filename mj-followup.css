@@ -42,16 +42,3 @@
 .fu-empty b { display: block; color: #dfe9f6; font-size: 13px; margin-bottom: 4px; }
 .fu-msg { margin: 0 0 10px; padding: 9px 10px; border-radius: 10px; background: rgba(226,86,74,.14);
   border: 1px solid rgba(226,86,74,.45); color: #ffb3ab; font-size: 12px; }
-/* LIGHT — the follow-up block lives inside the chats screen, so it wears the same white card and navy ink */
-html.light .fu-hl b, html.light .fu-row b, html.light .fu-empty b{ color:#152537 }
-html.light .fu-hl span, html.light .fu-row i, html.light .fu-empty{ color:#6B7280 }
-html.light .fu-step{ background:#FFFFFF; border:1px solid #E6E3DC; box-shadow:0 1px 3px rgba(0,0,0,.06) }
-html.light .fu-step.is-late{ border-color:#EFC9C2; background:#FBEDEB }
-html.light .fu-res{ color:#152537; border-top:1px solid #E6E3DC }
-html.light .fu-late{ color:#8E2B20; background:#FBEDEB; border-color:#EFC9C2 }
-html.light .fu-btn{ background:#D9A94E; border-color:#D9A94E; color:#152537; font-weight:700 }
-html.light .fu-btn.ghost{ background:#EFEFEC; border-color:#E6E3DC; color:#152537 }
-html.light .fu-chip{ background:#EFEFEC; border-color:#E6E3DC; color:#152537 }
-html.light .fu-note{ background:#F7F7F5; border-color:#E6E3DC; color:#152537 }
-html.light .fu-empty{ background:#FFFFFF; border-color:#E6E3DC }
-html.light .fu-msg{ background:#FBEDEB; border-color:#EFC9C2; color:#8E2B20 }

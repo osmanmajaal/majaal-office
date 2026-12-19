@@ -361,9 +361,6 @@
     paint: paint,
     back: function () { if (S.open) { S.open = ''; S.form = ''; S.msg = ''; return true; } return false; },
     openClient: function (id) { S.open = id; S.form = ''; S.msg = ''; load(true).then(paint); },
-    /* the client on screen, for anything outside this screen that has to know who the work is for —
-       the employee router sends it on every message */
-    openClientId: function () { return S.open || ''; },
     mount: function (root) {
       if (!root) return;
       S.root = root;
