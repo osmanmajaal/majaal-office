@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1130-v6cast396';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1140-v6cast397';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -1500,6 +1500,9 @@ function normalize(){
      resolved from where أنس actually was a moment ago, because that seat is not a fixed id — it is whichever desk
      the room gave him. */
   const SEAT_PINS = { 'p-mj-esl': 'd-acc', 'p-mj-anas': 'd-wld', 'p-mj-owner': 'd-mgr',
+    /* the plan names d-mgr2 as أحمد فتحي's chair; the roster row said d-mgr, which is the owner's. The pin
+       matches the plan, and the row still wins when the database is corrected — a pin only fills an empty seat. */
+    'p-mj-mgr': 'd-mgr2',
     /* QA has a desk of its own in the room: the filler was putting her on a studio chair because her row's
        desk_id is null. A pin only applies when the row says nothing, so the database still wins if it is filled. */
     'p-mj-mnl': 'd-qa' };
@@ -12655,6 +12658,100 @@ function kindHTML(p){
   if (!p) return '';
   return KINDS.map(x => '<button data-kind="' + x.k + '"' + (cvKind === x.k ? ' class="on' + (x.k ? '' : ' plain') + '"' : (x.k ? '' : ' class="plain"')) + '>' + x.l + '</button>').join('');
 }
+/* ===== الرد باقتباس، التحويل، النسخ، والقائمة =====
+   WhatsApp's long-press menu, built out of what this app already has. The quote travels INSIDE the row's own
+   `data` (reply_to) as a snapshot — id, the writer's name and one line of the text — so the quoted line still reads
+   correctly when the original is not in the loaded page, and the reply is a normal message: same insert path, same
+   thread, same realtime. Forward is the same insert into another person's thread with `data.forwarded_from`, so a
+   forwarded message is a real message on the other side, marked «محوّلة» and not a link back. */
+let cvReply = null;
+function quoteTextOf(m){
+  try {
+    const t = String((m && (m.text || m.body)) || '').replace(/\s+/g, ' ').trim();
+    if (t) return t.slice(0, 120);
+    if (m && (m.fileName || m.attachment_name)) return 'مرفق: ' + String(m.fileName || m.attachment_name);
+    return 'رسالة';
+  } catch(e){ return 'رسالة'; }
+}
+function cvQuoteSet(m){
+  if (!m) return;
+  cvReply = { id: String(m.id || ''), name: String(senderNameOf(m) || ''), text: quoteTextOf(m) };
+  try {
+    const bar = document.getElementById('cv-quote');
+    const nm = document.getElementById('cv-quote-nm');
+    const tx = document.getElementById('cv-quote-tx');
+    if (nm) nm.textContent = cvReply.name || 'رسالة';
+    if (tx) tx.textContent = cvReply.text;
+    if (bar) bar.classList.remove('hide');
+    const inp = document.getElementById('cv-in'); if (inp) inp.focus();
+  } catch(e){}
+}
+function cvQuoteClear(){
+  cvReply = null;
+  try { const bar = document.getElementById('cv-quote'); if (bar) bar.classList.add('hide'); } catch(e){}
+}
+function quoteHTML(q){
+  if (!q) return '';
+  return '<div class="cv-qmsg"><b>' + esc(String(q.name || 'رسالة')) + '</b><span>' + esc(String(q.text || '')) + '</span></div>';
+}
+/* the menu: four things, in the order they are used */
+function cvMenuOpen(anchor, id, x, y){
+  try { cvMenuClose(); } catch(e){}
+  const m = msgById(id); if (!m || !m.m) return;
+  const box = document.createElement('div');
+  box.className = 'cv-menu'; box.id = 'cv-menu';
+  box.style.left = Math.max(8, Math.min(window.innerWidth - 168, (x || 12))) + 'px';
+  box.style.top = Math.max(8, Math.min(window.innerHeight - 190, (y || 12))) + 'px';
+  box.innerHTML = '<button data-cvm="reply">رد</button>' +
+    '<button data-cvm="forward">تحويل</button>' +
+    '<button data-cvm="copy">نسخ النص</button>' +
+    '<button data-cvm="react">تفاعل ♥</button>';
+  document.body.appendChild(box);
+  box.addEventListener('click', function(ev){
+    const b = ev.target.closest('[data-cvm]'); if (!b) return;
+    const what = b.getAttribute('data-cvm');
+    try { cvMenuClose(); } catch(e){}
+    if (what === 'reply') cvQuoteSet(m.m);
+    else if (what === 'copy') copyText(String((m.m && (m.m.text || m.m.body)) || ''))
+      .then(function(ok){ toast(ok ? 'اتنسخ النص' : 'مش قادر أنسخ — اضغط مطوّل على النص', ok); });
+    else if (what === 'react'){ const r0 = anchor.getBoundingClientRect(); rxMenuOpen(anchor, id, r0.left + r0.width / 2, r0.top); }
+    else if (what === 'forward') cvForwardOpen(id);
+  });
+  setTimeout(function(){ document.addEventListener('click', cvMenuOutside, true); }, 0);
+}
+function cvMenuClose(){
+  try { const b = document.getElementById('cv-menu'); if (b) b.remove(); } catch(e){}
+  try { document.removeEventListener('click', cvMenuOutside, true); } catch(e){}
+}
+function cvMenuOutside(ev){
+  try { if (!ev.target.closest('#cv-menu')) cvMenuClose(); } catch(e){}
+}
+/* forwarding: pick the conversation, and the row goes into it as a real message */
+function cvForwardOpen(id){
+  const m = msgById(id); if (!m || !m.m) return;
+  try { const old = document.getElementById('cv-fwd'); if (old) old.remove(); } catch(e){}
+  const ppl = (visiblePeople() || []).filter(function(p){ return p && p.id; });
+  const wrap = document.createElement('div');
+  wrap.className = 'cv-fwd-sheet'; wrap.id = 'cv-fwd';
+  wrap.innerHTML = '<div class="cv-fwd-box"><h4>تحويل إلى</h4>' +
+    ppl.map(function(p){ return '<button class="cv-fwd-row" data-fwdto="' + esc(p.id) + '">' + esc(p.name || '') + '</button>'; }).join('') +
+    '<button class="cv-fwd-row" data-fwdx="1" style="color:#9fb0c6">إلغاء</button></div>';
+  document.body.appendChild(wrap);
+  wrap.addEventListener('click', async function(ev){
+    if (ev.target === wrap || ev.target.closest('[data-fwdx]')){ wrap.remove(); return; }
+    const b = ev.target.closest('[data-fwdto]'); if (!b) return;
+    const target = P(b.getAttribute('data-fwdto'));
+    wrap.remove();
+    if (!target) return;
+    const src = m.m;
+    const text = String((src && (src.text || src.body)) || '');
+    if (!text){ toast('الرسالة دي مرفق — التحويل بيشتغل على النص', false); return; }
+    const who = String(senderNameOf(src) || '');
+    const got = await insertMessage(target, { text: text,
+      data: { forwarded_from: { id: String(src.id || ''), name: who, at: new Date().toISOString() } } });
+    if (got) toast('اتحوّلت لـ' + String(target.name || ''), true);
+  });
+}
 /* ===== reactions =====
    One array on the message row: messages.data.reactions = [{by, k, at}]. He writes his own employee id, the
    employee writes its own through the bridge, and both read the same shape. The vocabulary is fixed and the
@@ -13834,6 +13931,34 @@ function senderNameOf(m, p){
    a read it cannot prove. */
 let __readState = {};       /* threadId -> { messageId: count } */
 let __readStateAt = 0;
+/* ===== ✓✓ CANNOT WAIT FOR A RELOAD =====
+   The read is a row in message_reads, written by the other side; `messages` is the table the socket carries, so a
+   read never pushes. Rather than write a marker onto a row that is not mine (RLS may refuse it and the screen would
+   then claim a read nobody made), the open thread asks the server for the counts every five seconds — one small
+   RPC, no schema, no policy change — and redraws only when a count actually moved. */
+let __readPollT = 0;
+function readPollStart(){
+  if (__readPollT) return;
+  __readPollT = setInterval(async function(){
+    try {
+      if (!CURRENT || document.hidden) return;
+      const el = document.getElementById('convo');
+      if (!el || !el.classList.contains('open')) return;
+      const p = convoPeer(); if (!p) return;
+      let tid = threadIdForPerson(p);
+      if (!tid){ const last = (p.chat || []).slice(-1)[0]; tid = String((last && last.threadId) || ''); }
+      if (!tid) return;
+      const before = JSON.stringify(__readState[String(tid)] || {});
+      await readStateLoad(tid);
+      const after = JSON.stringify(__readState[String(tid)] || {});
+      if (before !== after){
+        try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
+        try { convoRender(); } catch(e){}
+      }
+    } catch(e){}
+  }, 5000);
+}
+try { readPollStart(); } catch(e){}
 async function readStateLoad(threadId){
   try {
     if (!threadId || !SB || typeof SB.rpc !== 'function') return;
@@ -13946,6 +14071,8 @@ function convoThreadHTML(p){
          row the line is simply not drawn — no placeholder, no invented name — and the bubble still shows what it
          says, when, and the work card under it. */
       (mine ? '' : (nm ? '<span class="who">' + esc(nm) + '</span>' : '')) +
+      (m && m.reply_to ? quoteHTML(m.reply_to) : '') +
+      (m && m.forwarded_from ? '<div class="cv-fwd">محوّلة' + (m.forwarded_from.name ? ' من ' + esc(String(m.forwarded_from.name)) : '') + '</div>' : '') +
       (needsWork ? '<div class="cv-nw">محتاج مراجعة — الرد مش نهائي</div>' : '') +
       (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner +
       (m._failed ? '<div class="cv-fail"><b>مابعتتش — دوس تاني</b>' +
@@ -18136,7 +18263,10 @@ async function convoSend(){
   const dataNow = {};
   if (wsNow) dataNow.workspace = wsNow;      /* never a guessed workspace, and never an empty one written */
   if (kindNow) dataNow.kind = kindNow;
+  /* the reply rides in the row's own data: a snapshot of the line it answers */
+  if (cvReply) dataNow.reply_to = cvReply;
   const sent = await insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow });
+  if (sent) cvQuoteClear();
   if (!sent) {
     awaitClear();
     /* ===== ONE COPY OF THE MESSAGE, NOT TWO =====
@@ -18472,6 +18602,14 @@ async function insertMessage(p, opts){
      conversation with one person is their DM; `threadIdForPerson` answers with it and only falls back to an owned
      thread when no DM exists. */
   row.thread_id = opts.threadId || threadIdForPerson(p) || null;
+  /* ===== A MESSAGE SENT BEFORE THE THREADS TABLE LANDED IS STILL IN A CONVERSATION =====
+     `thread_id` came out null whenever DB.threads was empty — a send during boot, a load that failed, or a forward
+     pressed while the shell was still loading. Those are the null-thread rows in the table. One retry after the
+     shell is actually loaded is enough, and it happens before the insert, so the row is never written half-known. */
+  if (!row.thread_id && (!DB.threads || !DB.threads.length)){
+    try { await loadShell(); } catch(e){}
+    row.thread_id = opts.threadId || threadIdForPerson(p) || null;
+  }
   /* the container the row is drawn in, decided from the thread and the same on both phones (see convoPersonIdFor) */
   row.person_id = convoPersonIdFor(p, row.thread_id);
   if (opts.file){
@@ -19264,9 +19402,9 @@ async function shareChatFile(id){
     const standalone = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
     if (!/^https?:$/.test(location.protocol)) return { k: 'nohttps', msg: 'التنبيهات محتاجة رابط https — مش شغالة وانت فاتح الملف من الجهاز.', btn: '' };
     if (ios && !standalone) return { k: 'ios-install', msg: 'على الآيفون لازم تضيف التطبيق على الشاشة الرئيسية الأول: زرار المشاركة ← «إضافة إلى الشاشة الرئيسية»، وتفتحه من الأيقونة. بعدها ارجع هنا.', btn: '' };
-    if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return { k: 'unsupported', msg: 'المتصفح ده مش بيدعم تنبيهات التليفون.', btn: '' };
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return { k: 'unsupported', msg: 'المتصفح ده مش بيدعم التنبيهات', btn: '' };
     if (Notification.permission === 'denied' && !window.__askedPerm)
-      return { k: 'denied', msg: 'المتصفح رافض الإشعارات من غير ما نسأل: ده بيحصل في متصفح آلي أو لو الجهاز قافل التنبيهات للتطبيق كله. على الموبايل افتح إعدادات الجهاز ← التطبيق ← الإشعارات.', btn: 'جرّب تاني', retry: true };
+      return { k: 'denied', msg: 'افتح إعدادات الموبايل ← الإشعارات ← مجال أجنسي، وسمح بيها.', btn: 'جرّب تاني', retry: true };
     if (Notification.permission === 'denied') return { k: 'denied', msg: 'التنبيهات متمنوعة للتطبيق. افتح إعدادات الجهاز ← الإشعارات ← مجال أجنسي وسمح بيها.', btn: '' };
     if (Notification.permission === 'default') return { k: 'ask', msg: 'ضغطة واحدة وإجابة على سؤال الجهاز.', btn: 'فعّل التنبيهات' };
     if (window.__pushState === 'nokey-yet')
@@ -20799,6 +20937,32 @@ $('#cv-thread').addEventListener('input', e => {
 /* ---------- the composer: one place for typing, dictating and a voice note ---------- */
 function cvSyncSend(){ const i = $('#cv-in'), b = $('#cv-send'); if (!i || !b) return; const has = !!i.value.trim(); b.classList.toggle('ready', has); i.style.height = 'auto'; i.style.height = Math.min(96, i.scrollHeight) + 'px'; }
 $('#cv-in').addEventListener('input', cvSyncSend);
+/* ===== A LONG PRESS OPENS THE MESSAGE'S OWN MENU =====
+   480 ms, and a finger that moves more than 12 px is a scroll, not a press — the same rule WhatsApp uses, because
+   a thread that opens a menu every time he scrolls is worse than no menu. */
+try {
+  const qx = document.getElementById('cv-quote-x');
+  if (qx) qx.addEventListener('click', function(){ cvQuoteClear(); });
+  const th = document.getElementById('cv-thread');
+  if (th && !th.__lpBound){
+    th.__lpBound = 1;
+    th.addEventListener('pointerdown', function(ev){
+      const el = ev.target.closest && ev.target.closest('.cv-msg[data-msg]');
+      if (!el) return;
+      const x0 = ev.clientX, y0 = ev.clientY;
+      let moved = false;
+      const t = setTimeout(function(){
+        if (!moved) cvMenuOpen(el, el.getAttribute('data-msg'), x0 - 60, y0 - 40);
+      }, 480);
+      const mv = function(e2){
+        if (Math.abs(e2.clientX - x0) > 12 || Math.abs(e2.clientY - y0) > 12){ moved = true; clearTimeout(t); }
+      };
+      const up = function(){ clearTimeout(t); th.removeEventListener('pointermove', mv); th.removeEventListener('pointerup', up); };
+      th.addEventListener('pointermove', mv);
+      th.addEventListener('pointerup', up);
+    });
+  }
+} catch(e){}
 let REC = null, REC_CH = [], REC_T0 = 0, REC_TIMER = 0, REC_SR = null, REC_TX = '', REC_BUSY = false;
 function recShow(on){ const bar = $('#cv-rec'), cp = $('#cv-composer'); if (bar) bar.classList.toggle('hide', !on); if (cp) cp.style.display = on ? 'none' : ''; }
 function recTick(){ const t = Math.floor((Date.now() - REC_T0) / 1000); const el = $('#rec-t'); if (el) el.textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
@@ -22080,7 +22244,7 @@ window.__openUnread = function(){ try { openUnreadList(); } catch(e){ try { cons
    to about one a minute, which is INSIDE that 100 s window, so a closed office kept announcing «I am here» and a
    colleague watched him at his desk long after he left. Now the beat is 30 s, the window is 75 s, a hidden page
    stops beating, and leaving writes an explicit «gone» into the same row everyone reads. */
-const PRESENCE_BEAT_MS = 30000;
+const PRESENCE_BEAT_MS = 20000;
 const PRESENCE_STALE_MS = 120000
 /* anything stamped before this is not a beat: it is an empty value that got a date's shape */
 const PRESENCE_MIN_MS = Date.UTC(2020, 0, 1);;
@@ -22641,9 +22805,13 @@ function presenceStart(){
      being killed, and `pageshow` covers coming back (some browsers restore a page from the back-forward cache
      without firing visibilitychange). One away write, one beat, one read — no polling and no guessing. */
   try {
+    /* ===== A HIDDEN APP IS NOT A CLOSED ONE =====
+       This wrote «خرج» on every hide, and with one row per account the last write wins: a phone left in the
+       background marked منة away while she was answering from the laptop, and it stayed that way until the next
+       beat. Hiding now only stops the beat; the row goes stale on its own window (120 s). «خرج» is written on a
+       real close — pagehide — which is the only moment we know the app is gone. */
     document.addEventListener('visibilitychange', function(){
-      if (document.hidden){ presenceAway(); }
-      else { presenceBeat(); presencePull(); }
+      if (!document.hidden){ presenceBeat(); presencePull(); }
     });
   } catch(e){}
   try { window.addEventListener('pagehide', function(){ presenceAway(); }); } catch(e){}

@@ -1368,3 +1368,28 @@ body.bb-on #topbar{background:#0a1420}
 
 /* ✓✓ رمادية = وصلت لجهازه (data.delivered_at)، وزرقا = قراها (message_reads). الترتيب مهم: القراءة بعد التوصيل */
 #convo.mode-human .cv-msg.me.is-deliv::after{content:"✓✓";color:#8fa3bc}
+
+/* ===== a message's own menu: reply / forward / copy / react ===== */
+#cv-composer{flex-wrap:wrap}
+.cv-quote{flex:0 0 100%; display:flex; align-items:center; gap:8px; margin:0 0 6px; padding:6px 8px;
+  border-radius:10px; background:rgba(255,255,255,.06); border-inline-start:3px solid #d9ae69; direction:rtl}
+.cv-quote.hide{display:none}
+.cv-quote .q-bar{width:3px; align-self:stretch; border-radius:2px; background:#d9ae69}
+.cv-quote .q-tx{flex:1; min-width:0; display:flex; flex-direction:column; gap:1px}
+.cv-quote .q-tx b{font-size:11px; color:#d9ae69; font-weight:700}
+.cv-quote .q-tx span{font-size:11.5px; color:#9fb0c6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.cv-quote button{border:0; background:none; color:#9fb0c6; font-size:15px; padding:2px 4px}
+.cv-qmsg{border-inline-start:3px solid rgba(217,174,105,.75); background:rgba(255,255,255,.07);
+  border-radius:8px; padding:5px 8px; margin:0 0 5px; direction:rtl}
+.cv-qmsg b{display:block; font-size:10.5px; color:#e6c98d; font-weight:700; margin-bottom:1px}
+.cv-qmsg span{display:block; font-size:11.5px; color:#c8d4e2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.cv-fwd{font-size:10.5px; color:#9fb0c6; margin:0 0 3px; direction:rtl}
+.cv-menu{position:fixed; z-index:9999; background:#101b2b; border:1px solid rgba(255,255,255,.12); border-radius:14px;
+  padding:6px; display:flex; flex-direction:column; gap:2px; min-width:150px; box-shadow:0 12px 30px rgba(0,0,0,.5); direction:rtl}
+.cv-menu button{border:0; background:none; color:#e8eef6; font:600 13px/1 inherit; padding:11px 12px; text-align:start; border-radius:10px}
+.cv-menu button:active{background:rgba(255,255,255,.09)}
+.cv-fwd-sheet{position:fixed; inset:0; z-index:10000; background:rgba(6,12,20,.72); display:flex; align-items:flex-end}
+.cv-fwd-box{width:100%; max-height:70vh; overflow:auto; background:#101b2b; border-radius:18px 18px 0 0; padding:14px; direction:rtl}
+.cv-fwd-box h4{margin:0 0 10px; font-size:13.5px; color:#e8eef6}
+.cv-fwd-row{display:flex; align-items:center; gap:10px; width:100%; border:0; background:none; color:#e8eef6;
+  font:600 13px/1 inherit; padding:12px 6px; text-align:start; border-bottom:1px solid rgba(255,255,255,.07)}
