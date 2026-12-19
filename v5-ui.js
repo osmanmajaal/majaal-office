@@ -879,7 +879,18 @@
             unread:_unread, minutes:_ts ? Math.round((Date.now() - _ts) / 60000) : null };
         })
       : null;
-    const officeN = staffRows ? staffRows.length : (ch.total - humansN);
+    /* ===== ONE PLACE THAT COUNTS, AND EVERY NUMBER READS IT =====
+       On the live screen the «الافتراضيين» chip and the line under it printed two different numbers — the same
+       quantity asked twice from two places is how that happens. There is one object now, computed once, and the
+       chips and the line both read its fields: they cannot disagree because there is nothing to disagree with. */
+    const NUMS = {
+      humans: humansN,
+      bots: staffRows ? staffRows.length : (ch.total - humansN),
+      unread: _unreadN,
+      /* «مستنية ردك» was the last message being somebody else's — a different question from «غير مقروء», and on the
+         live screen the two sat side by side as ٩ and ٢ with the same words. It is named for what it is now. */
+      lastTheirs: ch.waiting || 0
+    };
     /* ===== THE FOUR BOXES ARE ONE LINE =====
        «مربعات الأرقام تتشال من فوق. لو محمد محتاجها، تبقى سطر واحد صغير.» The same four facts, in one thin line
        that costs a row of pixels instead of half the screen. */
@@ -892,11 +903,12 @@
         '<div class="v5-csearch"><span class="ic" aria-hidden="true">⌕</span>' +
           '<input data-v5search="1" type="search" inputmode="search" autocomplete="off" placeholder="ابحث في المحادثات" value="' + esc(chatsQuery) + '"></div>' +
         '<div class="v5-chips">' +
-          _chip('all', 'الكل', 0) + _chip('unread', 'غير مقروء', _unreadN) +
-          _chip('team', 'الفريق', humansN) + _chip('bots', 'الافتراضيين', officeN) +
+          _chip('all', 'الكل', 0) + _chip('unread', 'غير مقروء', NUMS.unread) +
+          _chip('team', 'الفريق', NUMS.humans) + _chip('bots', 'الافتراضيين', NUMS.bots) +
         '</div>' +
-        '<div class="v5-chatcount">' + arNum(humansN) + ' في الفريق · ' + arNum(officeN) + ' افتراضي' +
-          (ch.waiting ? ' · ' + arNum(ch.waiting) + ' مستنية ردك' : '') + '</div>' +
+        '<div class="v5-chatcount">' + arNum(NUMS.humans) + ' في الفريق · ' + arNum(NUMS.bots) + ' افتراضي' +
+          ' · ' + arNum(NUMS.unread) + ' غير مقروء' +
+          (NUMS.lastTheirs ? ' · ' + arNum(NUMS.lastTheirs) + ' آخر رسالة منهم' : '') + '</div>' +
       '</div>';
     /* ---------- TWO SECTIONS, AND THE KIND COMES FROM THE ROW ----------
        He asked for this twice: the AI employees in one place and the real people in another. The split
