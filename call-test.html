@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>اختبار مكالمة صوت — مجال</title>
+<style>
+  :root{--bg:#0b1220;--card:#141d2e;--line:#22304a;--txt:#e8eefc;--dim:#8fa2c4;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--accent:#3b82f6}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;padding:16px;max-width:620px;margin:0 auto}
+  h1{font-size:19px;margin:0 0 4px}
+  .sub{color:var(--dim);font-size:13px;margin:0 0 16px;line-height:1.5}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+  label{display:block;font-size:13px;color:var(--dim);margin-bottom:6px}
+  input{width:100%;background:#0b1220;border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:11px 12px;font-size:16px;font-family:inherit}
+  .pill{display:inline-block;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;background:#1e293b;color:var(--dim)}
+  .pill.connecting{background:#3b2f0b;color:#fbbf24}
+  .pill.connected{background:#0b3320;color:#4ade80}
+  .pill.closed{background:#1e293b;color:var(--dim)}
+  .pill.error{background:#3b1010;color:#f87171}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  button{flex:1 1 120px;min-height:46px;border:0;border-radius:12px;font-size:15px;font-weight:600;font-family:inherit;color:#fff;background:var(--accent);cursor:pointer}
+  button.sec{background:#243049;color:var(--txt)}
+  button.danger{background:#b91c1c}
+  button:disabled{opacity:.45;cursor:default}
+  .meter{margin-top:12px}
+  .meter .lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-bottom:5px}
+  .track{height:10px;background:#0b1220;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .fill{height:100%;width:0%;background:linear-gradient(90deg,#22c55e,#84cc16);transition:width .08s linear}
+  .fill.rem{background:linear-gradient(90deg,#3b82f6,#22d3ee)}
+  .diag{font-size:12px;color:var(--dim);line-height:1.7;margin-top:10px;font-variant-numeric:tabular-nums}
+  .diag b{color:var(--txt);font-weight:600}
+  pre#log{margin:0;height:210px;overflow:auto;font-size:11.5px;line-height:1.55;color:#9fb3d4;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace;direction:ltr;text-align:left}
+  .hint{font-size:12px;color:var(--dim);line-height:1.6;margin-top:8px}
+  .err{color:#f87171;font-size:13px;line-height:1.6;margin-top:10px;display:none}
+</style>
+</head>
+<body>
+
+<h1>اختبار مكالمة صوت — مجال</h1>
+<p class="sub">صفحة تجريبية لوحدها، مش جزء من المكتب. صوت بس. الإشارات على Supabase Realtime وSTUN من جوجل.</p>
+
+<div class="card">
+  <label for="room">اسم الغرفة (نفس الاسم على الجهازين)</label>
+  <input id="room" value="test1" autocomplete="off" spellcheck="false">
+  <div class="row">
+    <button class="sec" id="btnCopy">انسخ رابط الغرفة</button>
+  </div>
+  <div class="hint" id="copyHint"></div>
+</div>
+
+<div class="card">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
+    <span class="pill closed" id="status">مقفول</span>
+    <span style="font-size:12px;color:var(--dim)" id="roleLine">—</span>
+  </div>
+
+  <div class="row">
+    <button id="btnCall">اتصل</button>
+    <button class="danger" id="btnHang" disabled>اقفل</button>
+  </div>
+  <div class="row">
+    <button class="sec" id="btnMic" disabled>المايك: شغال</button>
+  </div>
+  <div class="hint">افتح نفس الرابط على الجهاز التاني بنفس اسم الغرفة، واضغط «اتصل» على الجهازين. الأفضل جهازين مختلفين (موبايل + كمبيوتر).</div>
+
+  <div class="err" id="errBox"></div>
+
+  <div class="meter">
+    <div class="lbl"><span>صوتك (المايك)</span><span id="micNum">0.000</span></div>
+    <div class="track"><div class="fill" id="micBar"></div></div>
+  </div>
+  <div class="meter">
+    <div class="lbl"><span>الصوت الواصل من الطرف التاني</span><span id="remNum">0.000</span></div>
+    <div class="track"><div class="fill rem" id="remBar"></div></div>
+  </div>
+
+  <div class="diag" id="diag">
+    <div>الاتصال: <b id="dConn">—</b> · ICE: <b id="dIce">—</b></div>
+    <div>المرشّحات: <b id="dCand">—</b></div>
+    <div>واصل: <b id="dIn">—</b> · مرسل: <b id="dOut">—</b></div>
+  </div>
+
+  <audio id="remoteAudio" autoplay playsinline></audio>
+</div>
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <label style="margin:0">السجل</label>
+    <button class="sec" id="btnClearLog" style="flex:0 0 auto;min-height:32px;font-size:12px;padding:0 12px">مسح</button>
+  </div>
+  <pre id="log"></pre>
+</div>
+
+<script>
+/* ------------------------------------------------------------------
+   call-test.html — صفحة اختبار صوت لوحدها (WebRTC + Supabase Realtime)
+   ملف واحد. مفيش build. مفيش framework.
+   الإعدادات الوحيدة اللي تحت: عنوان Supabase والمفتاح العام (publishable)
+   وSTUN. مفيش أي سر تاني في الملف.
+   ------------------------------------------------------------------ */
+(function () {
+  var SUPABASE_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS'; // المفتاح العام بس
+
+  var ICE_SERVERS = [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }
+    // لو احتجنا TURN بعدين، بيتضاف هنا كـ {urls:'turn:...', username:'...', credential:'...'}
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var logEl = $('log');
+  var logLines = [];
+
+  function log(msg) {
+    var t = new Date().toLocaleTimeString('en-GB', { hour12: false });
+    var line = '[' + t + '] ' + msg;
+    logLines.push(line);
+    if (logLines.length > 300) logLines.shift();
+    logEl.textContent = logLines.join('\n');
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  var state = 'closed';
+  function setStatus(s, label) {
+    state = s;
+    var el = $('status');
+    el.className = 'pill ' + s;
+    el.textContent = label;
+  }
+  function showErr(msg) { var e = $('errBox'); e.style.display = 'block'; e.textContent = msg; }
+  function clearErr() { var e = $('errBox'); e.style.display = 'none'; e.textContent = ''; }
+
+  // ---------- state ----------
+  var sb = null, channel = null, pc = null;
+  var localStream = null, remoteStream = null;
+  var audioCtx = null, micAnalyser = null, remAnalyser = null;
+  var micBuf = null, remBuf = null;
+  var myId = 'p-' + Math.random().toString(36).slice(2, 10);
+  var peerId = null, isCaller = false, helloSent = false;
+  var micOn = true, hangUpRequested = false;
+  var maxRemoteRms = 0, lastRemoteRms = 0, lastMicRms = 0;
+  var lastStats = {};
+  var candTypes = {};
+  var statsTimer = null, silenceTimer = null, inboundBytesSeen = 0;
+
+  // ---------- meters ----------
+  function ensureAudioCtx() {
+    if (!audioCtx) {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function attachMeter(stream, which) {
+    try {
+      ensureAudioCtx();
+      var src = audioCtx.createMediaStreamSource(stream);
+      var an = audioCtx.createAnalyser();
+      an.fftSize = 1024;
+      an.smoothingTimeConstant = 0.5;
+      src.connect(an);
+      if (which === 'mic') { micAnalyser = an; micBuf = new Float32Array(an.fftSize); }
+      else { remAnalyser = an; remBuf = new Float32Array(an.fftSize); }
+    } catch (e) { log('meter error (' + which + '): ' + e.message); }
+  }
+  function rms(an, buf) {
+    if (!an || !buf) return 0;
+    an.getFloatTimeDomainData(buf);
+    var s = 0;
+    for (var i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+    return Math.sqrt(s / buf.length);
+  }
+  function meterLoop() {
+    var m = rms(micAnalyser, micBuf);
+    var r = rms(remAnalyser, remBuf);
+    lastMicRms = m; lastRemoteRms = r;
+    if (r > maxRemoteRms) maxRemoteRms = r;
+    $('micBar').style.width = Math.min(100, m * 320) + '%';
+    $('remBar').style.width = Math.min(100, r * 320) + '%';
+    $('micNum').textContent = m.toFixed(3);
+    $('remNum').textContent = r.toFixed(3);
+    requestAnimationFrame(meterLoop);
+  }
+
+  // ---------- signaling ----------
+  function roomName() {
+    var r = ($('room').value || 'test1').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    return r || 'test1';
+  }
+
+  function sendSig(type, data) {
+    if (!channel) return;
+    var payload = { type: type, from: myId, ack: !!(data && data.ack), sdp: data && data.sdp, candidate: data && data.candidate };
+    channel.send({ type: 'broadcast', event: 'sig', payload: payload }).then(function () {
+      log('→ ' + type);
+    }).catch(function (e) { log('send ' + type + ' failed: ' + e.message); });
+  }
+
+  function waitLib(tries) {
+    return new Promise(function (resolve, reject) {
+      var n = 0;
+      (function tick() {
+        if (window.supabase && window.supabase.createClient) return resolve();
+        if (window.__supabaseLoadFailed) return reject(new Error('مكتبة Supabase مش راضية تتحمل من الإنترنت — اتأكد من النت وجرب تاني'));
+        if (++n > (tries || 100)) return reject(new Error('مكتبة Supabase مبنتحمّلتش (timeout)'));
+        setTimeout(tick, 150);
+      })();
+    });
+  }
+
+  function join() {
+    return waitLib().then(function () {
+    return new Promise(function (resolve, reject) {
+      if (channel && channel.state === 'joined') return resolve();
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+      channel = sb.channel('call-' + roomName(), { config: { broadcast: { self: false, ack: false } } });
+      channel.on('broadcast', { event: 'sig' }, function (msg) { onSig(msg.payload || {}); });
+      var done = false;
+      channel.subscribe(function (st) {
+        log('channel: ' + st);
+        if (st === 'SUBSCRIBED') {
+          if (!done) { done = true; resolve(); }
+          if (!helloSent) { helloSent = true; sendSig('hello'); }
+        } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') {
+          if (!done) { done = true; reject(new Error('قناة الإشارات مش راضية تشتغل: ' + st)); }
+        }
+      });
+      setTimeout(function () { if (!done) { done = true; reject(new Error('قناة الإشارات مبتردّش (timeout)')); } }, 12000);
+    });
+    });
+  }
+
+  function onSig(p) {
+    if (!p || !p.from || p.from === myId) return;
+    if (peerId && p.from !== peerId) { log('رسالة من طرف تالت — تم تجاهلها'); return; }
+    if (!peerId) {
+      peerId = p.from;
+      isCaller = myId < peerId;   // الطرف الأصغر هو اللي يبدأ العرض
+      $('roleLine').textContent = isCaller ? 'انت اللي بتبدأ الاتصال' : 'مستني الطرف التاني يبدأ';
+      log('peer = ' + peerId + (isCaller ? ' (أنا البادئ)' : ' (أنا المستقبل)'));
+    }
+    if (p.type === 'hello') {
+      // ردّ مرة واحدة على الترحيب عشان الطرف اللي دخل متأخر يعرف الـid بتاعي
+      if (!p.ack) sendSig('hello', { ack: true });
+      if (isCaller && state !== 'connected') offerNow();
+      return;
+    }
+    if (p.type === 'bye') { log('الطرف التاني قفل'); teardown(false); return; }
+    if (p.type === 'offer') { handleOffer(p).catch(function (e) { log('offer error: ' + e.message); }); return; }
+    if (p.type === 'answer') {
+      if (!pc) return;
+      pc.setRemoteDescription(p.sdp).then(function () { log('remote answer set'); })
+        .catch(function (e) { log('answer error: ' + e.message); });
+      return;
+    }
+    if (p.type === 'ice' && p.candidate) {
+      if (!pc) return;
+      pc.addIceCandidate(p.candidate).catch(function (e) { log('ice add error: ' + e.message); });
+    }
+  }
+
+  // ---------- peer connection ----------
+  function newPeer() {
+    if (pc) { try { pc.close(); } catch (e) {} }
+    pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    localStream.getTracks().forEach(function (t) { pc.addTrack(t, localStream); });
+
+    pc.ontrack = function (ev) {
+      log('ontrack: ' + ev.track.kind);
+      remoteStream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+      var a = $('remoteAudio');
+      a.srcObject = remoteStream;
+      a.play().catch(function (e) { log('audio play blocked: ' + e.message); });
+      attachMeter(remoteStream, 'remote');
+    };
+
+    pc.onicecandidate = function (ev) {
+      if (ev.candidate) {
+        var t = ev.candidate.type || 'host';
+        candTypes[t] = (candTypes[t] || 0) + 1;
+        $('dCand').textContent = Object.keys(candTypes).map(function (k) { return k + '×' + candTypes[k]; }).join(' · ');
+        sendSig('ice', { candidate: ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate });
+      }
+    };
+
+    pc.onconnectionstatechange = function () {
+      log('connection: ' + pc.connectionState);
+      $('dConn').textContent = pc.connectionState;
+      if (pc.connectionState === 'connected') {
+        setStatus('connected', 'متصل');
+        $('btnMic').disabled = false;
+        $('btnHang').disabled = false;
+        startStats();
+        startSilenceWatch();
+      } else if (pc.connectionState === 'failed') {
+        setStatus('error', 'فشل الاتصال');
+        showErr('الاتصال فشل. غالبًا الشبكة محتاجة TURN (سيرفر وسيط).');
+      } else if (pc.connectionState === 'disconnected') {
+        setStatus('connecting', 'بيتصل…');
+      }
+    };
+    pc.oniceconnectionstatechange = function () {
+      log('ice: ' + pc.iceConnectionState);
+      $('dIce').textContent = pc.iceConnectionState;
+    };
+  }
+
+  function offerNow() {
+    if (!pc) newPeer();
+    setStatus('connecting', 'بيتصل…');
+    pc.createOffer().then(function (o) { return pc.setLocalDescription(o); })
+      .then(function () { sendSig('offer', { sdp: pc.localDescription }); log('offer sent'); })
+      .catch(function (e) { log('offer failed: ' + e.message); });
+  }
+
+  function handleOffer(p) {
+    return Promise.resolve().then(function () {
+      if (!pc) newPeer();
+      return pc.setRemoteDescription(p.sdp);
+    }).then(function () {
+      log('remote offer set');
+      return pc.createAnswer();
+    }).then(function (a) { return pc.setLocalDescription(a); })
+      .then(function () { sendSig('answer', { sdp: pc.localDescription }); log('answer sent'); setStatus('connecting', 'بيتصل…'); });
+  }
+
+  // ---------- stats ----------
+  function startStats() {
+    if (statsTimer) clearInterval(statsTimer);
+    statsTimer = setInterval(function () {
+      if (!pc) return;
+      pc.getStats(null).then(function (rep) {
+        var s = {};
+        rep.forEach(function (r) {
+          if (r.type === 'inbound-rtp' && r.kind === 'audio') {
+            s.inBytes = r.bytesReceived || 0; s.inPackets = r.packetsReceived || 0;
+            s.jitter = r.jitter; s.inLost = r.packetsLost || 0;
+          }
+          if (r.type === 'outbound-rtp' && r.kind === 'audio') {
+            s.outBytes = r.bytesSent || 0; s.outPackets = r.packetsSent || 0;
+          }
+          if (r.type === 'candidate-pair' && (r.selected || r.state === 'succeeded')) {
+            s.rtt = r.currentRoundTripTime;
+            s.pairState = r.state;
+          }
+        });
+        lastStats = s;
+        if (s.inBytes) inboundBytesSeen = s.inBytes;
+        $('dIn').textContent = s.inBytes ? (Math.round(s.inBytes / 1024) + ' KB · ' + (s.inPackets || 0) + ' باكيت') : 'صفر';
+        $('dOut').textContent = s.outBytes ? (Math.round(s.outBytes / 1024) + ' KB · ' + (s.outPackets || 0) + ' باكيت') : 'صفر';
+      }).catch(function () {});
+    }, 1500);
+  }
+
+  function startSilenceWatch() {
+    if (silenceTimer) clearTimeout(silenceTimer);
+    silenceTimer = setTimeout(function () {
+      if (state === 'connected' && !inboundBytesSeen) {
+        showErr('متصل بالإشارات لكن مفيش بايتات صوت واصلة. ده معناه إن المسار المباشر بين الجهازين مش شغال — محتاجين TURN.');
+        log('WARN: no inbound audio bytes after 10s');
+      }
+    }, 10000);
+  }
+
+  // ---------- mic ----------
+  function friendlyError(e) {
+    var n = (e && e.name) || '';
+    if (n === 'NotAllowedError' || n === 'PermissionDeniedError') return 'المتصفح رفض إذن المايك. لازم تضغط «سماح/Allow» لما يسألك، أو تفتح إعدادات الموقع في المتصفح وتسمح بالمايك.';
+    if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return 'مفيش ميكروفون متاح على الجهاز ده.';
+    if (n === 'NotReadableError' || n === 'TrackStartError') return 'المايك مشغول في برنامج أو تاب تاني. اقفل التاني وجرب تاني.';
+    if (n === 'OverconstrainedError') return 'المايك مش بيدعم الإعدادات المطلوبة. جرب متصفح تاني.';
+    if (n === 'SecurityError') return 'الصفحة لازم تفتح على https أو localhost عشان المايك يشتغل.';
+    return (e && e.message) ? e.message : 'حصل خطأ غير متوقع.';
+  }
+
+  function ensureMic() {
+    if (localStream) return Promise.resolve();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return Promise.reject(new Error('المتصفح مش بيدعم المايك هنا. لازم الصفحة تفتح على https أو localhost.'));
+    }
+    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
+      .then(function (st) {
+        localStream = st;
+        attachMeter(localStream, 'mic');
+        log('مايك شغال: ' + st.getAudioTracks().map(function (t) { return t.label; }).join(', '));
+      });
+  }
+
+  // ---------- teardown ----------
+  function teardown(sendBye) {
+    if (sendBye && peerId && channel) sendSig('bye');
+    if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
+    if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+    if (pc) { try { pc.close(); } catch (e) {} pc = null; }
+    if (localStream) { localStream.getTracks().forEach(function (t) { t.stop(); }); localStream = null; }
+    micAnalyser = null; remAnalyser = null;
+    remoteStream = null;
+    var a = $('remoteAudio'); a.srcObject = null;
+    peerId = null; isCaller = false; helloSent = false;
+    candTypes = {}; inboundBytesSeen = 0; lastStats = {};
+    if (channel) { try { channel.unsubscribe(); } catch (e) {} channel = null; }
+    $('dConn').textContent = '—'; $('dIce').textContent = '—'; $('dCand').textContent = '—';
+    $('dIn').textContent = '—'; $('dOut').textContent = '—';
+    $('btnMic').disabled = true; $('btnHang').disabled = true; $('btnCall').disabled = false;
+    $('roleLine').textContent = '—';
+    setStatus('closed', 'مقفول');
+  }
+
+  // ---------- buttons ----------
+  $('btnCall').addEventListener('click', function () {
+    clearErr();
+    hangUpRequested = false;
+    setStatus('connecting', 'بيتصل…');
+    $('btnHang').disabled = false;
+    $('btnCall').disabled = true;
+    log('--- بدء محاولة اتصال في غرفة: ' + roomName() + ' ---');
+    ensureMic().then(join).then(function () {
+      if (!peerId) { log('مستني الطرف التاني يدخل نفس الغرفة…'); }
+      else if (isCaller) { offerNow(); }
+      else { log('مستني عرض الاتصال من الطرف التاني…'); }
+    }).catch(function (e) {
+      var msg = friendlyError(e);
+      log('ERROR: ' + ((e && e.name) ? e.name + ': ' : '') + msg);
+      setStatus('error', 'مشكلة');
+      showErr(msg);
+      $('btnCall').disabled = false;
+      $('btnHang').disabled = true;
+    });
+  });
+
+  $('btnHang').addEventListener('click', function () {
+    hangUpRequested = true;
+    log('--- قفل ---');
+    teardown(true);
+  });
+
+  $('btnMic').addEventListener('click', function () {
+    if (!localStream) return;
+    micOn = !micOn;
+    localStream.getAudioTracks().forEach(function (t) { t.enabled = micOn; });
+    this.textContent = 'المايك: ' + (micOn ? 'شغال' : 'مقفول');
+    log('mic ' + (micOn ? 'unmuted' : 'muted'));
+  });
+
+  $('btnClearLog').addEventListener('click', function () { logLines = []; logEl.textContent = ''; });
+
+  $('btnCopy').addEventListener('click', function () {
+    var url = location.origin + location.pathname + '?room=' + encodeURIComponent(roomName());
+    var done = function () { $('copyHint').textContent = 'اتنسخ: ' + url; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done, function () { $('copyHint').textContent = url; });
+    } else { $('copyHint').textContent = url; }
+  });
+
+  // room from URL
+  try {
+    var q = new URLSearchParams(location.search).get('room');
+    if (q) $('room').value = q;
+  } catch (e) {}
+
+  // ---------- test hooks (بتستخدمها الاختبارات الآلية بس) ----------
+  window.__ct = {
+    get status() { return state; },
+    get peerId() { return peerId; },
+    get remoteRms() { return lastRemoteRms; },
+    get maxRemoteRms() { return maxRemoteRms; },
+    get micRms() { return lastMicRms; },
+    get stats() { return lastStats; },
+    get candTypes() { return candTypes; },
+    get log() { return logLines.join('\n'); },
+    get myId() { return myId; }
+  };
+
+  requestAnimationFrame(meterLoop);
+  log('الصفحة جاهزة. myId=' + myId);
+  window.__callTestReady = true;
+})();
+</script>
+<script>
+/* تحميل supabase-js من CDN مع بديل لو الأول فشل */
+(function () {
+  function load(src) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      s.src = src; s.async = true;
+      s.onload = res; s.onerror = function () { rej(new Error('failed ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  // ملاحظة: السكربت الرئيسي فوق بيستخدم window.supabase وقت الضغط على "اتصل"،
+  // فمحتاجين نحمّل المكتبة قبل أي ضغط. بنحمّلها هنا بالتوازي.
+  load('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js')
+    .catch(function () { return load('https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'); })
+    .then(function () { window.__supabaseLoaded = true; })
+    .catch(function () { window.__supabaseLoadFailed = true; });
+})();
+</script>
+</body>
+</html>
