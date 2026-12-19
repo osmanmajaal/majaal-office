@@ -2957,6 +2957,19 @@
     /* ===== كل تاب بيفتكر آخر صفحة جواها (في الجلسة بس) =====
        محمد: بيدخل المحادثات، يروح الجروبات، يطلع، يرجع المحادثات — عايز يلاقي نفسه في الجروبات.
        الذاكرة دي في الرام مش على الجهاز: الفتح البارد بيرجع المشهد دايمًا، وده مش بيتغير. */
+    /* ===== كل لمسة تمرير بتتسجل ===== */
+    try {
+      document.addEventListener('scroll', function(ev){
+        try {
+          const t = ev.target;
+          if (!t || !t.classList || !t.classList.contains('v5-scr')) return;
+          const arr = (window.__scrollLog = window.__scrollLog || []);
+          arr.push({ t: Date.now(), phase: 'user-scroll', route: route, want: null, got: t.scrollTop, h: t.scrollHeight, ch: t.clientHeight });
+          if (arr.length > 50) arr.shift();
+        } catch(e){}
+      }, { passive: true, capture: true });
+    } catch(e){}
+
     /* البراوزر بيرجّع التمرير بنفسه مع history — بنوقفه عشان إحنا اللي بنتحكم فيه */
     try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch(e){}
 
@@ -2991,7 +3004,8 @@
       if (String(next) === 'leads') return;
       /* اختيار تاب: لو ليه صفحة داخلية محفوظة، نرجّعها — إلا لو الطلب نفسه صفحة معيّنة */
       const asTab = TAB_ROOTS.indexOf(String(next)) >= 0;
-      if (asTab && !fresh){
+      /* الرجوع وجهة صريحة: ذاكرة التاب مابتدخّلش فيها. كانت هي اللي بترجّعه لصفحة تانية أو للمنيو. */
+      if (asTab && !fresh && !fromHistory){
         const mem = tabMem[next];
         /* الرجوع مشروط بثلاثة: من نفس التاب، والصفحة موجودة، والراوت بيفتح. أي واحدة تفشل → جذر التاب. */
         if (mem && mem !== next && pageOfTab(next, mem) && routeOpen(mem)) next = mem;
