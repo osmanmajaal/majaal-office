@@ -70,6 +70,12 @@
   };
 
   var TIMEOUT_MS = 6000;
+  /* ===== FOURTEEN READS, ONE 6-SECOND CAP, EVERY SECTION SAYS «مفيش بيانات» =====
+     All fourteen went out at once under a single 6s ceiling, and the four views (v_month_pnl, v_client_month,
+     v_invoice_aging, v_contracts_due) are the heavy ones — on a phone line they crossed the cap together, so the
+     screen said «القراءة خدت أكتر من ٦ ثواني» over every section and it read as «كل حاجة مكسورة». Views get a
+     realistic ceiling; plain tables keep the short one so a dead table still reports fast. */
+  var VIEW_MS = 15000;
   function withTimeout(p, ms) {
     return Promise.race([
       p,
@@ -90,26 +96,28 @@
     /* كل قراءة ليها سقف ٦ ثواني، وكل استعلام بيتفحص خطؤه.
        الاستعلام اللي يفشل بيتقال بالاسم — ما يرجّعش فاضي في صمت. */
     var specs = [
-      ['الأرباح', c.from('v_month_pnl').select('*')],
-      ['فلوس العملاء', c.from('v_client_month').select('*')],
-      ['المتأخرات', c.from('v_invoice_aging').select('*')],
-      ['التعاقدات المستحقة', c.from('v_contracts_due').select('*')],
+      ['الأرباح', VIEW_MS, c.from('v_month_pnl').select('*')],
+      ['فلوس العملاء', VIEW_MS, c.from('v_client_month').select('*')],
+      ['المتأخرات', VIEW_MS, c.from('v_invoice_aging').select('*')],
+      ['التعاقدات المستحقة', VIEW_MS, c.from('v_contracts_due').select('*')],
       ['العملاء', c.from('clients').select('id,name,status,fee,is_office')],
       ['المصروفات', c.from('expenses').select('*').order('spent_on', { ascending: false }).limit(120)],
       ['التعاقدات', c.from('client_contracts').select('*').order('starts_on', { ascending: false }).limit(60)],
       ['الموظفين', c.from('employees').select('id,name,kind,active').eq('active', true).order('name')],
       ['بنود المصروف', c.from('expense_items').select('*').order('name')],
-      ['شهور المصروف', c.from('v_expense_month').select('*')],
-      ['المصروف بالنوع', c.from('v_expense_month_kind').select('*')],
+      ['شهور المصروف', VIEW_MS, c.from('v_expense_month').select('*')],
+      ['المصروف بالنوع', VIEW_MS, c.from('v_expense_month_kind').select('*')],
       ['صفوف المصروف', c.from('expense_instances').select('id,item_id,period,seq,amount,status,paid_on').order('period', { ascending: false }).limit(300)],
-      ['المحافظ', c.from('v_client_wallet').select('*')],
-      ['الدفتر', c.from('v_cashbook').select('*').order('on_date', { ascending: false }).limit(120)],
-      ['الضريبة', c.from('v_tax_liability').select('*')],
+      ['المحافظ', VIEW_MS, c.from('v_client_wallet').select('*')],
+      ['الدفتر', VIEW_MS, c.from('v_cashbook').select('*').order('on_date', { ascending: false }).limit(120)],
+      ['الضريبة', VIEW_MS, c.from('v_tax_liability').select('*')],
       ['التحصيلات', c.from('payments').select('id,invoice_id,amount,method,paid_on,created_at').order('paid_on', { ascending: false }).limit(200)]
     ];
 
     return Promise.all(specs.map(function (sp) {
-      return withTimeout(Promise.resolve(sp[1]), TIMEOUT_MS).then(
+      const isView = (sp[1] === VIEW_MS);
+      const q = isView ? sp[2] : sp[1];
+      return withTimeout(Promise.resolve(q), isView ? VIEW_MS : TIMEOUT_MS).then(
         function (r) { return { label: sp[0], r: r }; },
         function (e) { return { label: sp[0], e: e }; }
       );
@@ -137,7 +145,8 @@
       S.cash    = get(13, []);
       S.tax     = get(14, []);
       S.pays    = get(15, []);
-      S.warn = bad.length ? bad.join(' · ') : '';
+      S.warn = bad.length ? (bad.length + ' قراءة ماجاتش: ' + bad.slice(0, 3).join(' · ') + (bad.length > 3 ? ' …' : '')) : '';
+      S.bad = bad.slice();
       S.at = Date.now(); S.loading = false;
       return true;
     });
@@ -193,7 +202,8 @@
     if (S.open) return clientPage(S.open);
     var h = backRow();
     h += tabs();
-    if (S.warn) h += '<div style="margin:0 0 8px;font-size:11px;color:#f0a23a">مفيش بيانات من: ' + esc(S.warn) + '</div>';
+    if (S.warn) h += '<div style="margin:0 0 8px;font-size:11px;color:#f0a23a">' + esc(S.warn) +
+      ' <button data-mretry="1" style="margin-inline-start:6px;border:1px solid rgba(240,162,58,.5);background:none;color:#f0a23a;border-radius:8px;padding:2px 8px;font:inherit;font-size:11px;font-weight:800">جرّب تاني</button></div>';
     if (S.msg) h += '<div style="margin:0 0 8px;font-size:11.5px;color:#e2564a">' + esc(S.msg) + '</div>';
     if (S.tab === 'wallet') return h + walletView();
     if (S.tab === 'sal') return h + salView();
@@ -1484,6 +1494,9 @@
   }
 
   function onClick(e) {
+    /* the retry sits outside the data-mm family: one tap re-runs the reads that failed */
+    var rt = e.target && e.target.closest ? e.target.closest('[data-mretry]') : null;
+    if (rt){ S.at = 0; S.warn = ''; paint(); load(true); return; }
     var b = e.target && e.target.closest ? e.target.closest('[data-mm]') : null;
     if (!b) return;
     var a = b.getAttribute('data-mm'), id = b.getAttribute('data-id') || '';

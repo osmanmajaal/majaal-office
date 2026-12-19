@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1040-v6cast392';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1050-v6cast393';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -5971,7 +5971,7 @@ $('#copybox').addEventListener('click', e => { if (e.target.id === 'copybox') $(
 async function runRequest(p){
   const ta = $('#chat-in');
   const typed = ta ? String(ta.value || '').trim() : '';
-  const lastMe = p.chat.slice().reverse().find(m => m.who === 'me');
+  const lastMe = p.chat.slice().reverse().find(m => isMyMsg(m));
   const msg = typed || (lastMe ? lastMe.text : '');
   if (!msg){ toast('اكتب طلبك الأول'); return; }
   /* HIS REQUEST IS A MESSAGE HE SENT, NOT A DRAFT HANDED BACK TO HIM. It goes in through the one insert
@@ -6143,7 +6143,7 @@ function assistCards(){
     (DB.people || []).forEach(function(p){
       (p.chat || []).forEach(function(m){
         const t = Number(m.ts) || Date.parse(m.ts || '') || 0;
-        if (m && m.who === 'me' && t >= from.getTime()) sentToday++;
+        if (m && isMyMsg(m) && t >= from.getTime()) sentToday++;
       });
     });
     if (sentToday >= 5) out.push({ k: 'cheer', key: 'msgs-today', title: 'شغل النهاردة', text: arDigits(sentToday) + ' رسالة النهاردة. ده يوم شغل حقيقي.' });
@@ -6222,7 +6222,7 @@ function assistMount(){
 /* ---------- drawer ---------- */
 function openDrawer(t){
   /* THE BUILD NUMBER, WHERE HE CAN READ IT. Tonight's whole detour was «which build is on his phone?» answered by
-     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast392. */
+     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast393. */
   try { const _dr = document.getElementById('drawer'); if (_dr) _dr.setAttribute('data-build', BUILD); } catch(e){}
   if (t != null) drTab = t;
   layerOpen($('#drawer'), 'drawer');
@@ -11106,12 +11106,26 @@ function convoIsMine(m){
       let me = myPersonId();
       if (!me && CURRENT && CURRENT.personId) me = String(CURRENT.personId);
       if (me) return sp === String(me);
+      return false;   /* the row names a sender and we cannot name ourselves: not ours */
     } catch(e){}
   }
   /* `author` is written by the sending client from whatever account it had, and the agent rows all share one — so
      it is not asked. sender_person_id answered above; `who` is the legacy column and the last resort. */
   return m.who === 'me';
 }
+/* ===== ONE QUESTION, ONE ANSWER, EVERYWHERE =====
+   «الرسالة دي بتاعتي؟» was asked with `m.who === 'me'` in six more places — the typing line, today's count, the
+   unread mark, the voice read-aloud, the notification filter and the export labels. `who` is written from the
+   writer's side, so it answers «me» on both phones: his own message rang a notification on his own phone, and a
+   colleague's message was counted as one he sent. Every one of them asks this now. */
+function isMyMsg(m){
+  try { if (typeof convoIsMine === 'function') return !!convoIsMine(m); } catch(e){}
+  return !!(m && m.who === 'me');
+}
+function isMyRow(row){
+  try { return isMyMsg(mapMsg(row)); } catch(e){ return !!(row && row.who === 'me'); }
+}
+try { window.__isMyMsg = isMyMsg; window.__isMyRow = isMyRow; } catch(e){}
 /* a typing line that is tied to real state: it shows only while the last thing said in this
    thread is his, and no answer from the other side has landed after it. */
 /* what the other side is doing, only as far as the data can prove it.
@@ -13352,7 +13366,7 @@ const _mePid = (function(){
   const newestUnread = function(p){
     let t = 0;
     (p.chat || []).forEach(function(m){
-      if (!m || m.who === 'me' || m.readAt || rxMine(m)) return;
+      if (!m || isMyMsg(m) || m.readAt || rxMine(m)) return;
       if (wsOf(m) !== cvWS) return;
       const at = Number(m.ts) || Date.parse(m.ts || '') || 0;
       if (at > t) t = at;
@@ -18699,7 +18713,7 @@ async function shareChatFile(id){
   }
   /* an employee's reply arrives: read it only if he turned reading on for that person */
   window.__voiceEvent = function(t, ev, row){
-    if (t !== 'messages' || ev !== 'INSERT' || !row || row.who === 'me') return;
+    if (t !== 'messages' || ev !== 'INSERT' || !row || isMyRow(row)) return;
     const p = P(row.person_id); if (!p || !p.voice || !p.voice.read) return;
     speak(p, row.body || row.text || '');
   };
@@ -19353,7 +19367,7 @@ async function shareChatFile(id){
       if (!row || !row.id || SEEN[row.id]) return;
       SEEN[row.id] = 1;
       if (!mjCurrent()) return;
-      if (row.who === 'me') return;                                     /* never his own message */
+      if (isMyRow(row)) return;                                         /* never his own message */
       /* the row's sender person is the test; sender_id belongs to a shared service account on most agent rows */
       try { const myp = myPersonId(); if (myp && row.sender_person_id && String(row.sender_person_id) === String(myp)) return; } catch(e){}
       const created = Date.parse(row.created_at || row.ts || '') || 0;
@@ -21750,11 +21764,11 @@ function viewChatLog(){
   h += '<div class="dr-search"><input id="chatlog-q" placeholder="دوّر في الكلام…" oninput="window.__chatlogFilter&&window.__chatlogFilter(this.value)"></div>';
   h += people.map(function(p){
     const list = (p.chat || []).slice(-40).reverse();
-    const txt = list.map(function(m){ return ((m.who === 'me' || m.who === 'them') ? (m.who === 'me' ? 'أنا' : (p.name || '')) : String(m.who || '')) + ': ' + String(m.text || ''); }).join('\n');
+    const txt = list.map(function(m){ return ((isMyMsg(m) || m.who === 'them') ? (isMyMsg(m) ? 'أنا' : (p.name || '')) : String(m.who || '')) + ': ' + String(m.text || ''); }).join('\n');
     return '<div class="card clog" data-name="' + esc(String(p.name || '')) + '">' +
       '<div class="hd"><b>' + esc(p.name || '') + '</b><i>' + (p.chat || []).length + ' رسالة</i></div>' +
       '<div class="clog-body">' + list.map(function(m){
-        const who = (m.who === 'me') ? 'أنا' : (p.name || '');
+        const who = isMyMsg(m) ? 'أنا' : (p.name || '');
         const t = m.ts ? new Date(m.ts) : null;
         const when = t && !isNaN(t) ? (String(t.getDate()) + '/' + String(t.getMonth() + 1) + ' ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0')) : '';
         return '<div class="clog-m"><b>' + esc(who) + '</b><span>' + esc(String(m.text || '')) + '</span><i>' + esc(when) + '</i></div>';
@@ -21775,7 +21789,7 @@ function chatLogWire(root){
     const lines = (p.chat || []).map(function(m){
       const t = m.ts ? new Date(m.ts) : null;
       const when = t && !isNaN(t) ? t.toISOString() : '';
-      return when + '\t' + ((m.who === 'me') ? 'أنا' : (p.name || '')) + '\t' + String(m.text || '');
+      return when + '\t' + (isMyMsg(m) ? 'أنا' : (p.name || '')) + '\t' + String(m.text || '');
     }).join('\n');
     try {
       const blob = new Blob(['\ufeff' + lines], { type: 'text/plain;charset=utf-8' });

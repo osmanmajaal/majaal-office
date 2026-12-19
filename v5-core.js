@@ -212,6 +212,21 @@
     return !!(card && (card.design_id || card.current_file_name || card.current_file_path));
   }
 
+  /* ===== A CAPTION IS PASTED INTO FACEBOOK, NOT RENDERED AS MARKDOWN =====
+     The rows carry `**bold**`, and the card printed the stars: «**نص البوست: ...**» on the delivery card and in
+     the copied text that goes to the client. The words are kept exactly as written in the row; the markers are
+     dropped on the way to the screen and to the clipboard. */
+  function plainCaption(t){
+    let x = String(t || '');
+    x = x.replace(/\*\*([^*]+)\*\*/g, '$1');
+    x = x.replace(/__([^_]+)__/g, '$1');
+    x = x.replace(/~~([^~]+)~~/g, '$1');
+    x = x.replace(/`([^`]+)`/g, '$1');
+    x = x.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1');
+    x = x.replace(/^\s{0,3}#{1,6}\s+/gm, '');
+    x = x.replace(/\*([^*\n]+)\*/g, '$1');
+    return x;
+  }
   function captionsOf(card) {
     const raw = (card && card.captions && typeof card.captions === 'object') ? card.captions : null;
     const out = {};
@@ -220,6 +235,7 @@
       let text = '', tags = [];
       if (typeof v === 'string') text = v;
       else if (v && typeof v === 'object') { text = String(v.text || ''); tags = Array.isArray(v.hashtags) ? v.hashtags : []; }
+      text = plainCaption(text);
       if (!text.trim()) return;
       out[p.k] = {
         platform: p.k, label: p.l, limit: p.limit,

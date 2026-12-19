@@ -155,9 +155,16 @@
       (typeof v === 'number' ? '' : ' style="font-size:19px"') + '>' + val +
       '</div><div class="f">' + esc(f || '') + '</div></div>';
   }
-  function row(t, s, go, cls, pillText) {
+  function row(t, s, go, cls, pillText, shotId) {
     /* the pill goes under the sub-line: the title is what he scans, and a pill beside it reads as part of the sentence */
-    return '<button class="v5-row" data-go="' + esc(go) + '"><span class="main"><span class="t">' + esc(t) + '</span>' +
+    /* ===== THE DESIGN IS ON THE CARD, NOT BEHIND A TAP =====
+       «مش لازم يدوس عشان يفتح الديزاين. الصورة نفسها جزء من الكارت». A 64px box carrying data-shot, which the
+       same hydrate pass that fills the post screen fills here — one implementation of «show the design». */
+    const thumb = shotId
+      ? '<span class="v5-rowshot" data-shot="' + esc(shotId) + '"><span class="v5-rowshot-ph"></span></span>'
+      : '';
+    return '<button class="v5-row" data-go="' + esc(go) + '">' + thumb +
+      '<span class="main"><span class="t">' + esc(t) + '</span>' +
       '<span class="s">' + esc(s) + '</span>' +
       (pillText ? '<span class="v5-pill ' + (cls || 'grey') + '">' + esc(pillText) + '</span>' : '') +
       '</span><span class="arw" aria-hidden="true"></span></button>';
@@ -385,12 +392,12 @@
     const line = x => {
       const miss = (x.missing || []).length ? 'ناقص: ' + x.missing.join(' و ') : 'تمام';
       return '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + miss, 'post:' + x.card.item_id,
-        (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? x.missing.length + ' ناقص' : 'تمام') + dl(x) + '</div>' + capStrip(x);
+        (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? x.missing.length + ' ناقص' : 'تمام', x.card.item_id) + dl(x) + '</div>' + capStrip(x);
     };
     /* THE DAY NAME IS NOT A DATE. «باقي الأسبوع» listed rows as «السبت» and «الأحد» with no number, so he
        could not tell which week or which day, and a row three days out read the same as tomorrow's. */
     const dayLine = x => '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name + ' ' + U.fmtDay(x.date), 'post:' + x.card.item_id,
-      (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? 'ناقص' : 'تمام') + dl(x) + '</div>' + capStrip(x);
+      (x.missing || []).length ? 'warn' : 'ok', (x.missing || []).length ? 'ناقص' : 'تمام', x.card.item_id) + dl(x) + '</div>' + capStrip(x);
 
     let out = '';
     if (!flat.length) {
@@ -420,7 +427,7 @@
       out += '<div class="v5-sec">فات ميعاده<span class="ln"></span><span class="n">' + latePast.length + '</span></div>';
       out += '<div class="v5-rows">' + latePast.map(x =>
         '<div class="v5-row2">' + row(x.card.title || 'بدون عنوان', who(x.card) + ' · ' + x.name, 'post:' + x.card.item_id, 'bad',
-          'ناقص من ' + x.name) + dl(x) + '</div>' + capStrip(x)).join('') + '</div>';
+          'ناقص من ' + x.name, x.card.item_id) + dl(x) + '</div>' + capStrip(x)).join('') + '</div>';
     }
     if (rest.length) {
       out += '<div class="v5-sec">باقي الأسبوع<span class="ln"></span><span class="n">' + rest.length + '</span></div>';
