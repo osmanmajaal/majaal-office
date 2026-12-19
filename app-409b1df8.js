@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2244-v6cast471a';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2257-v6cast471b';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -10199,6 +10199,26 @@ function restoreScreenState(){
      مش بنقرا اللي اتكتب قبل كده ولا بنعيد بناءه: الشات والشيت والدرج والليدز كلهم بيتشالوا.
      السجل القديم بيتشال من التخزين كمان، عشان جهاز فيه سجل من نسخة قديمة مايفضلش بيرجّعه. */
   try { sessionStorage.removeItem(ST_KEY); } catch(e){}
+  /* ===== بعد الدخول كمان: الرئيسية، مش المحادثات =====
+     محمد بيدخل بحسابه فبيوصل على ليستة المحادثات. الحفظ مكانش السبب الوحيد: الاستدعاء ده بيحصل
+     قبل ما شاشة v5 تكون اتركّبت، فـ`window.__V5` مش موجود والسطر بيرجع من غير ما يعمل حاجة —
+     وبعدها الشل بيمount على اللي كان. الحل: نستنى الشل يجهز (لحد ٦ ثواني) وبعدها نروح الرئيسية. */
+  var _tries = 0;
+  var _toHome = setInterval(function(){
+    _tries++;
+    try {
+      if (window.__V5 && typeof window.__V5.go === 'function'){
+        window.__V5.go('home');
+        clearInterval(_toHome);
+        /* بعد الدخول فيه شغل بيخلص بعد الشل (بروفايل، حضور، صلاحيات) وبيغيّر الشاشة بعده.
+           الرئيسية بتتأكد تاني مرتين بعد كده، وبعدها بنسيب المستخدم حر. */
+        setTimeout(function(){ try { if (window.__V5 && window.__V5.route !== 'home') window.__V5.go('home'); } catch(e){} }, 700);
+        setTimeout(function(){ try { if (window.__V5 && window.__V5.route !== 'home') window.__V5.go('home'); } catch(e){} }, 1600);
+        return;
+      }
+    } catch(e){}
+    if (_tries > 40) clearInterval(_toHome);
+  }, 150);
   try { if (window.__V5 && typeof window.__V5.go === 'function') window.__V5.go('home'); } catch(e){}
   return;
 }
@@ -23698,12 +23718,23 @@ if (!FRAMES){
   }, 2000);
 }
 if (TEST){ const l0 = $('#loading'); if (l0) l0.classList.add('hide'); }
-setTimeout(() => {
+/* ===== السبلاش بيتشال لما المكتب يبقى جاهز، مش بعد ٢٠٠ مللي =====
+   محمد بعد الدخول كان بيشوف شاشة نص مبنية. الشاشة اللي تحت كانت بتتكشف بمؤقت، مش بجهوزية الشل.
+   دلوقتي: بنستنى شاشة v5 تكون اتركّبت والـboot يقول ready، وبعد ١٠ ثواني بنتشال على أي حال عشان
+   مايحصلش قفل لو حاجة اتأخرت. */
+(function(){
   const l = $('#loading');
   if (!l) return;
-  l.style.opacity = '0';
-  setTimeout(() => l.classList.add('hide'), 380);
-}, 200);
+  const t0 = Date.now();
+  const tick = setInterval(function(){
+    let ok = false;
+    try { ok = !!(window.__V5 && window.__V5.route) && document.body.getAttribute('data-boot') === 'ready'; } catch(e){ ok = false; }
+    if (!ok && (Date.now() - t0) < 10000) return;
+    clearInterval(tick);
+    l.style.opacity = '0';
+    setTimeout(() => l.classList.add('hide'), 380);
+  }, 120);
+})();
 
 /* ============================================================
    TEST HARNESS (query-param driven, used for screenshots)

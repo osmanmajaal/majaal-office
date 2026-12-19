@@ -2600,6 +2600,36 @@
         if (again){ again.focus(); const n = again.value.length; try { again.setSelectionRange(n, n); } catch(e){} }
       } catch(e){}
     });
+    /* ===== الشريط بياخد ضغطته الأول، ومحدش يخطفها =====
+       محمد: «لما بدوس على المكتب تحت بيفتح لي صفحة الشات». الضغطة الحقيقية على الزرار في الهارنس
+       بتوصل صح، يعني فيه مستمع تاني في اللايف (بيظهر مع جلسة حقيقية) بياخد نفس الضغطة أو بيغيّر
+       الراوت بعدها. الحل: مستمع على الشريط نفسه في مرحلة الـcapture، بيمنع إن الضغطة تكمل لحد تاني،
+       وبعد ٣٥٠ مللي بيتأكد إننا لسه على الشاشة اللي اتطلبها — لو حد غيّرها، بيرجّعها. */
+    try {
+      const navEl = () => el.querySelector('#v5-nav');
+      const onSeat = function(ev){
+        const b = ev.target && ev.target.closest ? ev.target.closest('#v5-nav button[data-go]') : null;
+        if (!b) return;
+        const want = b.getAttribute('data-go');
+        if (!want) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        try { go(want); } catch(e){}
+        setTimeout(function(){
+          try { if (route !== want) go(want); } catch(e){}
+        }, 350);
+      };
+      const bind = function(){
+        const n = navEl();
+        if (!n || n.__seatBound) return;
+        n.__seatBound = 1;
+        n.addEventListener('click', onSeat, true);
+        n.addEventListener('pointerup', function(e){ /* a real finger sometimes lands as pointerup without click */ }, true);
+      };
+      bind();
+      const mo = new MutationObserver(bind);
+      mo.observe(el, { childList: true, subtree: true });
+    } catch(e){}
     el.addEventListener('click', ev => {
       /* the scene's own retry: reload is the honest retry for a canvas that never drew */
       const sr = ev.target.closest('[data-scene-retry]');
