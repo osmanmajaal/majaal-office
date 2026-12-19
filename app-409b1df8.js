@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0013-v1.2.0';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0015-v1.2.1';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.2.0';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.2.1';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -20227,8 +20227,18 @@ async function askEmployee(p){
      exactly where this thread draws it; client_msg_id is what makes a retry or a double tap resolve to one row
      instead of two (partial unique index on messages.client_msg_id). */
   const clientMsgId = (function(){ try { return uid_(); } catch(e){ return 'm-' + Date.now().toString(36); } })();
-  const replyThreadId = (function(){ try { return threadIdForPerson(p) || null; } catch(e){ return null; } })();
-  const replyPersonId = (function(){ try { return convoPersonIdFor(p, replyThreadId) || String(p.id || ''); } catch(e){ return String(p.id || ''); } })();
+  /* نفس قاعدة الجروب هنا كمان: ثريد الجروب هو الـid من غير «grp:»، وperson_id لازم يكون صف موجود
+     (مش null)، وإلا رد الأجنت جوه الجروب بيترفض بنفس 23502. */
+  const _isGrp = String((p && p.id) || '').indexOf('grp:') === 0;
+  const replyThreadId = (function(){
+    try { return _isGrp ? String(p.id).slice(4) : (threadIdForPerson(p) || null); } catch(e){ return null; }
+  })();
+  const replyPersonId = (function(){
+    try {
+      if (_isGrp) return String(myPersonId() || '') || convoPersonIdFor(p, replyThreadId) || null;
+      return convoPersonIdFor(p, replyThreadId) || String(p.id || '');
+    } catch(e){ return _isGrp ? null : String(p.id || ''); }
+  })();
   body.server_reply = true;
   body.client_msg_id = clientMsgId;
   body.thread_id = replyThreadId;
@@ -20690,7 +20700,17 @@ async function insertMessage(p, opts){
   const row = {
     /* إعادة الإرسال بتحمل نفس الـid بتاع أول محاولة: لو الرسالة وصلت أصلًا، الإدخال التاني بيصطدم
        بالمفتاح الأساسي وبيتجاهل — بدل ما يبقى في الداتابيز نسختين من نفس الكلام. */
-    id: opts.rowId || uid_(), person_id: p.id, who: opts.who || 'me', ts: new Date().toISOString(),
+    id: opts.rowId || uid_(),
+    /* ===== في الجروب، person_id هو اللي كتب =====
+       `person_id` معناه «صف مين ده»، مش «مبعوت لمين». في المحادثة الفردية الاتنين واحد، وفي الجروب
+       مفيش مستلم واحد — فكان بيتبعت null، والعمود NOT NULL، والإدخال بيترفض بـ23502. عشان كده
+       مكانش فيه ولا رسالة واحدة في أي `th-grp-`. دلوقتي في الجروب بيتحط اللي بيكتب. */
+    person_id: (function(){
+      const pid = String((p && p.id) || '');
+      if (pid.indexOf('grp:') === 0) return String(myPersonId() || '') || null;
+      return p.id;
+    })(),
+    who: opts.who || 'me', ts: new Date().toISOString(),
     body: opts.text || '', task_id: opts.taskId || null, title: null,
     /* WHO WROTE IT TRAVELS WITH THE ROW. sender_id alone says «some auth user» and nothing on the other
        side could turn that into a name, so a message he wrote arrived in منة الله's thread under her own
@@ -20714,7 +20734,9 @@ async function insertMessage(p, opts){
      department thread he owns, so every message she sent landed in `th-general` instead of `th-dm-menna`. The
      conversation with one person is their DM; `threadIdForPerson` answers with it and only falls back to an owned
      thread when no DM exists. */
-  row.thread_id = opts.threadId || threadIdForPerson(p) || null;
+  row.thread_id = opts.threadId ||
+    ((String((p && p.id) || '').indexOf('grp:') === 0) ? String(p.id).slice(4) : '') ||
+    threadIdForPerson(p) || null;
   /* ===== A MESSAGE SENT BEFORE THE THREADS TABLE LANDED IS STILL IN A CONVERSATION =====
      `thread_id` came out null whenever DB.threads was empty — a send during boot, a load that failed, or a forward
      pressed while the shell was still loading. Those are the null-thread rows in the table. One retry after the
