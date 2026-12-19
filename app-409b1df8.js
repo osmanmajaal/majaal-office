@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1010-v6cast388';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1015-v6cast389';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6189,7 +6189,7 @@ function assistMount(){
 /* ---------- drawer ---------- */
 function openDrawer(t){
   /* THE BUILD NUMBER, WHERE HE CAN READ IT. Tonight's whole detour was «which build is on his phone?» answered by
-     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast388. */
+     guessing. One line at the bottom of every drawer settles it in a glance: he opens the menu, reads v6cast389. */
   try { const _dr = document.getElementById('drawer'); if (_dr) _dr.setAttribute('data-build', BUILD); } catch(e){}
   if (t != null) drTab = t;
   layerOpen($('#drawer'), 'drawer');
@@ -10268,6 +10268,32 @@ async function buildResetOnce(){
     return true;
   } catch(e){ return false; }
 }
+/* ===== A RELOAD MUST NOT EAT WHAT HE TYPED =====
+   Picking up a new build automatically is only safe if the message he was writing survives the reload. It is
+   kept in localStorage for twelve hours, tied to the conversation it was written in, and put back in the box. */
+function saveDraftNow(){
+  try {
+    const inp = document.getElementById('cv-in');
+    const pid = (typeof cvPerson !== 'undefined' && cvPerson) ? String(cvPerson) : '';
+    if (inp && String(inp.value || '').trim()){
+      localStorage.setItem('mjDraft', JSON.stringify({ pid: pid, text: inp.value, at: Date.now() }));
+    }
+  } catch(e){}
+}
+function restoreDraft(){
+  try {
+    const d = JSON.parse(localStorage.getItem('mjDraft') || 'null');
+    if (!d || !d.text) return;
+    if (Date.now() - Number(d.at || 0) > 12 * 3600 * 1000){ localStorage.removeItem('mjDraft'); return; }
+    if (String(d.pid || '') && String(d.pid) !== String((typeof cvPerson !== 'undefined' && cvPerson) || '')) return;
+    const inp = document.getElementById('cv-in');
+    if (!inp || String(inp.value || '').trim()) return;
+    inp.value = d.text;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+  } catch(e){}
+}
+try { window.__saveDraftNow = saveDraftNow; window.__restoreDraft = restoreDraft; } catch(e){}
+
 async function checkBuild(){
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
@@ -10292,6 +10318,22 @@ async function checkBuild(){
       const autoKey = 'mjAuto-' + String(srv || '');
       let autoDone = 0;
       try { autoDone = Number(localStorage.getItem(autoKey) || 0) || 0; } catch(e){ autoDone = 0; }
+      /* ===== AND WHEN HE COMES BACK TO IT =====
+         The hidden path below reloads a phone that was left in the background. A phone that comes BACK is
+         visible at the moment the check runs, so that path never fired for it: the app knew the server had a
+         newer build and still sat there showing the bar, waiting for a tap that never came. On the visible
+         path it reloads by itself — once per build per session, with the composer saved and put back. */
+      try {
+        const backKey = 'mjReload-' + String(srv || '');
+        let backDone = 0;
+        try { backDone = Number(sessionStorage.getItem(backKey) || 0) || 0; } catch(e){ backDone = 0; }
+        if (!document.hidden && !backDone){
+          try { sessionStorage.setItem(backKey, String(Date.now())); } catch(e){}
+          try { saveDraftNow(); } catch(e){}
+          setTimeout(function(){ try { location.reload(); } catch(e){} }, 80);
+          return;
+        }
+      } catch(e){}
       if (document.hidden && !autoDone){
         try { localStorage.setItem(autoKey, String(Date.now())); } catch(e){}
         const u = new URL(location.href);
@@ -14596,7 +14638,18 @@ function presenceErrStrip(){
       /* on <html>, not <body>: the app re-renders the body and would take the strip with it */
       document.documentElement.appendChild(el);
     }
-    const txt = 'حضورك مش بيتسجل: ' + String(__presenceBeatErr).slice(0, 90) + ' — دوس تحاول تاني';
+    /* ===== ONE WRONG SENTENCE SENDS HIM TO THE WRONG PLACE =====
+       The strip printed the raw reason under one heading, so a dead network read as «مفيش جلسة» and he would go
+       and log out and back in for nothing. It names the failure it actually is, and colours it accordingly:
+       a network problem is not an alarm, a session problem is. */
+    const why = String(__presenceBeatErr || '');
+    const offline = (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+      /failed to fetch|networkerror|load failed|offline|ERR_INTERNET|Timeout|timeout/i.test(why);
+    const noSession = /جلسة|session|jwt|token|401|unauthor|not signed/i.test(why);
+    const txt = offline ? 'مفيش نت — حضورك هيتسجل أول ما الشبكة ترجع'
+      : noSession ? 'الجلسة خلصت — سجّل الدخول تاني وحضورك هيتسجل'
+      : 'حضورك مش بيتسجل: ' + why.slice(0, 90) + ' — دوس تحاول تاني';
+    try { el.style.background = offline ? '#6b4a12' : '#7a1f18'; } catch(e){}
     if (el.textContent !== txt) el.textContent = txt;
   } catch(e){}
 }
@@ -17626,6 +17679,7 @@ function convoRender(){
   const p = convoPeer();
   /* anything that failed earlier and was never sent comes back with the thread */
   try { failStoreHydrate(p); } catch(e){}
+  try { restoreDraft(); } catch(e){}
   /* ===== TWO ROOMS, TWO FEELINGS =====
      A conversation with a colleague should feel like WhatsApp; a conversation with an AI employee should feel like a
      chat assistant — open answers on the page, a wide composer, no bubble on every reply. One class on the layer is
@@ -21848,7 +21902,9 @@ window.__openUnread = function(){ try { openUnreadList(); } catch(e){ try { cons
    colleague watched him at his desk long after he left. Now the beat is 30 s, the window is 75 s, a hidden page
    stops beating, and leaving writes an explicit «gone» into the same row everyone reads. */
 const PRESENCE_BEAT_MS = 30000;
-const PRESENCE_STALE_MS = 75000;
+const PRESENCE_STALE_MS = 120000
+/* anything stamped before this is not a beat: it is an empty value that got a date's shape */
+const PRESENCE_MIN_MS = Date.UTC(2020, 0, 1);;
 /* the «gone» marker: epoch is a valid timestamptz, parses to 0, and every reader already treats 0 as «not here».
    Nothing is invented about when he left — the row says he is out, and «آخر ظهور» says «خرج من المكتب». */
 const PRESENCE_AWAY_AT = '1970-01-01T00:00:00.000Z';
@@ -22250,8 +22306,14 @@ function presenceOfPerson(p){
   if (!uid) return null;
   const at = __presenceRows[uid];
   if (!at) return false;                              /* they have never beaten: not in the room */
-  const t = Date.parse(at) || 0;
-  if (!t) return false;
+  /* ===== A 1970 ROW IS NOT A GREEN DOT =====
+     منة's row said `at = 1970` — she has never beaten — and the screen drew her green. Green now means one
+     thing only: a real beat inside the last two minutes. A stamp from before 2020 (an epoch default, a zero
+     date, a seconds value read as milliseconds) is «never beaten», not «online». */
+  let t = 0;
+  if (typeof at === 'number') t = at < 1e12 ? at * 1000 : at;
+  else t = Date.parse(at) || 0;
+  if (!t || t < PRESENCE_MIN_MS) return false;
   return (Date.now() - t) <= PRESENCE_STALE_MS;
 }
 
