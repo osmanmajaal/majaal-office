@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2022-v6cast464';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2027-v6cast465';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -19887,6 +19887,18 @@ async function askEmployee(p){
     client_id: openClientId() || null,
     messages: aiThreadMessages(p)
   };
+  /* ===== THE SERVER IS THE WRITER NOW =====
+     v13 of bright-responder writes the reply row itself (who='them', sender_person_id, thread_id, body, the same
+     data fields) and answers with reply_saved + the row's id. These four fields are what it needs to place the row
+     exactly where this thread draws it; client_msg_id is what makes a retry or a double tap resolve to one row
+     instead of two (partial unique index on messages.client_msg_id). */
+  const clientMsgId = (function(){ try { return uid_(); } catch(e){ return 'm-' + Date.now().toString(36); } })();
+  const replyThreadId = (function(){ try { return threadIdForPerson(p) || null; } catch(e){ return null; } })();
+  const replyPersonId = (function(){ try { return convoPersonIdFor(p, replyThreadId) || String(p.id || ''); } catch(e){ return String(p.id || ''); } })();
+  body.server_reply = true;
+  body.client_msg_id = clientMsgId;
+  body.thread_id = replyThreadId;
+  body.person_id = replyPersonId;
   /* nothing to answer: an empty thread would ask the router to invent a conversation */
   if (!body.messages.length) return null;
   let out = null, err = null;
@@ -19930,6 +19942,31 @@ async function askEmployee(p){
   const data = { ai: 1, agent: String(p.id || ''), role: String(body.role || '') };
   if (out && out.client_name) data.client = String(out.client_name);
   if (out && out.needs_client && Array.isArray(out.client_candidates)) data.candidates = out.client_candidates;
+  /* a test hook, the same kind the thread already exposes (__convoDebug, __lastFail): it runs the same function the
+     send path runs and carries no authority — it exists so the double-write question can be answered without a
+     signed-in phone */
+  try { window.__askEmployee = askEmployee; } catch(e){}
+  /* ===== IF THE SERVER SAVED IT, THIS DOES NOT SAVE IT AGAIN =====
+     A reply written on both sides is a reply that lands twice. When the server says reply_saved, the row already
+     exists and this only draws it — with the server's own id, so the local copy and the database row are the same
+     message. Anything else (the old function still live, a failed write, a field missing) falls through to the
+     insert below, which is the code that has always written the reply. */
+  if (out && out.reply_saved === true){
+    try {
+      const row = { id: String(out.reply_message_id || clientMsgId), person_id: replyPersonId, who: 'them',
+        ts: new Date().toISOString(), body: text, data: data,
+        sender_person_id: String(p.id || p.personId || ''), thread_id: replyThreadId };
+      const local = mapMsg(row);
+      p.chat.push(local);
+      p.chat = chatSort(p.chat);
+      try { livePatchSnap('messages', row, false); } catch(e){}
+      convoRender();
+      window.__aiSaved = { at: new Date().toISOString(), person: String(p.id || ''), chars: text.length,
+                           server: true, id: row.id };
+    } catch(e){ try { window.__aiServerDrawErr = String(e && e.message || e); } catch(_){} }
+    try { awaitClear(); } catch(e){}
+    return out;
+  }
   try {
     const saved = await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), text: text, data: data });
     /* the reply is only delivered if the row exists: a 200 from the router is not a message on his screen */
