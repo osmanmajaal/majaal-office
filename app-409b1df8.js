@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1600-v6cast428';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1630-v6cast432';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -8896,6 +8896,10 @@ function viewMore(){
   /* ===== الشاشة تفضل صاحية =====
      «زي الفيديو»: مفتوحة، والشاشة شغالة، وبعد ٣٠ دقيقة من غير أي لمسة الموبايل ينام عادي. افتراضي مفعّل لأنه طلبه
      كده، ومحفوظ على الجهاز — ومفيش كلام إنها شغالة لو المتصفح رفض. */
+  setTimeout(function(){ try { renderVoiceList(); } catch(e){} }, 0);
+  h += '<div class="sec"><b>الصوت</b><span>يقرا الرسايل</span></div><div class="card">' +
+    '<p>اختار الصوت العربي اللي على جهازك. التطبيق مايسطّبش أصوات — بيستخدم اللي موجود على الموبايل.</p>' +
+    '<div id="voice-list" style="margin-top:8px"></div></div>';
   h += '<div class="sec"><b>الشاشة</b><span>تفضل صاحية</span></div><div class="card">' +
     '<div class="kv"><b>الشاشة تفضل صاحية</b><span>' + (wakePref() ? 'مفعّل' : 'مقفول') + '</span></div>' +
     '<p>الشاشة تفضل صاحية والتطبيق مفتوح قدامك، وبعد ٣٠ دقيقة من غير لمسة بينام عادي.</p>' +
@@ -10990,6 +10994,7 @@ $('#dr-body').addEventListener('click', e => {
     if (applyPlanEdit(a, i, t && t.value, d && d.value)){ renderDrawer(); toast('البلان اتحدث'); }
     return;
   }
+  if (act === 'voicepick'){}
   if (act === 'waketoggle'){
     wakePrefSet(!wakePref());
     if (wakePref()) wakeAsk(); else wakeRelease();
@@ -13488,6 +13493,78 @@ function canStartChatWith(p){
   } catch(e){ return false; }
 }
 /* ============================================================
+   اقرا الرسالة بصوت — speechSynthesis
+   Free and built into the browser: no key, no subscription, and nothing to install (Android does not let an app
+   install a voice). The phone's own Arabic voice is used; if it has none, the button is not drawn and the line says
+   so — reading Arabic with an English voice is worse than saying nothing.
+   ============================================================ */
+const VOICE_KEY = 'mj:voice-uri';
+let __spkNow = null;
+function speechOK(){ try { return !!(window.speechSynthesis && window.SpeechSynthesisUtterance); } catch(e){ return false; } }
+function arVoices(){
+  try { return (speechSynthesis.getVoices() || []).filter(function(v){ return v && v.lang && String(v.lang).toLowerCase().indexOf('ar') === 0; }); } catch(e){ return []; }
+}
+function voicePicked(){
+  try {
+    const list = arVoices(); if (!list.length) return null;
+    const want = String(localStorage.getItem(VOICE_KEY) || '');
+    return list.filter(function(v){ return v.voiceURI === want || v.name === want; })[0] || list[0];
+  } catch(e){ return null; }
+}
+function speakStop(){
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch(e){}
+  __spkNow = null;
+  try { document.querySelectorAll('.cv-spk.on').forEach(function(b){ b.classList.remove('on'); b.textContent = '🔊'; }); } catch(e){}
+}
+function speakMsg(id){
+  try {
+    if (!speechOK()){ toast('المتصفح مش بيدعم القراءة الصوتية'); return; }
+    if (__spkNow === id){ speakStop(); return; }
+    speakStop();
+    const hit = msgById(id); const m = hit && hit.m;
+    const txt = String((m && (m.text || m.body)) || '').trim();
+    if (!txt){ toast('مفيش نص يتقري'); return; }
+    const v = voicePicked();
+    if (!v){ toast('مفيش صوت عربي على الجهاز — سطّبه من إعدادات الموبايل ← إمكانية الوصول ← تحويل النص إلى كلام'); return; }
+    const u = new SpeechSynthesisUtterance(txt);
+    u.lang = 'ar-EG';
+    try { u.voice = v; } catch(e){}
+    u.onend = function(){ __spkNow = null; try { const b = document.querySelector('.cv-spk[data-msg="' + id + '"].on'); if (b){ b.classList.remove('on'); b.textContent = '🔊'; } } catch(e){} };
+    u.onerror = u.onend;
+    __spkNow = id;
+    try { const b = document.querySelector('.cv-spk[data-msg="' + id + '"]'); if (b){ b.classList.add('on'); b.textContent = '⏹'; } } catch(e){}
+    speechSynthesis.speak(u);
+  } catch(e){ toast('مش قادر أقرا الرسالة دي'); }
+}
+/* the voices arrive late on Chrome: the list is empty on the first read and filled on `voiceschanged` */
+try {
+  document.addEventListener('click', function(ev){
+    const b = ev.target && ev.target.closest && ev.target.closest('[data-voice]');
+    if (!b) return;
+    try { localStorage.setItem(VOICE_KEY, String(b.getAttribute('data-voice'))); } catch(e){}
+    try { renderVoiceList(); } catch(e){}
+    toast('الصوت اتظبط');
+  }, true);
+} catch(e){}
+try { if (window.speechSynthesis) speechSynthesis.addEventListener('voiceschanged', function(){ try { if (document.getElementById('voice-list')) renderVoiceList(); } catch(e){} }); } catch(e){}
+function renderVoiceList(){
+  const box = document.getElementById('voice-list'); if (!box) return;
+  const list = arVoices();
+  if (!speechOK() || !list.length){
+    box.innerHTML = '<div style="color:#9fb2c9;font-size:11.5px;line-height:1.8">' +
+      'مفيش صوت عربي على الجهاز — سطّبه من إعدادات الموبايل ← إمكانية الوصول ← تحويل النص إلى كلام. زرار الصوت مش بيظهر لحد ما يبقى فيه صوت.</div>';
+    return;
+  }
+  const cur = voicePicked();
+  box.innerHTML = list.map(function(v, i){
+    const on = cur && (v.voiceURI === cur.voiceURI);
+    return '<button data-voice="' + esc(v.voiceURI || v.name) + '" style="display:block;width:100%;text-align:start;padding:8px 10px;' +
+      'margin:0 0 5px;border-radius:10px;font-family:inherit;font-size:12px;border:1px solid ' +
+      (on ? 'rgba(230,182,76,.6)' : 'rgba(255,255,255,.12)') + ';background:' + (on ? 'rgba(230,182,76,.12)' : 'transparent') +
+      ';color:' + (on ? '#e6b64c' : '#eef4fc') + '">' + esc(v.name || 'صوت') + ' <small style="color:#9fb2c9">' + esc(v.lang || '') + '</small></button>';
+  }).join('');
+}
+/* ============================================================
    البروفايل · الميديا واللينكات
    A tap on the name opens the person: who they are, and everything that ever passed between the two of us — the
    pictures, the files and the links, split by who sent it. Built on the same messages the thread is built from, so it
@@ -13618,13 +13695,16 @@ function profileOpen(pid){
     'align-items:center;justify-content:center;font-size:28px;font-weight:800">' + esc(String(p.name || '؟').trim().charAt(0)) + '</div>' +
     '<b style="display:block;color:#eef4fc;font-size:16px">' + esc(p.name || '') + '</b>' +
     '<i style="display:block;color:#9fb2c9;font-size:12px;font-style:normal;margin-top:3px">' +
-    esc(p.role_ar || p.role || (isAiPerson(p) ? 'موظف AI' : 'فريق')) + '</i>' +
+    /* ===== AN AI EMPLOYEE SAYS SO ON ITS OWN PROFILE =====
+       The role alone is not enough: an agent whose role reads «محاسب» is indistinguishable from a colleague with the
+       same title. Anything that is not a human is marked here, in words, on the one screen that is about who this
+       person is. */
+    esc((p.role_ar || p.role || '') + (isAiPerson(p) ? ' · موظف AI' : '')) + '</i>' +
     '<div style="display:flex;gap:8px;margin-top:16px">' +
     '<button data-pmedia="1" style="flex:1;padding:12px;border-radius:12px;border:1px solid rgba(230,182,76,.45);background:rgba(230,182,76,.1);' +
     'color:#e6b64c;font-family:inherit;font-size:12.5px">ميديا ولينكات<br><small style="color:#9fb2c9;font-size:10.5px">' +
     (it.mine.length + it.theirs.length) + ' عنصر</small></button>' +
-    '<button data-pmute="1" style="flex:1;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:none;' +
-    'color:#9fb2c9;font-family:inherit;font-size:12.5px">كتم<br><small style="font-size:10.5px">قريب</small></button></div></div>';
+    '</div></div>';
   document.body.appendChild(el);
   el.addEventListener('click', function(ev){
     if (ev.target === el){ el.remove(); return; }
@@ -14955,6 +15035,10 @@ function convoThreadHTML(p){
         '<button class="cv-fail-b" data-act="resend" data-msg="' + esc(m.id) + '">إعادة الإرسال</button></div>' : '') +
       uploadHTML(m) + work +
       rxHTML(m) +
+      /* a mic on every text message: one tap reads it, another stops it. Only when the phone has an Arabic
+         voice — a button that answers «مفيش صوت» on every tap is worse than no button. */
+      ((String(m.text || '').trim() && !m.filePath && speechOK() && arVoices().length)
+        ? '<button class="cv-spk" data-act="speak" data-msg="' + esc(m.id) + '" aria-label="اقرا الرسالة">🔊</button>' : '') +
       '<button class="cv-rxb" data-act="rx" data-msg="' + esc(m.id) + '" aria-label="تفاعل">♥</button>' +
       '<span class="when">' + fmtClock(m.ts) + '</span>' +
       apprHTML(m, dv) +
@@ -19122,7 +19206,7 @@ function openConvo(personId){
   if (!DB.depts || !DB.depts.length) loadShell().then(() => convoRender());
   paintPortraits();
 }
-function closeConvo(){ try { document.body.classList.remove('convo-open'); } catch(e){} cvPerson = null; layerClose($('#convo'), 'convo'); setNav('office'); saveScreenState(); }
+function closeConvo(){ try { speakStop(); } catch(e){} try { document.body.classList.remove('convo-open'); } catch(e){} cvPerson = null; layerClose($('#convo'), 'convo'); setNav('office'); saveScreenState(); }
 /* the single source of truth for whether someone is working: DB.tasks and nothing else */
 function workState(id){
   const t = (DB.tasks || []).filter(x => x.person === id);
@@ -22051,6 +22135,8 @@ $('#rec-ok').addEventListener('click', () => recStop(false));
 $('#cv-thread').addEventListener('click', e => {
   const a = e.target.closest('[data-act="cvask"]');
   if (a){ const inp = $('#cv-in'); if (inp){ inp.value = a.getAttribute('data-text') || ''; inp.focus(); cvSyncSend(); } return; }
+  const sp = e.target.closest('[data-act="speak"]');
+  if (sp){ speakMsg(sp.getAttribute('data-msg')); return; }
   const pv = e.target.closest('[data-act="playv"]');
   if (pv) playVoice(pv.getAttribute('data-msg'), pv);
 });
