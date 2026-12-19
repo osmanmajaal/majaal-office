@@ -1,0 +1,58 @@
+// الزق البلوك ده في فانكشن run-work-order — Supabase Dashboard → Edge Functions → run-work-order → Edit
+// https://supabase.com/dashboard/project/eyrwntegoxuvtvgujh/functions
+//
+// اتحقّقت من الأعمدة على الداتابيز:
+//   • client_brand.client_id ✅ موجود
+//   • work_orders: id / status / params / client_id / thread_id / person_id / message_id ✅ كلهم موجودين
+//   • messages: person_id / thread_id / sender_person_id / who / body / data ✅ كلهم موجودين
+//
+// فيه كمان حارس على مستوى الداتابيز (trigger deliveries_brand_guard) بيرفض أي صف في deliveries
+// بـ client_id فاضي أو عميله مالوش صف في client_brand — يعني حتى لو الفانكشن عدّت، الداتابيز هترفض.
+// الحارس ده شغال ومُختبر. البلوك ده بيخلي الفانكشن تقول للموظف السبب بدل ما تفشل بصمت.
+
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const SB2 = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+const json = (o: unknown, status = 200) =>
+  new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+
+async function say(order: any, text: string) {
+  try {
+    const p = order?.params || {};
+    await SB2.from('messages').insert({
+      person_id: p.person_id || order?.person_id || null,
+      thread_id: p.thread_id || order?.thread_id || null,
+      sender_person_id: p.assignee_person_id || p.employee_id || null,
+      who: 'mgr', body: text,
+      data: { work_order_id: order?.id || null, system: true },
+    });
+  } catch (_) { /* الشات مش أهم من الشغل نفسه */ }
+}
+
+async function guard(order: any): Promise<Response | null> {
+  if (!order) return json({ blocked: 'not_found' }, 404);
+  if (!order.client_id) {
+    await say(order, 'الأوردر ده مش محدد له عميل — لمين؟');
+    return json({ blocked: 'no_client', work_order_id: order.id });
+  }
+  const { data: brand, error } = await SB2.from('client_brand')
+    .select('client_id').eq('client_id', order.client_id).limit(1).maybeSingle();
+  if (error) throw error;
+  if (!brand) {
+    await say(order, 'العميل ده مالوش هوية (لوجو وألوان) في المكتب — محتاج براند قبل أي شغل.');
+    return json({ blocked: 'no_brand', client_id: order.client_id, work_order_id: order.id });
+  }
+  return null;
+}
+
+// ==== جوه Deno.serve، قبل أي قراءة لخطة أو فريم: ====
+//   const body = await req.json();
+//   const id = body.work_order_id || body.id || body.order_id;
+//   const { data: order } = await SB2.from('work_orders')
+//     .select('id,status,params,client_id,thread_id,person_id').eq('id', id).maybeSingle();
+//   const stop = await guard(order);
+//   if (stop) return stop;
+//   // === الكود القديم بتاعك من هنا زي ما هو ===
+//
+// ملاحظة: حقل who في messages بياخد 'me' (محمد) أو 'mgr' (الموظف) أو 'sys' — استخدم 'mgr' عشان
+// الرسالة تبان من الموظف مش من محمد.

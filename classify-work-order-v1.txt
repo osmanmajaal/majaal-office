@@ -1,0 +1,132 @@
+// الزق ده في فانكشن classify-work-order — Supabase Dashboard → Edge Functions → classify-work-order → Edit
+// https://supabase.com/dashboard/project/eyrwntegoxuvxutvgujh/functions
+//
+// مصحّح على الأعمدة الحقيقية (اتأكدت منها من الداتابيز):
+//   • clients مفيش فيها عمود name_ar — الاسم العربي في data->>'name_ar'  (اللي كتبه البيلدر كان هيضرب 400)
+//   • work_orders فيه عمود message_id (٤٢ من ٤٤ صف مليان) — مفيش params->>message_id خالص (٠ من ٤٤)
+//   • client_brand.client_id موجود
+//   • a-majaal بقى data->>'name_ar' = «مجال أجنسي» (اتحط في الداتابيز)
+
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const SB = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+const TASHKEEL = /[\u064B-\u0652\u0670\u0640]/g;
+function norm(s: string): string {
+  return String(s || '').toLowerCase().replace(TASHKEEL, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+}
+const toks = (s: string) => norm(s).split(' ').filter(Boolean);
+
+const GENERIC = new Set([
+  'مدرسه','جامعه','شركه','مطعم','كافيه','عياده','مستشفي','مركز','مول','براند','لوجو','بوست','تصميم','فيديو','ريل','ستوري','حملة','اعلان','صفحه','موقع','تطبيق','محتوي','سوشيال','ميديا','عرض','تخفيض','منيو','كارت','غلاف','هوية','بروفايل','كفر','بانر','انفوجرافيك',
+  'school','company','brand','logo','post','design','video','reel','story','campaign','ads','ad','page','website','app','content','social','media','offer','menu','card','cover','identity','banner','profile','ideal','education','gallery','studio'
+]);
+
+// كلمات شائعة في العربي بتبان أسماء عملاء ومش كفاية لوحدها: «في مجال» مش معناها عميل مجال.
+const WEAK = new Set(['مجال','majaal','شغل','عمل','عرض','مشروع']);
+
+type Client = { id: string; name: string | null; name_ar: string | null };
+
+function keysOf(c: Client) {
+  const out: { key: string[]; source: string; single_ok: boolean }[] = [];
+  const hasBoth = !!norm(c.name) && !!norm(c.name_ar);
+  for (const [raw, source] of [[c.name, 'name'], [c.name_ar, 'name_ar']] as [string | null, string][]) {
+    const k = toks(raw || '');
+    if (!k.length) continue;
+    const single_ok = k.length >= 2 || (k[0].length >= 4 && !GENERIC.has(k[0]) && !WEAK.has(k[0]));
+    out.push({ key: k, source, single_ok });
+    // كلمة واحدة مميزة من الاسم بتطابق لوحدها: «عايز بوست لدريم» لازم تلاقي مدرسة دريم
+    for (const w of k) {
+      if (w.length >= 4 && !GENERIC.has(w) && !WEAK.has(w)) out.push({ key: [w], source, single_ok: true });
+    }
+  }
+  return out;
+}
+
+// العربي بيلزق حروف الجر في أول الكلمة: «لمدرسة دريم» = [لمدرسه, دريم] مش [مدرسه, دريم].
+// من غير ده، «صمم بوست لمدرسة دريم» ما بتطابقش «مدرسة دريم» خالص.
+const PRE = /^(وال|بال|كال|فال|لل|ال|و|ل|ب|ك|ف)/;
+const bare = (t: string) => { const s = t.replace(PRE, ''); return s.length >= 3 ? s : t; };
+const sameTok = (h: string, n: string) => h === n || bare(h) === n;
+
+function containsRun(hay: string[], needle: string[]): boolean {
+  if (!needle.length || needle.length > hay.length) return false;
+  for (let i = 0; i + needle.length <= hay.length; i++) {
+    let ok = true;
+    for (let j = 0; j < needle.length; j++) if (!sameTok(hay[i + j], needle[j])) { ok = false; break; }
+    if (ok) return true;
+  }
+  return false;
+}
+
+function resolve(texts: { text: string; from: string }[], clients: Client[]) {
+  const hits: { id: string; source: string; from: string; len: number }[] = [];
+  for (const c of clients) {
+    for (const k of keysOf(c)) {
+      if (!k.single_ok) continue;
+      for (const t of texts) {
+        if (containsRun(toks(t.text), k.key)) {
+          hits.push({ id: c.id, source: k.source, from: t.from, len: k.key.length });
+          break;
+        }
+      }
+    }
+  }
+  if (!hits.length) return { client_id: null, client_source: 'none', confidence: 0 };
+  const ids = [...new Set(hits.map(h => h.id))];
+  if (ids.length > 1) return { client_id: null, client_source: 'ambiguous', confidence: 0 };
+  const best = hits.sort((a, b) => b.len - a.len || (a.from === 'body' ? -1 : 1))[0];
+  return { client_id: best.id, client_source: best.from === 'body' ? 'body' : 'lookback', confidence: best.len >= 2 ? 0.9 : 0.6 };
+}
+
+Deno.serve(async (req) => {
+  const cors = { 'content-type': 'application/json' };
+  try {
+    const { message_id, work_order_id } = await req.json();
+    if (!message_id) return new Response(JSON.stringify({ error: 'message_id required' }), { status: 400, headers: cors });
+
+    const { data: msg, error: e1 } = await SB.from('messages')
+      .select('id,body,thread_id,created_at').eq('id', message_id).maybeSingle();
+    if (e1) throw e1;
+    if (!msg) return new Response(JSON.stringify({ error: 'message not found' }), { status: 404, headers: cors });
+
+    let context: any[] = [];
+    if (msg.thread_id) {
+      const { data } = await SB.from('messages').select('id,body,created_at')
+        .eq('thread_id', msg.thread_id).lte('created_at', msg.created_at || new Date().toISOString())
+        .order('created_at', { ascending: false }).limit(6);
+      context = data || [];
+    }
+    const texts = [
+      { text: String(msg.body || ''), from: 'body' },
+      ...context.filter((r: any) => r.id !== msg.id).map((r: any) => ({ text: String(r.body || ''), from: 'thread' })),
+    ];
+
+    // clients مفيش فيها name_ar — بنقراها من data
+    const { data: clients, error: e2 } = await SB.from('clients').select('id,name,data');
+    if (e2) throw e2;
+    const rows: Client[] = (clients || []).map((c: any) => ({
+      id: c.id,
+      name: c.name ?? null,
+      name_ar: c?.data?.name_ar ?? c?.data?.nameAr ?? null,
+    }));
+
+    const res = resolve(texts, rows);
+
+    if (res.client_id) {
+      if (work_order_id) {
+        await SB.from('work_orders').update({ client_id: res.client_id }).eq('id', work_order_id);
+      } else {
+        // العمود الحقيقي هو work_orders.message_id — مش params->>message_id
+        await SB.from('work_orders').update({ client_id: res.client_id })
+          .eq('message_id', message_id).is('client_id', null);
+      }
+    }
+    return new Response(JSON.stringify({ ...res, wrote: !!res.client_id }), { headers: cors });
+  } catch (e) {
+    return new Response(JSON.stringify({ client_id: null, client_source: 'error', error: String((e as any)?.message || e) }), { status: 200, headers: cors });
+  }
+});
