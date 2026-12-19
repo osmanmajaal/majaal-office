@@ -225,6 +225,12 @@
     x = x.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1');
     x = x.replace(/^\s{0,3}#{1,6}\s+/gm, '');
     x = x.replace(/\*([^*\n]+)\*/g, '$1');
+    /* ===== A MARKER WITH NO PARTNER IS STILL A MARKER =====
+       A preview can hold `**` that was never closed — the row itself is a fragment, and the pair rule above only
+       matches a matched pair. Whatever is left of the syntax goes: «**ستوري ٢٠/١٢ …» was still on his screen after
+       the first pass. */
+    x = x.replace(/\*\*/g, '').replace(/~~/g, '').replace(/`/g, '');
+    x = x.replace(/(^|\s)\*(?=\S)/g, '$1').replace(/(^|\s)_(?=\S)/g, '$1');
     return x;
   }
   function captionsOf(card) {
@@ -250,7 +256,13 @@
   /* ---------------- ladder ---------------- */
   /* the preview of a message: no internal ids, no cut mid-word, and an ellipsis when it is cut */
   function previewText(t){
-    const s = String(t || '').replace(/\s*\(pi-[0-9a-f]{4,}\)/gi, '').replace(/\s+([.،؛:!؟])/g, '$1')
+    /* ===== NO STARS IN A PREVIEW =====
+       The delivery rows carry markdown (`**ستوري ٢٠/١٢ — …**`), and the list printed the stars raw: «**ستوري …»
+       on his screen. The markers are dropped on the way to the preview, with the same stripper the card uses for a
+       caption, so what he reads in the list is what the message says. */
+    let src = String(t || '');
+    try { src = plainCaption(src); } catch(e){}
+    const s = src.replace(/\s*\(pi-[0-9a-f]{4,}\)/gi, '').replace(/\s+([.،؛:!؟])/g, '$1')
       .replace(/\s{2,}/g, ' ').trim();
     if (s.length <= 80) return s;
     const cut = s.slice(0, 80), sp = cut.lastIndexOf(' ');
@@ -394,8 +406,13 @@
        screen because he is in it. The roster behind «محادثة جديدة» is what starts the rest. */
     const _started = (typeof window !== 'undefined' && window.__startedPids) || {};
     const _msgCount = p => (Array.isArray(p && p.chat) ? p.chat.filter(m => m && m.who !== 'sys').length : 0);
+    /* ===== A COLLEAGUE WITH NO MESSAGES IS STILL A COLLEAGUE =====
+       `_msgCount(p) > 0` dropped every person he had never written to — which on a fresh account is everybody, and on
+       his own account was «الناس اللي بعت لهم رسائل هم اللي ظاهرين عندي». A HUMAN is listed whether or not a thread
+       exists; an agent still needs one, or the list fills with eighteen robots nobody has spoken to. */
+    const _isBot = function(p){ try { const k = String((p && (p._kind || p.kind)) || '').toLowerCase(); return k === 'ai' || k === 'virtual'; } catch(e){ return false; } };
     const _people = (c.people || []).filter(p => p && !(_myPid && String(p.id) === _myPid) &&
-      (!_okIds || _okIds[String(p.id)]) && (_msgCount(p) > 0 || _started[String(p.id)]));
+      (!_okIds || _okIds[String(p.id)]) && (_msgCount(p) > 0 || _started[String(p.id)] || !_isBot(p)));
     const rows = _people.map(p => {
       const list = (p.chat || []).filter(m => m && m.who !== 'sys');
       const last = list[list.length - 1] || null;

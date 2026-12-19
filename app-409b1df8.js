@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1300-v6cast406';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1340-v6cast408';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -6535,6 +6535,23 @@ function menuGo(k){
    When the settings screen left the menu, «تسجيل الخروج» left with it and nothing replaced it — محمد went looking
    for a way out of his own app and there wasn't one. This is not a permission and not a role: anybody who is signed
    in can sign out. It asks once («متأكد؟ اضغط تاني»), and the second tap is the real signOut. */
+/* ===== WHOSE ACCOUNT IS THIS =====
+   He was on أنس's account and could not tell. The drawer says it in one line, at the top, before the menu. */
+function drawerMe(){
+  try {
+    const me = ME(); if (!me) return '';
+    const pid = String(myPersonId() || '');
+    const p = (DB.people || []).filter(function(x){ return x && String(x.id) === pid; })[0] || null;
+    const nm = (p && p.name) || me.name || '';
+    if (!nm) return '';
+    const role = (p && (p.role_ar || p.role)) || me.role || '';
+    const img = (p && (p.portrait || p.photo)) || '';
+    const av = img ? '<span class="dme-av" style="background-image:url(\'' + esc(img) + '\')"></span>'
+                   : '<span class="dme-av">' + esc(nm.trim().charAt(0)) + '</span>';
+    return '<div class="dme">' + av + '<span class="dme-tx"><b>' + esc(nm) + '</b>' +
+      (role ? '<i>' + esc(role) + '</i>' : '') + '</span><span class="dme-tag">أنت</span></div>';
+  } catch(e){ return ''; }
+}
 function drawerSignOut(){
   const armed = !!signOutArmed;
   return '<div class="dr-out"><button class="dr-outbtn' + (armed ? ' armed' : '') + '" data-act="signout">' +
@@ -6559,7 +6576,7 @@ function renderDrawer(){
     }
     ttl.textContent = sec ? _t : 'القائمة';
   }
-  if (!sec){ b.innerHTML = viewMenu() + drawerSignOut(); return; }
+  if (!sec){ b.innerHTML = drawerMe() + viewMenu() + drawerSignOut(); return; }
   if (drTab === 'team') b.innerHTML = viewTeam();
   else if (drTab === 'tasks') b.innerHTML = viewTasks();
   else if (drTab === 'deliv'){ b.innerHTML = viewDeliv(); setTimeout(hydrateDelivMedia, 0); setTimeout(hydrateDelivBundles, 30); }
@@ -9830,8 +9847,12 @@ function newSalt(){
   else for (let i = 0; i < 16; i++) a[i] = Math.floor(Math.random() * 256);
   return bytesHex(a);
 }
-function lkHide(){ const l = $('#lock'); if (l) l.classList.remove('open'); }
-function lkShow(){ const l = $('#lock'); if (l){ l.classList.add('open'); } const p = $('#lk-pass'); if (p) p.value = ''; const e = $('#lk-err'); if (e) e.textContent = '';
+function lkHide(){ const l = $('#lock'); if (l) l.classList.remove('open'); try { document.body.classList.remove('locked'); } catch(e){} }
+function lkShow(){ const l = $('#lock'); if (l){ l.classList.add('open'); }
+  /* ===== NOTHING OF THE OFFICE IS DRAWN UNDER THE LOCK =====
+     «آخر تحديث قبل ١٤ ثانية» and the build line printed on top of each other: a fixed line from the office layer sat
+     at the same place as the lock screen's own footer. While the lock is up, the office layer is not shown at all. */
+  try { document.body.classList.add('locked'); } catch(e){} const p = $('#lk-pass'); if (p) p.value = ''; const e = $('#lk-err'); if (e) e.textContent = '';
   /* a normal show says what the screen is for; lkEnded() overwrites it when he arrived here by locking */
   const s = document.querySelector('#lock .lk-sub'); if (s) s.textContent = 'ادخل ببياناتك'; }
 /* did this browser hold a session before we touched it? supabase-js keeps its token in localStorage
@@ -9844,6 +9865,7 @@ function hasStoredSession(){
 function lkEnded(){
   const s = document.querySelector('#lock .lk-sub');
   if (s) s.textContent = 'الجلسة خلصت على الجهاز ده — ادخل تاني';
+  try { document.body.classList.add('locked'); } catch(e){}
 }
 function lkRemember(){ try { localStorage.setItem(LOCKKEY, '1'); } catch(e){} }
 function lkForget(){ try { localStorage.removeItem(LOCKKEY); } catch(e){} }
@@ -9931,14 +9953,45 @@ async function lkTry(){
   if (!un){ lkErr('اكتب اسم المستخدم'); return; }
   if (!pw){ lkErr('اكتب كلمة السر'); return; }
   const btn = $('#lk-go'); if (btn){ btn.textContent = 'بيفتح…'; btn.disabled = true; }
-  let result = false;
+  /* ===== «اليوزر غلط» على كل حاجة كانت كذبة =====
+     محمد كتب إيميله الصحيح والباسورد الصحيح، والشاشة قالت له «اسم المستخدم أو كلمة السر مش مظبوطين» مرتين، وبعدها
+     دخل. الرسالة كانت بتقول «بيانات غلط» لأي فشل: شبكة، 429، 500. كل حالة ليها جملتها دلوقتي، والمجهول بيقول
+     «مشكلة في السيرفر» مش «باسورد غلط» — لأن التانية بتخلي الواحد يعيد كتابة باسورد صح. */
+  let result = false, netErr = null;
+  const timeout = new Promise(function(res){ setTimeout(function(){ res('__timeout'); }, 15000); });
   try {
-    const { error } = await SB.auth.signInWithPassword({ email: emailFor(un), password: pw });
-    if (!error) result = await afterAuth();
-  } catch (e) { result = false; }
+    const r = await Promise.race([ SB.auth.signInWithPassword({ email: emailFor(un), password: pw }), timeout ]);
+    if (r === '__timeout'){
+      netErr = '__timeout';
+    } else {
+      const error = r && r.error;
+      if (!error) result = await afterAuth();
+      else netErr = error;
+    }
+  } catch (e) { netErr = e; }
   if (btn){ btn.textContent = 'افتح المكتب'; btn.disabled = false; }
   if (result === true) return;
-  lkErr(typeof result === 'string' ? result : 'اسم المستخدم أو كلمة السر مش مظبوطين');
+  if (typeof result === 'string' && result) { lkErr(result); return; }
+  lkErr(lkReason(netErr));
+}
+/* one sentence per real cause, in his words */
+function lkReason(e){
+  if (e === '__timeout') return 'خد وقت أطول من المتوقع — جرّب تاني';
+  if (!e) return 'مش عارف افتح ليه — جرّب تاني';
+  const msg = String((e && (e.message || e.error_description || e.msg)) || e || '');
+  const code = String((e && (e.code || e.error)) || '');
+  /* an error with NO status is not «status 0»: `Number(undefined || 0)` is 0, and that made every error without a
+     status read as a network failure — including `invalid_credentials`, which is the one he actually hit. */
+  const rawSt = (e && (e.status != null ? e.status : e.statusCode));
+  const st = (rawSt == null) ? -1 : Number(rawSt);
+  if (/failed to fetch|networkerror|load failed|network request failed|offline|err_internet|econn|timeout|aborted/i.test(msg) || st === 0)
+    return 'مفيش اتصال — جرّب تاني';
+  if (st === 429 || /rate limit|over_email_send_rate_limit|too many/i.test(msg + ' ' + code))
+    return 'حاول تاني بعد شوية';
+  if (st >= 500) return 'حصلت مشكلة في السيرفر — جرّب تاني';
+  if (st === 400 || /invalid.?credentials|invalid login|invalid_grant/i.test(msg + ' ' + code))
+    return 'كلمة السر أو الإيميل مش مظبوط';
+  return 'حصلت مشكلة في السيرفر — جرّب تاني';
 }
 async function afterAuth(){
   /* The open has to be as short as the network allows. The session already holds the user, so
@@ -12947,14 +13000,22 @@ function chatRule(){
 try { window.__myPersonId = myPersonId; } catch(e){}
 function mayChatWith(p){
   if (!p) return false;
+  /* ===== PEOPLE TALK TO PEOPLE, AND THAT IS THE WHOLE RULE =====
+     «احنا كلنا كبشر نقدر نتكلم بعض… الإيجنت بس.» أنس opened the recipient list and found one name, because with no
+     chat_teams on his row the rule was `null` and this fell through to «do I already have a thread with him» — a
+     question a new account answers no to for everybody. A human is decided HERE, before any rule: every human may
+     talk to every other human, no team, no kind, no existing thread. */
+  let _ai = false;
+  try { _ai = isAiPerson(p); } catch(e){ _ai = false; }
+  if (!_ai) return true;
   /* an explicit switch on one agent wins, in both directions */
   try {
     const ag = capsAgentsOf(CURRENT);
-    if (isAiPerson(p) && ag && typeof ag[String(p.id)] === 'boolean' && ag[String(p.id)] === false) return false;
+    if (ag && typeof ag[String(p.id)] === 'boolean' && ag[String(p.id)] === false) return false;
   } catch(e){}
   if (!previewOn() && isOwnerAccount()) return true;
   const rule = chatRule();
-  if (!rule) return threadVisibleToMe(p);
+  if (!rule) return true;   /* no rule on the row means every agent, never zero */
   const raw = String(p._kind || p.kind || '');
   const kind = raw === 'virtual' ? 'ai' : raw;
   /* ===== PEOPLE TALK TO PEOPLE. ALWAYS. =====
@@ -13139,10 +13200,12 @@ function canStartChatWith(p){
     if (!p) return false;
     const me = myPersonId();
     if (me && String(p.id) === String(me)) return false;
-    const rule = chatRule();
-    if (rule) return mayChatWith(p);
-    if (isAiPerson(p)) return agentAllowed(CURRENT, p.id);
-    return true;
+    /* ===== THE RECIPIENT LIST IS THE OFFICE =====
+       «متحتاجش صلاحية للظهور في القايمة — أي حد في المكتب يظهر لكل حد.» A human is always there; an agent is there
+       unless somebody switched that one agent off for this account. `agentAllowed` used to gate this too, so the
+       list showed only the agents that had been explicitly granted — أنس found one name. The explicit «off» switch
+       is still the one thing that hides an agent. */
+    return mayChatWith(p);
   } catch(e){ return false; }
 }
 async function startThreadWith(pid){
@@ -13251,9 +13314,12 @@ try { window.__askWorkSheet = askWorkSheet; } catch(e){}
 function startConvoPicker(){
   let el = document.getElementById('newchat');
   const myPid = String(myPersonId() || '');
+  const _q = String(window.__newChatQ || '').trim().toLowerCase();
   const people = (DB.people || []).filter(function(p){
     if (!p || String(p.id) === myPid) return false;
-    try { return canStartChatWith(p); } catch(e){ return false; }
+    try { if (!canStartChatWith(p)) return false; } catch(e){ return false; }
+    if (!_q) return true;
+    return (String(p.name || '') + ' ' + String(p.role_ar || p.role || '')).toLowerCase().indexOf(_q) >= 0;
   });
   if (!people.length){ toast('مفيش حد تقدر تفتح معاه محادثة من الحساب ده'); return 'none'; }
   if (!el){
@@ -13293,13 +13359,28 @@ function startConvoPicker(){
     '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
     '<b style="color:#eef4fc;font-size:14px">محادثة جديدة</b>' +
     '<button data-newchat-close="1" style="background:none;border:0;color:#9fb2c9;font-size:18px;font-family:inherit">✕</button></div>' +
+    /* a name, typed: the list is the whole office now, and the whole office is long */
+    '<input id="nc-q" type="search" inputmode="search" autocomplete="off" placeholder="ابحث بالاسم" value="' + esc(String(window.__newChatQ || '')) + '"' +
+    ' style="width:100%;box-sizing:border-box;margin:0 0 10px;padding:10px 12px;border-radius:12px;font-family:inherit;font-size:13px;' +
+    'background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#eef4fc;text-align:right">' +
     (humans.length ? '<div style="color:#93a8c2;font-size:11px;margin:6px 0 6px">الفريق</div>' + humans.map(row).join('') : '') +
     (bots.length ? '<div style="color:#93a8c2;font-size:11px;margin:10px 0 6px">الموظفين الافتراضيين</div>' + bots.map(row).join('') : '') +
     '</div>';
   el.style.display = 'flex';
   try {
     const c = el.querySelector('[data-newchat-close]');
-    if (c) c.addEventListener('click', function(){ el.style.display = 'none'; });
+    if (c) c.addEventListener('click', function(){ el.style.display = 'none'; window.__newChatQ = ''; });
+  } catch(e){}
+  try {
+    const q = el.querySelector('#nc-q');
+    if (q){
+      q.addEventListener('input', function(){
+        window.__newChatQ = String(q.value || '');
+        const pos = q.selectionStart;
+        startConvoPicker();
+        try { const n = document.getElementById('nc-q'); if (n){ n.focus(); n.setSelectionRange(pos, pos); } } catch(e){}
+      });
+    }
   } catch(e){}
   return 'open';
 }
@@ -13359,11 +13440,23 @@ function staffVisibleToMe(){
   });
 }
 function visiblePeople(){
-  /* an AI employee shows on an account's list only when that account is allowed it — the switch lives in the
-     account's own caps row, and a conversation with a refused one is refused again in openConvo */
+  /* ===== EVERY HUMAN IS ON EVERY HUMAN'S LIST =====
+     محمد, 19 Dec: «احنا كلنا كبشر نقدر نتكلم بعض… الإيجنت بس». أنس signed in and saw no colleague at all, because
+     this list also required a thread to exist first (`inMyChats`) — and a new account has no threads, so the people
+     it may talk to were exactly the people it could not see. A human needs no thread and no team: he is in the
+     office, so he is in the list. The only person left out is yourself.
+     AN AGENT still needs both: the account may talk to it (`mayChatWith` — teams/kinds) and its own switch is on. */
+  const _me = String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })());
   return (DB.people || []).filter(function(p){
-    if (!p || !inMyChats(p) || !mayChatWith(p)) return false;
-    try { if (isAiPerson(p) && !agentAllowed(CURRENT, p.id)) return false; } catch(e){}
+    if (!p) return false;
+    if (_me && String(p.id) === _me) return false;
+    let ai = false;
+    try { ai = isAiPerson(p); } catch(e){ ai = false; }
+    if (!ai) return true;
+    try {
+      if (!mayChatWith(p)) return false;
+      if (!agentAllowed(CURRENT, p.id)) return false;
+    } catch(e){ return false; }
     return true;
   });
 }

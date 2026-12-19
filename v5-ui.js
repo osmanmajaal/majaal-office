@@ -898,7 +898,23 @@
        «حدث الحضور: لسه مقارنش · مفيش ملف موظف مربوط بحسابك · حضورك مش بيتسجل» sat above the conversations — three
        sentences of internal state, in red, on the screen he opens most. It is gone from here; the banner is the one
        line that survives, and only when notifications really are not reaching him. */
-    let out = pushBanner() +
+    /* ===== WHOSE ACCOUNT AM I ON =====
+       «محمد دلوقتي مش عارف هو على أكونت مين.» One line at the top of the conversations: his picture, his name, his
+       role. It reads the signed-in person the app already knows, and draws nothing rather than a blank shape when
+       that person is not linked. */
+    const meBar = function(){
+      try {
+        const mp = (typeof root.__myPersonId === 'function') ? String(root.__myPersonId() || '') : '';
+        const p = mp ? ((c.people || []).filter(function(x){ return x && String(x.id) === mp; })[0] || null) : null;
+        const nm = (p && p.name) || (c.me && c.me.name) || '';
+        if (!nm) return '';
+        let role = (p && (p.role_ar || p.role)) || (c.me && (c.me.roleAr || c.me.role)) || '';
+        return '<div class="v5-me">' + avatarHTML({ id: mp, name: nm }) +
+          '<span class="v5-me-tx"><b>' + esc(nm) + '</b>' + (role ? '<i>' + esc(role) + '</i>' : '') + '</span>' +
+          '<span class="v5-me-tag">أنت</span></div>';
+      } catch(e){ return ''; }
+    };
+    let out = pushBanner() + meBar() +
       '<div class="v5-chathead">' +
         '<div class="v5-csearch"><span class="ic" aria-hidden="true">⌕</span>' +
           '<input data-v5search="1" type="search" inputmode="search" autocomplete="off" placeholder="ابحث في المحادثات" value="' + esc(chatsQuery) + '"></div>' +
@@ -2049,6 +2065,12 @@
 
     function render() {
       EXT.render = render;
+      /* ===== THE LIST KEEPS ITS PLACE =====
+         Every redraw rebuilt the whole layer, and a redraw happens on a timer (presence, unread, the clock) — so a
+         list he had scrolled jumped back to the top under his finger. The scroll position is read before the draw
+         and put back after it, on the same screen only. */
+      let _sy = 0, _route = route;
+      try { const _s = document.querySelector('#v5 .v5-scr'); if (_s) _sy = _s.scrollTop || 0; } catch(e){}
       const tp = topFor(route);
       const onScene = route === 'scene';
       el.innerHTML =
@@ -2088,6 +2110,12 @@
             (s.k === 'chats' && h.chats && h.chats.unread ? '<span class="dot">' + h.chats.unread + '</span>' : '') + '</button>';
         }).join('') + '</div>';
       el.hidden = false;
+      try {
+        if (_sy && _route === route){
+          const _s2 = document.querySelector('#v5 .v5-scr');
+          if (_s2) _s2.scrollTop = _sy;
+        }
+      } catch(e){}
       el.querySelectorAll('[data-shot]').forEach(hydrateShot);
       syncPad();
     }
