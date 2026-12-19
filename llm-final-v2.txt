@@ -356,9 +356,21 @@ function buildProviders(env: (k: string) => string | undefined, path: PathName =
     keyEnv: "OPENROUTER_API_KEY",
     enabled: true,
   };
+  const cfAccount = env("CLOUDFLARE_ACCOUNT_ID");
+  const cloudflare: ProviderConfig = {
+    id: "cloudflare",
+    label: "Cloudflare Workers AI",
+    url: `https://api.cloudflare.com/client/v4/accounts/${cfAccount ?? "missing"}/ai/v1/chat/completions`,
+    apiKey: env("CLOUDFLARE_API_TOKEN"),
+    models: list(env("CLOUDFLARE_MODELS"), ["@cf/meta/llama-3.3-70b-instruct-fp8-fast"]),
+    keyEnv: "CLOUDFLARE_API_TOKEN",
+    enabled: Boolean(cfAccount),
+    disabledReason: "CLOUDFLARE_ACCOUNT_ID مش موجود",
+  };
+
   return path === "deep"
-    ? [gemini, groq, openrouter]
-    : [groq, gemini, openrouter];
+    ? [gemini, groq, openrouter, cloudflare]
+    : [groq, gemini, openrouter, cloudflare];
 }
 
 // ---------- roles.ts ----------
@@ -670,27 +682,27 @@ const ASK_CLIENT_TEXT = "بنشتغل على أنهي عميل؟ لو قلتلي
 
 // ---------- tools_map.ts ----------
 // tools_map.ts — which employee may use which tool. This is what stops a designer writing captions.
-type ToolName = "search.web" | "image.generate" | "pdf.document" | "files.list" | "code.write";
+type ToolName = "search.web" | "read.url" | "image.generate" | "pdf.document" | "files.list" | "code.write";
 
 const ROLE_TOOLS: Record<string, ToolName[]> = {
-  design: ["image.generate", "files.list", "pdf.document"],
-  designer: ["image.generate", "files.list", "pdf.document"],
-  ui: ["image.generate", "files.list", "pdf.document"],
-  ux: ["image.generate", "files.list", "pdf.document"],
-  video: ["image.generate", "files.list"],
-  content: ["search.web", "files.list"],
-  copy: ["search.web", "files.list"],
-  copywriter: ["search.web", "files.list"],
-  social: ["search.web", "files.list"],
-  smm: ["search.web", "files.list"],
-  sales: ["search.web", "files.list", "pdf.document"],
+  design: ["image.generate", "files.list", "pdf.document", "read.url"],
+  designer: ["image.generate", "files.list", "pdf.document", "read.url"],
+  ui: ["image.generate", "files.list", "pdf.document", "read.url"],
+  ux: ["image.generate", "files.list", "pdf.document", "read.url"],
+  video: ["image.generate", "files.list", "read.url"],
+  content: ["search.web", "files.list", "read.url"],
+  copy: ["search.web", "files.list", "read.url"],
+  copywriter: ["search.web", "files.list", "read.url"],
+  social: ["search.web", "files.list", "read.url"],
+  smm: ["search.web", "files.list", "read.url"],
+  sales: ["search.web", "files.list", "pdf.document", "read.url"],
   accounting: ["pdf.document", "files.list"],
   accounts: ["pdf.document", "files.list"],
   coding: ["code.write", "search.web", "files.list"],
   dev: ["code.write", "search.web", "files.list"],
   developer: ["code.write", "search.web", "files.list"],
-  manager: ["search.web", "files.list", "pdf.document"],
-  operations: ["search.web", "files.list", "pdf.document"],
+  manager: ["search.web", "files.list", "pdf.document", "read.url"],
+  operations: ["search.web", "files.list", "pdf.document", "read.url"],
   reception: ["search.web", "files.list"],
   security: ["search.web", "files.list"],
   qa: ["files.list"],
@@ -701,6 +713,7 @@ const ROLE_TOOLS: Record<string, ToolName[]> = {
 
 const TOOL_LABEL: Record<ToolName, string> = {
   "search.web": "البحث في النت",
+  "read.url": "قراءة لينك/صفحة",
   "image.generate": "توليد صور",
   "pdf.document": "عمل PDF",
   "files.list": "ملفات العميل",
@@ -770,6 +783,156 @@ function searchForPrompt(r: { ok: boolean; hits: SearchHit[]; error?: string }):
   if (!r.ok) return `نتيجة البحث: ${r.error ?? "مفيش"}`;
   if (!r.hits.length) return "نتيجة البحث: مفيش نتائج.";
   return `نتيجة البحث:\n${r.hits.map((h, i) => `${i + 1}. ${h.title} — ${h.url}\n   ${h.description.slice(0, 200)}`).join("\n")}`;
+}
+
+// ---------- tools_read.ts ----------
+// tools_read.ts — read a public page and hand the model real text: og/twitter meta, JSON-LD, visible text.
+const BLOCKED = /^(localhost|127\.|0\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\]|::1)/i;
+
+type PageRead = {
+  ok: boolean;
+  url: string;
+  final_url?: string;
+  status?: number;
+  title?: string;
+  meta?: Record<string, string>;
+  jsonld?: unknown[];
+  text?: string;
+  note?: string;
+  error?: string;
+  bytes?: number;
+};
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'", "#8217": "’", "#8216": "‘" };
+const decode = (s: string) =>
+  s.replace(/&([a-z#0-9]+);/gi, (m, k) => ENTITIES[k.toLowerCase()] ?? m);
+
+function htmlToText(html: string): string {
+  let h = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<\/(p|div|li|h[1-6]|br|tr)>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+  h = decode(h).replace(/[ \t\u00a0]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  return h;
+}
+
+function extractMeta(html: string) {
+  const meta: Record<string, string> = {};
+  const re = /<meta\s+[^>]*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    const tag = m[0];
+    const key = /(?:property|name|itemprop)\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    const val = /content\s*=\s*["']([\s\S]*?)["']/i.exec(tag)?.[1];
+    if (key && val) meta[key.toLowerCase()] = decode(val).slice(0, 600);
+  }
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
+  const jsonld: unknown[] = [];
+  const ldRe = /<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi;
+  let l: RegExpExecArray | null;
+  while ((l = ldRe.exec(html))) {
+    try { jsonld.push(JSON.parse(l[1].trim())); } catch { /* ignore broken json-ld */ }
+  }
+  return { meta, title: title ? decode(title).replace(/\s+/g, " ").trim() : undefined, jsonld: jsonld.slice(0, 3) };
+}
+
+async function readUrl(
+  rawUrl: string,
+  opts: { fetchImpl?: typeof fetch; timeoutMs?: number; maxBytes?: number; focus?: string } = {},
+): Promise<PageRead> {
+  const input = String(rawUrl ?? "").trim();
+  if (!input) return { ok: false, url: input, error: "مفيش لينك" };
+  let u: URL;
+  try { u = new URL(/^https?:\/\//i.test(input) ? input : "https://" + input); } catch { return { ok: false, url: input, error: "لينك غير صالح" }; }
+  if (!/^https?:$/.test(u.protocol)) return { ok: false, url: input, error: "بروتوكول غير مدعوم" };
+  if (BLOCKED.test(u.hostname)) return { ok: false, url: input, error: "العنوان ده داخلي — مرفوض" };
+
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 6000);
+  const maxBytes = opts.maxBytes ?? 200_000;
+  try {
+    const res = await (opts.fetchImpl ?? fetch)(u.toString(), {
+      headers: {
+        "user-agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Mobile Safari/537.36",
+        "accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+        "accept-language": "ar,en;q=0.8",
+      },
+      redirect: "follow",
+      signal: ctl.signal,
+    });
+    const reader = res.body?.getReader();
+    let received = 0;
+    const chunks: Uint8Array[] = [];
+    if (reader) {
+      while (received < maxBytes) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.length;
+      }
+      try { await reader.cancel(); } catch { /* already done */ }
+    }
+    const buf = new Uint8Array(received);
+    let off = 0;
+    for (const c of chunks) { buf.set(c.subarray(0, Math.min(c.length, received - off)), off); off += c.length; if (off >= received) break; }
+    const html = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+    const { meta, title, jsonld } = extractMeta(html);
+    const text = htmlToText(html).slice(0, 4000);
+
+    const ogCount = Object.keys(meta).filter((k) => k.startsWith("og:") || k.startsWith("twitter:")).length;
+    const wall = /(log ?in|sign ?in|تسجيل الدخول|يجب تسجيل|enable javascript|javascript is (disabled|required)|content isn't available|محتوى غير متاح)/i.test(text.slice(0, 1200));
+    const junk = ((text.match(/[{}"<>\\]/g) ?? []).length) / Math.max(text.length, 1) > 0.12
+      || /window\._|__NEXT_DATA__|requireLazy|"__typename"|self\.__next_f/.test(text.slice(0, 4000));
+    const shell = (text.length < 400 && ogCount < 2) || junk;
+    const WALLED = /(^|\.)(instagram|facebook|fb|tiktok|linkedin|pinterest|youtube|x|twitter)\./i;
+    let walledHost = false;
+    try { walledHost = WALLED.test(new URL(res.url || u.toString()).hostname); } catch { /* keep false */ }
+    const walled = walledHost && ogCount < 2;
+    const note = !res.ok ? undefined
+      : wall ? "الصفحة بتحوّلك لتسجيل دخول — المحتوى الحقيقي مش متاح للزوار"
+      : (shell || walled) ? "الصفحة بتتبني بالجافاسكريبت أو بتقفل الزوار — مفيش نص حقيقي (زي إنستجرام/فيسبوك/يوتيوب)"
+      : text.length < 800 ? "محتوى محدود — بيانات الصفحة التعريفية وبعض النص"
+      : undefined;
+    const meaningful = !wall && !shell && !walled;
+    return {
+      ok: res.ok && meaningful,
+      url: input,
+      final_url: res.url || u.toString(),
+      status: res.status,
+      title,
+      meta,
+      jsonld,
+      text,
+      bytes: received,
+      note,
+      error: res.ok ? undefined : `الصفحة ردّت ${res.status}`,
+    };
+  } catch (e) {
+    const aborted = (e as any)?.name === "AbortError";
+    return { ok: false, url: input, error: aborted ? "الصفحة اتأخرت (timeout ٦ ثواني)" : `مقدرتش أفتح الصفحة: ${String((e as any)?.message ?? e).slice(0, 160)}` };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function pageForPrompt(r: PageRead): string {
+  if (!r.ok) return `قراءة الصفحة فشلت (${r.url}): ${r.error ?? r.note ?? "غير معروف"}`;
+  const m = r.meta ?? {};
+  const bits = [
+    `الصفحة: ${r.final_url ?? r.url}`,
+    r.title ? `العنوان: ${r.title}` : "",
+    m["og:title"] ? `og:title: ${m["og:title"]}` : "",
+    m["og:description"] ? `og:description: ${m["og:description"]}` : "",
+    m["og:site_name"] ? `الموقع: ${m["og:site_name"]}` : "",
+    m["og:image"] ? `صورة: ${m["og:image"]}` : "",
+    m.description && !m["og:description"] ? `الوصف: ${m.description}` : "",
+    r.text ? `النص:\n${r.text}` : "",
+  ].filter(Boolean);
+  return bits.join("\n");
 }
 
 // ---------- tools_images.ts ----------
@@ -1203,6 +1366,12 @@ async function runTool(tool: string, args: any, ctx: ToolContext): Promise<ToolR
   if (name === "search.web") {
     const r = await webSearch(String(args?.query ?? args?.q ?? ""), { apiKey: ctx.env("BRAVE_API_KEY"), fetchImpl: ctx.fetchImpl });
     return { tool: name, ok: r.ok, summary: searchForPrompt(r), data: r.hits, error: r.error };
+  }
+
+  if (name === "read.url") {
+    const url = String(args?.url ?? args?.link ?? "");
+    const r = await readUrl(url, { fetchImpl: ctx.fetchImpl, focus: args?.focus });
+    return { tool: name, ok: r.ok, summary: pageForPrompt(r), data: { status: r.status, title: r.title, final_url: r.final_url, bytes: r.bytes }, error: r.error ?? r.note };
   }
 
   if (name === "image.generate") {
