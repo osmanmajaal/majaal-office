@@ -76,9 +76,10 @@
 
 <!-- ===== الغرفة ===== -->
 <div class="card hidden" id="roomCard">
-  <label for="room">اسم الغرفة (نفس الاسم على الجهازين)</label>
-  <input id="room" value="test1" autocomplete="off" spellcheck="false">
+  <label for="room">كود الغرفة</label>
+  <input id="room" readonly autocomplete="off" spellcheck="false" style="font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.5px">
   <div class="row">
+    <button class="sec" id="btnNewCode">كود جديد</button>
     <button class="sec" id="btnCopy">انسخ رابط الغرفة</button>
   </div>
   <div class="hint" id="copyHint"></div>
@@ -98,7 +99,7 @@
   <div class="row">
     <button class="sec" id="btnMic" disabled>المايك: شغال</button>
   </div>
-  <div class="hint">افتح نفس الرابط على الجهاز التاني بنفس اسم الغرفة، واضغط «اتصل» على الجهازين. الأفضل جهازين مختلفين (موبايل + كمبيوتر).</div>
+  <div class="hint">ابعت «رابط الغرفة» للطرف التاني، واضغطوا «اتصل» على الجهازين. الأفضل جهازين مختلفين (موبايل + كمبيوتر).</div>
 
   <div class="banner" id="waitBanner"></div>
   <div class="banner" id="privacyBanner"></div>
@@ -334,9 +335,19 @@
   }
 
   // ---------- الإشارات ----------
+  function randCode() {
+    var abc = 'abcdefghijkmnpqrstuvwxyz23456789'; // بدون l/o/0/1 عشان مايتلخبطوش
+    var s = '';
+    for (var i = 0; i < 8; i++) s += abc.charAt(Math.floor(Math.random() * abc.length));
+    return 'mjl-' + s;
+  }
+  function setCode(c) {
+    $('room').value = c;
+    try { history.replaceState(null, '', '?room=' + encodeURIComponent(c)); } catch (e) {}
+  }
   function roomName() {
-    var r = ($('room').value || 'test1').trim().replace(/[^a-zA-Z0-9_-]/g, '');
-    return r || 'test1';
+    var r = ($('room').value || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    return r;
   }
   function sendSig(type, data) {
     if (!channel) return;
@@ -580,7 +591,7 @@
     ensureMic().then(join).then(function () {
       if (!peerId) {
         log('مستني الطرف التاني يدخل نفس الغرفة…');
-        waitBanner('info', 'مستني الطرف التاني… افتح نفس الرابط على الجهاز التاني بنفس اسم الغرفة («' + roomName() + '») واضغط «اتصل» عليه كمان.');
+        waitBanner('info', 'مستني الطرف التاني… ابعتله «رابط الغرفة» (فيه الكود ' + roomName() + ') واطلب منه يفتحه ويضغط «اتصل».');
       }
       else if (isCaller) { offerNow(); }
       else { log('مستني عرض الاتصال من الطرف التاني…'); }
@@ -621,10 +632,23 @@
     makeClient().auth.signOut().then(function () { setAuthState('gate'); log('خروج'); });
   });
 
-  try {
-    var q = new URLSearchParams(location.search).get('room');
-    if (q) $('room').value = q;
-  } catch (e) {}
+  (function initCode() {
+    var q = '';
+    try { q = new URLSearchParams(location.search).get('room') || ''; } catch (e) {}
+    var c = q.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
+    setCode(c.length >= 6 ? c : randCode());
+  })();
+
+  $('btnNewCode').addEventListener('click', function () {
+    if (state === 'connecting' || state === 'connected') {
+      showErr('اقفل المكالمة الأول، وبعدها اعمل كود جديد.');
+      return;
+    }
+    clearErr();
+    setCode(randCode());
+    $('copyHint').textContent = '';
+    log('كود غرفة جديد: ' + roomName());
+  });
 
   // ---------- خطافات الاختبار ----------
   window.__ct = {
