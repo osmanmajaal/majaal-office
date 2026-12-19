@@ -368,9 +368,19 @@ function buildProviders(env: (k: string) => string | undefined, path: PathName =
     disabledReason: "CLOUDFLARE_ACCOUNT_ID مش موجود",
   };
 
+  const cohere: ProviderConfig = {
+    id: "cohere",
+    label: "Cohere (trial key)",
+    url: "https://api.cohere.ai/compatibility/v1/chat/completions",
+    apiKey: env("COHERE_API_KEY"),
+    models: list(env("COHERE_MODELS"), ["command-a-03-2025", "command-r7b-12-2024"]),
+    keyEnv: "COHERE_API_KEY",
+    enabled: true,
+  };
+
   return path === "deep"
-    ? [gemini, groq, openrouter, cloudflare]
-    : [groq, gemini, openrouter, cloudflare];
+    ? [gemini, groq, openrouter, cloudflare, cohere]
+    : [groq, gemini, openrouter, cloudflare, cohere];
 }
 
 // ---------- roles.ts ----------
