@@ -29,7 +29,7 @@
   'use strict';
   if (window.__mjDbg && window.__mjDbg.__ready) return;
 
-  var BUILD = 'mj-20261220-0150-v1.3.2';   /* rewritten by the build script */
+  var BUILD = 'mj-20261220-0153-v1.3.2';   /* rewritten by the build script */
   var TABLE = 'debug_log';
   var MAX_QUEUE = 240;        /* rows kept in memory; the oldest go first */
   var BATCH = 20;             /* rows per write */
@@ -280,10 +280,19 @@
   function snapshot(tag) {
     try {
       var out = { tag: tag };
-      ['__aiRead', '__presenceRead', '__groupsRead', '__threadsRead', '__teamRead'].forEach(function (k) {
+      /* الأسماء دي من جوه الباندل نفسه: __grpRead هو قراءة الجروبات، و__msgRead قراءة الرسايل،
+         و__presenceRead/__presenceProbe الحضور. أي اسم مش موجود بيتسجل «undefined» — وده برضه إجابة. */
+      ['__aiRead', '__aiErr', '__aiLast', '__aiIds', '__grpRead', '__msgRead', '__presenceRead', '__presenceProbe', '__presenceDiag', '__sceneReady'].forEach(function (k) {
         try {
           var v = window[k];
-          out[k] = (v === undefined) ? 'undefined' : (v === null ? null : (typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : str(v, 80)));
+          if (v === undefined) { out[k] = 'undefined'; return; }
+          if (v === null) { out[k] = null; return; }
+          if (typeof v === 'object') {
+            var j = JSON.stringify(v);
+            out[k] = j.length > 600 ? (j.slice(0, 600) + '…') : j;
+            return;
+          }
+          out[k] = str(v, 120);
         } catch (e) { out[k] = 'unreadable'; }
       });
       try { out.route = routeNow(); } catch (e) {}
