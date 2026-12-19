@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-1445-v6cast411';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-1345-v6cast413';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -688,6 +688,10 @@ const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who:r.w
   /* THE FIRST-PAGE IMAGE HAS ITS OWN COLUMN and mapMsg never read it: the query was select('*') so the row had
      it, and the card still got nothing because this object is what the card sees. */
   previewPath:r.preview_path || (r.data && r.data.preview_path) || '',
+  /* ===== A DELETED MESSAGE IS STILL A ROW =====
+     `deleted_at` is the soft delete: the row is never removed, so nothing anybody said disappears from the record.
+     mapMsg had no field for it, so the screen could not know a row had been deleted even after the column existed. */
+  deletedAt:r.deleted_at || '', deletedBy:r.deleted_by || '',
   threadId:r.thread_id || '', createdAt:r.created_at || '' });
 
 /* ===== THE ORDER OF A THREAD =====
@@ -1345,11 +1349,12 @@ function liveStart(){
        whose thread is theirs, and rows they sent. */
     const boss = (function(){ try { return isOwnerAccount(); } catch(e){ return false; } })();
     if (boss){
-      ch.on('postgres_changes', { event:'*', schema:'public', table:'messages' }, p => liveApply('messages', p));
+      /* a message landing is an interaction: the screen stays on while he reads it */
+      ch.on('postgres_changes', { event:'*', schema:'public', table:'messages' }, p => { try { wakeTouch(); } catch(e){} liveApply('messages', p); });
     } else {
       const pid = (function(){ try { return String(myPersonId() || ''); } catch(e){ return ''; } })();
       const uid = (function(){ try { return String((ME() || {}).id || ''); } catch(e){ return ''; } })();
-      if (pid) ch.on('postgres_changes', { event:'*', schema:'public', table:'messages', filter:'person_id=eq.' + pid }, p => liveApply('messages', p));
+      if (pid) ch.on('postgres_changes', { event:'*', schema:'public', table:'messages', filter:'person_id=eq.' + pid }, p => { try { wakeTouch(); } catch(e){} liveApply('messages', p); });
       if (uid) ch.on('postgres_changes', { event:'*', schema:'public', table:'messages', filter:'sender_id=eq.' + uid }, p => liveApply('messages', p));
       try { window.__msgLive = { boss:false, personFilter:!!pid, senderFilter:!!uid }; } catch(e){}
     }
@@ -8860,6 +8865,7 @@ async function dvShare(id){
 }
 
 function viewMore(){
+  try { if (!PROFILES_LOADED) refreshProfiles().then(function(){ try { renderDrawer(); } catch(e){} }, function(){ PROFILES_LOADED = true; }); } catch(e){}
   let h = '<div class="sec"><b>بيانات الشركة</b><span>مجال — تصنع النجاح</span></div><div class="card">' +
     '<div class="field"><label>اسم الشركة</label><input id="ag-name" value="' + esc(DB.agency.name) + '"></div>' +
     '<div class="field"><label>الوصف</label><input id="ag-tag" value="' + esc(DB.agency.tagline) + '"></div>' +
@@ -8867,12 +8873,13 @@ function viewMore(){
     '<button class="btn ghost" data-act="saveagency">حفظ</button></div>';
   const u0 = ME();
   h += '<div class="sec"><b>الحساب</b><span>' + (u0 ? esc(u0.name) : '') + '</span></div><div class="card">' +
-    '<div class="kv"><b>اسم المستخدم</b><span>' + (u0 ? esc(u0.username) : '') + '</span></div>' +
+    '<div class="kv"><b>اسم المستخدم</b><span>' + (u0 ? esc(u0.username || u0.name || '—') : '—') + '</span></div>' +
     '<div class="kv"><b>الصلاحية</b><span>' + (u0 ? (ROLE_LBL[u0.role] || u0.role) : '') + '</span></div>' +
     (u0 && u0.personId && P(u0.personId) ? '<div class="kv"><b>الموظف</b><span>' + esc(P(u0.personId).name) + '</span></div>' : '') +
     '</div>';
   if (isSuper()){
-    h += '<div class="sec"><b>المستخدمين</b><span>' + PROFILES.length + ' حساب</span></div>';
+    h += '<div class="sec"><b>المستخدمين</b><span>' + (PROFILES_LOADED ? (PROFILES.length + ' حساب') : 'بجيب…') + '</span></div>';
+    if (!PROFILES_LOADED) h += '<div class="card"><p>بجيب قايمة الحسابات…</p></div>';
     PROFILES.forEach(u => {
       const p = u.personId ? P(u.personId) : null;
       h += '<div class="card" data-act="edituser" data-id="' + u.id + '"><div class="hd"><b>' + esc(u.name) + '</b><i>' + (ROLE_LBL[u.role] || u.role) + (u.active === false ? ' · موقوف' : '') + '</i></div>' +
@@ -8880,6 +8887,14 @@ function viewMore(){
     });
     if (capOn('team')) h += '<button class="btn ghost" data-act="adduser" style="margin-bottom:4px">＋ ضيف مستخدم</button>';
   }
+  /* ===== الشاشة تفضل صاحية =====
+     «زي الفيديو»: مفتوحة، والشاشة شغالة، وبعد ٣٠ دقيقة من غير أي لمسة الموبايل ينام عادي. افتراضي مفعّل لأنه طلبه
+     كده، ومحفوظ على الجهاز — ومفيش كلام إنها شغالة لو المتصفح رفض. */
+  h += '<div class="sec"><b>الشاشة</b><span>تفضل صاحية</span></div><div class="card">' +
+    '<div class="kv"><b>الشاشة تفضل صاحية</b><span>' + (wakePref() ? 'مفعّل' : 'مقفول') + '</span></div>' +
+    '<p>الشاشة تفضل صاحية والتطبيق مفتوح قدامك، وبعد ٣٠ دقيقة من غير لمسة بينام عادي.</p>' +
+    (wakeBlocked() ? '<p class="warn" id="wake-warn">المتصفح مش سامح، جرّب من إعدادات الموبايل.</p>' : '') +
+    '<button class="btn ghost" data-act="waketoggle" style="margin-top:8px">' + (wakePref() ? 'اقفلها' : 'فعّلها') + '</button></div>';
   h += '<div class="sec"><b>خروج</b><span>يقفل المكتب على الجهاز ده</span></div><div class="card">' +
     '<p>بيخرج من الحساب، ويمسح الجلسة من الجهاز، ويرجّعك لشاشة الدخول.</p>' +
     '<button class="btn red" data-act="signout" style="margin-top:8px">' +
@@ -9768,6 +9783,7 @@ const ME = () => CURRENT;
    clients screen and it said «مفيش عملاء لسه» over a table that had مجال in it. Two caps that only a top-level
    account carries are the test: the office and every lead in it. */
 function isSuper(){ try { return capOn('office') && capOn('leads_all'); } catch(e){ return false; } }
+let PROFILES_LOADED = false;
 async function refreshProfiles(){
   /* SELECT *, NOT A COLUMN LIST. `caps` is being added to this table right now; naming it here would make the
      whole read fail on the day the column is missing, and the app would open with no profiles at all. Star
@@ -9776,6 +9792,11 @@ async function refreshProfiles(){
   PROFILES = (data || []).map(r => ({ id:r.id, username:r.username, name:r.display_name || r.username,
     role:r.role, personId:r.employee_id || '', active:r.active !== false,
     caps: (r.caps && typeof r.caps === 'object') ? r.caps : null }));
+  /* ===== «٠ حساب» AND «مفيش حسابات» ARE TWO DIFFERENT SENTENCES =====
+     The count printed PROFILES.length, and an empty array means BOTH «the read has not come back yet» and «this
+     account really has none». On a slow phone it read «٠ حساب» over a table of thirteen — the same shape a real bug
+     would have, which is why it had to stop guessing: until the read answers, the screen says it is still fetching. */
+  PROFILES_LOADED = true;
 }
 
 const ROLE_LBL = { owner:'المالك', super:'سوبر أدمن', manager:'مدير', sales:'مبيعات', staff:'موظف' };
@@ -10963,6 +10984,12 @@ $('#dr-body').addEventListener('click', e => {
     if (applyPlanEdit(a, i, t && t.value, d && d.value)){ renderDrawer(); toast('البلان اتحدث'); }
     return;
   }
+  if (act === 'waketoggle'){
+    wakePrefSet(!wakePref());
+    if (wakePref()) wakeAsk(); else wakeRelease();
+    try { renderDrawer(); } catch(e){}
+    return;
+  }
   if (act === 'saveagency'){
     DB.agency.name = $('#ag-name').value; DB.agency.tagline = $('#ag-tag').value; DB.agency.phone = $('#ag-phone').value;
     save(); toast('اتحفظ'); return;
@@ -11190,7 +11217,9 @@ function convoMsgList(p){
      the list is narrowed to the thread this person opens — the DM thread between us — and a row that carries no
      thread at all is kept only when there is no DM thread to narrow to, so an older row can never be hidden by a
      column that had not arrived when it was written. */
-  const list = (p && Array.isArray(p.chat)) ? p.chat : [];
+  let list = (p && Array.isArray(p.chat)) ? p.chat : [];
+  /* a row this phone deleted for itself never draws again here — and it is still there for everyone else */
+  try { list = list.filter(function(m){ return !isDelForMe(m); }); } catch(e){}
   try {
     const th = threadWithPerson(p.id);
     const tid = String((th && th.id) || '');
@@ -11707,7 +11736,16 @@ function fileCardHTML(m, path, name, size, kind, tf){
     '<button data-act="fshare" data-msg="' + mid + '">شير</button></div></div>';
 }
 function mediaDL(m, path){
-  const nm = esc(String((m && m.fileName) || '').replace(/"/g, ''));
+  /* ===== A RAW UPLOAD NAME IS NOT A LABEL =====
+     «IMG_20261219_131201_817792361906116612899.png» under a picture tells him nothing and reads like a fault. A long
+     or machine-shaped name is replaced by what the thing is; a name he chose is left exactly as he wrote it. */
+  let _raw = String((m && m.fileName) || '').replace(/"/g, '');
+  if (/^[^\s]{22,}$/.test(_raw) || /\d{9,}/.test(_raw)){
+    const k = String((m && (m.fileMime || m.mime)) || '').toLowerCase();
+    _raw = /^image\//.test(k) || /\.(png|jpe?g|webp|gif|heic)$/i.test(_raw) ? 'الصورة'
+         : /^video\//.test(k) || /\.(mp4|webm|mov|m4v)$/i.test(_raw) ? 'الفيديو' : 'الملف';
+  }
+  const nm = esc(_raw);
   return '<button class="cv-dl" data-act="fdown" data-msg="' + esc(m.id) + '" data-path="' + esc(path) +
     '" data-lbl="تحميل" aria-label="نزّل الملف على الموبايل">⤓ تحميل' + (nm ? ' <small>' + nm + '</small>' : '') + '</button>';
 }
@@ -11855,9 +11893,8 @@ async function hydrateChat(){
     }
     if (!path){ toCard(); return; }
     let url = '';
-    try { url = await chatMediaUrl(path); }
-    catch(e){ toCard(); return; }
     if (kind === 'video'){
+      try { url = await chatMediaUrl(path); } catch(e){ toCard(); return; }
       if (el.querySelector('video')) return;
       let tile = el.querySelector('[data-vtile]');
       if (!tile){ el.insertAdjacentHTML('beforeend', videoTileHTML('vt-chat')); tile = el.querySelector('[data-vtile]'); }
@@ -11916,11 +11953,18 @@ async function hydrateChat(){
           '<button data-act="fdown" data-msg="' + esc(mid2) + '">تنزيل</button></div>';
       } catch(e){ toCard(); }
     };
-    /* the thumbnail is minted with its own signed link: the original's token answers 400 on it */
+    /* ===== THE THUMBNAIL IS ASKED FOR FIRST, THE ORIGINAL ONLY IF THERE IS NONE =====
+       The other way round, a dead sign call on the original turned the bubble into a file card before the thumbnail
+       was ever tried — the cheap file lost to the expensive one. The thumbnail has its own signed link (the
+       original's token answers 400 on it), so it is minted separately, and the original is minted only on the
+       fallback path and again when the thumbnail itself fails to load. */
     let thumbUrl = '';
     for (const cand of _thumbCands(path)){
       try { thumbUrl = await chatMediaUrl(cand); } catch(e){ thumbUrl = ''; }
       if (thumbUrl) break;
+    }
+    if (!thumbUrl){
+      try { url = await chatMediaUrl(path); } catch(e){ toCard(); return; }
     }
     if (thumbUrl){ img.__thumb = 1; img.src = thumbUrl; }
     else img.src = url;
@@ -12808,6 +12852,63 @@ function kindHTML(p){
    thread, same realtime. Forward is the same insert into another person's thread with `data.forwarded_from`, so a
    forwarded message is a real message on the other side, marked «محوّلة» and not a link back. */
 let cvReply = null;
+/* ===== «امسح عندي» و«امسح عند الكل» =====
+   Two different acts, so two different stores. «عندي» is a list on this phone and nothing leaves it — the row is
+   untouched for everybody else. «عند الكل» is `deleted_at` + `deleted_by` on the row itself: the text stays in the
+   database for ever and the screen draws «اتمسحت رسالة» where it was. */
+const DEL_MINE_KEY = 'mj:del-mine';
+function delMineList(){ try { const a = JSON.parse(localStorage.getItem(DEL_MINE_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
+function delMineAdd(id){ try { const a = delMineList(); if (a.indexOf(String(id)) < 0){ a.push(String(id)); localStorage.setItem(DEL_MINE_KEY, JSON.stringify(a)); } } catch(e){} }
+function isDelForAll(m){ return !!(m && (m.deletedAt || m.deleted_at || (m.__raw && m.__raw.deleted_at))); }
+function isDelForMe(m){ return !!m && delMineList().indexOf(String(m.id)) >= 0; }
+function delByOf(m){ return String((m && (m.deletedBy || m.deleted_by)) || ''); }
+function cvDeleteAsk(id){
+  try { cvMenuClose(); } catch(e){}
+  const hit = msgById(id); if (!hit || !hit.m) return;
+  const mm = hit.m;
+  if (isDelForAll(mm)){ toast('الرسالة دي ممسوحة عند الكل'); return; }
+  const myPid = String((CURRENT && CURRENT.personId) || '');
+  const author = String(mm.senderPersonId || '');
+  let owner = false;
+  try { owner = (typeof isSuper === 'function' && isSuper()) || (typeof isOwnerAccount === 'function' && isOwnerAccount()); } catch(e){ owner = false; }
+  const canAll = (author && author === myPid) || owner;
+  const box = document.createElement('div');
+  box.className = 'cv-menu cv-delmenu'; box.id = 'cv-del-menu';
+  box.innerHTML = '<div class="cv-del-h">تمسح الرسالة؟</div>' +
+    '<button data-cvd="me">امسح عندي</button>' +
+    (canAll ? '<button data-cvd="all">امسح عند الكل</button>' : '') +
+    '<button data-cvd="cancel">إلغاء</button>';
+  document.body.appendChild(box);
+  box.addEventListener('click', async function(ev){
+    const b = ev.target.closest('[data-cvd]'); if (!b) return;
+    const what = b.getAttribute('data-cvd');
+    try { box.remove(); } catch(e){}
+    if (what === 'cancel') return;
+    if (what === 'me'){
+      delMineAdd(mm.id);
+      try { convoRender(); } catch(e){}
+      toast('اتمسحت عندك');
+      return;
+    }
+    if (what === 'all'){
+      /* ===== THE SERVER DECIDES, THE SCREEN ONLY ASKS =====
+         The rule (the writer, or the account owner) is enforced by the table's own policy; this button is the
+         request. If the columns are not there yet the write is refused and the app says so instead of pretending. */
+      const uid = String((ME() || {}).id || '');
+      const now = new Date().toISOString();
+      let r = null;
+      try { r = await SB.from('messages').update({ deleted_at: now, deleted_by: uid }).eq('id', mm.id); } catch(e){ r = { error: e }; }
+      if (r && r.error){
+        toast('المسح عند الكل مش متاح دلوقتي — السيرفر رفض');
+        return;
+      }
+      mm.deletedAt = now; mm.deletedBy = uid;
+      try { convoRender(); } catch(e){}
+      toast('اتمسحت عند الكل');
+    }
+  });
+  setTimeout(function(){ document.addEventListener('click', function h(ev){ if (!box.contains(ev.target)){ try { box.remove(); } catch(e){} document.removeEventListener('click', h, true); } }, true); }, 0);
+}
 function quoteTextOf(m){
   try {
     const t = String((m && (m.text || m.body)) || '').replace(/\s+/g, ' ').trim();
@@ -12818,6 +12919,7 @@ function quoteTextOf(m){
 }
 function cvQuoteSet(m){
   if (!m) return;
+  if (isDelForAll(m) || isDelForMe(m)){ toast('الرسالة دي ممسوحة — مينفعش تترد عليها'); return; }
   cvReply = { id: String(m.id || ''), name: String(senderNameOf(m) || ''), text: quoteTextOf(m) };
   try {
     const bar = document.getElementById('cv-quote');
@@ -12835,6 +12937,15 @@ function cvQuoteClear(){
 }
 function quoteHTML(q){
   if (!q) return '';
+  /* ===== A REPLY MUST NOT POINT AT A MESSAGE THAT IS GONE =====
+     The quote is a text snapshot, so the words of a deleted message would otherwise survive inside every reply that
+     answered it. When the original is deleted for everyone, the quote says that and nothing else. */
+  let gone = false;
+  try { const h = msgById(String((q && q.id) || '')); gone = !!(h && isDelForAll(h.m)); } catch(e){}
+  if (!gone){
+    try { const a = delMineList(); gone = a.indexOf(String((q && q.id) || '')) >= 0; } catch(e){}
+  }
+  if (gone) return '<div class="cv-qmsg cv-qgone"><b>' + esc(String(q.name || 'رسالة')) + '</b><span>رسالة اتمسحت</span></div>';
   return '<div class="cv-qmsg"><b>' + esc(String(q.name || 'رسالة')) + '</b><span>' + esc(String(q.text || '')) + '</span></div>';
 }
 /* the menu: four things, in the order they are used */
@@ -12848,7 +12959,8 @@ function cvMenuOpen(anchor, id, x, y){
   box.innerHTML = '<button data-cvm="reply">رد</button>' +
     '<button data-cvm="forward">تحويل</button>' +
     '<button data-cvm="copy">نسخ النص</button>' +
-    '<button data-cvm="react">تفاعل ♥</button>';
+    '<button data-cvm="react">تفاعل ♥</button>' +
+    '<button data-cvm="del" class="cv-mi-del">امسح</button>';
   document.body.appendChild(box);
   box.addEventListener('click', function(ev){
     const b = ev.target.closest('[data-cvm]'); if (!b) return;
@@ -12859,6 +12971,7 @@ function cvMenuOpen(anchor, id, x, y){
       .then(function(ok){ toast(ok ? 'اتنسخ النص' : 'مش قادر أنسخ — اضغط مطوّل على النص', ok); });
     else if (what === 'react'){ const r0 = anchor.getBoundingClientRect(); rxMenuOpen(anchor, id, r0.left + r0.width / 2, r0.top); }
     else if (what === 'forward') cvForwardOpen(id);
+    else if (what === 'del') cvDeleteAsk(id);
   });
   setTimeout(function(){ document.addEventListener('click', cvMenuOutside, true); }, 0);
 }
@@ -13571,7 +13684,7 @@ function unreadOf(list){
   /* MINE IS A PER-VIEWER QUESTION. The stored `who` column was written from the owner's side, so on a staff
      account his messages read as «me» and theirs as «them» — the count would be exactly inverted. convoIsMine()
      already resolves this from the row's author, and it is the same test the bubbles use. */
-  return (list || []).filter(m => m && !convoIsMine(m) && !isReadByMe(m) && !rxMine(m) && !ack(m)).length;
+  return (list || []).filter(m => m && !convoIsMine(m) && !isReadByMe(m) && !rxMine(m) && !ack(m) && !isDelForAll(m)).length;
 }
 /* the last thing actually said in a thread: system notes are not somebody waiting for an answer */
 function lastRealOf(p){
@@ -14181,6 +14294,17 @@ function convoThreadHTML(p){
     if (d !== day){ day = d; h += '<div class="cv-day">' + esc(d) + '</div>'; }
     if (m.who === 'sys'){
       h += '<div class="cv-msg them"><span class="who">طلب</span>' + esc(m.title || '') + '<span class="when">' + fmtClock(m.ts) + '</span></div>';
+      return;
+    }
+    /* ===== A MESSAGE DELETED FOR EVERYONE LEAVES A MARK, NOT A HOLE =====
+       The row is never removed: the text, the file and who wrote it stay in the database. What changes is the
+       screen — a plain line in the thread's own voice, so nobody has to wonder what used to be there. It carries no
+       text, no attachment, no reaction and no reply button: it is not a message any more, it is a note that one was
+       deleted. */
+    if (isDelForAll(m)){
+      h += '<div class="cv-msg del" data-del-msg="' + esc(String(m.id || '')) + '">' +
+        '<span class="cv-delnote">اتمسحت رسالة</span>' +
+        '<span class="when">' + fmtClock(m.ts) + '</span></div>';
       return;
     }
     const mine = convoIsMine(m);
@@ -23623,5 +23747,64 @@ window.__app = {
   get presence(){ return { beat: presenceBeat, pull: presencePull, apply: applyPresence, rt: function(){ return { status: __presenceRTStatus, err: __presenceRTErr, at: __presenceRTAt, ch: !!__presenceRT }; }, rows: function(){ return __presenceRows; }, readAt: function(){ return __presenceReadAt; }, of: presenceOfPerson, staleMs: PRESENCE_STALE_MS, beatMs: PRESENCE_BEAT_MS }; },
   get selectedId(){ return selectedId; }, setTab(t){ shTab = t; const p = P(selectedId); if (p) renderSheet(p); }
 };
+
+/* ============================================================
+   الشاشة تفضل صاحية — Screen Wake Lock
+   «زي الفيديو»: طول ما هو شغال الشاشة شغالة، وبعد ٣٠ دقيقة من غير لمسة ينام عادي.
+   - مفعّلة افتراضيًا، ومحفوظة في localStorage.
+   - أي لمسة أو زرار أو رسالة جديدة بتصفّر المؤقّت.
+   - الشاشة تروح في الخلفية: الـ lock بيتفك من المتصفح، ولما ترجع تبان بيترجع الطلب.
+   - بعد ما الـ٣٠ دقيقة تخلص مبنطلبش تاني لحد ما يحصل تفاعل جديد.
+   - لو المتصفح مش داعم أو رفض، بنقولها، مش بنقول «شغالة».
+   ============================================================ */
+const WAKE_KEY = 'mj:wake-on';
+const WAKE_IDLE_MS = 30 * 60 * 1000;
+let __wakeLock = null, __wakeTimer = null, __wakeBlocked = false, __wakeIdleDone = false;
+function wakePref(){ try { const v = localStorage.getItem(WAKE_KEY); return v === null ? true : v === '1'; } catch(e){ return true; } }
+function wakePrefSet(on){ try { localStorage.setItem(WAKE_KEY, on ? '1' : '0'); } catch(e){} if (!on) __wakeIdleDone = false; }
+function wakeBlocked(){ return __wakeBlocked || !('wakeLock' in navigator); }
+function wakeState(){ return { supported: ('wakeLock' in navigator), lock: !!__wakeLock, blocked: __wakeBlocked, pref: wakePref(), idleDone: __wakeIdleDone }; }
+function wakeTouch(){
+  if (__wakeTimer){ clearTimeout(__wakeTimer); __wakeTimer = null; }
+  __wakeIdleDone = false;
+  if (!wakePref()) return;
+  __wakeTimer = setTimeout(function(){
+    __wakeTimer = null; __wakeIdleDone = true;
+    wakeRelease();                       /* خلصت الـ٣٠ دقيقة: سيب الموبايل ينام طبيعي */
+  }, WAKE_IDLE_MS);
+}
+async function wakeAsk(){
+  if (!wakePref() || __wakeBlocked || __wakeIdleDone) return;
+  if (!('wakeLock' in navigator)){ __wakeBlocked = true; return; }
+  if (document.visibilityState !== 'visible') return;
+  if (__wakeLock) return;
+  try {
+    __wakeLock = await navigator.wakeLock.request('screen');
+    __wakeLock.addEventListener('release', function(){ __wakeLock = null; });
+    wakeTouch();
+  } catch(e){
+    __wakeLock = null; __wakeBlocked = true;
+  }
+}
+function wakeRelease(){
+  try { if (__wakeLock) __wakeLock.release(); } catch(e){}
+  __wakeLock = null;
+  if (__wakeTimer){ clearTimeout(__wakeTimer); __wakeTimer = null; }
+}
+/* a new message arriving is an interaction: the screen stays on for the person reading it */
+try {
+  ['pointerdown','keydown','touchstart'].forEach(function(evn){
+    document.addEventListener(evn, function(){
+      wakeTouch();
+      if (!__wakeLock && !__wakeBlocked && wakePref() && !__wakeIdleDone) wakeAsk();
+    }, { passive: true });
+  });
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'visible'){ wakeAsk(); }
+    else { if (__wakeTimer){ clearTimeout(__wakeTimer); __wakeTimer = null; } }
+  });
+  if (document.visibilityState === 'visible') setTimeout(function(){ wakeAsk(); }, 1500);
+} catch(e){}
+
 })();
 

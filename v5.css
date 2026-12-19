@@ -856,3 +856,20 @@ body.locked #v5, body.locked #bottomnav, body.locked #drawer, body.locked #toast
    never shrinks, so the bar can always be cancelled. */
 .cv-quote button{flex:0 0 auto; min-width:30px; min-height:30px; font-size:17px; padding:4px 8px; line-height:1;
   display:flex; align-items:center; justify-content:center}
+/* ===== «اتمسحت رسالة» ===== */
+.cv-msg.del{align-self:center; display:inline-flex; align-items:center; gap:8px; margin:2px auto; padding:5px 12px;
+  border-radius:12px; background:rgba(255,255,255,.05); border:1px dashed rgba(255,255,255,.14); max-width:88%}
+.cv-msg.del .cv-delnote{font-size:11.5px; color:#9fb0c6; font-style:italic}
+.cv-msg.del .when{font-size:10px; color:#6f7f93}
+.cv-qmsg.cv-qgone span{color:#9fb0c6; font-style:italic}
+.cv-delmenu{min-width:190px}
+.cv-delmenu .cv-del-h{font-size:11.5px; color:#9fb0c6; padding:6px 10px 8px; border-bottom:1px solid rgba(255,255,255,.08); margin-bottom:4px}
+.cv-delmenu button[data-cvd="all"]{color:#f08a7a}
+.cv-mi-del{color:#f08a7a !important}
+/* ===== THE ✕ IS HIDDEN BY SOMETHING WE CANNOT SEE =====
+   Computed `display:none` on #cv-quote-x with no rule in any stylesheet naming .cv-quote or #cv-quote-x setting it,
+   and no inline style — so it is forced back on by id, with !important, and given a real tap target. Whatever was
+   suppressing it loses. */
+#cv-quote #cv-quote-x, .cv-quote > #cv-quote-x{display:flex !important; visibility:visible !important; opacity:1 !important;
+  flex:0 0 auto !important; min-width:30px; min-height:30px; align-items:center; justify-content:center;
+  font-size:17px; line-height:1; color:#9fb0c6; background:none; border:0; padding:4px 8px}
