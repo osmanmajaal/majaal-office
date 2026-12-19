@@ -499,6 +499,12 @@ body.bb-on #topbar .brand{display:none}
 body.bb-on #hdr-title{display:block}
 body.bb-on #bb-inline{display:grid}
 body.bb-on #topbar{z-index:9000}
+/* THE HEADER IS THERE ON EVERY SCREEN, WITH OR WITHOUT A BACK CHEVRON.
+   The back only exists away from home; the header itself does not, and neither does the space it takes.
+   Without this the home screen drew 47px of the 3D floor above its own header, because the header sat
+   below the scene canvas (z 22) once the back chevron's class was gone. */
+body.v5-hdr #topbar{z-index:9000}
+body.v5-hdr #v5{padding-top:calc(env(safe-area-inset-top,0px) + 60px)}
 /* nothing starts under the header: every full-screen layer begins at the header's own height */
 body.bb-on #v5{padding-top:calc(env(safe-area-inset-top,0px) + 60px)}
 body.bb-on #v5 .v5-back{display:none}
@@ -1724,3 +1730,5 @@ html.light #v5 .v5-scr{ background:#0b1420 }
 #v5 .hm-meta i{ font-size:9.5px; white-space:nowrap }
 #v5 .hm-meta i b{ font-size:11px }
 #v5 .hm-faces{ margin-inline-start:2px }
+
+/* ===== 470: الرجوع والمنيو في هيدر كل صفحة ===== */

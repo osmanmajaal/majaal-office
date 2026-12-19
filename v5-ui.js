@@ -850,8 +850,15 @@
     const people = all.filter(r => !isGroup(r) && !isBot(r));
     const bots = all.filter(isBot);
     const groups = all.filter(isGroup);
-    const online = people.filter(r => r.online).length;
-    const wait = people.filter(r => r.waiting || r.unread > 0).length;
+    /* ===== رقم واحد لكل حاجة =====
+       محمد شاف في سكرين واحد «مستني ردك 0» فوق و«9 مستنيين رد» في كارت الفريق الذكي. الاتنين كانوا صح بالنسبة
+       لمجموعتهم — الزرار كان بيعد الناس بس، والكارت بيعد الموظفين الذكيين. الرقم اللي فوق بقى مجموع اللي تحت:
+       كل الصفوف اللي على الشاشة (ناس + ذكيين)، وكل كارت بيعد صفوفه هو. */
+    const nonGroup = all.filter(r => !isGroup(r));
+    const onCount = list => list.filter(r => r.online).length;
+    const waitCount = list => list.filter(r => r.waiting || r.unread > 0).length;
+    const online = onCount(nonGroup);
+    const wait = waitCount(nonGroup);
     const me = String((c.me && c.me.name) || '');
     const first = me.split(' ')[0] || '';
     const img = myPhoto(c);
@@ -884,9 +891,9 @@
       '</div>' +
       '<div class="hm-pills">' + pill('online', 'أون لاين', online, 'ok') + pill('waiting', 'مستني ردك', wait, 'gold') + '</div>' +
       card('team', 'الفريق', 'الموظفين الحقيقيين اللي معاك', people.length, 'محادثة',
-        '<span class="hm-meta"><i><b class="ok">' + num(online) + '</b> أونلاين</i><i><b class="gold">' + num(wait) + '</b> مستنيين رد</i></span>', people) +
+        '<span class="hm-meta"><i><b class="ok">' + num(onCount(people)) + '</b> أونلاين</i><i><b class="gold">' + num(waitCount(people)) + '</b> مستنيين رد</i></span>', people) +
       card('agents', 'الفريق الذكي', 'موظفين بيشتغلوا معاك على طول', bots.length, 'محادثة',
-        '<span class="hm-meta"><i><b class="ok">' + num(bots.filter(r => r.online).length) + '</b> شغالين</i><i><b class="gold">' + num(bots.filter(r => r.waiting || r.unread > 0).length) + '</b> مستنيين رد</i></span>', bots, 'ai') +
+        '<span class="hm-meta"><i><b class="ok">' + num(onCount(bots)) + '</b> شغالين</i><i><b class="gold">' + num(waitCount(bots)) + '</b> مستنيين رد</i></span>', bots, 'ai') +
       card('groups', 'الجروبات', 'جروبات المشاريع والعملاء', groups.length, 'جروب',
         (groups.length ? '<span class="hm-tags">' + groups.slice(0, 3).map(r => '<i>' + esc(r.name || '') + '</i>').join('') + '</span>' : ''), groups) +
       '</div>';
@@ -2361,7 +2368,11 @@
           /* ONE BACK CONTROL, AND IT KNOWS WHERE «BACK» IS. The old target was guessed from whether the route
              had a colon, so a post went to «التقارير» and a department went to «التقارير» too. It now asks the
              route's parent. */
-          (onScene ? '' : '<button class="v5-back" data-v5back="1" aria-label="رجوع">›</button>') +
+          /* ===== الرجوع والمنيو على كل صفحة =====
+             محمد: «الرجوع طريقه تكون سهلة وجميلة ومهمة جداً، والثلاث شرط بتوع المنيو مش موجودين».
+             الرجوع بقى على كل صفحة **ما عدا الرئيسية** (هي الجذر)، وبيرجع خطوة واحدة بس وبطريق مسدود آمن:
+             لو الصفحة ملقتش أب، بيروح الرئيسية مش شاشة فاضية. والمنيو (☰) بقى جوه الهيدر نفسه كمان، مش
+             معتمد على شريط التطبيق اللي فوق — لو اتخبّى أو اتغطى، الزرار لسه موجود وبيعمل نفس الحاجة. */
           /* ONE DATE, AND THE CLOCK BESIDE IT. The screen already names the day, so the clock line carries only the
              time under it — printing «الجمعة 18/12» twice, one line apart, is a duplicate, not a header. */
           (onScene ? '<div class="grow">' : '<div class="grow"><h1>' + esc(tp.t) + '</h1>') +
@@ -2648,6 +2659,10 @@
       const lbc = ev.target.closest('[data-lbclient]');
       if (lbc){ lbClient = lbc.getAttribute('data-lbclient') || ''; try { render(); } catch(e){} return; }
       const chat = ev.target.closest('[data-v5chat]');
+      if (ev.target.closest('[data-v5menu]')){
+        try { const b = document.getElementById('btn-menu'); if (b) b.click(); } catch(e){}
+        return;
+      }
       const gg = ev.target.closest('[data-v5go]');
       if (gg){ go(String(gg.getAttribute('data-v5go') || 'home')); return; }
       const tt = ev.target.closest('[data-v5team]');
@@ -2731,6 +2746,7 @@
       let next = r || 'scene';
       if (!routeOpen(next)) next = 'scene';
       const prev = route;
+      if (prev && prev !== next) { hist.push(prev); if (hist.length > 24) hist.shift(); }
       route = next;
       if (!fromHistory && next !== 'scene' && next !== prev){
         try { history.pushState({ mj: 'v5', route: next }, ''); } catch(e){}
@@ -2753,12 +2769,17 @@
       if (s === 'today' || s === 'deliv' || s === 'late' || s === 'depts' || s === 'reports' || s === 'library') return 'scene';
       return 'scene';
     }
+    /* one real step: every go() records the screen it left, back() returns to it. With nothing
+       recorded the step is home, never a blank screen and never the same screen twice. */
+    const hist = [];
     function back() {
       const r = route;
-      if (!r || r === 'scene') return false;
+      if (!r || r === 'scene' || r === 'home') return false;
       /* a client inside the library steps back to the client list before it steps back to the floor */
       if (r === 'library' && lbClient){ lbClient = ''; render(); return true; }
-      go(parentOf(r));
+      let prev = '';
+      while (hist.length) { const x = hist.pop(); if (x && x !== r) { prev = x; break; } }
+      go(prev || 'home', true);
       return true;
     }
 

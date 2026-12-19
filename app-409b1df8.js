@@ -512,7 +512,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261219-2213-v6cast469';   /* the id this page carries; version.json must match it */
+const BUILD = 'mj-20261219-2233-v6cast470';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* THE BUILD GOES ON EVERY CAST ASSET URL. The file names never change between builds — نورهان's body was
@@ -940,7 +940,7 @@ async function v5Boot(){
           return { ok: true, rows: (r && r.data) || [] };
         } catch(e){ return { ok: false, msg: (e && e.message) || '' }; }
       },
-      onRoute: function(r){ V5_ROUTE = String(r || 'today'); document.body.classList.toggle('v5-panel', r !== 'scene'); try { saveScreenState(); } catch(e){} }
+      onRoute: function(r){ V5_ROUTE = String(r || 'today'); document.body.classList.toggle('v5-panel', r !== 'scene'); document.body.classList.toggle('v5-hdr', r !== 'scene'); try { saveScreenState(); } catch(e){} try { if (window.__bbPaint) window.__bbPaint(); } catch(e){} }
     });
   } catch(e){ console.warn('[v5] mount', e); }
   };
@@ -10215,7 +10215,11 @@ function restoreScreenState(){
     if (!st || st.v !== 1 || !st.t || (Date.now() - st.t) > ST_TTL){ sessionStorage.removeItem(ST_KEY); return; }
     window.__stRestored = { v5: st.v5 || '', convo: st.convo ? st.convo.person : '', sheet: st.sheet ? st.sheet.id : '', drawer: st.drawer ? st.drawer.tab : '', scroll: st.scroll || {}, ageMs: Date.now() - st.t };
     /* the screen first, then the things that sit on top of it */
-    if (st.v5 && st.v5 !== 'today' && window.__V5 && typeof window.__V5.go === 'function'){ try { window.__V5.go(st.v5); } catch(e){} }
+    /* ===== دايماً على الرئيسية =====
+       محمد: «بقى بيفتح على صفحة الشات، أنا عايزه يفتح الصفحة الرئيسية». الراوت المحفوظ كان بيرجّعه على آخر
+       شاشة كان فيها — والشات اللي كان مفتوح كان بيتفتح تاني فوقها. الاتنين اتشالوا: التحميل بيبدأ من المكتب
+       (الكروت) دايماً، والشات بيتفتح لما يدوس عليه بس. */
+    if (window.__V5 && typeof window.__V5.go === 'function'){ try { window.__V5.go('home'); } catch(e){} }
     if (st.leads){ try { openLeads(); } catch(e){} }
     /* THE BOOT CAN OPEN A PANEL BY ITSELF (a sales account lands on الليدز), and الليدز sits above the chat, so a
        restored chat behind it would be invisible. What he left on is what he comes back to. */
@@ -10224,7 +10228,8 @@ function restoreScreenState(){
     /* AN EMPTY person IS STILL AN OPEN CHAT: it is the ops manager's thread (convoPeer() falls back to him), and
        hosting's live test came back with exactly that record - {person:'', ws:'a-majaal'} - which the old guard
        read as "nothing was open" and dropped him on the office floor. */
-    if (st.convo){ try { if (st.convo.ws) cvWS = st.convo.ws; cvProj = String(st.convo.proj || ''); openConvo(st.convo.person || ''); } catch(e){} }
+    /* الشات مبقاش بيتفتح لوحده على التحميل — بيتفتح بالدوسة بس */
+    if (st.convo){ try { if (st.convo.ws) cvWS = st.convo.ws; cvProj = String(st.convo.proj || ''); } catch(e){} }
     if (st.sheet && st.sheet.id && P(st.sheet.id)){ try { selectPerson(st.sheet.id, false); shTab = st.sheet.tab || 'tasks'; renderSheet(P(st.sheet.id)); } catch(e){} }
     /* the scroll goes back after the layer has drawn, and again after late images have grown */
     const put = function(){
@@ -16344,7 +16349,7 @@ function backTarget(){
   } catch(e){}
   try {
     const v5 = window.__V5;
-    if (v5 && v5.route && v5.route !== 'scene') return { kind:'v5', title:'' };
+    if (v5 && v5.route && v5.route !== 'scene' && v5.route !== 'home') return { kind:'v5', title:'' };
   } catch(e){}
   return null;
 }
@@ -16390,6 +16395,7 @@ try {
 /* the layer stack and its own popstate handler already exist above (`backPush` / `closeTopLayer`), and they cover
    conversations, sheets, the drawer and the v5 screens. This bar presses the same handler by hand, and the only
    thing added here is the age repaint so the bar appears and disappears with the screen. */
+window.__bbPaint = backBarPaint;   /* the v5 router repaints the header in the same frame as the screen, not 700ms later */
 setInterval(function(){ try { backBarPaint(); } catch(e){} }, 700);
 
 /* ===== THE BAR AT THE BOTTOM IS HIS OWN, NOT EVERYONE'S =====
