@@ -920,7 +920,7 @@
       /* ===== اسم واحد لمعنى واحد =====
          التاب فوق كان مكتوب عليه «أون لاين» والكروت بتقول «فاتحين دلوقتي» — كلمتين لنفس الرقم، فمحمد يقرا
          الاتنين كأنهم حاجتين. اللي بيفتح التطبيق دلوقتي هو اللي الرقم بيقيسه، والكلمة بقت زي الكروت. */
-      '<div class="hm-pills">' + pill('online', 'فاتحين دلوقتي', online, 'ok') + pill('waiting', 'مستني ردك', wait, 'gold') + '</div>' +
+      '<div class="hm-pills">' + (online ? pill('online', 'فاتحين دلوقتي', online, 'ok') : '') + pill('waiting', 'مستني ردك', wait, 'gold') + '</div>' +
       /* صف أفعال قصير، سطر واحد: مين أونلاين دلوقتي · ابدأ محادثة · مين مستني ردك */
       '<div class="hm-quick">' +
         '<button data-v5go="online">أونلاين</button>' +
@@ -934,7 +934,12 @@
          والفريق الذكي مش «شغالين» — هو في المكتب دايمًا؛ الشغل معناه حاجة تانية، فالكارت بيقول
          «في المكتب» ويعدّهم كلهم. */
       card('team', 'الفريق', 'الموظفين الحقيقيين اللي معاك', people.length, 'محادثة',
-        '<span class="hm-meta"><i><b class="ok">' + cnt(all.filter(r => _online(r) && !_isBot(r)).length + _meOpenOf(c)) + '</b> فاتحين دلوقتي</i><i><b class="gold">' + cnt(all.filter(r => _waiting(r) && !_isBot(r)).length) + '</b> مستنيين رد</i></span>', people) +
+        '<span class="hm-meta">' + (function(){
+            var n = all.filter(r => _online(r) && !_isBot(r)).length + _meOpenOf(c);
+            /* ===== NOBODY ONLINE IS AN EMPTY CELL, NOT A ZERO =====
+               «خليها فاضية لما مفيش حد» — a zero reads as a measurement, an empty cell reads as «nobody». */
+            return n ? '<i><b class="ok">' + cnt(n) + '</b> فاتحين دلوقتي</i>' : '';
+          })() + '<i><b class="gold">' + cnt(all.filter(r => _waiting(r) && !_isBot(r)).length) + '</b> مستنيين رد</i></span>', people) +
       card('agents', 'الفريق الذكي', 'موظفين بيشتغلوا معاك على طول', bots.length, 'محادثة',
         '<span class="hm-meta"><i><b class="ok">' + cnt(bots.length) + '</b> في المكتب</i><i><b class="gold">' + cnt(all.filter(r => _waiting(r) && _isBot(r)).length) + '</b> مستنيين رد</i></span>', bots, 'ai') +
       card('groups', 'الجروبات', 'جروبات المشاريع والعملاء', groups.length, 'جروب',

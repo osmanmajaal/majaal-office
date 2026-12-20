@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0925-v1.3.26';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0930-v1.3.27';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.26';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.27';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -25467,7 +25467,7 @@ let __presenceBeatAt = 0;
    person id بالـuid. الرابط ده هو اللي بيسقط على أكونتات، ووقتها الكل بيبان أوفلاين وهو شغّال.
    الجدول الجديد مفتاحه person_id نفسه — نفس المفتاح اللي الشاشات بتستخدمه — فمفيش رابط يسقط.
    قاعدة محمد: النقطة الخضرا ما تكدبش. لو مفيش صف أو القراية فشلت، النقطة مطفية. */
-const PP_WINDOW_MS = 90000;      /* seen in the last 90 seconds = online */
+const PP_WINDOW_MS = 120000;     /* seen in the last two minutes = online — his rule, 20 Dec */
 let PP = {};                     /* person_id -> ms of the last beat */
 let PP_AT = 0;                   /* last successful read; 0 = never read, so nobody is claimed online */
 
@@ -25499,6 +25499,11 @@ async function ppBeat(){
     if (!pid) return false;
     const now = new Date().toISOString();
     const r = await SB.from('person_presence').upsert({ person_id: pid, last_seen_at: now }, { onConflict: 'person_id' });
+    /* ===== MY OWN BEAT IS MY OWN PRESENCE =====
+       «يعدّني عندهم لكن ما بيعدّنيش عندي أنا»: the beat was written and never kept locally, so the phone that is
+       open right now could not see itself online. A successful write is a fact about me; it goes into the same
+       map everyone else's beat goes into. */
+    if (!(r && r.error)){ try { PP[String(pid)] = Date.now(); PP_AT = PP_AT || Date.now(); } catch(e){} }
     return !(r && r.error);
   } catch(e){ return false; }
 }
