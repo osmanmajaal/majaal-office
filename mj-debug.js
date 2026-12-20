@@ -29,7 +29,7 @@
   'use strict';
   if (window.__mjDbg && window.__mjDbg.__ready) return;
 
-  var BUILD = 'mj-20261220-0255-v1.3.14';   /* rewritten by the build script */
+  var BUILD = 'mj-20261220-0232-v1.3.15';   /* rewritten by the build script */
   var TABLE = 'debug_log';
   var MAX_QUEUE = 120;        /* rows kept in memory; the oldest go first */
   var BATCH = 30;             /* rows per write — fewer requests, same facts */
@@ -86,7 +86,7 @@
         render_in_window: null,
         document_hidden: null,
         doc_scroll: null,
-        extra: { build: BUILD, t: Math.round(now() - started) }
+        extra: { build: BUILD, ver: (function(){ try { return String(window.__mjPublic || ''); } catch (e) { return ''; } })(), t: Math.round(now() - started) }
       };
       try { row.document_hidden = !!document.hidden; } catch (x) {}
       try {
@@ -184,6 +184,59 @@
     dpr: (function () { try { return window.devicePixelRatio; } catch (e) { return null; } })(),
     ua: str(navigator.userAgent, 140)
   });
+
+  /* ---------- THE MICROPHONE, AND WHY IT REFUSES ----------
+     Both phones say the mic is blocked and «allow» does not stick. Nothing in the app recorded the browser's own
+     answer, so every guess about it was a guess. This wraps getUserMedia and writes the rejection as it happened:
+     the error name (NotAllowedError is a block, NotFoundError is no device, NotReadableError is another app holding
+     it, SecurityError is the wrong context), the permission state, whether the page is a secure context and
+     whether it is running as an installed app. The build string rides on every row, so the report says which build
+     it came from without anyone matching timestamps. */
+  function micEnv(){
+    return {
+      secure: (typeof isSecureContext === 'boolean') ? isSecureContext : null,
+      standalone: (function(){ try { return !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; } catch(e){ return null; } })(),
+      api: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+      perm: null, permErr: ''
+    };
+  }
+  function micProbe(tag){
+    var out = micEnv(); out.tag = str(tag, 24);
+    try {
+      if (navigator.permissions && navigator.permissions.query){
+        navigator.permissions.query({ name: 'microphone' }).then(function(p){
+          out.perm = str(p && p.state, 24); add('mic-perm', out);
+        }, function(e){ out.permErr = str(e && e.message); add('mic-perm', out); });
+        return;
+      }
+    } catch(e){ out.permErr = str(e && e.message); }
+    add('mic-perm', out);
+  }
+  try {
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+      var gum0 = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = function(constraints){
+        var rec = micEnv();
+        rec.audio = !!(constraints && constraints.audio);
+        rec.video = !!(constraints && constraints.video);
+        try {
+          return gum0(constraints).then(function(s){ add('mic-ok', rec); return s; }, function(e){
+            rec.name = str((e && e.name) || '', 40);
+            rec.msg = str((e && e.message) || '', 160);
+            add('mic-denied', rec);
+            micProbe('after-denial');
+            throw e;
+          });
+        } catch(e){
+          rec.name = str((e && e.name) || '', 40);
+          add('mic-denied', rec);
+          throw e;
+        }
+      };
+    }
+  } catch(e){}
+  /* one reading at boot: the state without prompting for anything */
+  setTimeout(function(){ try { micProbe('boot'); } catch(e){} }, 4000);
 
   /* ---------- every navigation, from and to ---------- */
   function watchRoute() {

@@ -83,7 +83,17 @@
       isRead: typeof i.isRead === 'function' ? i.isRead : null,
       /* MY conversations, as the app defines them (a shared thread, and this account may talk to them). The
          conversations screen asks this instead of drawing the office roster. */
-      visiblePeople: typeof i.visiblePeople === 'function' ? i.visiblePeople : null
+      visiblePeople: typeof i.visiblePeople === 'function' ? i.visiblePeople : null,
+      /* ===== THE PRESENCE ANSWER WAS BEING DROPPED HERE =====
+         The app hands statusOf() in, the screens ask `c.statusOf`, and this object — the only thing the screens
+         ever see — never carried it. So `r.online` was false on every row of every screen for every account: the
+         green dot, «فاتحين دلوقتي» and «أون لاين» were all reading a function that was not there. One line, and
+         the dot means what it says. */
+      statusOf: typeof i.statusOf === 'function' ? i.statusOf : null,
+      presenceOf: typeof i.presenceOf === 'function' ? i.presenceOf : null,
+      /* has the first read of the office come back, and when was this person last here */
+      chatsReady: typeof i.chatsReady === 'function' ? i.chatsReady : null,
+      lastSeenOf: typeof i.lastSeenOf === 'function' ? i.lastSeenOf : null
     };
   }
   function defaultIsMine(me) {
@@ -446,6 +456,14 @@
            hour ago and left. Handed in by the app (c.presenceOf) because presence lives in the office layer. */
         /* ===== من statusOf بس ===== */
         online: !!(function(){ try { return c.statusOf ? c.statusOf(p.id).online : (c.presenceOf && c.presenceOf(p.id)); } catch(e){ return false; } })(),
+        /* ===== «آخر ظهور» للسكرينات اللي بتعدّ اللي هنا =====
+           اللي خرج من المكتب كان بيتشال من الليستة بالكامل، فالتاب يقول «أون لاين» ويبان فاضي وهو عنده زمايل
+           شافهم من خمس دقايق. السطر ده بيدي الشاشة اللي تقوله: هو مش هنا دلوقتي، وآخر مرة كان هنا امتى. */
+        seen: (function(){ try {
+          const k = String(p._kind || p.kind || '').trim().toLowerCase();
+          if (k === 'group' || k === 'ai' || k === 'virtual') return '';
+          return (typeof c.lastSeenOf === 'function') ? String(c.lastSeenOf(p) || '') : '';
+        } catch(e){ return ''; } })(),
         working: !!(function(){ try { return c.statusOf ? !!c.statusOf(p.id).working : false; } catch(e){ return false; } })(),
         text: last ? previewText(last.text) : '',
         hasFile: !!(last && last.filePath), minutes: ts ? mins(ts, c.now) : null,
@@ -483,7 +501,11 @@
       if (ta !== tb) return ta - tb;
       return ageOf(a) - ageOf(b);
     });
-    return { rows, total: rows.length, started: rows.filter(r => r.count).length,
+    /* ===== هل في بيانات تحت الأرقام دي؟ =====
+       الشاشة بترسم الأرقام أول ما تتركّب، وأول قراءة للبيانات بترجع بعدها. الرقم قبل القراءة مش صفر — هو «مش
+       عارف»، وقوله «0» هو اللي خلّى محمد يقعد ساعتين على «صفر جروبات» وعنده ستة. */
+    const _ready = (typeof c.chatsReady === 'function') ? !!c.chatsReady() : true;
+    return { ready: _ready, rows, total: rows.length, started: rows.filter(r => r.count).length,
              waiting: rows.filter(r => r.waiting).length,
              unread: rows.filter(r => r.unread > 0).length,
              unreadMsgs: rows.reduce((n, r) => n + r.unread, 0) };

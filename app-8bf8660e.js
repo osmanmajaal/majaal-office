@@ -487,13 +487,44 @@ const bootCast = async function(force){
       if (c.__castBody) continue;                     /* already wearing a body on this group */
       if (!bodies[key] || !bodies[key].scene){ RIG.errors.push('no body for ' + name + ' (' + key + ')'); continue; }
       const obj = skClone(bodies[key].scene);
-      /* life size, feet on the floor: measured, not assumed */
-      const bb = new T.Box3().setFromObject(obj);
-      const h = Math.max(0.01, bb.max.y - bb.min.y);
+      /* ===== A BODY IS MEASURED WHEN IT IS FINISHED, NOT WHEN IT IS CLONED =====
+         `Box3.setFromObject` on a clone that is still loading returns the box of whatever geometry exists at that
+         instant. The logs say exactly what that produced: nineteen of twenty-seven characters sat at a scale of
+         1.147–1.225 for the first twelve seconds and only then settled to 1 — so for the first half minute of every
+         open the cast was visibly the wrong size, and one body ended up lying across a desk because the floor it
+         measured was not the floor.
+         A life-size body needs no scale at all: the honest answer is k≈1. So the fit is applied, checked, and
+         re-measured on a short backoff until it is plausible or the attempts run out. What it settles on is what
+         the character keeps, and the numbers go to the diagnostics. */
       const gs = c.group.scale.x || 1;
-      const k = (RIG.height / h) / gs;
-      obj.scale.setScalar(k);
-      obj.position.set(0, -bb.min.y * k, 0);
+      const fitOnce = function(){
+        try {
+          obj.updateMatrixWorld(true);
+          const bb = new T.Box3().setFromObject(obj);
+          const h = bb.max.y - bb.min.y;
+          if (!isFinite(h) || h <= 0.01) return null;
+          const k = (RIG.height / h) / gs;
+          obj.scale.setScalar(k);
+          obj.position.set(0, -bb.min.y * k, 0);
+          return { h: h, k: k };
+        } catch(e){ return null; }
+      };
+      const FIT_AT = [0, 200, 500, 1200, 2500, 5000, 9000];
+      const fitAt = function(i){
+        const r = fitOnce();
+        /* plausible = already about life size. Anything outside this band means the box was measured on a
+           half-built model, so it is measured again instead of trusted. */
+        const ok = !!r && r.k >= 0.75 && r.k <= 1.35;
+        try {
+          if (window.__mjDbg && window.__mjDbg.log && (!ok || i > 0)){
+            window.__mjDbg.log('cast-fit', { who: String(name), h: r ? Math.round(r.h * 1000) / 1000 : null,
+              k: r ? Math.round(r.k * 1000) / 1000 : null, try: i, ok: ok });
+          }
+        } catch(e){}
+        if (ok || i >= FIT_AT.length - 1) return;
+        setTimeout(function(){ try { fitAt(i + 1); } catch(e){} }, FIT_AT[i + 1] - FIT_AT[i]);
+      };
+      fitAt(0);
       /* the body's yaw comes from the seat's own rotation plus the clip's 180 degree offset, so a
          desk turned 90 degrees (d-sec) or any future desk is right without a per-seat special case */
       const gw = new T.Quaternion(); c.group.getWorldQuaternion(gw);

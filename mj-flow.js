@@ -125,9 +125,16 @@
   }
   function loadClients() {
     if (S.clients) return Promise.resolve(S.clients);
-    return db().from('clients').select('id,name').then(function (r) {
-      if (r && r.data) S.clients = r.data;
-      return S.clients || [];
+    /* ===== NO SESSION, NO READ =====
+       This page is drawn inside the drawer, and the drawer is built once at boot — before the session is attached.
+       The read went out on the anonymous key, came back empty, and the picker then offered «no clients» for the
+       whole session. A read that has no session behind it is not an answer, so it is not made. */
+    return db().auth.getSession().then(function (s) {
+      if (!(s && s.data && s.data.session)) return [];
+      return db().from('clients').select('id,name').then(function (r) {
+        if (r && r.data) S.clients = r.data;
+        return S.clients || [];
+      }, function () { return []; });
     }, function () { return []; });
   }
 

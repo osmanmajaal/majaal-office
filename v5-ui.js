@@ -822,6 +822,7 @@
           (r.online ? '<i class="tm-on"></i>' : '') + '</span>' +
         '<span class="tm-tx"><b>' + esc(r.name || '') + '</b>' +
           (r.roleAr ? '<i class="tm-role">' + esc(r.roleAr) + '</i>' : '') +
+          (!r.online && r.seen ? '<i class="tm-role tm-seen">' + esc(r.seen) + '</i>' : '') +
           (r.text ? '<i class="tm-last">' + esc(r.text) + '</i>' : '') + '</span>' +
         '<span class="tm-end">' + (when ? '<i class="tm-time">' + esc(when) + '</i>' : '') +
           (r.unread > 0 ? '<b class="tm-badge">' + num(r.unread) + '</b>' : '') + '</span></button>';
@@ -866,6 +867,12 @@
 
   function scrHome(c, h) {
     const all = (h.chats && h.chats.rows) ? h.chats.rows : [];
+    /* ===== NO NUMBER BEFORE THE DATA =====
+       These counters were painted the instant the screen mounted, so «0» was drawn while the read was still in
+       flight and read as «the office is empty». Until the first read has come back, the number is «—»: a dash says
+       «I don't know yet», and a zero that means «I don't know» is what cost him two hours tonight. */
+    const ready = !!(h.chats && h.chats.ready);
+    const cnt = n => (ready ? num(n) : '—');
     const isGroup = _isGroup;
     const isBot = _isBot;
     const people = all.filter(r => !isGroup(r) && !isBot(r));
@@ -883,7 +890,7 @@
     const me = String((c.me && c.me.name) || '');
     const first = me.split(' ')[0] || '';
     const img = myPhoto(c);
-    const pill = (k, l, n, cls) => '<button class="hm-pill ' + cls + '" data-v5go="' + k + '"><i>' + esc(l) + '</i><b>' + num(n) + '</b></button>';
+    const pill = (k, l, n, cls) => '<button class="hm-pill ' + cls + '" data-v5go="' + k + '"><i>' + esc(l) + '</i><b>' + cnt(n) + '</b></button>';
     /* ===== الكارت زي المعتمد بالحرف =====
        العنوان على اليمين، وتحته سطر الأرقام الملوّنة وصفّ صور الوجوه بنقط خضرا، والدايرة الذهبية على الشمال —
        عشان كده الدايرة آخر عنصر في الـDOM: الدرج RTL فآخر عنصر بيقع أقصى الشمال. */
@@ -901,7 +908,7 @@
       '<button class="hm-card' + (cls ? ' ' + cls : '') + '" data-v5go="' + k + '">' +
         '<span class="hm-tx"><b>' + esc(l) + '</b><i>' + esc(sub) + '</i>' +
           '<span class="hm-row2">' + (meta || '') + facesOf(list) + '</span></span>' +
-        '<span class="hm-ring"><b>' + num(n) + '</b><i>' + esc(cap) + '</i></span></button>';
+        '<span class="hm-ring"><b>' + cnt(n) + '</b><i>' + esc(cap) + '</i></span></button>';
     return '<div class="hm-wrap">' +
       '<div class="hm-hello">' +
         '<span class="hm-av"' + (img ? ' style="background-image:url(\'' + esc(img) + '\')"' : '') + '>' +
@@ -910,7 +917,10 @@
         '<span class="hm-hi"><b>' + esc(greet(c)) + (first ? ' يا ' + esc(first) : '') + '</b><i>' + esc((function(){ try { return window.__V5 && window.__V5.route === 'chats'; } catch(e){ return false; } })() ? '' : 'ده المكتب النهاردة') + '</i></span>' +
         '<button class="hm-3d" data-v5go="scene" aria-label="المكتب ثلاثي الأبعاد">◲</button>' +
       '</div>' +
-      '<div class="hm-pills">' + pill('online', 'أون لاين', online, 'ok') + pill('waiting', 'مستني ردك', wait, 'gold') + '</div>' +
+      /* ===== اسم واحد لمعنى واحد =====
+         التاب فوق كان مكتوب عليه «أون لاين» والكروت بتقول «فاتحين دلوقتي» — كلمتين لنفس الرقم، فمحمد يقرا
+         الاتنين كأنهم حاجتين. اللي بيفتح التطبيق دلوقتي هو اللي الرقم بيقيسه، والكلمة بقت زي الكروت. */
+      '<div class="hm-pills">' + pill('online', 'فاتحين دلوقتي', online, 'ok') + pill('waiting', 'مستني ردك', wait, 'gold') + '</div>' +
       /* صف أفعال قصير، سطر واحد: مين أونلاين دلوقتي · ابدأ محادثة · مين مستني ردك */
       '<div class="hm-quick">' +
         '<button data-v5go="online">أونلاين</button>' +
@@ -924,12 +934,12 @@
          والفريق الذكي مش «شغالين» — هو في المكتب دايمًا؛ الشغل معناه حاجة تانية، فالكارت بيقول
          «في المكتب» ويعدّهم كلهم. */
       card('team', 'الفريق', 'الموظفين الحقيقيين اللي معاك', people.length, 'محادثة',
-        '<span class="hm-meta"><i><b class="ok">' + num(all.filter(r => _online(r) && !_isBot(r)).length + _meOpenOf(c)) + '</b> فاتحين دلوقتي</i><i><b class="gold">' + num(all.filter(r => _waiting(r) && !_isBot(r)).length) + '</b> مستنيين رد</i></span>', people) +
+        '<span class="hm-meta"><i><b class="ok">' + cnt(all.filter(r => _online(r) && !_isBot(r)).length + _meOpenOf(c)) + '</b> فاتحين دلوقتي</i><i><b class="gold">' + cnt(all.filter(r => _waiting(r) && !_isBot(r)).length) + '</b> مستنيين رد</i></span>', people) +
       card('agents', 'الفريق الذكي', 'موظفين بيشتغلوا معاك على طول', bots.length, 'محادثة',
-        '<span class="hm-meta"><i><b class="ok">' + num(bots.length) + '</b> في المكتب</i><i><b class="gold">' + num(all.filter(r => _waiting(r) && _isBot(r)).length) + '</b> مستنيين رد</i></span>', bots, 'ai') +
+        '<span class="hm-meta"><i><b class="ok">' + cnt(bots.length) + '</b> في المكتب</i><i><b class="gold">' + cnt(all.filter(r => _waiting(r) && _isBot(r)).length) + '</b> مستنيين رد</i></span>', bots, 'ai') +
       card('groups', 'الجروبات', 'جروبات المشاريع والعملاء', groups.length, 'جروب',
         (all.filter(_groupWaiting).length
-          ? '<span class="hm-meta"><i><b class="gold">' + num(all.filter(_groupWaiting).length) + '</b> فيهم حاجة مستنياك</i></span>'
+          ? '<span class="hm-meta"><i><b class="gold">' + cnt(all.filter(_groupWaiting).length) + '</b> فيهم حاجة مستنياك</i></span>'
           : (groups.length ? '<span class="hm-tags">' + groups.slice(0, 3).map(r => '<i>' + esc(r.name || '') + '</i>').join('') + '</span>' : '')), groups) +
       '</div>';
   }
@@ -939,7 +949,7 @@
     const isGroup = _isGroup;
     const isBot = _isBot;
     let list = all, title = '';
-    if (kind === 'online'){ list = all.filter(_online); title = 'أون لاين دلوقتي'; }
+    if (kind === 'online'){ list = all.filter(_online).concat(all.filter(r => !_online(r) && r.seen)); title = 'فاتحين دلوقتي'; }
     else if (kind === 'waiting'){ list = all.filter(_waiting); title = 'مستنيين ردك'; }
     else if (kind === 'agents'){ list = all.filter(isBot); title = 'الفريق الذكي'; }
     else if (kind === 'groups'){ list = all.filter(isGroup); title = 'الجروبات'; }
@@ -964,7 +974,12 @@
     const people = all.filter(r => { const k = String(r.kind || ''); return k !== 'group' && k !== 'ai' && k !== 'virtual'; });
     const online = people.filter(r => r.online);
     const waiting = people.filter(r => r.waiting || r.unread > 0);
-    const list = teamTab === 'online' ? online : teamTab === 'waiting' ? waiting : people;
+    /* ===== اللي خرج لسه في الصفحة، بس بلغة واضحة =====
+       الصفوف الأقدم من ٩٠ ثانية كانت بتتشال من التاب كأنها مالهاش وجود، فالصفحة تبان فاضية والرقم فوق يقول
+       واحد. اللي شافه من دقايق هو خبر، مش عدم: بيفضل في الليستة، وبتحته «آخر ظهور قبل …». اللي أونلاين فوقه
+       دايمًا، والترتيب من `chats(c)` نفسه. */
+    const away = people.filter(r => !r.online && r.seen);
+    const list = teamTab === 'online' ? online.concat(away) : teamTab === 'waiting' ? waiting : people;
     const tab = (k, l, n, cls) => '<button class="tm-tab' + (teamTab === k ? ' on' : '') + (cls ? ' ' + cls : '') +
       '" data-v5team="' + k + '"><b>' + num(n) + '</b> ' + esc(l) + '</button>';
     /* ===== الصورة الحقيقية، مش حرف =====
@@ -979,8 +994,8 @@
     };
     const row = tmRow(c);
     return '<div class="tm-wrap">' +
-      '<div class="tm-sum">' + num(people.length) + ' محادثة · ' + num(online.length) + ' أونلاين · ' + num(waiting.length) + ' مستنيين رد</div>' +
-      '<div class="tm-tabs">' + tab('all', 'الكل', people.length) + tab('online', 'أون لاين', online.length, 'ok') +
+      '<div class="tm-sum">' + num(people.length) + ' محادثة · ' + num(online.length) + ' فاتحين دلوقتي · ' + num(waiting.length) + ' مستنيين رد</div>' +
+      '<div class="tm-tabs">' + tab('all', 'الكل', people.length) + tab('online', 'فاتحين دلوقتي', online.length, 'ok') +
         tab('waiting', 'مستني ردك', waiting.length) + '</div>' +
       (list.length ? list.map(row).join('') : '<div class="v5-big-empty"><div class="t">مفيش حد هنا دلوقتي</div><div class="s">التاب ده بيفلتر الفريق الحقيقي — مفيش حد مطابق الآن.</div></div>') +
       '</div>';

@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0255-v1.3.14';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0232-v1.3.15';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.14';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.15';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -529,6 +529,48 @@ try { window.__build = BUILD; } catch(e){}
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
+
+/* ===== NOTHING IS READ FROM THE SERVER BEFORE THE SESSION IS THERE =====
+   The whole night's «0 groups, 0 online, some rows some times» came from one shape of bug: a read that went out
+   on the anonymous key, was refused by the database (42501 permission denied for table threads), and that empty
+   answer was then treated as the truth of the session. Same account, same build, seconds apart: 70 rows once and
+   42501 the next time. The ordering was the whole bug, and it was invisible because an empty answer looks exactly
+   like an office with nothing in it.
+   So: one place answers «is there a session», every read asks it first, and a read that runs without a session
+   returns «I don't know» instead of an empty list. Nothing is ever granted to the anonymous key to make a read
+   succeed — this project already shipped a build where six tables were readable without a login, and reopening
+   that hole is not a fix for anything. */
+let __sbSession = null;
+async function sbSession(force){
+  if (__sbSession && !force) return __sbSession;
+  try {
+    const s = await SB.auth.getSession();
+    __sbSession = (s && s.data && s.data.session) ? s.data.session : null;
+  } catch(e){ __sbSession = null; }
+  return __sbSession;
+}
+/* ===== THE SESSION ARRIVES, THE READS FOLLOW IT =====
+   The promise that a read made before the session is never the promise the session keeps. When the session lands,
+   whatever came back empty on the anonymous key is fetched again — the departments, the messages, the roster and
+   the presence — and the screens redraw from the answer. */
+try {
+  SB.auth.onAuthStateChange(function(evt, sess){
+    try {
+      if (sess) __sbSession = sess;
+      else if (evt === 'SIGNED_OUT') __sbSession = null;
+    } catch(e){}
+    if (!sess) return;
+    if (evt !== 'SIGNED_IN' && evt !== 'TOKEN_REFRESHED' && evt !== 'INITIAL_SESSION') return;
+    setTimeout(function(){
+      try {
+        if (!DB.threads || !DB.threads.length || DB.threadsState === 'fail' || DB.threadsState === 'wait'){
+          loadShell().then(function(){ try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){} }, function(){});
+        }
+        if (!DB.people || !DB.people.length) loadAll().catch(function(){});
+      } catch(e){}
+    }, 0);
+  });
+} catch(e){}
 
 const KEY = 'majaal_office_v4';        // legacy only: where the old data still sits, never written again
 const TABLES = ['employees', 'clients', 'tasks', 'deliveries', 'messages'];
@@ -757,7 +799,24 @@ function assemble(pe, cl, ta, de, ms, of){
 /* a conversation opened on one person from the today screen; null means the ops manager */
 let cvPerson = null;
 function convoPeer(){ return cvPerson ? P(cvPerson) : opsManager(); }
-async function loadShell(){
+let __shellP = null;
+function loadShell(){
+  /* one run at a time: the auth event and the boot path both ask for the shell, and two concurrent reads of the
+     same five tables is the 99-request open this app already paid for once */
+  if (__shellP) return __shellP;
+  __shellP = (async function(){ try { return await loadShellOnce(); } finally { __shellP = null; } })();
+  return __shellP;
+}
+async function loadShellOnce(){
+  /* ===== THE DEPARTMENTS READ IS PUBLIC; THE THREADS READ IS NOT =====
+     `departments` comes back for anybody, `threads` is behind RLS. A shell load that runs before the session is
+     attached therefore returns a full department list and an empty thread list, and the empty list was then kept
+     for the session: «0 جروبات» on a phone that is in six of them. No session, no read. */
+  if (!(await sbSession())){
+    DB.threadsState = 'wait';
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('threads-read', { first: 'gated', why: 'no session', rows: 0 }); } catch(e){}
+    return false;
+  }
   DB.threadsState = 'loading';
   try{
     const res = await Promise.all([SB.from('departments').select('*'), SB.from('threads').select('*'),
@@ -792,6 +851,7 @@ async function loadShell(){
     } catch(e){}
     DB.threads = (_th || []).map(t => ({ id: t.id, kind: t.kind || '', title: t.title || '',
       owner: t.owner_person_id || null, people: t.participants || [] }));
+    try { window.__mjReady = window.__mjReady || {}; window.__mjReady.threads = true; window.__mjReady.threadsAt = Date.now(); } catch(e){}
     /* الصفوف وصلت: الجروبات تدخل الليستة والشاشات ترسم تاني — بدل ما تستنى البوت اللي بعده */
     if ((_th || []).length){
       try { syncGroupPeople(); } catch(e){}
@@ -903,6 +963,11 @@ function incompleteCards(){ try { return (V5_CARDS || []).filter(function(r){ re
 
 async function v5Boot(){
   if (typeof V5UI === 'undefined') return;
+  /* ===== THE SCREENS DO NOT BOOT INTO AN EMPTY OFFICE =====
+     This runs on «mjaal:late» — the moment the v5 files land — which can be before the session is restored. Mounting
+     there read the shell on the anonymous key, drew «0» everywhere, and the mount then never repeated after auth
+     because `window.__V5` already existed. Fixture pages still boot; a real one waits for the session. */
+  if (!(/[?&]v6=1/.test(location.search))) { if (!(await sbSession())) return; }
   /* ===== الجروبات بتدخل قبل ما الشاشات تقرا =====
      الجروبات موجودة في الداتابيز (ستة، kind='group'، وأنا عضو في كلهم)، وقراءة `threads` بترجعها، لكن
      `syncGroupPeople` — اللي بيحوّل الثريد لصف بشكل شخص عشان الليستة والكارت يشوفوه — مكانش بيتنادى بعد
@@ -927,7 +992,13 @@ async function v5Boot(){
         } catch(e){ card = -3; }
         if (window.__mjDbg && window.__mjDbg.log)
           window.__mjDbg.log('groups', { tag: tag, threads: th.length, groupThreads: gt, groupPeople: gp, visible: vis, card: card,
-            myPid: String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })()) });
+            myPid: String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })()),
+            /* ===== WHO THE APP THINKS HE IS =====
+               «شغالة عند أنس ومش عندي» is a per-account question, and the answers that decide it are these.
+               Recorded on every boot so the next report is read, not guessed. */
+            meRole: String((ME() && ME().role) || ''), mePersonId: String((ME() && ME().personId) || ''),
+            owner: (function(){ try { return !!isOwnerAccount(); } catch(e){ return null; } })(),
+            session: !!__sbSession, profiles: (PROFILES || []).length, people: (DB.people || []).length });
       } catch(e) {}
     };
     _mjDiag('boot-sync');
@@ -957,6 +1028,12 @@ async function v5Boot(){
       pathOf: delivPathOf,
       signedUrl: delivSignedUrl,
       portraitOf: portraitOf,
+      /* ===== A COUNTER BEFORE ITS DATA =====
+         The cards paint their numbers the moment they mount. This is the one question that lets a number say «—»
+         instead of a confident zero: has the first read of the office come back yet. */
+      chatsReady: function(){ try { return !!(window.__mjReady && window.__mjReady.tables); } catch(e){ return false; } },
+      /* «آخر ظهور» — the same line the office uses, handed to the chat list and the team screen */
+      lastSeenOf: function(p){ try { return lastSeenOf(p); } catch(e){ return ''; } },
       /* the conversation opener lives in this script's scope, not on window: hand it over like the rest */
       openPerson: openConvo,
       /* the roster is where a NEW conversation starts: the list can only show threads that exist */
@@ -1181,6 +1258,9 @@ async function readMessages(scope){
   return { data: out, error: null };
 }
 async function loadMessages(){
+  /* the same rule as every other read: a message read without a session is an anonymous read, and an anonymous
+     read of a scoped table is an empty list wearing the costume of an answer */
+  if (!(await sbSession())) return { data: [], error: null, partial: true };
   const peopleAtLoad = (DB.people || []).length;
   const scope = msgScope();
   try { window.__msgScope = scope || 'all'; } catch(e){}
@@ -1230,12 +1310,31 @@ async function loadMessages(){
 let __loadAllP = null;
 function loadAll(){
   if (__loadAllP) return __loadAllP;
-  __loadAllP = (async function(){ try { return await loadAllOnce(); } finally { __loadAllP = null; } })();
+  __loadAllP = (async function(){
+    try {
+      const r = await loadAllOnce();
+      /* ===== A «NO SESSION» ANSWER IS NOT A RESULT, AND IT IS NOT CACHED =====
+         The dedupe below used to hand the first caller's answer to everybody for the rest of the session. If that
+         first caller ran before the session was attached, every later caller — including the one that waited for
+         auth correctly — received the refused read. Now the shared promise is dropped the moment a null comes back,
+         so the next call (which the auth event makes) starts a fresh, authenticated read. */
+      if (r === null) __loadAllP = null;
+      return r;
+    } finally { __loadAllP = null; }
+  })();
   return __loadAllP;
 }
 async function loadAllOnce(){
   /* TEST SEED: ?v6=1 is a screenshot fixture, so it must not be unioned with the account's rows */
   if (/[?&]v6=1/.test(location.search)){ try { normalize(); } catch(e){} return; }
+  /* ===== NO SESSION, NO READ =====
+     A fixture page is exempt (it reads nothing). Everything else waits for the session: a table read without one
+     goes out on the anonymous key, comes back 42501, and is indistinguishable from an empty office. */
+  if (!(await sbSession(true))){
+    try { window.__loadOrder = ['no-session']; } catch(e){}
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('load-gated', { why: 'no session' }); } catch(e){}
+    return null;
+  }
 
   /* ===== THE ORDER IS PART OF THE ANSWER =====
      This was one Promise.all: employees, clients, tasks, deliveries, the messages and the office row, all at once.
@@ -1262,6 +1361,11 @@ async function loadAllOnce(){
   if (res.some(r => r && r.partial)) toast('مش قادر أجيب كل الرسائل. اللي وصل ظاهر، جرّب تحديث الصفحة');
   const [pe, cl, ta, de, ms, of] = res.map(r => r.data);
   DB = assemble(pe, cl, ta, de, ms, of);
+  /* ===== «I DON'T KNOW» IS NOT ZERO =====
+     The screens paint counters the moment they mount, so a number that is drawn before this line is a number
+     nobody measured — and «0 جروبات» on a phone with six groups is the complaint that cost two hours. This flag is
+     what lets a counter say «—» until there is an answer behind it. */
+  try { window.__mjReady = window.__mjReady || {}; window.__mjReady.tables = true; window.__mjReady.at = Date.now(); } catch(e){}
   /* WHAT THE PHONE ACTUALLY HAS, ON THE SCREEN HE IS LOOKING AT. He cannot send a console, so this has to be
      readable from the window: who the app thinks he is, whether it treated him as the owner, what it asked the
      server for, how many rows came back, and the busiest thread's own numbers. */
@@ -6341,6 +6445,11 @@ window.addEventListener('popstate', function(){
     }
   } catch(e){}
   if (closeTopLayer()) return;
+  /* ===== THE ENTRY A ✕ ALREADY SPENT IS SPENT BEFORE ANY NAVIGATION =====
+     Closing a layer with its own ✕ leaves the history entry behind; the next press pops that entry and must do
+     nothing at all. This check used to sit AFTER the v5 back call, so the press that should have been a no-op had
+     already moved the page one screen back — «رجعت لقيت نفسي في مكان تاني». */
+  if (BACK.stale > 0){ BACK.stale--; return; }
   /* the v5 screens are their own stack: a post, a department, a report and a client all step back to their
      parent instead of letting the press leave the app */
   try {
@@ -6666,6 +6775,11 @@ async function loadServerCounts(){
 let LEADS_COUNT_ASKED = false;
 function leadsCountLazy(){
   if (LEADS_COUNT_ASKED) return;
+  /* ===== A COUNT WITHOUT A SESSION IS A 401 WEARING A NUMBER'S CLOTHES =====
+     The menu is drawn at boot, before the session is attached, and it asked the server for the leads count right
+     there: the call came back 401, the flag stayed set, and the number was never asked for again in that session.
+     No session, no count — and the flag is left unset so the next render, after auth, does ask. */
+  if (!__sbSession) return;
   LEADS_COUNT_ASKED = true;
   /* THE BADGE AND THE SCREEN COUNT THE SAME ROWS. This used to be `select count(*) from leads`, which counts every
      row in the table — 4196 — while the screen shows the rows the list actually serves, 4163, and the 33 the list
@@ -6869,7 +6983,7 @@ function drawerMe(){
     const on = (function(){ try { return !!(window.__app && window.__app.DB); } catch(e){ return true; } })();
     return '<div class="dme">' + av + '<span class="dme-tx"><b>' + esc(nm) + '</b>' +
       (role ? '<i>' + esc(role) + '</i>' : '') +
-      '<i class="dme-st">' + (on ? 'متصل دلوقتي' : 'غير متصل') + ' · نسخة v' +
+      '<i class="dme-st">' + (on ? 'متصل دلوقتي' : 'غير متصل') + ' · نسخة ' +
         esc(String(typeof PUBLIC_VERSION !== 'undefined' ? PUBLIC_VERSION : '1.0.0')) + '</i></span>' +
       '<span class="dme-tag">أنت</span></div>';
   } catch(e){ return ''; }
@@ -10135,6 +10249,18 @@ function myPersonId(){
      writer's side and reads «me» on both phones — so his message and hers were drawn identically. The
      signed-in person the rest of the app uses is the answer of last resort. */
   try { if (CURRENT && CURRENT.personId) return String(CURRENT.personId); } catch(e){}
+  /* ===== THE PROFILES CACHE IS THE THIRD LINK, AND IT ARRIVES EARLY =====
+     `profiles` carries both halves — the auth id and the person id — and it is in hand before the roster is. An
+     account that resolves to '' here fails every membership test at once: its groups are «not mine», its presence
+     is «unknown», its own messages are «not mine». Anas's account and his resolve at different moments because the
+     rows differ; the answer must not depend on that. */
+  try {
+    const uid = String((u && u.id) || '');
+    if (uid){
+      const pr = (PROFILES || []).find(function(x){ return x && String(x.id || '') === uid && x.personId; });
+      if (pr) return String(pr.personId);
+    }
+  } catch(e){}
   return '';
 }
 /* ---------- a person's name comes from the row, never from the page ----------
@@ -15140,7 +15266,10 @@ function visiblePeople(){
   const _grp = (function(){ try { return myVisibleGroups().map(function(t){ return groupAsPerson(t); }).filter(Boolean); } catch(e){ return []; } })();
   const _peopleRows = (DB.people || []).filter(function(p){
     if (!p) return false;
-    if (_me && String(p.id) === _me) return false;
+    /* ===== HIS OWN ROW STAYS =====
+       This dropped himself, so «أونلاين» could never count him on any screen — his own heartbeat was in the table
+       and no surface could show it. The conversation lists still leave him out (they filter on the same id, see
+       chats() in the v5 layer): this list is the room, and he is in the room. */
     let ai = false;
     try { ai = isAiPerson(p); } catch(e){ ai = false; }
     if (!ai) return true;
@@ -25169,6 +25298,7 @@ async function ppBeat(){
   } catch(e){ return false; }
 }
 async function ppLoad(){
+  if (!(await sbSession())) return false;
   try {
     const r = await SB.from('person_presence').select('person_id,last_seen_at');
     /* ===== ليه مفيش أونلاين =====
@@ -25533,6 +25663,7 @@ try {
    written is a claim; one built on the table that IS written is a fact. «أونلاين» = the newest `last_seen_at` for
    that account is younger than 90 s and its row is not closed; anything else is «مش هنا». */
 async function presencePull(){
+  if (!(await sbSession())) return false;
   try {
     const r = await SB.from('attendance').select('user_id,last_seen_at,closed_at');
     if (!r || r.error) return false;
