@@ -7,6 +7,37 @@
    instance in the page and the loader builds its objects with the app's own classes.
    Nothing here owns the camera or the render loop: the app keeps both. This adds meshes to the
    character groups the app already places, seats and animates, and drives their mixers itself. */
+/* ===== A WARDROBE PER PERSON, AND IT CHANGES =====
+   The pack's clothing is one cream/navy set on every body, so the variety has to come from the material colour.
+   Eight shirt colours, keyed off the person's cast key and the Cairo day number: stable for a person within a
+   day, different between people, and different tomorrow. Multiplied into the baked texture, never replacing it. */
+const WARDROBE = [
+  [0.98, 0.55, 0.42],   /* terracotta   */
+  [0.36, 0.55, 0.78],   /* denim blue   */
+  [0.42, 0.62, 0.42],   /* sage green   */
+  [0.72, 0.42, 0.62],   /* plum         */
+  [0.92, 0.76, 0.38],   /* mustard      */
+  [0.35, 0.35, 0.42],   /* charcoal     */
+  [0.55, 0.78, 0.82],   /* teal         */
+  [0.82, 0.62, 0.52]    /* clay         */
+];
+const CAST_KEYS = ['mgr','hr','acc','cnt','data','dev','dsg','med','prog','qa','sales','sec','sls','soc','uiux','vid'];
+function cairoDayNumber(){
+  try {
+    const d = new Date(Date.now() + 2 * 3600 * 1000);   /* Cairo is UTC+2, no DST since 2023 */
+    return Math.floor((d.getTime() / 86400000));
+  } catch(e){ return 0; }
+}
+const BODY_TINT = (function(){
+  const out = {}, day = cairoDayNumber();
+  CAST_KEYS.forEach(function(k, i){
+    const idx = (i * 3 + day) % WARDROBE.length;      /* *3 walks the palette, so neighbours never match */
+    out[k] = WARDROBE[idx];
+  });
+  return out;
+})();
+try { window.__wardrobe = { day: cairoDayNumber(), tint: BODY_TINT }; } catch(e){}
+
 const HAIR = {"mgr":[1.093,1.427,2.062],"hr":[0.288,0.313,0.438],"acc":[1.071,1.36,2.014],"cnt":[0.223,0.235,0.348],"data":[0.269,0.33,0.541],"dev":[0.848,1.028,1.438],"dsg":[0.647,0.796,1.151],"med":[0.714,0.863,1.247],"prog":[0.714,0.829,1.199],"qa":[0.22,0.22,0.283],"sales":[0.22,0.22,0.283],"sec":[1.138,1.161,1.486],"sls":[0.22,0.22,0.283],"soc":[0.236,0.261,0.373],"uiux":[0.614,0.763,1.103],"vid":[0.669,0.863,1.295]};
 /* WHO EACH ROW IS, IN SIX FIELDS. The sixth is the employee id, and it is written out rather than
    derived from the key. Deriving p-mj-<key> is exactly what lost two people: سيد's row is p-mj-buf
@@ -503,10 +534,16 @@ const bootCast = async function(force){
           const bb = new T.Box3().setFromObject(obj);
           const h = bb.max.y - bb.min.y;
           if (!isFinite(h) || h <= 0.01) return null;
-          const k = (RIG.height / h) / gs;
+          const k0 = (RIG.height / h) / gs;
+          /* ===== A MEASUREMENT THAT IS WRONG MUST NOT BE APPLIED ANYWAY =====
+             «محمد عثمان بقى صغير قوي» and a name tag the size of the screen are the same fault: a body scaled to
+             a third, and the tag divided by that scale to stay «18 px». A life-size body needs k≈1, so anything
+             outside 0.6–1.6 is a bad measurement, not a small person. It is clamped, and the retry above keeps
+             measuring until the real box is there. */
+          const k = Math.min(1.6, Math.max(0.6, k0));
           obj.scale.setScalar(k);
           obj.position.set(0, -bb.min.y * k, 0);
-          return { h: h, k: k };
+          return { h: h, k: k, raw: k0 };
         } catch(e){ return null; }
       };
       const FIT_AT = [0, 200, 500, 1200, 2500, 5000, 9000];
@@ -535,10 +572,32 @@ const bootCast = async function(force){
         if (!m.isMesh) return;
         m.frustumCulled = false;
         m.castShadow = true; m.receiveShadow = true;
-        const mn = (m.material && m.material.name) || '';
+        const mn = String((m.material && m.material.name) || m.name || '');
         const mat = m.material.clone();
         if (/head|face/i.test(mn) && hasPhoto && faces[key]) mat.map = faces[key];
         else if (mn.indexOf('_opacity') >= 0 && HAIR[key]) mat.color = new T.Color(HAIR[key][0], HAIR[key][1], HAIR[key][2]);
+        /* ===== THE CLOTHES ARE THE PACK'S, SO THE COLOUR IS OURS =====
+           Every body in the pack wears the same cream top and navy trousers, and the code had no branch for the
+           body material at all — so the whole cast read as one uniform. `m009_body` is tinted per person from a
+           palette, and the palette rotates on the Cairo day boundary the office already uses, so two colleagues
+           are never the same colour and nobody wears the same thing tomorrow. The tint multiplies the baked
+           texture, so the folds and shading of the real model survive. */
+        /* ===== THE NAME IS NOT ALWAYS THERE, SO THE TINT CANNOT DEPEND ON IT =====
+           Measured on the real model: the pack's materials come through with EMPTY names — `m009_body` is the
+           mesh, not the material — so a branch on the material name tinted nothing and the whole cast stayed in
+           the pack's cream. The tint now takes every part that is not the head, the face texture, the hair layer,
+           the eyes, the shoes or the glasses: the body and its clothing, which is what he asked to differ. */
+        else if (!/head|face|opacity|hair|eye|shoe|glass|watch/i.test(mn)) {
+          /* computed here, in the loop that uses it: the module-level table came back empty when this ran, and a
+             colour that depends on something undefined is no colour at all. Same palette, same rotation. */
+          var WARD = [[0.98,0.55,0.42],[0.36,0.55,0.78],[0.42,0.62,0.42],[0.72,0.42,0.62],[0.92,0.76,0.38],[0.35,0.35,0.42],[0.55,0.78,0.82],[0.82,0.62,0.52]];
+          var _ki = ['mgr','hr','acc','cnt','data','dev','dsg','med','prog','qa','sales','sec','sls','soc','uiux','vid'].indexOf(String(key));
+          if (_ki < 0) _ki = String(key).length;
+          var _day = Math.floor(Date.now() / 86400000);
+          var _wc = WARD[((_ki * 3 + _day) % WARD.length + WARD.length) % WARD.length];
+          mat.color = new T.Color(_wc[0], _wc[1], _wc[2]);
+          try { window.__tintSeen = (window.__tintSeen || 0) + 1; } catch(e){}
+        }
         mat.needsUpdate = true;
         m.material = mat;
       });

@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0310-v1.3.16';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0855-v1.3.21';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.16';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.21';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -8562,6 +8562,56 @@ TYPES.content = 'محتوى';
 const DV_URL_CACHE = new Map();   /* path -> {url, exp} */
 const DV_TXT_CACHE = new Map();   /* path -> text */
 
+/* ===== A LINK THAT IS MINted AGAIN IS A FILE THAT IS DOWNLOADED AGAIN =====
+   Every mint produces a new signed URL, and a new URL is a cache miss: the browser had the picture, the page
+   handed it a different address, and it fetched it again. That is how a quarter of a gigabyte of stored files
+   turned into 23,000 requests a day. Two things stop it:
+   1. the link lives six hours, not ten minutes, so the same address is used all morning;
+   2. the map is kept in sessionStorage, so a reload gets the URL the browser already has instead of a new one.
+   Nothing is made public: these are still signed links to a private bucket, only longer-lived and remembered. */
+const MJ_URL_KEY = 'mjSignedV1';
+try {
+  const _raw = sessionStorage.getItem(MJ_URL_KEY);
+  if (_raw){
+    const _j = JSON.parse(_raw), _now = Date.now();
+    Object.keys(_j).forEach(function(k){ if (_j[k] && _j[k].exp > _now + 60000) DV_URL_CACHE.set(k, _j[k]); });
+  }
+} catch(e){}
+let __mjUrlSaveT = 0;
+function mjSaveUrls(){
+  try {
+    const now = Date.now();
+    if (now - __mjUrlSaveT < 2000) return;
+    __mjUrlSaveT = now;
+    const o = {};
+    DV_URL_CACHE.forEach(function(v, k){ if (v && v.exp > now + 60000) o[k] = v; });
+    sessionStorage.setItem(MJ_URL_KEY, JSON.stringify(o));
+  } catch(e){}
+}
+
+/* ===== NOTHING IS FETCHED UNTIL IT IS ON SCREEN =====
+   One question, asked by every media surface: is this element in the viewport, or close enough that the next
+   scroll would show it. A file that is not answered «yes» is never minted and never downloaded — its box stays a
+   box until he scrolls to it or opens it. */
+/* the gate and the mint counter are readable from the console: a diagnostic that cannot be measured is a guess */
+try { window.__mjMedia = { visible: function(el, m){ return mjVisible(el, m); }, mints: function(){ return window.__mjMintCount || 0; } }; } catch(e){}
+function mjVisible(el, margin){
+  return new Promise(function(res){
+    try {
+      if (!el || !el.isConnected) return res(false);
+      if (!('IntersectionObserver' in window)) return res(true);
+      const r = el.getBoundingClientRect();
+      const vh = window.innerHeight || 800;
+      if (r.width && r.top < vh + 160 && r.bottom > -160) return res(true);
+      const io = new IntersectionObserver(function(en){
+        for (let i = 0; i < en.length; i++){ if (en[i].isIntersecting){ try { io.disconnect(); } catch(e){} return res(true); } }
+      }, { root: null, rootMargin: margin || '160px', threshold: 0.01 });
+      io.observe(el);
+      setTimeout(function(){ try { io.disconnect(); } catch(e){} }, 120000);
+    } catch(e){ res(true); }
+  });
+}
+
 function delivStoragePath(link){
   const m = String(link || '').match(/\/storage\/v1\/object\/(?:sign|public|authenticated)\/office-files\/([^?]+)/);
   if (!m) return '';
@@ -8612,14 +8662,19 @@ function delivGate(note){
 }
 
 async function delivSignedUrl(path, secs){
-  const life = secs || 600, now = Date.now();
+  /* SIX HOURS, WHATEVER THE CALLER ASKED FOR. A ten-minute link expired mid-session, was minted again, and the
+     browser downloaded the same file a second time under a new address. The caller's number is a floor now, not
+     a ceiling. */
+  const life = Math.max(Number(secs) || 0, 21600), now = Date.now();
   const hit = DV_URL_CACHE.get(path);
   if (hit && hit.exp - 30000 > now) return hit.url;
+  try { window.__mjMintCount = (window.__mjMintCount || 0) + 1; } catch(e){}
   const r = await SB.storage.from(CHAT_BUCKET).createSignedUrl(path, life);
   if (r && r.error) throw srvErr(r.error, 'signed url failed');
   const url = (r && r.data && r.data.signedUrl) || (r && r.signedUrl) || '';
   if (!url) throw new Error('signed url failed');
   DV_URL_CACHE.set(path, { url:url, exp: now + life * 1000 });
+  mjSaveUrls();
   return url;
 }
 async function delivTextOf(path){
@@ -9176,6 +9231,10 @@ async function hydrateDelivMedia(){
   const root = $('#dr-body'); if (!root) return;
   root.querySelectorAll('[data-dvimg]').forEach(async el => {
     const path = el.getAttribute('data-dvimg'); if (!path) return;
+    /* ===== THE DRAWER MINted AND FETCHED EVERY TILE IN IT =====
+       A deliveries page of forty cards minted forty signed URLs and downloaded forty pictures, most of them
+       below the fold and never looked at. The tile now waits until it is on screen (or one scroll away). */
+    if (!(await mjVisible(el))) return;
     /* ===== THE SMALL COPY DRAWS THE THUMBNAIL, THE ORIGINAL IS STILL ONE TAP AWAY =====
        Every upload now writes a preview next to it, and this tile is the width of a thumb: it was pulling the
        whole design to fill it. The preview is asked for first, and a file that has none (anything uploaded
@@ -12458,7 +12517,7 @@ function linkMediaHTML(m, url, kind){
   const u = esc(url);
   if (kind === 'video'){
     return '<div class="cv-mwrap"><div class="cv-media cv-mlink" data-media-kind="video" style="height:135px">' +
-      '<video src="' + u + '" controls playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;display:block"></video>' +
+      '<video src="' + u + '" controls playsinline preload="none" style="width:100%;height:100%;object-fit:cover;display:block"></video>' +
       '</div></div>';
   }
   return '<div class="cv-mwrap"><div class="cv-media cv-mlink" data-media-kind="image" data-act="media" data-msg="' + esc(m.id) + '" style="height:240px">' +
@@ -12600,6 +12659,10 @@ async function hydrateChat(){
         if (er.left > sr.right + sr.width * 1.5 || er.right < sr.left - sr.width * 1.5) return;
       }
     }
+    /* ===== THE THREAD MINted EVERY ATTACHMENT IN IT =====
+       A conversation with thirty pictures opened, minted thirty links and downloaded thirty files, including the
+       ones twenty screens up. The block waits until it is actually near the viewport. */
+    if (!(await mjVisible(el))) return;
     el.setAttribute('data-mdone', '1');
     const path = el.getAttribute('data-media-path') || '';
     const kind = el.getAttribute('data-media-kind') || 'image';
@@ -18688,7 +18751,7 @@ async function trainingOpen(id, url){
   el.innerHTML = '<div class="trp-wrap"><div class="trp-head"><b>' + esc(title) + '</b>' +
     '<button data-trclose="1" aria-label="قفل">✕</button></div>' +
     (k === 'video' ? '<video src="' + esc(u) + '" controls playsinline preload="none"></video>'
-                   : '<audio src="' + esc(u) + '" controls preload="metadata"></audio>') +
+                   : '<audio src="' + esc(u) + '" controls preload="none"></audio>') +
     (sum ? '<p class="trp-sum">' + esc(sum) + '</p>' : '') +
     '<a class="trp-open" href="' + esc(u) + '" target="_blank" rel="noopener">افتح في تاب</a></div>';
   el.classList.add('open');
@@ -24193,7 +24256,12 @@ function tick(){
     /* the figure is scaled; the tag is not. Read the parent's WORLD scale, not its local one: a
        character whose group carries a different local scale came out at a third of everyone else's
        size at the same distance, which is why one name could not be read. */
-    { const ws = (lbl.parent && lbl.parent.getWorldScale(tmpS).x) || 1; lbl.scale.set(lw / ws, lh / ws, 1); }
+    /* ===== A TAG IS 18 PX ON THE SCREEN, WHATEVER IT IS ATTACHED TO =====
+       Dividing by the parent's world scale is right in principle and dangerous in practice: a body whose scale
+       came out at a third turned every one of those names into a three-times-larger plate — «منة الله حامد
+       حبيبة» and «مصطفى نيزاري» overlapping across the top of his screen. The divisor is clamped, so a wrong
+       body scale can make a name slightly off but never enormous. */
+    { const ws0 = (lbl.parent && lbl.parent.getWorldScale(tmpS).x) || 1; const ws = Math.min(2, Math.max(0.6, ws0)); lbl.scale.set(lw / ws, lh / ws, 1); }
     const pr = w.clone().project(camera);
     cand.push({ lbl, d: d2, z: pr.z, x: (pr.x * 0.5 + 0.5) * window.innerWidth, y: (-pr.y * 0.5 + 0.5) * window.innerHeight, w: lw, h: lh });
   }
