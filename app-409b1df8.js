@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1816-v1.6.11';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1825-v1.6.12';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.11';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.12';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -27357,7 +27357,9 @@ function vpPaint(){
     c.classList.toggle('playing', playing);
     c.classList.toggle('paused', paused);
     const b = c.querySelector('.cv-vplay');
-    if (b && !c.classList.contains('bad')) b.textContent = loading ? '…' : (playing ? '❚❚' : '▶');
+    /* a clip that is playing while it buffers is still playing: the pause glyph stays, and the buffering is said
+       by the card's own state, not by taking the control away from him */
+    if (b && !c.classList.contains('bad')) b.textContent = playing ? '❚❚' : (loading ? '…' : '▶');
     if (b) b.setAttribute('aria-busy', loading ? 'true' : 'false');
     const bar = c.querySelector('.bar i');
     const d = c.querySelector('.dur');
@@ -27385,7 +27387,7 @@ function vpTick(){ clearInterval(VP.tick); VP.tick = setInterval(vpPaint, 200); 
 function vpStop(reset){
   clearInterval(VP.tick); VP.tick = null;
   if (VP.au){ try { VP.au.pause(); } catch(e){} if (reset){ try { VP.au.currentTime = 0; } catch(e){} } }
-  VP.playing = false;
+  VP.playing = false; VP.loading = false;
   if (reset){ VP.id = ''; }
   vpPaint();
 }
@@ -27396,7 +27398,7 @@ async function playVoice(id, btn){
   if (String(VP.id) === String(id) && VP.au){
     if (VP.playing){
       try { VP.au.pause(); } catch(e){}
-      VP.playing = false; clearInterval(VP.tick); VP.tick = null; vpPaint();
+      VP.playing = false; VP.loading = false; clearInterval(VP.tick); VP.tick = null; vpPaint();
       try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-pause', { id: String(id), at: Number(VP.au.currentTime || 0) }); } catch(e){}
       return;
     }
@@ -27443,34 +27445,24 @@ async function playVoice(id, btn){
     const au = VP.au;
     au.onended = function(){ vpStop(true); };
     au.onerror = function(){ vpStop(true); say('التسجيل مش راضي يتشغل'); };
-    /* ===== مش بنشغّل رابط لسه بيحمّل =====
-       `play()` on a source that is still arriving is where «متقطع» comes from: the element starts, runs dry, stalls,
-       and on a signed URL that has to fetch again it restarts from the beginning. The card shows that it is loading,
-       the element is asked to buffer the whole clip, and playback starts on canplaythrough — or reports the failure
-       instead of playing three stuttering seconds. */
+    /* ===== مش بنمنع التشغيل، بنقول إنه بيحمّل =====
+       «التسجيل مش راضي يوصل كامل — دوس تشغّل تاني» — that sentence was mine, from a gate I added that waited for
+       `canplaythrough` before starting. On his phone that event does not arrive in time over a signed link, so the
+       player refused to play a recording that was perfectly fine, and he had to tap again. A player never refuses to
+       play: it starts the moment it can, and while the sound is buffering the card says so. The failure sentence is
+       kept for the one thing that is really a failure — the element's own error event. */
     VP.id = String(id);
     VP.loading = true; VP.playing = false; vpPaint();
     try { au.pause(); } catch(e){}
     au.src = url;
     try { au.load(); } catch(e){}
-    /* the wait only exists where the element can be asked: an element with no readyState and no events (a stub, or a
-       browser too old to expose them) is played straight away rather than held for eight seconds */
-    /* an element that already reports a finite length has its metadata and needs no wait */
-    const hasMeta = (Number.isFinite(au.duration) && au.duration > 0);
-    const canWait = !hasMeta && (typeof au.addEventListener === 'function' && typeof au.readyState === 'number');
-    const ready = canWait ? await new Promise(function(res){
-      let done = false;
-      const yes = function(){ if (!done){ done = true; res(true); } };
-      const no = function(){ if (!done){ done = true; res(false); } };
-      if (au.readyState >= 3) return yes();
-      try { au.addEventListener('canplaythrough', yes); } catch(e){}
-      try { au.addEventListener('canplay', yes); } catch(e){}
-      try { au.addEventListener('error', no); } catch(e){}
-      setTimeout(function(){ if (!done){ done = true; res(au.readyState >= 2 || (Number.isFinite(au.duration) && au.duration > 0)); } }, 5000);
-    }) : true;
-    VP.loading = false;
+    try {
+      au.addEventListener('waiting', function(){ if (seq === VP.seq){ VP.loading = true; vpPaint(); } });
+      au.addEventListener('stalled', function(){ if (seq === VP.seq){ VP.loading = true; vpPaint(); } });
+      au.addEventListener('playing', function(){ if (seq === VP.seq){ VP.loading = false; VP.playing = true; vpTick(); vpPaint(); } });
+      au.addEventListener('canplay', function(){ if (seq === VP.seq){ VP.loading = false; vpPaint(); } });
+    } catch(e){}
     if (seq !== VP.seq) return;
-    if (!ready){ vpPaint(); say('التسجيل مش راضي يوصل كامل — دوس تشغّل تاني'); return; }
     VP.playing = true; vpTick(); vpPaint();
     au.play().catch(function(){ VP.playing = false; clearInterval(VP.tick); VP.tick = null; vpPaint(); say('دوس تاني عشان يشغل'); });
     /* a note with no stored wave gets one from its own audio, once, after the sound is already playing */
