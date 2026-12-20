@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1045-v1.3.44';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1050-v1.3.45';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.44';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.45';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -16392,9 +16392,22 @@ function convoThreadHTML(p){
       /* the engine finished and sent a link: the same box the tile was, now holding the thing itself */
       inner = inner + linkMediaHTML(m, _murls[0], String(m.kind || '').toLowerCase());
     } else if (m.filePath && /^audio\//i.test(m.fileMime || '')){
-      inner = '<div class="cv-voice"><button data-act="playv" data-msg="' + m.id + '">▶</button>' +
-        '<div class="bar"><i></i></div><span class="dur">' + durLabel(m.dur) + '</span></div>' +
-        (m.transcript ? '<span class="cv-tr">' + esc(m.transcript) + '</span>' : '<span class="cv-tr missing">مفيش نص للرسالة دي — الصوت محفوظ</span>');
+      /* ===== A VOICE NOTE IS A CARD, NOT A PLAY TRIANGLE AND A LINE OF APOLOGY =====
+         «الكارت اللي بيظهر فيه مش احسن حاجه خالص»: it showed a triangle, a bar with nothing in it, a length, and
+         under it a sentence about a missing transcript that read as if the sound itself was missing. The card now
+         says who sent it, how long it is, plays with a real progress bar, and — when the audio cannot be fetched —
+         says that in plain Arabic with a retry instead of leaving a dead button on the screen. */
+      const _from = String(m.authorName || m.senderName || '') || (convoIsMine(m) ? 'أنا' : (p && String(p.name || '').split(' ')[0]) || '');
+      inner = '<div class="cv-voice' + (m._voiceErr ? ' bad' : '') + '" data-voice="' + esc(String(m.id)) + '">' +
+        '<button class="cv-vplay" data-act="playv" data-msg="' + m.id + '" aria-label="شغّل التسجيل">' +
+          (m._voiceErr ? '↻' : '▶') + '</button>' +
+        '<div class="cv-vmid">' +
+          '<span class="cv-vfrom">' + esc(_from || 'تسجيل صوتي') + ' · ' + durLabel(m.dur) + '</span>' +
+          '<div class="bar"><i></i></div>' +
+          (m._voiceErr ? '<span class="cv-verr">' + esc(String(m._voiceErr)) + ' — دوس تشغّل تاني</span>' : '') +
+        '</div>' +
+        '<span class="dur">' + durLabel(m.dur) + '</span></div>' +
+        (m.transcript ? '<span class="cv-tr">' + esc(m.transcript) + '</span>' : '');
     } else if (Array.isArray(m.files) && m.files.length){
       inner = inner + filesStripHTML(m);
     } else if (mpath && (mkind === 'image' || mkind === 'video' || !mkind)){
@@ -24240,6 +24253,22 @@ async function recRetry(file, dur){
     showUpFail(upReason(e, contentTypeOf(file), file.size), function(){ recRetry(file, dur); });
   }
 }
+/* ===== ONE PLACE THAT PUTS THE RECORDER DOWN =====
+   The stream, the meter, the chunks, the busy flag and the composer's own bar are five pieces of state that were
+   released in three different places, and one missed path left the whole composer stuck. This releases all of them
+   and can be called twice. */
+function releaseRecorder(){
+  try { if (REC && REC.stream){ REC.stream.getTracks().forEach(function(t){ try { t.stop(); } catch(e){} }); } } catch(e){}
+  try { if (REC_SR){ REC_SR.stop(); REC_SR = null; } } catch(e){}
+  try { clearInterval(REC_TIMER); } catch(e){}
+  try { recShow(false); } catch(e){}
+  REC_BUSY = false;
+  REC_CH = [];
+  try { const cp = document.getElementById('cv-composer'); if (cp) cp.style.display = ''; } catch(e){}
+  try { cvSyncSend(); } catch(e){}
+  try { const send = document.getElementById('cv-send'); if (send) send.disabled = false; } catch(e){}
+}
+try { window.__releaseRecorder = releaseRecorder; } catch(e){}
 function recStop(cancel){
   if (!REC) return;
   clearInterval(REC_TIMER);
@@ -24283,10 +24312,25 @@ function recStop(cancel){
       const ftv = (cvProj && cvProj !== '__general') ? cvProj : null;
       if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { dur: dur, transcript: REC_TX || '', kind: 'voice' } });
     } catch(e){ toast('التسجيل مابعتش' + errNote(e, 'app')); }
-    finally { REC_BUSY = false; REC_CH = []; }
+    finally { REC_BUSY = false; REC_CH = []; releaseRecorder(); }
   };
   rec.onstop = finalize;
   rec.ondataavailable = e => { if (e.data && e.data.size) REC_CH.push(e.data); };
+  /* ===== THE COMPOSER COMES BACK EVEN IF THE UPLOAD NEVER ANSWERS =====
+     «بيعلق الفويس كامل بعد ما ببعت»: the busy flag was cleared in a `finally`, and a `finally` never runs while an
+     await is still waiting — so one slow or dead upload left the recorder, the meter and the composer held for the
+     life of the screen. A watchdog releases all three after twenty seconds and says so, and the normal path
+     releases them the moment the message is accepted. */
+  try {
+    setTimeout(function(){
+      try {
+        if (!REC_BUSY) return;
+        REC_BUSY = false; REC_CH = [];
+        releaseRecorder();
+        showUpFail('التسجيل اتأخر أوي في الإرسال — جرّب تبعته تاني', null);
+      } catch(e){}
+    }, 20000);
+  } catch(e){}
   try { rec.requestData(); } catch(e){}
   try { rec.stop(); } catch(e){}
   /* if the browser never fires onstop, the note is still finished instead of the bar hanging for ever */
@@ -24486,14 +24530,44 @@ $('#cv-thread').addEventListener('click', e => {
 });
 async function playVoice(id, btn){
   const hit = msgById(id); if (!hit || !hit.m.filePath) return;
+  const m = hit.m;
+  const card = (btn && btn.closest('.cv-voice')) || null;
+  const bar = card ? card.querySelector('.bar i') : null;
+  const say = function(txt){
+    /* the reason stays on the card, not in a toast that leaves in two seconds */
+    try { m._voiceErr = String(txt || ''); } catch(e){}
+    try { convoRender(); } catch(e){}
+  };
   try {
-    const r = await SB.storage.from(CHAT_BUCKET).createSignedUrl(hit.m.filePath, 3600);
-    const url = r && r.data && r.data.signedUrl; if (!url){ toast('مش قادر أفتح التسجيل'); return; }
-    const au = new Audio(url); btn.textContent = '❚❚';
-    au.onended = () => { btn.textContent = '▶'; };
-    au.onerror = () => { btn.textContent = '▶'; toast('التسجيل مش راضي يتشغل'); };
-    au.play().catch(() => { btn.textContent = '▶'; toast('دوس تاني عشان يشغل'); });
-  } catch(e){ toast('مش قادر أفتح التسجيل'); }
+    const r = await SB.storage.from(CHAT_BUCKET).createSignedUrl(m.filePath, 3600);
+    const url = r && r.data && r.data.signedUrl;
+    if (!url){
+      const why = String((r && r.error && (r.error.message || r.error.error)) || '');
+      /* ===== THE LINK IS MADE BY THE READER, SO THE READER MUST BE ALLOWED TO READ IT =====
+         A voice note plays for the person who recorded it and not for anybody else when the storage policy lets
+         only the uploader sign its object. The app cannot change a policy, but it can stop pretending the sound is
+         missing: the card says the note is there and this account is not allowed to open it, which is a different
+         fault and a different fix. */
+      say(/row-level|policy|denied|permission|403|not allowed/i.test(why)
+        ? 'التسجيل محفوظ بس الحساب ده مش مسموح له يفتحه (صلاحية التخزين)'
+        : ('مش قادر أوصل للتسجيل' + (why ? ': ' + why.slice(0, 60) : '')));
+      try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-play', { id: String(id), err: why.slice(0, 160) }); } catch(e){}
+      return;
+    }
+    if (m._voiceErr){ try { m._voiceErr = ''; convoRender(); } catch(e){} }
+    const au = new Audio(url);
+    if (btn) btn.textContent = '❚❚';
+    const tick = setInterval(function(){
+      try {
+        if (!bar || !au.duration) return;
+        bar.style.width = Math.min(100, Math.round(au.currentTime / au.duration * 100)) + '%';
+      } catch(e){}
+    }, 200);
+    const stop = function(){ try { clearInterval(tick); } catch(e){} if (bar) bar.style.width = '0%'; if (btn) btn.textContent = '▶'; };
+    au.onended = stop;
+    au.onerror = function(){ stop(); say('التسجيل مش راضي يتشغل'); };
+    au.play().catch(function(){ stop(); say('دوس تاني عشان يشغل'); });
+  } catch(e){ say('مش قادر أوصل للتسجيل'); }
 }
 $('#cv-close').addEventListener('click', closeConvo);
 /* a tap on a group's name opens its members; on a person it stays what it was */
@@ -27252,12 +27326,32 @@ async function openPermSheet(){
     box.setAttribute('style', 'position:fixed;inset:0;z-index:99997;background:rgba(6,14,26,.72);display:flex;' +
       'align-items:flex-end;justify-content:center;direction:rtl');
     const states = {};
-    for (const sp of PERM_SPEC){ states[sp.k] = await permState(sp.k); }
+    for (const sp of PERM_SPEC){
+      states[sp.k] = await permState(sp.k);
+      /* ===== WHO, WHICH PHONE, WHICH PERMISSION, WHEN =====
+         «بتسجله في الداتا بيس صح لكل الموبايل على حده» — he is testing on two phones on purpose and needs to see
+         which phone has what. There is no table for this in the project, and the app cannot create one; the state
+         is therefore recorded on the device itself, keyed by person and permission, with the device string, and
+         published as `window.__permLog()` so it can be read off either phone in one line. The table, if it is
+         wanted in the database, is one small create-table the hosting side applies — not a write the app makes up. */
+      try {
+        const rec = { person: String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })()),
+          device: String((navigator.userAgent || '').slice(0, 80)), perm: sp.k, state: states[sp.k],
+          at: new Date().toISOString(), origin: location.host };
+        const all = JSON.parse(localStorage.getItem('mj_perm_log') || '{}');
+        all[rec.person + '|' + rec.perm] = rec;
+        localStorage.setItem('mj_perm_log', JSON.stringify(all));
+      } catch(e){}
+    }
     const row = function(sp){
       const st = states[sp.k];
       const line = st === 'granted' ? '<i style="color:#2fbf71">مسموح</i>'
-        : st === 'denied' ? '<i style="color:#ffb4ad">مرفوض — من إعدادات الموقع في كروم (القفل جنب العنوان ← أذونات الموقع)</i>'
-        : '<i style="color:#9fb3cc">لسه مسألناش</i>';
+        : st === 'denied'
+          ? '<i style="color:#ffb4ad">مرفوض. كروم ما بيسألش تاني لوحده — الطريق الوحيد: كروم ← الإعدادات ← ' +
+            'إعدادات الموقع ← كل المواقع ← ' + esc(location.host) + ' ← مسح الأذونات، وبعدها اقفل التطبيق وافتحه تاني</i>' +
+            '<button data-copyorigin="1" style="margin-top:6px;background:#1c2f4a;color:#cfe0f4;border:0;border-radius:8px;' +
+            'padding:6px 10px;font:600 11px system-ui;min-height:32px">انسخ اسم الموقع</button>'
+          : '<i style="color:#9fb3cc">لسه مسألناش — دوس «اسمح»</i>';
       return '<div style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)">' +
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
         '<b style="font:700 13px system-ui;color:#eaf1fb">' + sp.l + '</b>' +
@@ -27276,6 +27370,14 @@ async function openPermSheet(){
       PERM_SPEC.map(row).join('') + '</div>';
     document.body.appendChild(box);
     box.addEventListener('click', async function(ev){
+      const cp0 = ev.target.closest('[data-copyorigin]');
+      if (cp0){
+        try { await navigator.clipboard.writeText(location.host); cp0.textContent = 'اتنسخ'; } catch(e){
+          try { const ta = document.createElement('textarea'); ta.value = location.host; document.body.appendChild(ta);
+            ta.select(); document.execCommand('copy'); ta.remove(); cp0.textContent = 'اتنسخ'; } catch(_){ cp0.textContent = location.host; }
+        }
+        return;
+      }
       const b = ev.target.closest('[data-perm]');
       if (b){
         b.disabled = true; b.textContent = '…';
@@ -27291,6 +27393,7 @@ async function openPermSheet(){
   } catch(e){ return false; }
 }
 try { window.__mjPerms = openPermSheet; } catch(e){}
+try { window.__permLog = function(){ try { return JSON.parse(localStorage.getItem('mj_perm_log') || '{}'); } catch(e){ return {}; } }; } catch(e){}
 /* once, on the first open — and never again by itself: a sheet that keeps asking is the same as no prompt at all */
 try {
   setTimeout(function(){
