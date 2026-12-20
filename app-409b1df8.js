@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1205-v1.4.0';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1210-v1.5.0';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.4.0';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.5.0';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -741,7 +741,11 @@ const msgIsMine = function(r){
   return String((r && r.who) || 'me') === 'me';
 };
 const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who: msgIsMine(r) ? 'me' : 'them', ts:r.ts ? new Date(r.ts).getTime() : Date.now(),
-  text:r.body || '', taskId:r.task_id || undefined, title:r.title || undefined,
+  /* ===== نص الرسالة ممكن يكون في data =====
+     A row whose column is empty and whose words sit in `data.body` drew an empty bubble — just the heart and the
+     «⋯», which reads on the glass as «...». Three messages in the group did exactly that. The column wins when it
+     has anything in it; when it has nothing, the words the row carries in its own jsonb are the words. */
+  text:(r.body || (r.data && (r.data.body || r.data.text)) || ''), taskId:r.task_id || undefined, title:r.title || undefined,
   senderId:r.sender_id || '', senderPersonId:r.sender_person_id || '', readAt:r.read_at || null,
   filePath:r.attachment_path || '', fileName:r.attachment_name || '',
   fileMime:r.attachment_mime || '', fileSize:Number(r.attachment_size) || 0,
@@ -859,6 +863,63 @@ function makeMsgStore(){
            threads: function(){ return Object.keys(T); } };
 }
 function msgStore(){ if (!MSG) MSG = makeMsgStore(); return MSG; }
+
+/* ===== الميكروفون: كل مرة بيتفتح، وكل مرة بيفضل مفتوح =====
+   The log had four microphone phases and not one row for the moment the microphone was taken — so when Gboard said
+   «Chrome cannot record now as Chrome is recording» there was nothing to look at. Every acquisition goes through
+   here: the caller, the track labels, the stream id. And a probe that lists every live audio track that can be
+   seen, so a stream nobody released names itself instead of hiding behind a permission prompt.
+   `window.__micLive()` answers on demand, and the same probe runs after every release. */
+var MIC_SEQ = 0;
+var MIC_STREAMS = (typeof WeakMap === 'function') ? new WeakMap() : null;
+function micAcquire(caller, stream){
+  try {
+    MIC_SEQ += 1;
+    const id = 'mic-' + MIC_SEQ;
+    if (MIC_STREAMS && stream) MIC_STREAMS.set(stream, { id: id, caller: String(caller || ''), at: Date.now() });
+    const tracks = (stream && stream.getTracks ? stream.getTracks() : []).map(function(t){
+      return { kind: t.kind, label: String(t.label || ''), state: String(t.readyState || '') };
+    });
+    const rec = { caller: String(caller || ''), id: id, tracks: tracks, at: new Date().toISOString(),
+      audio: !!(stream && stream.getAudioTracks && stream.getAudioTracks().length) };
+    try { window.__micAcquire = rec; } catch(e){}
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('mic-acquire', rec); } catch(e){}
+    return id;
+  } catch(e){ return ''; }
+}
+function micLive(){
+  /* the streams we handed out are kept in a plain list, because a WeakMap cannot be enumerated — that list is what
+     the probe reads */
+  const out = [];
+  try {
+    (window.__micStreams || []).forEach(function(entry){
+      const st = entry && entry.stream;
+      if (!st || !st.getAudioTracks) return;
+      st.getAudioTracks().forEach(function(t){
+        out.push({ id: String(entry.id || ''), caller: String(entry.caller || ''),
+          label: String(t.label || ''), state: String(t.readyState || ''), enabled: !!t.enabled });
+      });
+    });
+  } catch(e){}
+  const live = out.filter(function(x){ return x.state === 'live'; });
+  const rec = { at: new Date().toISOString(), tracks: out.length, live: live.length, detail: live.slice(0, 6) };
+  try { window.__micLiveInfo = rec; } catch(e){}
+  try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('mic-live', rec); } catch(e){}
+  return rec;
+}
+function micTrackStream(caller, stream){
+  try {
+    if (!stream) return '';
+    window.__micStreams = window.__micStreams || [];
+    const id = micAcquire(caller, stream);
+    window.__micStreams.push({ id: id, caller: String(caller || ''), stream: stream, at: Date.now() });
+    const clean = function(){ try { window.__micStreams = (window.__micStreams || []).filter(function(x){ return x.stream !== stream; }); } catch(e){} micLive(); };
+    try { stream.getAudioTracks().forEach(function(t){ t.addEventListener('ended', clean); }); } catch(e){}
+    return id;
+  } catch(e){ return ''; }
+}
+try { window.__micLive = micLive; } catch(e){}
+try { setInterval(function(){ try { if (!document.hidden) micLive(); } catch(e){} }, 20000); } catch(e){}
 try { window.__MSG = function(){ return msgStore(); }; } catch(e){}
 
 /* which thread a row belongs to: the row's own column first, because that is what the writer wrote and what the
@@ -11339,15 +11400,21 @@ function saveDraftNow(){
   try {
     const inp = document.getElementById('cv-in');
     const pid = (typeof cvPerson !== 'undefined' && cvPerson) ? String(cvPerson) : '';
-    if (inp && String(inp.value || '').trim()){
+    /* only HIS words are a draft. Text this app put in the box — a suggestion he tapped — is ours, and it is not
+       restored on the next open. */
+    if (inp && String(inp.value || '').trim() && !inp.__appFilled){
       localStorage.setItem('mjDraft', JSON.stringify({ pid: pid, text: inp.value, at: Date.now() }));
     }
   } catch(e){}
 }
+/* the app's own suggestion sentences, in the shapes convoEmptyHTML builds them: a draft that matches one of these
+   was never typed by him, and it is dropped rather than restored */
+const APP_TEXT_RX = /(رد عليّ لما تفضى|ابدأ في «|الميعاد .{0,20}تقدر تخلّص قبله|فين وصلت في|إيه آخر حاجة خلصتها|محتاج تحديث منك كـ|اكتب للمدير)/;
 function restoreDraft(){
   try {
     const d = JSON.parse(localStorage.getItem('mjDraft') || 'null');
     if (!d || !d.text) return;
+    if (APP_TEXT_RX.test(String(d.text || ''))){ localStorage.removeItem('mjDraft'); return; }
     if (Date.now() - Number(d.at || 0) > 12 * 3600 * 1000){ localStorage.removeItem('mjDraft'); return; }
     if (String(d.pid || '') && String(d.pid) !== String((typeof cvPerson !== 'undefined' && cvPerson) || '')) return;
     const inp = document.getElementById('cv-in');
@@ -16642,7 +16709,11 @@ function convoThreadHTML(p){
         readErr: __rr ? String(__rr.err || '') : '',
         readPid: __rr ? String(__rr.pid || '') : '',
         dom: __dom,
-        inRoom: __roomArr.length, roomKey: __roomKey,
+        /* ===== `inRoom` كان بيقرا غلط =====
+           The field was named `inRoom` and carried the number of messages the room object held, so a row that said
+           `inRoom:1` after a send read as «he is in one room» — presence. It is a message count and it is named
+           one now: `roomRows`. Presence is a beat in its own table and it is not measured here. */
+        roomRows: __roomArr.length, roomKey: __roomKey,
         passed: convoMsgList(p).length, drawn: (list || []).length, total: total });
     }
   } catch(e){}
@@ -16706,7 +16777,27 @@ function convoThreadHTML(p){
        in their data, and an agency owner reading three questions on his phone should see «بوست 2». The
        stored message is untouched; this is the display rule, and it is the same one the list preview
        uses, so a sentence reads the same in the row and in the thread. */
-    let inner = esc(stripIds(m.text || ''));
+    /* ===== مفيش وعد بمدة على الشاشة =====
+       An employee's sentence that carries a delivery time never reaches the glass: the sentence goes, the rest
+       stays, and if nothing is left the line says what is true. A person's words are never touched. */
+    let __body = stripIds(m.text || '');
+    /* a message that carries a file is not a promise, it is the thing itself — a design that arrived must never be
+       replaced by a sentence about arriving */
+    if (!mine && __body && !m.filePath && !(Array.isArray(m.files) && m.files.length)){
+      try {
+        const _sp2 = P(m.senderPersonId) || null;
+        const _agent = _sp2 ? isAiPerson(_sp2) : isAiPerson(p);
+        if (_agent){
+          const q = noDurationPromise(__body);
+          if (q.hit){
+            __body = q.text;
+            try { window.__durGuard = { id: String(m.id || ''), dropped: q.dropped, at: new Date().toISOString() }; } catch(e){}
+            try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('duration-guard', { id: String(m.id || ''), dropped: q.dropped }); } catch(e){}
+          }
+        }
+      } catch(e){}
+    }
+    let inner = esc(__body);
     const mpath = chatMediaPath(m, dvFor(m));
     const mkind = chatMediaKind(m, dvFor(m));
     const _wk = pendingMediaOf(m);
@@ -16724,7 +16815,13 @@ function convoThreadHTML(p){
          says who sent it, how long it is, plays with a real progress bar, and — when the audio cannot be fetched —
          says that in plain Arabic with a retry instead of leaving a dead button on the screen. */
       const _from = String(m.authorName || m.senderName || '') || (convoIsMine(m) ? 'أنا' : (p && String(p.name || '').split(' ')[0]) || '');
-      inner = '<div class="cv-voice' + (m._voiceErr ? ' bad' : '') + '" data-voice="' + esc(String(m.id)) + '">' +
+      /* ===== الرسالة الصوتية مالها علاقة بصوت القراية =====
+         The card carried `data-voice`, and `data-voice` is the attribute the read-aloud voice picker listens for on
+         a document-level capture listener. So the first tap on a voice note wrote the MESSAGE ID into the chosen
+         reading voice, said «الصوت اتظبط», and swallowed the tap before the play button saw it — which is why
+         nobody could play a voice note in the group and why it looked like a permission fault. The card has its own
+         attribute now; the picker keeps its own. */
+      inner = '<div class="cv-voice' + (m._voiceErr ? ' bad' : '') + '" data-vmsg="' + esc(String(m.id)) + '">' +
         '<button class="cv-vplay" data-act="playv" data-msg="' + m.id + '" aria-label="شغّل التسجيل">' +
           (m._voiceErr ? '↻' : '▶') + '</button>' +
         '<div class="cv-vmid">' +
@@ -21367,6 +21464,11 @@ async function convoSendOnce(){
   try { pushRegistered(String(p.personId || p.id || '')).then(function(reg){ convoPushNote(p, reg); }); } catch(e){}
   /* the choice belongs to the message he just sent, not to the next one */
   if (cvKind){ cvKind = ''; convoRender(); }
+  /* ===== التصميم بيتعمل قبل ما حد يوعد بيه =====
+     The ask is answered with the thing itself: the client's frame, colours, logo and the copy, rendered here and
+     posted into this thread as an image. It runs on the send, so the picture is in the thread before the router has
+     written a word — and the router's words are filtered (noDurationPromise) so no hour can be promised over it. */
+  if (sent) { try { maybeDesign(p, text, fileTask, kindNow); } catch(e){ try { window.__design = { ok: false, why: 'throw', err: String(e && e.message || e) }; } catch(_){} } }
   /* an employee answers himself — the answer comes from the router, never from a canned line in the client */
   if (sent) { try { askEmployee(p); } catch(e){ window.__aiErr = String(e && e.message || e); } }
 }
@@ -21400,6 +21502,201 @@ function aiThreadMessages(p){
     return { role: (sp && myp && sp === myp) ? 'user' : 'assistant', content: String(m.text || m.body || '') };
   });
 }
+
+/* ============================================================
+   =====  التصميم بيتعمل، مش بيتوعد  ·  THE DESIGN IS MADE, NOT PROMISED  =====
+   A design request used to end in a sentence about hours. There is no worker behind that sentence and no artefact
+   behind it either: the reply is words. So the design is made here, in the app, from the client's own brand — the
+   frame, the colours, the logo, the copy — and posted into the thread as an image the same second the request is
+   sent. Nothing is promised because nothing is pending: it either arrives or the employee says what one thing it
+   still needs.
+   ============================================================ */
+
+/* ===== مفيش وعد بمدة =====
+   An employee may not state a delivery time. Not two hours, not four, not «٣٠–٤٥ دقيقة». The rule is applied to
+   the words on their way to the screen: a sentence that carries a duration is dropped, and if nothing is left the
+   line says what is actually true. A human colleague's words are never touched — this is about an agent's promise,
+   not about censoring a person. */
+const DURATION_RX = /(\d+\s*(ساعة|ساعات|ساعتين|دقيقة|دقائق|دقايق|دقيقتين|يوم|أيام|يومين|أسبوع|اسابيع)|\b\d+\s*(hour|hours|hrs|min|mins|minutes|days?)\b|نص\s*ساعة|ربع\s*ساعة|تلات\s*ساعات|تلاتة\s*ساعات|أربع\s*ساعات|اربع\s*ساعات|خمس\s*ساعات|ساعتين|خلال\s*\d+|\d+\s*[-–]\s*\d+\s*(دقيق|دقايق|ساع))/i;
+function noDurationPromise(text){
+  const t = String(text || '');
+  if (!t || !DURATION_RX.test(t)) return { text: t, hit: false };
+  const parts = t.split(/(?<=[.!؟\n])\s+/);
+  const keep = parts.filter(function(x){ return x && !DURATION_RX.test(x); });
+  const out = keep.join(' ').replace(/\s+/g, ' ').trim();
+  return { text: out || 'شغال عليه دلوقتي. لو محتاج منك حاجة هقولك.', hit: true, dropped: parts.length - keep.length };
+}
+
+/* which client this design is for: the one open on the screen, then the project's client, then nothing */
+function designClientFor(taskId){
+  try {
+    const open = openClientId();
+    if (open){ const a = (DB.accounts || []).filter(function(x){ return x && String(x.id) === String(open); })[0]; if (a) return a; }
+    if (taskId){
+      const t = (DB.tasks || []).filter(function(x){ return x && String(x.id) === String(taskId); })[0];
+      if (t && t.account){ const a = (DB.accounts || []).filter(function(x){ return x && String(x.id) === String(t.account); })[0]; if (a) return a; }
+    }
+    return null;
+  } catch(e){ return null; }
+}
+/* the line that goes on the design: the ask, with the asking taken out of it */
+function designCopyFrom(text, acc){
+  let t = String(text || '').trim();
+  /* «عايز تصميم بوست عن عرض المنيو» is the ASK. The design carries «عرض المنيو». The asking verbs and the words
+     for the thing itself come out — and they come out with a plain replace, because \b is a word boundary for
+     Latin letters only and it silently matched nothing in Arabic, which is why the headline still read
+     «تصميم بوست عن عرض المنيو الجديد». */
+  t = t.replace(/^(يا\s+)?[^\n]{0,24}?(عايز|عايزة|محتاج|محتاجة|ممكن|اعمل|اعملي|صمم|صممي|هات|جهز|جهزي|عامل|عاملة)\s+/i, '');
+  /* a lookahead, not a consumed space: with (\s|$) the first match ate the space the next word needed, so
+     «تصميم بوست عن …» lost only one of the two words. */
+  t = t.replace(/(^|\s)(تصميم|تصميمه|تصميمة|بوست|بوستة|ديزاين|كرياتيف|كاروسيل|بوستات)(?=\s|$)/gi, ' ');
+  t = t.replace(/\s+/g, ' ').trim();
+  /* a connector left hanging by the words that came out: «عن عرض المنيو» starts at the noun */
+  t = t.replace(/^(عن|في|لـ|ل|من|بـ|ب)\s+/i, '').trim();
+  if (t.length > 90) t = t.slice(0, 90).replace(/\s+\S*$/, '');
+  return t || String((acc && acc.name) || 'تصميم جديد');
+}
+function designColors(acc){
+  const out = [];
+  try {
+    (acc && acc.brand && acc.brand.colors || []).forEach(function(c){
+      if (c && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c.hex || ''))) out.push(String(c.hex));
+    });
+  } catch(e){}
+  const ink = out[0] || '#0b1f3a';
+  const accent = out[1] || '#e6b64c';
+  return { ink: ink, accent: accent, all: out.length ? out : ['#0b1f3a', '#e6b64c', '#f6f8fc'] };
+}
+function designLogoImage(acc){
+  return new Promise(function(res){
+    let url = '';
+    try { url = clientLogo(acc) || ''; } catch(e){ url = ''; }
+    if (!url) return res(null);
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = function(){ res(im); };
+    im.onerror = function(){ res(null); };
+    try { im.src = url; } catch(e){ res(null); }
+  });
+}
+/* 1080×1080: the frame, the band, the logo, the headline, the client line */
+async function renderDesign(acc, copy){
+  try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch(e){}
+  const W = 1080, H = 1080;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  if (!g) return null;
+  const col = designColors(acc);
+  g.fillStyle = col.ink; g.fillRect(0, 0, W, H);
+  /* a soft second field, so the frame is a design and not a coloured square */
+  const grad = g.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, 'rgba(255,255,255,.07)');
+  grad.addColorStop(1, 'rgba(0,0,0,.22)');
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  /* the band */
+  g.fillStyle = col.accent;
+  g.fillRect(W - 54, 0, 18, H);
+  g.fillRect(0, 0, 18, H);
+  /* the logo, or the client's initial in a gold disc */
+  const logo = await designLogoImage(acc);
+  const cx = W - 150, cy = 160, r = 74;
+  if (logo){
+    const side = r * 2, ratio = Math.min(side / logo.width, side / logo.height);
+    const w = logo.width * ratio, h = logo.height * ratio;
+    g.save();
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip();
+    g.drawImage(logo, cx - w / 2, cy - h / 2, w, h);
+    g.restore();
+    g.strokeStyle = col.accent; g.lineWidth = 4; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+  } else {
+    g.fillStyle = col.accent;
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+    const initial = String((acc && acc.name) || 'M').trim().charAt(0);
+    g.fillStyle = col.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '800 74px Cairo, Tahoma, Arial, sans-serif';
+    g.fillText(initial, cx, cy + 4);
+  }
+  /* the headline */
+  g.direction = 'rtl'; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
+  g.fillStyle = '#ffffff';
+  const maxW = W - 220;
+  let size = 96;
+  const lines = [];
+  const words = String(copy || '').split(/\s+/).filter(Boolean);
+  const wrap = function(sz){
+    g.font = '800 ' + sz + 'px Cairo, Tahoma, Arial, sans-serif';
+    const out = []; let line = '';
+    words.forEach(function(wd){
+      const test = line ? line + ' ' + wd : wd;
+      if (g.measureText(test).width > maxW && line){ out.push(line); line = wd; } else line = test;
+    });
+    if (line) out.push(line);
+    return out;
+  };
+  let out = wrap(size);
+  while (out.length > 3 && size > 54){ size -= 8; out = wrap(size); }
+  out.slice(0, 3).forEach(function(l, i){ lines.push(l); });
+  const baseY = H / 2 - (lines.length - 1) * (size * 0.62) + size * 0.35;
+  g.font = '800 ' + size + 'px Cairo, Tahoma, Arial, sans-serif';
+  lines.forEach(function(l, i){ g.fillText(l, W - 96, baseY + i * size * 1.24); });
+  /* the client line at the foot */
+  g.fillStyle = col.accent;
+  g.fillRect(W - 470, H - 168, 374, 4);
+  g.textAlign = 'right';
+  g.font = '700 44px Cairo, Tahoma, Arial, sans-serif';
+  g.fillStyle = '#ffffff';
+  g.fillText(String((acc && acc.name) || ''), W - 96, H - 100);
+  g.font = '600 30px Cairo, Tahoma, Arial, sans-serif';
+  g.fillStyle = 'rgba(255,255,255,.72)';
+  const handle = (function(){ try { const so = (acc && acc.social) || {}; return String(so.instagram || so.facebook || ''); } catch(e){ return ''; } })();
+  if (handle) g.fillText(handle, W - 96, H - 58);
+  const blob = await new Promise(function(res){ try { cv.toBlob(function(b){ res(b); }, 'image/png'); } catch(e){ res(null); } });
+  if (!blob) return null;
+  const name = 'design-' + String(Date.now()).slice(-6) + '.png';
+  return { blob: blob, name: name, w: W, h: H };
+}
+/* the whole act: is this a design ask, is there a client, make it, upload it, put it in the thread */
+async function maybeDesign(p, text, taskId, kind){
+  try {
+    if (!p) return { ok: false, why: 'no-thread' };
+    const t = String(text || '');
+    const wants = String(kind || '') === 'design' ||
+      /(تصميم|ديزاين|بوست|بوستة|كرياتيف|كاروسيل|design|poster|post\b)/i.test(t);
+    if (!wants) return { ok: false, why: 'not-a-design-ask' };
+    const acc = designClientFor(taskId);
+    if (!acc) return { ok: false, why: 'no-client' };
+    const copy = designCopyFrom(t, acc);
+    const hasLogo = !!(function(){ try { return !!clientLogo(acc); } catch(e){ return false; } })();
+    const made = await renderDesign(acc, copy);
+    if (!made) return { ok: false, why: 'render-failed' };
+    /* ===== الكلام اللي جنب التصميم =====
+       The message says what arrived, and it says the one thing that would otherwise look like a fault: when the
+       client has no logo file, the design carries the client's initial in a gold disc, and the line under it says
+       so. He will spot a gold letter standing in for a logo instantly; he should read it as a fact, not a bug. */
+    const caption = 'التصميم جاهز — «' + copy + '».' +
+      (hasLogo ? '' : ' الحرف الدهبي في التصميم بدل اللوجو، لأن مفيش لوجو مرفوع للعميل — ارفعه وأعمله تاني.');
+    const path = String(p.id || 'p') + '/' + Date.now() + '-design.png';
+    let file = null;
+    try { file = new File([made.blob], made.name, { type: 'image/png' }); } catch(e){ file = made.blob; }
+    try { await uploadWithThumb(CHAT_BUCKET, path, file); }
+    catch(e){
+      /* the design exists and the upload did not: say it, and keep the picture on the screen */
+      try { window.__design = { ok: false, why: 'upload', err: String((e && (e.message || e)) || ''), path: path }; } catch(_){}
+      return { ok: false, why: 'upload', err: String((e && (e.message || e)) || '') };
+    }
+    const sent = await insertMessage(p, { text: caption, taskId: taskId || null,
+      file: { path: path, name: 'design.png', mime: 'image/png', size: made.blob.size },
+      data: { kind: 'design', design: { copy: copy, client: String(acc.id || ''), logo: hasLogo ? 'file' : 'initial', at: new Date().toISOString() } } });
+    try { window.__design = { ok: !!sent, why: sent ? 'sent' : 'insert', path: path, copy: copy, client: String(acc.id || '') }; } catch(_){}
+    return { ok: !!sent, path: path };
+  } catch(e){
+    try { window.__design = { ok: false, why: 'error', err: String((e && (e.message || e)) || '') }; } catch(_){}
+    return { ok: false, why: 'error' };
+  }
+}
+try { window.__maybeDesign = maybeDesign; } catch(e){}
+
 async function askEmployee(p){
   if (!AI_ROUTER.on || !aiPerson(p)) return null;
   const me = (typeof ME === 'function' ? (ME() || {}) : {});
@@ -24537,6 +24834,7 @@ async function recStart(){
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){ toast('التسجيل مش متاح في المتصفح ده'); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    try { micTrackStream('recorder', stream); } catch(e){}
     REC_STREAM = stream;
     const mime = (window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) ? 'audio/webm;codecs=opus' : '';
     REC = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
@@ -24911,7 +25209,20 @@ $('#cv-thread').addEventListener('click', e => {
   const clr = e.target.closest('[data-act="cvproj"]');
   if (clr){ try { projSwitch(''); } catch(_){} try { convoRender(); } catch(_){} return; }
   const a = e.target.closest('[data-act="cvask"]');
-  if (a){ const inp = $('#cv-in'); if (inp){ inp.value = a.getAttribute('data-text') || ''; inp.focus(); cvSyncSend(); } return; }
+  if (a){
+    const inp = $('#cv-in');
+    if (inp){
+      inp.value = a.getAttribute('data-text') || '';
+      /* ===== كلامنا مش مسودة بتاعته =====
+         A tapped suggestion filled the box and the draft saver kept it, so the app's own sentence was restored into
+         his composer on the next open — «في رساله تحت مكتوبة في المكان اللي المفروض ابعت منه الشات». What the app
+         put there is marked as ours and is never saved as a draft; the flag drops on the first real keystroke. */
+      inp.__appFilled = 1;
+      inp.focus();
+      cvSyncSend();
+    }
+    return;
+  }
   const sp = e.target.closest('[data-act="speak"]');
   if (sp){ speakMsg(sp.getAttribute('data-msg')); return; }
   const pv = e.target.closest('[data-act="playv"]');
@@ -27726,6 +28037,7 @@ async function permAsk(kind){
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return 'unsupported';
     const st = await navigator.mediaDevices.getUserMedia(kind === 'camera' ? { video: true } : { audio: true });
+    try { micTrackStream('perm-probe-' + String(kind || 'mic'), st); } catch(e){}
     try { (st.getTracks() || []).forEach(function(t){ try { t.stop(); } catch(e){} }); } catch(e){}
     return 'granted';
   } catch(e){
@@ -27942,10 +28254,35 @@ try {
       },
       /* open a conversation with a person, the way the list does, without going through the door rule */
       openThread: function(pid){
-        try { cvPerson = String(pid); repaintThread(); return String(cvPerson); }
-        catch(e){ return 'err ' + String((e && e.message) || e); }
+        try {
+          cvPerson = String(pid);
+          /* the layer has to be open, not just named: a thread that is not laid out has no size, and a media
+             block with no size is never hydrated — which is exactly how a picture can be in the thread and not
+             on the screen */
+          const cv = document.getElementById('convo');
+          if (cv){ cv.classList.remove('hide'); cv.classList.add('on', 'open'); }
+          document.body.classList.add('convo-open');
+          repaintThread();
+          return String(cvPerson);
+        } catch(e){ return 'err ' + String((e && e.message) || e); }
       },
       render: function(){ try { repaintThread(); return 1; } catch(e){ return 0; } },
+      design: function(pid, text, taskId, kind){
+        let tid = taskId || null;
+        try {
+          if (String(tid) === '__first'){
+            const a = (DB.accounts || [])[0];
+            if (a){
+              tid = '__t-design';
+              DB.tasks = (DB.tasks || []).filter(function(x){ return x && x.id !== '__t-design'; });
+              DB.tasks.push({ id: '__t-design', account: a.id });
+            } else tid = null;
+          }
+        } catch(e){}
+        return maybeDesign(P(String(pid)), String(text || ''), tid, kind || 'design');
+      },
+      designResult: function(){ return window.__design || null; },
+      guard: function(t){ return noDurationPromise(String(t || '')); },
       sheet: function(pid, tab){ try { selectPerson(String(pid), false); shTab = String(tab || 'perm'); renderSheet(P(String(pid))); return 1; } catch(e){ return 'err ' + String((e && e.message) || e); } },
       makeAgent: function(pid){ try { const p = P(String(pid)); Object.defineProperty(p, '_kind', { value: 'virtual', enumerable: false, configurable: true }); p.agent_id = 'ag-' + String(pid).slice(-3); p.voice = 'صوت راجل هادي'; return 1; } catch(e){ return 'err ' + String((e && e.message) || e); } },
       sheetTabs: function(){ try { return { tabs: Array.prototype.map.call(document.querySelectorAll('#sh-tabs button'), function(b){ return b.textContent; }), kind: String(document.getElementById('sh-tabs').getAttribute('data-kind')), body: String(document.getElementById('sh-body').innerText).slice(0, 240) }; } catch(e){ return 'err ' + String((e && e.message) || e); } },
