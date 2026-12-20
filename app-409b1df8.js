@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0945-v1.3.34';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0955-v1.3.35';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.34';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.35';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -14267,6 +14267,25 @@ function convoPersonIdFor(p, threadId){
    conversation under the person it is with. */
 function msgHomePersonId(row){
   try {
+    /* ===== THE THREAD DECIDES THE ROOM, BEFORE ANY PERSON DOES =====
+       «كارثة»: Anas writes into the group, and on Mohamed's phone the message arrived as a PRIVATE message from
+       Anas — the group looked empty while its rows sat in a DM. The cause is this function's first question.
+       `person_id` on a group row is WHO WROTE IT (the column is NOT NULL and a group has no single recipient, see
+       insertMessage), so reading it first filed every group message under its writer's DM on everybody else's
+       screen. The thread answers first now: a thread that is not a DM IS the room, and its row id is
+       «grp:<thread id>» — the same id `groupAsPerson` builds and the same one the group screen opens. The writer
+       is consulted only when there is no thread to go by, which is the DM case and the old-row case. */
+    const th0 = String((row && row.thread_id) || '');
+    if (th0){
+      const t0 = (DB.threads || []).find(function(x){ return x && String(x.id) === th0; }) || null;
+      const isDm = /^th-dm-/.test(th0) || isDmThread(t0);
+      if (!isDm){
+        const gid = 'grp:' + th0;
+        /* only when the room exists on this screen: a container nobody built would turn a misfiled message into a
+           message that is not drawn at all, and an orphan is worse than the wrong room */
+        if (typeof P === 'function' && P(gid)) return gid;
+      }
+    }
     const pid = String((row && row.person_id) || '');
     if (!pid) return pid;
     const me = String(myPersonId() || (CURRENT && CURRENT.personId) || '');
