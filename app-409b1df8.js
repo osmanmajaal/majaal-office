@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-2053-v1.6.18';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-2057-v1.6.19';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.18';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.19';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -14342,6 +14342,116 @@ let __workPending = {};
 let __typing = {};
 const TYPING_MS = 90000;
 
+/* ===== لوحة الإيموجي =====
+   Six tokens were the whole vocabulary: a message could carry a heart, a laugh, a fire — and nothing else, because
+   the only emoji in the app were reaction glyphs. This is the composer's own panel: eight sections, ~300 characters
+   the phone's own font always has (no image files, no library, nothing downloaded), and a tap puts the character in
+   the box at the cursor. The box is the same textarea the keyboard writes into, so everything downstream — the
+   draft, the send, the row — sees one kind of text. */
+const EMOJI_SETS = [
+  { k: 'وجوه', e: '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😙 🥲 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🤠 🥳 🥸 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 💩 🤡 👹 👺 👻 👽 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾' },
+  { k: 'إيدين', e: '👋 🤚 🖐 ✋ 🖖 👌 🤏 ✌ 🤞 🤟 🤘 🤙 👈 👉 👆 🖕 👇 ☝ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 💪 🦾 🦿 🦵 🦶 👂 🦻 👃 🧠 🫀 🫁 🦷 🦴 👀 👁 👅 👄 💋 🫦' },
+  { k: 'قلب', e: '❤ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣ 💕 💞 💓 💗 💖 💘 💝 💟 ♥ ♦ ♣ ♠ 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤' },
+  { k: 'أكل', e: '🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍈 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🍆 🥑 🥦 🥬 🥒 🌶 🫑 🌽 🥕 🫒 🧄 🧅 🥔 🍠 🥐 🥯 🍞 🥖 🥨 🧇 🥞 🧈 🍳 🧀 🥗 🥙 🌮 🌯 🥪 🍔 🍟 🍕 🍝 🍜 🍲 🍛 🍣 🍱 🥟 🍤 🍙 🍚 🍘 🍥 🥠 🍢 🍡 🍧 🍨 🍦 🥧 🧁 🍰 🎂 🍮 🍭 🍬 🍫 🍿 🍩 🍪 ☕ 🍵 🧃 🥤 🧋 🍺 🍻 🥂 🍷 🥃 🍸 🍹' },
+  { k: 'نشاط', e: '⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🏓 🏸 🥅 🏒 🏑 🥍 🏏 🪃 🥊 🥋 🎽 🛹 🛼 🛷 ⛸ 🥌 🎿 ⛷ 🏂 🪂 🏋 🤼 🤸 ⛹ 🤺 🤾 🏌 🏇 🧘 🏄 🏊 🤽 🚣 🧗 🚴 🚵 🎯 🎳 🎮 🎰 🧩 🎨 🎭 🎬 🎤 🎧 🎼 🎹 🥁 🎷 🎺 🎸 🪕 🎻' },
+  { k: 'سفر', e: '🚗 🚕 🚙 🚌 🚎 🏎 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🛴 🚲 🛵 🏍 🛺 ✈ 🛫 🛬 🚀 🛸 🚁 ⛵ 🛥 🚤 🚢 ⚓ 🚂 🚆 🚇 🚉 🏗 🏘 🏚 🏠 🏡 🏢 🏥 🏦 🏨 🏫 🏬 🏭 🏯 🏰 ⛪ 🕌 🕍 🗼 🗽 🌋 ⛰ 🏔 🏕 🏖 🏝 🏜 🌅 🌄 🌠 🎇 🎆 🌉 🌁 🗺 🧭 ⛲ ⛱ 🎡 🎢 🎠' },
+  { k: 'أشياء', e: '⌚ 📱 💻 ⌨ 🖥 🖨 🖱 💽 💾 💿 📀 📼 📷 📸 📹 🎥 📽 📞 ☎ 📟 📠 📺 📻 🔊 🔉 🔈 🔇 📢 📣 📯 🔔 🔕 ⏰ ⏱ ⏲ 🕰 ⌛ ⏳ 📡 🔋 🔌 💡 🔦 🕯 🧯 🛢 💸 💵 💴 💶 💷 💰 💳 🧾 💎 ⚖ 🧰 🔧 🔨 ⚒ 🛠 ⛏ 🔩 ⚙ 🧲 🔫 💣 🔪 🗡 🛡 🚬 ⚰ 🧴 🧷 🧹 🧺 🧻 🚽 🚿 🛁 🧼 🪒 🧽 🔑 🗝 🚪 🛋 🛏 🖼 🛍 🎁 🎈 🎏 🎀 🪄 📦 📫 📮 📜 📃 📄 📑 📊 📈 📉 🗒 🗓 📆 📇 📌 📍 📎 🖇 📏 📐 ✂ 🗃 🗄 🗑' },
+  { k: 'ملصقات', e: '😀 😂 🥰 😎 🤩 😭 😡 🤔 👍 🙏 🔥 💯 ❤ 🎉 👏 ✅ ⚡ 🌟 💪 🚀', big: 1 },
+  { k: 'رموز', e: '✅ ☑ ✔ ✖ ❌ ❎ ➕ ➖ ➗ ✳ ✴ ❇ ‼ ⁉ ❓ ❔ ❕ ❗ 〰 ➰ ➿ 🔃 🔄 🔙 🔚 🔛 🔜 🔝 🛐 ⚛ 🕉 ✡ ☸ ☯ ✝ ☦ ☪ ☮ 🕎 🔯 ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ ⛎ 🔀 🔁 🔂 ▶ ⏩ ⏭ ⏯ ◀ ⏪ ⏮ ⏸ ⏹ ⏺ ⏏ 🎦 🔅 🔆 📶 📳 📴 💱 💲 ♻ ⚜ 🔱 📛 🔰 ⭕ 🆗 🆕 🆓 🆒 🆙 🆖 🅰 🅱 🆎 🅾 🅿 🈁 🈂 🈷 🈶 🈯 🉐 🈹 🈚 🈲 🉑 🈸 🈴 🈳' }
+];
+let __emojiBuilt = false;
+function emojiPanel(){
+  let el = document.getElementById('cvemoji');
+  if (el){ el.remove(); return; }
+  el = document.createElement('div');
+  el.id = 'cvemoji';
+  el.style.cssText = 'position:fixed;inset-inline:0;bottom:0;z-index:92000;background:#0d1728;border-top:1px solid rgba(255,255,255,.12);' +
+    'max-height:46vh;display:flex;flex-direction:column;font-family:inherit;box-shadow:0 -10px 30px rgba(0,0,0,.45)';
+  el.innerHTML =
+    '<div style="display:flex;gap:6px;padding:8px 8px 4px;overflow-x:auto;border-bottom:1px solid rgba(255,255,255,.08)">' +
+      EMOJI_SETS.map(function(s, i){ return '<button data-eset="' + i + '" style="flex:0 0 auto;min-height:32px;padding:0 10px;border-radius:9px;' +
+        'border:1px solid rgba(255,255,255,.12);background:' + (i === 0 ? '#1c2b45' : 'transparent') + ';color:#dbe6f2;font-family:inherit;font-size:11.5px">' + s.k + '</button>'; }).join('') +
+    '</div>' +
+    '<div id="cem-grid" style="flex:1;overflow:auto;padding:8px;display:grid;grid-template-columns:repeat(8,1fr);gap:2px"></div>';
+  document.body.appendChild(el);
+  const grid = document.getElementById('cem-grid');
+  let curSet = 0;
+  const paint = function(i){
+    curSet = i;
+    grid.innerHTML = String(EMOJI_SETS[i].e || '').trim().split(/\s+/).map(function(ch){
+      return '<button data-emo="' + esc(ch) + '" style="font-size:' + (EMOJI_SETS[i].big ? '30' : '22') + 'px;line-height:1.5;min-height:' + (EMOJI_SETS[i].big ? '54' : '38') + 'px;background:transparent;border:0;' +
+        'color:#eef4fc;font-family:inherit;cursor:pointer">' + ch + '</button>';
+    }).join('');
+    Array.prototype.forEach.call(el.querySelectorAll('[data-eset]'), function(b, j){
+      b.style.background = j === i ? '#1c2b45' : 'transparent';
+      b.style.color = j === i ? '#fff' : '#9fb2c9';
+    });
+  };
+  paint(0);
+  el.addEventListener('click', function(ev){
+    const tab = ev.target.closest('[data-eset]');
+    if (tab){ paint(Number(tab.getAttribute('data-eset')) || 0); return; }
+    const b = ev.target.closest('[data-emo]');
+    if (!b) return;
+    const ch = b.getAttribute('data-emo');
+    /* ===== ملصق = رسالة كبيرة =====
+       A sticker here is the character on its own, sent as its own message and drawn big — no art to license, no pack
+       to download, and it reads on the phone exactly like a sticker does. Tapping one sends it and closes the panel;
+       the words in the box are left alone. */
+    if (curSet && EMOJI_SETS[curSet] && EMOJI_SETS[curSet].big){
+      const peer = (function(){ try { return convoPeer() || opsManager(); } catch(e){ return null; } })();
+      if (!peer){ toast('افتح محادثة الأول'); return; }
+      try { insertMessage(peer, { text: ch, data: { kind: 'sticker' } }); } catch(e){ toast('الملصق مابعتش'); }
+      try { el.remove(); } catch(e){}
+      return;
+    }
+    const inp = document.getElementById('cv-in');
+    if (!inp) return;
+    try {
+      const a = Number(inp.selectionStart) || 0, z = Number(inp.selectionEnd) || a;
+      const v = String(inp.value || '');
+      inp.value = v.slice(0, a) + ch + v.slice(z);
+      const pos = a + ch.length;
+      inp.setSelectionRange(pos, pos);
+    } catch(e){ inp.value = String(inp.value || '') + ch; }
+    try { inp.dispatchEvent(new Event('input', { bubbles: true })); } catch(e){}
+    try { inp.focus(); } catch(e){}
+  });
+  /* a tap anywhere else closes it, the same way every other sheet in this app closes */
+  setTimeout(function(){
+    document.addEventListener('click', function h(ev){
+      const e2 = document.getElementById('cvemoji');
+      if (!e2){ document.removeEventListener('click', h, true); return; }
+      if (e2.contains(ev.target) || (ev.target.closest && ev.target.closest('#cv-emoji'))) return;
+      e2.remove(); document.removeEventListener('click', h, true);
+    }, true);
+  }, 0);
+  __emojiBuilt = true;
+  return el;
+}
+try {
+  window.__emojiPanel = emojiPanel;
+  window.__emojiSets = EMOJI_SETS.map(function(s){ return { k: s.k, n: String(s.e || '').trim().split(/\s+/).length }; });
+  /* the button goes beside the composer's own buttons, so it is found without a long press */
+  const addEmojiBtn = function(){
+    try {
+      if (document.getElementById('cv-emoji')) return;
+      const mic = document.getElementById('cv-mic');
+      if (!mic || !mic.parentNode) return;
+      const b = document.createElement('button');
+      b.id = 'cv-emoji';
+      b.setAttribute('aria-label', 'إيموجي');
+      b.textContent = '😊';
+      b.style.cssText = 'flex:0 0 auto;width:44px;height:46px;border-radius:14px;border:1px solid rgba(255,255,255,.14);' +
+        'background:rgba(255,255,255,.06);color:#cfdcee;font-size:20px;line-height:1';
+      b.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); emojiPanel(); });
+      mic.parentNode.insertBefore(b, mic);
+    } catch(e){}
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addEmojiBtn);
+  else addEmojiBtn();
+} catch(e){}
+
 /* ===== «بيكتب» بين جهازين =====
    The indicator existed and only ever lit from this phone's own state: nothing carried it to the other side, so a
    person typing in the office was invisible to everybody else. It travels as a Realtime broadcast on the thread's own
@@ -17984,7 +18094,11 @@ function convoThreadHTML(p){
       (m && m.reply_to ? quoteHTML(m.reply_to) : '') +
       (m && m.forwarded_from ? '<div class="cv-fwd">محوّلة' + (m.forwarded_from.name ? ' من ' + esc(String(m.forwarded_from.name)) : '') + '</div>' : '') +
       (needsWork ? '<div class="cv-nw">محتاج مراجعة — الرد مش نهائي</div>' : '') +
-      (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner +
+      (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') +
+      /* ملصق: الحرف لوحده بيتكبر — مش صورة، ومش محتاج خط */
+      ((m && m.data && String(m.data.kind || '') === 'sticker' && String(m.text || '').trim().length <= 4)
+        ? '<div style="font-size:52px;line-height:1.1;text-align:center;padding:2px 4px">' + esc(String(m.text || '')) + '</div>'
+        : inner) +
       /* سطر واحد صغير بالأسماء اللي السيرفر قال إنه بلّغها — مش فقاعة لكل واحد، ومش أسماء من عندنا */
       (m && ((m.ack && m.ack.length) || (m.ack_names && m.ack_names.length)) ? ackHTML(m.ack, m.ack_names) : '') +
       (m._failed ? '<div class="cv-fail"><b>مابعتتش — دوس تاني</b>' +
