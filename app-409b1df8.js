@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0940-v1.3.29';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0945-v1.3.30';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.29';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.30';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -25518,7 +25518,16 @@ function statusOf(pid){
 
 function presenceOnline(pid){
   const t = PP[String(pid || '')];
-  return !!t && (Date.now() - t) <= PP_WINDOW_MS;
+  if (!t) return false;
+  /* ===== A PHONE WHOSE CLOCK RUNS FAST IS ONLINE FOR EVER =====
+     `Date.now() - t` is negative when the beat was stamped in the future, and a negative number is always inside
+     the window — so one device with a clock a few minutes ahead keeps its owner green all day, and the count shows
+     two people when only one is in the room. His own phone showed 8:04 when the time was 9:16, so this is not
+     hypothetical. A stamp more than five minutes ahead of this device is treated as «now»: the person is online,
+     but the stamp cannot keep them online indefinitely. */
+  const skew = t - Date.now();
+  const age = skew > 5 * 60 * 1000 ? 0 : (Date.now() - t);
+  return age <= PP_WINDOW_MS;
 }
 async function ppBeat(){
   try {
@@ -25570,7 +25579,19 @@ async function ppLoad(){
 (function presenceLoop(){
   const tick = function(){ try { if (document.hidden) return; ppBeat().then(ppLoad); } catch(e){} };
   try { setTimeout(tick, 1500); setInterval(tick, 30000); } catch(e){}
-  try { document.addEventListener('visibilitychange', function(){ if (!document.hidden) tick(); }); } catch(e){}
+  try {
+    document.addEventListener('visibilitychange', function(){
+      if (!document.hidden){ tick(); return; }
+      /* ===== A HIDDEN TAB IS NOT A PERSON IN THE ROOM =====
+         The beat already stopped while hidden, but the last beat stayed inside the window and the account read
+         «online» for two more minutes after the phone went in a pocket. Leaving is written, once, the moment the
+         page is hidden: the same «gone» marker the app already uses, so every reader treats it as out. */
+      try {
+        const pid = String(myPersonId() || '');
+        if (pid) SB.from('person_presence').upsert({ person_id: pid, last_seen_at: PRESENCE_AWAY_AT }, { onConflict: 'person_id' }).then(function(){}, function(){});
+      } catch(e){}
+    });
+  } catch(e){}
 })();
 
 /* ===== THE BEAT MUST PROVE IT WROTE =====
