@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0250-v1.3.13';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0255-v1.3.14';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.13';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.14';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6313,7 +6313,10 @@ function closeTopLayer(){
   else if (id === 'convo') closeConvo();
   else if (id === 'posts') closePosts();
   else if (id === 'notifs') closeNotifs();
-  else if (id === 'drawer'){ if (!drawerUp()){
+  else if (id === 'drawer'){
+    /* ===== الرجوع بيقفل القسم كله ===== */
+    try { drTab = 'menu'; } catch(e){}
+    {
     closeDrawer();
     /* ===== الرجوع مابيغيّرش الصفحة اللي هو واقف عليها =====
        `setNav('office')` كان بيحوّل التطبيق للمكتب ورا الدرج. محمد بيدخل من المحادثات ← منيو الشات ←
@@ -6746,10 +6749,11 @@ function openSection(tab){
      openSection كان بيحط سطر، وبعدين openDrawer بيحط سطر تاني لنفس الفتحة. الدرج لما يتقفل بـ✕
      بيسيب سطر زيادة في الهيستوري، فالضغطة اللي بعده بتتاكل على سطر مالوش شاشة — ضغطة مالهاش أثر.
      السطر بيتحط بس لو الدرج مقفول؛ لو مفتوح، القسم بيتغيّر جوّاه ومش محتاج سطر جديد. */
-  /* ===== سطر لكل خطوة، والخطوات اتنين =====
-     فتحة الدرج سطر (openDrawer بيحطه)، والقسم اللي جوّاه سطر تاني — عشان أول ضغطة رجوع تطلع قسم لفوق
-     والتانية تقفل الدرج وترجّعه للكروت. لو حطينا سطر واحد بس، الضغطة بتطلع قسم والتطبيق بيفضل في الدرج. */
-  try { backPush('drawer'); } catch(e){}
+  /* ===== قسم الإعدادات كله سطر واحد =====
+     محمد (٢:٢٢): «أنا داخل الإعدادات، أدوس رجوع، أرجع للكروت». القسم كان بياخد سطر لوحده فوق سطر
+     الفتحة، فالرجوع كان بيطلع مستوى لفوق بدل ما يقفل. دلوقتي الفتحة سطر واحد بس، والرجوع من أي عمق
+     جوّاه بيقفله كله ويرجّعه للصفحة اللي جه منها. (البروفايل مش كده — هناك الرجوع درجة درجة.) */
+  try { if (!($('#drawer') && $('#drawer').classList.contains('open'))) { /* الفتحة نفسها بتحط السطر */ } } catch(e){}
   drTab = tab;
   if (tab === 'perms'){ try { loadPerms().then(function(){ renderDrawer(); }, function(){}); } catch(e){} }
   /* THE CLIENTS SCREEN READS THE TABLE WHEN IT OPENS. It drew from DB.accounts, which is filled once at login —
