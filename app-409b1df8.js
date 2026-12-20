@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1125-v1.3.52';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1130-v1.3.53';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.52';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.53';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6976,7 +6976,12 @@ function menuGo(k){
   menuMark(k);
   if (it.go === 'chats'){ closeDrawer(); setNav(null); try { if (window.__V5) window.__V5.go('chats'); } catch(e){} return; }
   if (it.go === 'v5'){ closeDrawer(); setNav(null); try { if (window.__V5) window.__V5.go(it.route || 'home'); } catch(e){} return; }
-  if (it.go === 'section'){ openSection(k); return; }
+  /* ===== SETTINGS OPENS OVER THE MENU, AND «رجوع» WAS RETURNING TO THE MENU =====
+     «الزرار بتاع الرجوع بيعمل باك صح في كل حاجه الا لما باجي ادخل على السيتنج واعمل باك.» He came from Messages,
+     opened Settings from the drawer, and back closed Settings and left him on the drawer — the menu — because the
+     drawer was still open underneath. The page he came from is what back has to return to, so a section opened from
+     the drawer remembers that, and popping it closes the drawer with it. */
+  if (it.go === 'section'){ try { window.__sectionFromDrawer = 1; } catch(e){} openSection(k); return; }
   if (it.go === 'page'){
     closeDrawer(); setNav(null);
     if (k === 'leads') openLeads();
@@ -17379,7 +17384,19 @@ function goBackOne(){
     if (t.kind === 'convo'){ closeConvo(); backBarPaint(); return true; }
     if (t.kind === 'leadsheet'){ try { leadSheetClose(); } catch(e){} backBarPaint(); return true; }
     if (t.kind === 'leads'){ try { closeLeads(); } catch(e){} backBarPaint(); return true; }
-    if (t.kind === 'sheet'){ closeSheet(); backBarPaint(); return true; }
+    if (t.kind === 'sheet'){
+      closeSheet();
+      /* a section opened from the menu takes the menu with it: back returns to the page he came from, not to the
+         drawer he passed through */
+      try {
+        if (window.__sectionFromDrawer){
+          window.__sectionFromDrawer = 0;
+          const d = document.getElementById('drawer');
+          if (d && d.classList.contains('open')) closeDrawer();
+        }
+      } catch(e){}
+      backBarPaint(); return true;
+    }
     if (t.kind === 'training'){ closeTraining(); backBarPaint(); return true; }
     if (t.kind === 'caps'){ try { capsClose(); } catch(e){} backBarPaint(); return true; }
     if (t.kind === 'drawer'){ drawerUp(); backBarPaint(); return true; }
