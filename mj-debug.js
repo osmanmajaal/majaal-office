@@ -29,7 +29,7 @@
   'use strict';
   if (window.__mjDbg && window.__mjDbg.__ready) return;
 
-  var BUILD = 'mj-20261220-0210-v1.3.5';   /* rewritten by the build script */
+  var BUILD = 'mj-20261220-0215-v1.3.6';   /* rewritten by the build script */
   var TABLE = 'debug_log';
   var MAX_QUEUE = 120;        /* rows kept in memory; the oldest go first */
   var BATCH = 30;             /* rows per write — fewer requests, same facts */
@@ -419,6 +419,43 @@
       } catch (e) {}
     }, { passive: true, capture: true });
   } catch (e) {}
+
+  /* ---------- المشهد: مين نايم على المكتب ----------
+     محمد شاف موظف مستلقي على ترابيزة في صورة 01:54. مش هخمّن مين: بنقرا، لكل موظف في المشهد،
+     ارتفاعه عن الأرض، مقياسه، وزاوية «فوق» بتاعته. الواقف/القاعد `up.y` قريب من ١، واللي نايم قريب
+     من ٠. صف واحد لكل محاولة، وبس لو المشهد اتحمّل فعلًا. */
+  function sceneSnapshot(tag){
+    try {
+      var A = window.__app;
+      if (!A || !A.charObjects) { return; }
+      var co = (typeof A.charObjects === 'function') ? A.charObjects() : A.charObjects;
+      if (!co || typeof co !== 'object') return;
+      var T = window.THREE;
+      var rows = [];
+      Object.keys(co).forEach(function (k) {
+        try {
+          var c = co[k] || {};
+          var g = c.group || c.obj || c.root || c.mesh || null;
+          if (!g || !g.position) return;
+          var y = Math.round((Number(g.position.y) || 0) * 1000) / 1000;
+          var s = Math.round((Number(g.scale && g.scale.y) || 1) * 1000) / 1000;
+          var upY = null;
+          if (T && T.Vector3 && g.quaternion){
+            var q = g.quaternion;
+            try { if (g.getWorldQuaternion) q = g.getWorldQuaternion(new T.Quaternion()); } catch (e) {}
+            upY = Math.round(new T.Vector3(0, 1, 0).applyQuaternion(q).y * 100) / 100;
+          }
+          rows.push({ k: str(k, 24), y: y, s: s, up: upY });
+        } catch (e) {}
+      });
+      if (!rows.length) return;
+      var odd = rows.filter(function (r) { return (r.up !== null && Math.abs(r.up) < 0.5) || r.y < -0.05 || r.y > 1.4; });
+      add('scene', { tag: tag, chars: rows.length, odd: odd, all: rows.length <= 24 ? rows : rows.slice(0, 24) });
+    } catch (e) {}
+  }
+  [12000, 22000, 40000].forEach(function (ms) {
+    setTimeout(function () { try { if (window.__sceneReady) sceneSnapshot(ms); } catch (e) {} }, ms);
+  });
 
   /* ---------- when to write ---------- */
   setInterval(function () { flush(false); }, FLUSH_EVERY);
