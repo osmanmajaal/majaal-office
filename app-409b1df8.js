@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-2043-v1.6.17';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-2053-v1.6.18';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.17';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.18';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -14349,6 +14349,9 @@ const TYPING_MS = 90000;
    `call-typ-<thread>` because that is the prefix the office's Realtime policy allows today (`topic LIKE 'call-%'`);
    the day a `typing-%` policy exists the name changes here and nowhere else. */
 const TYPING_TTL_MS = 3000, TYPING_SEND_MS = 1200;
+/* the other side is «typing» for three seconds after their last packet — the 90-second mark belongs to an employee
+   who is working on an answer, not to a person with their thumb on a keyboard */
+const __typingNet = Object.create(null);
 let __typCh = null, __typTid = '', __typSentAt = 0;
 function typingNetOpen(tid){
   const t = String(tid || '');
@@ -14363,7 +14366,7 @@ function typingNetOpen(tid){
         const p = (msg && msg.payload) || {};
         const from = String(p.from || '');
         if (!from || from === String(myPersonId() || '')) return;
-        __typing[from] = Date.now();
+        __typingNet[from] = Date.now();
         try { window.__typingSeen = { from: from, at: new Date().toISOString() }; } catch(e){}
         try { convoRender(); } catch(e){}
       } catch(e){}
@@ -14375,6 +14378,7 @@ function typingNetOpen(tid){
 function typingNetSend(){
   try {
     const pid = String((typeof cvPerson !== 'undefined' && cvPerson) || '');
+    try { window.__typingDebug = { pid: pid, tid: pid ? ((pid.indexOf('grp:') === 0) ? pid.slice(4) : String(threadOfPerson(pid) || '')) : '', at: new Date().toISOString() }; } catch(e){}
     if (!pid) return;
     const tid = (pid.indexOf('grp:') === 0) ? pid.slice(4) : String(threadOfPerson(pid) || '');
     if (!tid) return;
@@ -14403,7 +14407,7 @@ try { window.__typingNetSend = typingNetSend; window.__typingNetOpen = typingNet
 
 function typingMark(pid){ try { __typing[String(pid)] = Date.now(); } catch(e){} }
 function typingClear(pid){ try { delete __typing[String(pid)]; } catch(e){} }
-function typingLive(pid){ const at = Number(__typing[String(pid)] || 0); if (!at) return false; if (Date.now() - at > TYPING_MS){ typingClear(pid); return false; } return true; }
+function typingLive(pid){ const k0 = String(pid); const netAt = Number(__typingNet[k0] || 0); if (netAt && Date.now() - netAt <= TYPING_TTL_MS) return true; const at = Number(__typing[k0] || 0); if (!at) return false; if (Date.now() - at > TYPING_MS){ typingClear(pid); return false; } return true; }
 function workPendingSince(pid){ const t = __workPending[String(pid)] || 0; return t; }
 function workLoaderHTML(p, last){
   const t = workPendingSince(p && p.id);
@@ -27691,12 +27695,30 @@ function recStop(cancel){
       const file = new File([blob], 'voice-' + Date.now() + '.' + ext, { type: type });
       const info = await uploadChatFile(file);
       if (!info){
+        try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-upload-fail', { reason: String(window.__lastUpErr || ''), size: blob.size, type: type }); } catch(e){}
         showUpFail(upReason(window.__lastUpErr, type, blob.size), function(){ recRetry(file, dur); });
         return;
       }
       const p = convoPeer() || opsManager();
       const ftv = (cvProj && cvProj !== '__general') ? cvProj : null;
-      if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { duration: durReal, dur: durReal, transcript: REC_TX || '', kind: 'voice', wave: wave } });
+      /* ===== تسجيل من غير محادثة = تسجيل ضايع =====
+         The upload succeeded and then this line was skipped in silence because  was null: the note was on the
+         server, the row was never written, and nothing on the screen said so. A note with nowhere to go is said out
+         loud, and the file is kept so the next tap can use it. */
+      if (!p){
+        try { window.__voiceDrop = { why: 'no-peer', path: info.path, at: new Date().toISOString() }; } catch(e){}
+        try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-drop', { why: 'no-peer', path: String(info.path || '') }); } catch(e){}
+        showUpFail('التسجيل اترفع بس مفيش محادثة مفتوحة يتبعت فيها — افتح المحادثة وجرّب', function(){ recRetry(file, dur); });
+        return;
+      }
+      try {
+        const saved = await insertMessage(p, { file: info, text: '', taskId: ftv, data: { duration: durReal, dur: durReal, transcript: REC_TX || '', kind: 'voice', wave: wave } });
+        try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-insert', { ok: !!saved, person: String(p.id || ''), path: String(info.path || '') }); } catch(e){}
+        if (!saved) showUpFail('التسجيل اتسجل واترفع بس الرسالة مادخلتش الشات — دوس تاني', function(){ recRetry(file, dur); });
+      } catch(e){
+        try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-insert', { ok: false, err: String((e && e.message) || e) }); } catch(x){}
+        throw e;
+      }
     } catch(e){ toast('التسجيل مابعتش' + errNote(e, 'app')); }
     finally { REC_BUSY = false; REC_CH = []; releaseRecorder(); }
   };
@@ -27742,7 +27764,24 @@ function recStop(cancel){
       }
       const p = convoPeer() || opsManager();
       const ftv = (cvProj && cvProj !== '__general') ? cvProj : null;
-      if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { duration: durReal, dur: durReal, transcript: REC_TX || '', kind: 'voice', wave: wave } });
+      /* ===== تسجيل من غير محادثة = تسجيل ضايع =====
+         The upload succeeded and then this line was skipped in silence because  was null: the note was on the
+         server, the row was never written, and nothing on the screen said so. A note with nowhere to go is said out
+         loud, and the file is kept so the next tap can use it. */
+      if (!p){
+        try { window.__voiceDrop = { why: 'no-peer', path: info.path, at: new Date().toISOString() }; } catch(e){}
+        try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-drop', { why: 'no-peer', path: String(info.path || '') }); } catch(e){}
+        showUpFail('التسجيل اترفع بس مفيش محادثة مفتوحة يتبعت فيها — افتح المحادثة وجرّب', function(){ recRetry(file, dur); });
+        return;
+      }
+      try {
+        const saved = await insertMessage(p, { file: info, text: '', taskId: ftv, data: { duration: durReal, dur: durReal, transcript: REC_TX || '', kind: 'voice', wave: wave } });
+        try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-insert', { ok: !!saved, person: String(p.id || ''), path: String(info.path || '') }); } catch(e){}
+        if (!saved) showUpFail('التسجيل اتسجل واترفع بس الرسالة مادخلتش الشات — دوس تاني', function(){ recRetry(file, dur); });
+      } catch(e){
+        try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-insert', { ok: false, err: String((e && e.message) || e) }); } catch(x){}
+        throw e;
+      }
     } catch(e){ toast('التسجيل مابعتش' + errNote(e, 'app')); }
     finally { REC_BUSY = false; REC_CH = []; }
   };
