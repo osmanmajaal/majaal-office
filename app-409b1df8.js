@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1628-v1.6.7';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1650-v1.6.8';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.7';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.8';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -865,6 +865,11 @@ const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who: ms
   senderId:r.sender_id || '', senderPersonId:r.sender_person_id || '', readAt:r.read_at || null,
   filePath:r.attachment_path || '', fileName:r.attachment_name || '',
   fileMime:r.attachment_mime || '', fileSize:Number(r.attachment_size) || 0,
+  /* ===== A VOICE NOTE KNOWS HOW LONG IT IS, AND THE CARD DID NOT =====
+     The recorder writes its length into data.dur, and mapMsg had no field for it: the card's own length line was
+     built from a value that never existed, so it showed nothing and the player had no total to count against until
+     the file's metadata arrived. Read from the row, and from the column if one is ever added. */
+  dur:Number((r.data && r.data.dur) || r.dur || 0) || 0,
   /* THE FIRST-PAGE IMAGE HAS ITS OWN COLUMN and mapMsg never read it: the query was select('*') so the row had
      it, and the card still got nothing because this object is what the card sees. */
   previewPath:r.preview_path || (r.data && r.data.preview_path) || '',
@@ -17545,11 +17550,16 @@ function convoThreadHTML(p){
          reading voice, said «الصوت اتظبط», and swallowed the tap before the play button saw it — which is why
          nobody could play a voice note in the group and why it looked like a permission fault. The card has its own
          attribute now; the picker keeps its own. */
-      inner = '<div class="cv-voice' + (m._voiceErr ? ' bad' : '') + '" data-vmsg="' + esc(String(m.id)) + '">' +
+      /* ===== THE WHOLE CARD IS THE CONTROL =====
+         The triangle was 38 pixels and his thumb missed it; the card itself carries the action now, so anywhere on
+         it starts or stops the clip. The length moved out of the name line and into the counter on the left of the
+         bar, where it can count up while the clip plays. */
+      inner = '<div class="cv-voice' + (m._voiceErr ? ' bad' : '') + '" data-vmsg="' + esc(String(m.id)) + '"' +
+          ' data-act="playv" data-msg="' + m.id + '" data-dur="' + (Number(m.dur) || 0) + '" role="button" tabindex="0">' +
         '<button class="cv-vplay" data-act="playv" data-msg="' + m.id + '" aria-label="شغّل التسجيل">' +
           (m._voiceErr ? '↻' : '▶') + '</button>' +
         '<div class="cv-vmid">' +
-          '<span class="cv-vfrom">' + esc(_from || 'تسجيل صوتي') + ' · ' + durLabel(m.dur) + '</span>' +
+          '<span class="cv-vfrom">' + esc(_from || 'تسجيل صوتي') + '</span>' +
           '<div class="bar"><i></i></div>' +
           (m._voiceErr ? '<span class="cv-verr">' + esc(String(m._voiceErr)) + ' — دوس تشغّل تاني</span>' : '') +
         '</div>' +
@@ -26841,11 +26851,64 @@ $('#cv-thread').addEventListener('click', e => {
   const pv = e.target.closest('[data-act="playv"]');
   if (pv) playVoice(pv.getAttribute('data-msg'), pv);
 });
+/* ===== ONE PLAYER FOR THE WHOLE CONVERSATION =====
+   Every tap used to build a new Audio and nothing ever paused the one before it. Two taps played the clip twice at
+   once — that is the echo he heard — and no tap could stop it, because each tap made another sound instead of
+   acting on the one already playing. There is one audio element for the thread now and one card owns it. A tap on
+   the card toggles play and pause in place, a tap on another card stops the first before it starts, and the card
+   shows which of the two it will do next and where it is in the clip. */
+const VP = { seq: 0, id: '', au: null, tick: null, playing: false };
+function vpFmt(s){ s = Math.max(0, Math.round(Number(s) || 0)); const mm = Math.floor(s / 60), ss = s % 60; return mm + ':' + (ss < 10 ? '0' + ss : ss); }
+function vpCards(){ try { return document.querySelectorAll('#cv-thread .cv-voice'); } catch(e){ return []; } }
+function vpPaint(){
+  const id = String(VP.id || '');
+  const cards = vpCards();
+  for (let i = 0; i < cards.length; i++){
+    const c = cards[i];
+    const on = String(c.getAttribute('data-vmsg') || '') === id;
+    const playing = !!on && !!VP.playing;
+    const paused = !!on && !VP.playing && !!(VP.au && VP.au.currentTime > 0);
+    c.classList.toggle('playing', playing);
+    c.classList.toggle('paused', paused);
+    const b = c.querySelector('.cv-vplay');
+    if (b && !c.classList.contains('bad')) b.textContent = playing ? '❚❚' : '▶';
+    const bar = c.querySelector('.bar i');
+    const d = c.querySelector('.dur');
+    const total = (on && VP.au && VP.au.duration) ? VP.au.duration : Number(c.getAttribute('data-dur') || 0);
+    const at = (on && VP.au) ? Number(VP.au.currentTime || 0) : 0;
+    if (bar) bar.style.width = (on && VP.au && VP.au.duration ? Math.min(100, Math.round(at / VP.au.duration * 100)) : 0) + '%';
+    if (d) d.textContent = (at > 0 ? vpFmt(at) + ' / ' : '') + vpFmt(total);
+  }
+}
+function vpTick(){ clearInterval(VP.tick); VP.tick = setInterval(vpPaint, 200); }
+function vpStop(reset){
+  clearInterval(VP.tick); VP.tick = null;
+  if (VP.au){ try { VP.au.pause(); } catch(e){} if (reset){ try { VP.au.currentTime = 0; } catch(e){} } }
+  VP.playing = false;
+  if (reset){ VP.id = ''; }
+  vpPaint();
+}
 async function playVoice(id, btn){
   const hit = msgById(id); if (!hit || !hit.m.filePath) return;
   const m = hit.m;
-  const card = (btn && btn.closest('.cv-voice')) || null;
-  const bar = card ? card.querySelector('.bar i') : null;
+  /* the same card tapped again acts on the sound already playing: pause, or pick it up where it stopped */
+  if (String(VP.id) === String(id) && VP.au){
+    if (VP.playing){
+      try { VP.au.pause(); } catch(e){}
+      VP.playing = false; clearInterval(VP.tick); VP.tick = null; vpPaint();
+      try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-pause', { id: String(id), at: Number(VP.au.currentTime || 0) }); } catch(e){}
+      return;
+    }
+    try {
+      await VP.au.play();
+      VP.playing = true; vpTick(); vpPaint();
+      try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-resume', { id: String(id) }); } catch(e){}
+      return;
+    } catch(e){ /* the element lost its source: mint a fresh link below */ }
+  }
+  /* a different card stops whatever is playing before anything new starts */
+  const seq = ++VP.seq;
+  vpStop(true);
   const say = function(txt){
     /* the reason stays on the card, not in a toast that leaves in two seconds — and it is never remembered as the
        card's permanent state: the next tap mints a new link and tries again */
@@ -26857,6 +26920,7 @@ async function playVoice(id, btn){
   try { if (m._voiceErr){ m._voiceErr = ''; convoRender(); } } catch(e){}
   try {
     const r = await SB.storage.from(CHAT_BUCKET).createSignedUrl(m.filePath, 3600);
+    if (seq !== VP.seq) return;   /* another card was tapped while this link was being minted */
     const url = r && r.data && r.data.signedUrl;
     if (!url){
       const why = String((r && r.error && (r.error.message || r.error.error)) || '');
@@ -26872,21 +26936,17 @@ async function playVoice(id, btn){
       return;
     }
     try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-play-ok', { id: String(id), host: String(url).split('/')[2] || '' }); } catch(e){}
-    const au = new Audio(url);
-    if (btn) btn.textContent = '❚❚';
-    const tick = setInterval(function(){
-      try {
-        if (!bar || !au.duration) return;
-        bar.style.width = Math.min(100, Math.round(au.currentTime / au.duration * 100)) + '%';
-      } catch(e){}
-    }, 200);
-    const stop = function(){ try { clearInterval(tick); } catch(e){} if (bar) bar.style.width = '0%'; if (btn) btn.textContent = '▶'; };
-    au.onended = stop;
-    au.onerror = function(){ stop(); say('التسجيل مش راضي يتشغل'); };
-    au.play().catch(function(){ stop(); say('دوس تاني عشان يشغل'); });
+    if (!VP.au){ VP.au = new Audio(); VP.au.preload = 'auto'; }
+    const au = VP.au;
+    au.onended = function(){ vpStop(true); };
+    au.onerror = function(){ vpStop(true); say('التسجيل مش راضي يتشغل'); };
+    try { au.src = url; } catch(e){}
+    VP.id = String(id);
+    VP.playing = true; vpTick(); vpPaint();
+    au.play().catch(function(){ VP.playing = false; clearInterval(VP.tick); VP.tick = null; vpPaint(); say('دوس تاني عشان يشغل'); });
   } catch(e){ say('مش قادر أوصل للتسجيل'); }
 }
-$('#cv-close').addEventListener('click', closeConvo);
+$('#cv-close').addEventListener('click', function(){ try { vpStop(true); } catch(e){} closeConvo(); });
 /* a tap on a group's name opens its members; on a person it stays what it was */
 try {
   const _cvTop = document.getElementById('cv-top');

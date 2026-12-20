@@ -2096,3 +2096,22 @@ html.light #cv-thread .cv-msg .cv-work .st.wait span{ color:#6B7A8C !important; 
 html.light #cv-thread .cv-msg .cv-work .el{ color:#4A5663 !important; -webkit-text-fill-color:#4A5663 !important }
 #cv-thread .cv-msg .cv-work .st span,
 #cv-thread .cv-msg .cv-work .el{ -webkit-text-fill-color: currentColor }
+
+/* ===== كارت الفويس: الكارت كله هو الزرار =====
+   محمد: «بدوس مرتين مابيفتحش ويقفل، بيفتح ويفتح تاني، وفي صدى». الصدى كان صوتين شغالين مع بعض. المشغل بقى واحد
+   للثريد (app-409b1df8.js)، والكارت بيبان منه هو شغال ولا واقف، والمسافة كلها بتتلمس مش المثلث الصغير. */
+#cv-thread .cv-voice{ cursor:pointer; min-height:46px; padding:6px 9px; border-radius:12px; gap:9px;
+  background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.09);
+  transition:background .15s ease, border-color .15s ease, box-shadow .15s ease }
+#cv-thread .cv-voice.playing{ background:rgba(230,182,76,.12); border-color:rgba(230,182,76,.48);
+  box-shadow:0 0 0 1px rgba(230,182,76,.18) inset }
+#cv-thread .cv-voice.paused{ border-color:rgba(230,182,76,.34) }
+#cv-thread .cv-voice .cv-vplay{ width:34px; height:34px; font-size:11px; line-height:1; padding:0 }
+#cv-thread .cv-voice.playing .cv-vplay{ background:#F2CE79; color:#1A1206 }
+#cv-thread .cv-voice .bar{ height:5px; border-radius:3px; background:rgba(255,255,255,.24) }
+#cv-thread .cv-voice .bar i{ transition:width .18s linear }
+#cv-thread .cv-voice .dur{ font-variant-numeric:tabular-nums; letter-spacing:.2px; min-width:44px; text-align:end }
+#cv-thread .cv-voice .cv-vfrom{ font-size:11.5px; font-weight:700 }
+#cv-thread .cv-msg.me .cv-voice{ background:rgba(26,18,6,.10); border-color:rgba(26,18,6,.20) }
+#cv-thread .cv-msg.me .cv-voice.playing{ background:rgba(26,18,6,.20); border-color:rgba(26,18,6,.40) }
+#cv-thread .cv-msg.me .cv-voice .dur{ color:#5A4410 }
