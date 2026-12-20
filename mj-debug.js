@@ -29,13 +29,21 @@
   'use strict';
   if (window.__mjDbg && window.__mjDbg.__ready) return;
 
-  var BUILD = 'mj-20261220-1055-v1.3.46';   /* rewritten by the build script */
+  var BUILD = 'mj-20261220-1115-v1.3.50';   /* rewritten by the build script */
   var TABLE = 'debug_log';
+  var dayCapped = 0;
   var MAX_QUEUE = 120;        /* rows kept in memory; the oldest go first */
   var BATCH = 30;             /* rows per write — fewer requests, same facts */
   var FLUSH_EVERY = 15000;    /* ms between writes: 275 rows in 12 minutes was too loud for a free-tier project */
-  var DAY_MAX = 600;          /* rows a device may write in one day; past this it stops, it does not slow down */
-  var IDLE_STOP = 600000;     /* after ten quiet minutes a session writes nothing more */
+  /* ===== SIX HUNDRED ROWS IS TEN MINUTES OF A BUSY SESSION =====
+     His phone was open from 00:28 and hit the cap before 08:10, and from then on it wrote nothing at all — while
+     `person_presence` kept updating, because that is a different path with no cap. A live phone that looks dead is
+     the worst possible instrument: this morning two diagnoses were built on the wrong session because of it. A
+     diagnostic row is a few hundred bytes; twenty thousand of them is still small, and it covers a whole working
+     day. */
+  var DAY_MAX = 20000;
+  /* IDLE_STOP is gone on purpose: a session that goes quiet and comes back is the normal case for a phone, and it
+     is exactly the return that has to be visible. */
   var lastEventAt = 0;
   var started = Date.now();
 
@@ -89,6 +97,18 @@
         extra: { build: BUILD, ver: (function(){ try { return String(window.__mjPublic || ''); } catch (e) { return ''; } })(), t: Math.round(now() - started) }
       };
       try { row.document_hidden = !!document.hidden; } catch (x) {}
+      /* ===== A SESSION THAT CANNOT NAME ITSELF STILL LEAVES A TRAIL =====
+         Every diagnosis this morning came from one phone, because the other phone's session wrote nothing: the log
+         row carried a person id, the person id was empty, and the row went nowhere. A random key per boot, kept in
+         sessionStorage, is enough to tell two sessions apart — and it is written whatever the identity is. */
+      try {
+        var sk = '';
+        try { sk = sessionStorage.getItem('mj_sk') || ''; } catch (x) {}
+        if (!sk){ sk = 'sk-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); try { sessionStorage.setItem('mj_sk', sk); } catch (x) {} }
+        row.extra = row.extra || {};
+        row.extra.sk = sk;
+        row.extra.ua = String((navigator && navigator.userAgent) || '').slice(0, 60);
+      } catch (x) {}
       try {
         var ds = document.scrollingElement || document.documentElement;
         row.doc_scroll = int(ds && ds.scrollTop);
@@ -118,9 +138,22 @@
       var t = now();
       if (!force && t - lastFlush < FLUSH_EVERY) return;
       /* QUIET SESSION: nothing new for ten minutes means nothing to say */
-      if (lastEventAt && t - lastEventAt > IDLE_STOP){ Q.length = 0; return; }
+      /* no idle cut-off: quiet is not the same as closed */
       /* DAILY CAP: instrumentation must never be the thing that costs the project its quota */
-      if (dayCount() >= DAY_MAX){ Q.length = 0; return; }
+      if (dayCount() >= DAY_MAX){
+        /* ===== SILENCE MUST NEVER LOOK LIKE A WORKING PHONE =====
+           One row says the cap was reached, with the count, and then it stops — so a session that went quiet because
+           of a limit is a fact in the table instead of a gap that reads as «nothing happened». */
+        if (!dayCapped){
+          dayCapped = 1;
+          try {
+            add('debug-cap', { rows: dayCount(), at: new Date().toISOString() });
+            var _rows = Q.slice(0, BATCH); Q.splice(0, _rows.length);
+            send(_rows, function(){});
+          } catch (x) {}
+        }
+        Q.length = 0; return;
+      }
       lastFlush = t;
       var rows = Q.slice(0, BATCH);
       busy = true;

@@ -500,10 +500,17 @@
        Four tiers, one comparator, and the unread count is no longer its own top tier — a person who wrote and is
        here outranks a person who wrote and left, which is what the mockup shows. */
     const tier = r => (r.online && r.waiting) ? 0 : r.online ? 1 : (r.waiting || r.unread > 0) ? 2 : 3;
+    /* ===== A LIST MUST NOT REORDER WITHOUT NEW DATA =====
+       «أوبريشن السوشيال ميديا بتطلع وتنزل لوحدها»: the comparator answered 0 for every tie — and most of his groups
+       tie, because their last message is the same minute — so the underlying array order decided, and that order
+       changes between renders. Newest last message first, then a key that never changes: the row's own id. */
     rows.sort((a, b) => {
       const ta = tier(a), tb = tier(b);
       if (ta !== tb) return ta - tb;
-      return ageOf(a) - ageOf(b);
+      const d = ageOf(a) - ageOf(b);
+      if (d) return d;
+      const ia = String(a.id || ''), ib = String(b.id || '');
+      return ia < ib ? -1 : (ia > ib ? 1 : 0);
     });
     /* ===== هل في بيانات تحت الأرقام دي؟ =====
        الشاشة بترسم الأرقام أول ما تتركّب، وأول قراءة للبيانات بترجع بعدها. الرقم قبل القراءة مش صفر — هو «مش

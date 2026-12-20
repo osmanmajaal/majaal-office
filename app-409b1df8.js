@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1055-v1.3.46';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1115-v1.3.50';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.46';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.50';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -1274,6 +1274,8 @@ async function loadMessages(){
   /* the same rule as every other read: a message read without a session is an anonymous read, and an anonymous
      read of a scoped table is an empty list wearing the costume of an answer */
   if (!(await sbSession())) return { data: [], error: null, partial: true };
+  /* the same gate: a scoped read with no identity is an empty list wearing the costume of an answer */
+  try { if (!(await identityReady(8000))) { try { window.__loadNoId = { at: new Date().toISOString() }; } catch(e){} return { data: [], error: null, partial: true }; } } catch(e){}
   const peopleAtLoad = (DB.people || []).length;
   const scope = msgScope();
   try { window.__msgScope = scope || 'all'; } catch(e){}
@@ -12025,8 +12027,27 @@ function canApproveDeliv(){
 }
 try { window.__canApproveDeliv = canApproveDeliv; } catch(e){}
 
+/* ===== موافق / تعديل / ارفض = للأجنت بس =====
+   «هوافق على ايه وهرفض على ايه» — he opened his DM with منة الله, a real colleague, and the voice notes carried an
+   approval strip. There is nothing to approve in a thread with a human: they are a colleague, not a supplier of
+   work. One predicate answers it, and every approval surface reads it — the message card, the delivery card, the
+   work card, and anything added later. Not a human thread, no strip in the DOM at all. */
+function isAIThread(p){
+  try {
+    if (!p) return false;
+    if (typeof aiPerson === 'function' && aiPerson(p)) return true;
+    const k = String(p._kind || p.kind || '').trim().toLowerCase();
+    if (k === 'ai' || k === 'virtual') return true;
+    if (k === 'human') return false;
+    const ids = window.__aiIds || [];
+    return ids.indexOf(String(p.id || '')) >= 0 || ids.indexOf(String(p.personId || '')) >= 0;
+  } catch(e){ return false; }
+}
+try { window.__isAIThread = isAIThread; } catch(e){}
 function apprHTML(m, dv){
   if (m && m.bar === 'off') return '';   /* marked not-an-approval: the file stays, the bar does not */
+  /* a human thread has no approval strip at all — not disabled, absent */
+  try { const _p = convoPeer(); if (_p && !isAIThread(_p)) return ''; } catch(e){}
   if (!dv && !isDeliverable(m)) return '';
   const st = apprOf(m, dv);
   /* ===== SEE IT, DO NOT DECIDE IT =====
@@ -14278,6 +14299,32 @@ function convoPersonIdFor(p, threadId){
    chats with himself, so a row there is mis-filed by definition. The writer is the row's own sender_person_id; when
    the row is mine, the other end is the DM's other participant. Both phones then agree, because each side draws the
    conversation under the person it is with. */
+/* ===== مفيش قراية قبل ما نعرف مين إنت =====
+   His phone booted, started reading threads before the profile landed, and every read ran with no identity: his own
+   session logged `branch='no-pid'` with «myPersonId() فاضي», the group read came back empty, and the screen said
+   «بيحمل الرسايل» for ever. On Anas's phone the profile won the race, so the same build worked there. Identity is a
+   promise now, not a getter that answers '' — one gate every read awaits, and a screen that says so in Arabic if it
+   never arrives. */
+let __idWaiters = null;
+function identityReady(ms){
+  const budget = Number(ms) || 8000;
+  try { if (myPersonId()) return Promise.resolve(String(myPersonId())); } catch(e){}
+  return new Promise(function(res){
+    const t0 = Date.now();
+    const tick = function(){
+      let pid = '';
+      try { pid = String(myPersonId() || ''); } catch(e){ pid = ''; }
+      if (pid) return res(pid);
+      if (Date.now() - t0 >= budget){
+        try { window.__idFailed = { at: new Date().toISOString(), waited: Date.now() - t0 }; } catch(e){}
+        return res('');
+      }
+      setTimeout(tick, 150);
+    };
+    tick();
+  });
+}
+try { window.__identityReady = identityReady; } catch(e){}
 function msgHomePersonId(row){
   try {
     /* ===== THE THREAD DECIDES THE ROOM, BEFORE ANY PERSON DOES =====
@@ -15061,6 +15108,16 @@ async function openGroup(tid){
            thread is read in one go again, exactly as it was in 1.3.41, which Anas's own session proved with
            `__grpRead {rows:14, read:14, err:""}`. A hard timeout is wrapped around it, because the one thing a
            screen must never do is wait for ever: eight seconds and it says so, with a retry. */
+        /* NOTHING IS READ UNDER A GUESS OF WHO HE IS: the read waits for the identity, and if it never arrives the
+           thread says so with a retry instead of drawing an empty conversation */
+        const __pid = await identityReady(8000);
+        if (!__pid){
+          try { window.__grpRead = { tid: String(tid), rows: -1, err: 'no identity after 8s', at: new Date().toISOString() }; } catch(e){}
+          try { gp._loadErr = 'التطبيق لسه ماعرفش مين إنت — اقفله وافتحه تاني، أو دوس جرّب تاني'; } catch(e){}
+          try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
+          try { convoRender(); } catch(e){}
+          return;
+        }
         const r = await Promise.race([
           SB.from('messages').select('*').eq('thread_id', String(tid)).order('ts'),
           new Promise(function(res){ setTimeout(function(){ res({ __timeout: true }); }, 8000); })
@@ -15091,6 +15148,9 @@ async function openGroup(tid){
         if (!got.length && before.length){
           try { window.__grpRead = { tid: String(tid), rows: 0, kept: before.length, err: (r && r.__timeout) ? 'timeout' : ((r && r.error) ? String(r.error.message || r.error.code || 'error') : 'empty read — kept what was on screen'), at: new Date().toISOString() }; } catch(e){}
         } else if (got.length){
+          /* the rows the read returned, kept ON the room: the render falls back to these, so a filter that drops
+             everything can no longer turn a successful 16-row read into an empty screen */
+          try { gp._rows = got.slice(); } catch(e){}
           gp.chat = chatSort(merged);
           try { window.__grpRead = { tid: String(tid), rows: gp.chat.length, read: got.length, err: '', at: new Date().toISOString() }; } catch(e){}
         }
@@ -16256,12 +16316,26 @@ function convoLoading(p){
        «بيحمل الرسايل...» stayed for ever because the loading mark was a flag cleared in a `finally`, and a `finally`
        never runs while an await is still waiting. It is a timestamp now: after ten seconds the spinner stops being
        a spinner, whether or not the read ever answered, and the thread says what happened and offers a retry. */
-    if (Date.now() - at > 10000){ delete __grpLoading[pid.slice(4)]; return false; }
+    if (Date.now() - at > 10000){
+      delete __grpLoading[pid.slice(4)];
+      /* the spinner is HTML: clearing the flag is not enough, the thread has to be drawn again or the sentence
+         stays on the screen with nothing behind it */
+      try { setTimeout(function(){ try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; convoRender(); } catch(e){} }, 0); } catch(e){}
+      return false;
+    }
     return true;
   } catch(e){ return false; }
 }
 function convoThreadHTML(p){
-  const list = convoDrawList(p, convoList(p));
+  let list = convoDrawList(p, convoList(p));
+  /* ===== THE ROWS THE READ RETURNED ARE THE LAST RESORT, AND THEY ARE NOT OPTIONAL =====
+     Anas's session logged `__grpRead {rows:16, read:16, err:""}` — the read succeeded — and the screen still said
+     «بيحمل الرسايل». Something between that answer and the pixels dropped all sixteen and the render had no way to
+     notice. It notices now: if every filter leaves nothing while the room holds the rows the read gave it, those
+     rows are what gets drawn. A successful read can never become an empty screen again. */
+  try {
+    if (!list.length && p && Array.isArray(p._rows) && p._rows.length) list = p._rows;
+  } catch(e){}
   /* ===== THE START SCREEN IS FOR A THREAD WITH NOTHING IN IT, NOT FOR A FILTER WITH NOTHING IN IT =====
      He saw the three suggestion cards sitting ON TOP of a group thread that already had messages in it: the
      thread drew, then the panel replaced it, and the group looked empty while the messages were still there.
@@ -16271,6 +16345,16 @@ function convoThreadHTML(p){
      and offers the way back; the start screen is never drawn over a conversation. */
   let total = convoMsgList(p).length;
   try { const _d = convoDrawList(p, convoMsgList(p)); if (_d && _d.length > total) total = _d.length; } catch(e){}
+  try { if (!total && list && list.length) total = list.length; } catch(e){}
+  /* one line per open, so «the read worked and the screen is empty» is a number and not a mystery */
+  try {
+    if (window.__mjDbg && window.__mjDbg.log){
+      window.__mjDbg.log('thread-render', { room: String((p && p.id) || ''), cvPerson: String(cvPerson || ''),
+        received: (p && Array.isArray(p._rows)) ? p._rows.length : -1,
+        inRoom: (p && Array.isArray(p.chat)) ? p.chat.length : -1,
+        passed: convoMsgList(p).length, drawn: (list || []).length, total: total });
+    }
+  } catch(e){}
   /* ===== A THREAD NEVER LOSES A MESSAGE IT HAS ALREADY DRAWN =====
      His two screenshots twenty seconds apart: two messages, then the suggestions panel, then the messages again,
      with nobody touching the phone. A read that comes back short is a failed read, not a deleted conversation —
@@ -25949,7 +26033,30 @@ async function ppBeat(opts){
     const pid = String(myPersonId() || '');
     /* NO PERSON ID IS A SILENT DEATH, AND IT IS THE FIRST THING TO RULE OUT: without it this function returned
        before touching the network, every thirty seconds, for ever, with nothing written down. */
-    if (!pid){ __ppFailAt = Date.now(); __ppTries++; ppTrace('no-pid', { origin: origin, msg: 'myPersonId() فاضي' }); return false; }
+    if (!pid){
+      __ppFailAt = Date.now(); __ppTries++;
+      ppTrace('no-pid', { origin: origin, msg: 'myPersonId() فاضي' });
+      /* ===== «مفيش هوية» مش حالة عادية =====
+         It was a quiet branch that wrote a row nobody read. If the app has a session and still cannot name the
+         person after ten seconds, it is broken and it says so, once, with the only action that fixes it. */
+      try {
+        if (!window.__idBannerAt && CURRENT && Date.now() - (window.__ppFirstAt || Date.now()) > 10000){
+          window.__idBannerAt = Date.now();
+          const b = document.createElement('div');
+          b.id = 'id-banner';
+          b.setAttribute('style', 'position:fixed;left:8px;right:8px;bottom:78px;z-index:99996;background:#7a1f18;' +
+            'color:#fff;font:600 12px/1.6 system-ui,sans-serif;padding:8px 12px;border-radius:12px;text-align:right;direction:rtl');
+          b.innerHTML = 'التطبيق مش عارف مين إنت — الحضور والرسايل مش هيشتغلوا. ' +
+            '<button id="id-reload" style="background:#fff;color:#7a1f18;border:0;border-radius:8px;padding:6px 10px;' +
+            'font:700 12px system-ui;margin-inline-start:8px;min-height:32px">اقفل وافتح</button>';
+          document.body.appendChild(b);
+          const rb = document.getElementById('id-reload');
+          if (rb) rb.onclick = function(){ try { location.reload(); } catch(e){} };
+        }
+      } catch(e){}
+      return false;
+    }
+    try { if (!window.__ppFirstAt) window.__ppFirstAt = Date.now(); } catch(e){}
     const write = function(){
       return SB.from('person_presence').upsert({ person_id: pid, last_seen_at: new Date().toISOString() }, { onConflict: 'person_id' });
     };
