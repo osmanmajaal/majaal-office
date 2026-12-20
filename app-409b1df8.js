@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0915-v1.3.23';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0925-v1.3.26';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.23';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.26';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -1360,7 +1360,25 @@ async function loadAllOnce(){
   if (bad){ toast('مش قادر أجيب البيانات'); return false; }
   if (res.some(r => r && r.partial)) toast('مش قادر أجيب كل الرسائل. اللي وصل ظاهر، جرّب تحديث الصفحة');
   const [pe, cl, ta, de, ms, of] = res.map(r => r.data);
+  /* ===== THE SHELL SURVIVES A RELOAD =====
+     `assemble()` builds the people, the clients, the tasks, the deliveries and the office row — and nothing else.
+     Assigning it straight over `DB` therefore threw away everything `loadShell()` had put there: `threads` (the
+     groups), `depts`, `deptOf`, the training library and `threadsState`. That is the exact shape the log shows:
+     at boot the groups are read and the diag says `visible=6, threads=26`; the next read of the office data
+     replaces `DB`, `DB.threads` is gone, and five seconds later the same account reports `visible=0, threads=0`
+     while the already-drawn card still says 6. The groups did not disappear from the server — they disappeared
+     from the object.
+     The shell is kept across the swap. If it was never loaded, it is loaded below, after the roster is in. */
+  const _shell = { threads: DB.threads, depts: DB.depts, deptOf: DB.deptOf, threadsState: DB.threadsState,
+                   training: DB.training, trainingAssign: DB.trainingAssign };
   DB = assemble(pe, cl, ta, de, ms, of);
+  try {
+    Object.keys(_shell).forEach(function(k){ if (_shell[k] !== undefined) DB[k] = _shell[k]; });
+    if (!DB.threads || !DB.threads.length){
+      /* the roster is in hand at this point, so the threads read that follows it is authenticated and scoped */
+      setTimeout(function(){ try { if (!DB.threads || !DB.threads.length) loadShell(); } catch(e){} }, 0);
+    }
+  } catch(e){}
   /* ===== «I DON'T KNOW» IS NOT ZERO =====
      The screens paint counters the moment they mount, so a number that is drawn before this line is a number
      nobody measured — and «0 جروبات» on a phone with six groups is the complaint that cost two hours. This flag is
@@ -23811,17 +23829,28 @@ async function recStart(){
     REC = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     REC_CH = []; REC_TX = '';
     REC.ondataavailable = e => { if (e.data && e.data.size) REC_CH.push(e.data); };
-    REC.start(); REC_T0 = Date.now(); recShow(true); recTick(); REC_TIMER = setInterval(recTick, 500);
+    REC.start(1000); REC_T0 = Date.now(); recShow(true); recTick(); REC_TIMER = setInterval(recTick, 500);
     /* five minutes is the ceiling: past it the recorder stops itself and sends what it has */
     setTimeout(() => { if (REC && (Date.now() - REC_T0) > 300000){ toast('التسجيل وقف عند 5 دقايق'); recStop(false); } }, 301000);
-    /* the transcript runs alongside the recording; if it fails the audio still goes */
-    try {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (SR){ REC_SR = new SR(); REC_SR.lang = 'ar-EG'; REC_SR.interimResults = true; REC_SR.continuous = true;
-        REC_SR.onresult = ev => { let t = ''; for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript + ' '; REC_TX = t.trim(); };
-        REC_SR.onerror = () => {}; REC_SR.start(); }
-    } catch(e){}
-  } catch(e){ toast(e && e.name === 'NotAllowedError' ? 'الميكروفون ممنوع للتطبيق — اسمح بيه من إعدادات الجهاز' : 'مش قادر أفتح الميكروفون'); }
+    /* ===== NO SPEECH ENGINE DURING A RECORDING =====
+       `webkitSpeechRecognition` was started alongside the recorder, on the same microphone, with
+       `continuous:true`. On Android that engine holds the audio stack and keeps listening after the recorder
+       stops — the phone hangs, and the voice note is the thing that pays for it. The transcript is a server job;
+       the recording is not. It is gone from this path. */
+    REC_TX = '';
+  } catch(e){
+    /* the reason, in words, and never a spinner: a blocked mic is a setting, a busy mic is another app, a missing
+       one is the device */
+    const nm = String((e && e.name) || '');
+    const msg = nm === 'NotAllowedError' ? 'الميكروفون ممنوع للتطبيق — اسمح بيه من إعدادات الموقع'
+      : nm === 'NotFoundError' ? 'مفيش ميكروفون في الجهاز ده'
+      : nm === 'NotReadableError' ? 'الميكروفون مشغول بتطبيق تاني — اقفله وجرّب'
+      : nm === 'SecurityError' ? 'التسجيل محتاج اتصال آمن (https)'
+      : 'مش قادر أفتح الميكروفون' + (nm ? ' (' + nm + ')' : '');
+    toast(msg);
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('mic-denied', { name: nm, msg: String((e && e.message) || ''), where: 'recStart' }); } catch(x){}
+    try { recShow(false); } catch(x){}
+  }
 }
 /* ===== A FAILED UPLOAD IS A SENTENCE WITH A BUTTON, NOT A TOAST THAT LEAVES =====
    «مش قادر أرفع التسجيل» told him nothing he could act on and disappeared after two seconds, taking the
@@ -23871,11 +23900,56 @@ function recStop(cancel){
   if (!REC) return;
   clearInterval(REC_TIMER);
   const rec = REC; REC = null;
-  try { rec.stop(); } catch(e){}
-  try { rec.stream.getTracks().forEach(t => t.stop()); } catch(e){}
-  try { if (REC_SR){ REC_SR.stop(); REC_SR = null; } } catch(e){}
+  const dur = Math.round((Date.now() - REC_T0) / 1000);
   recShow(false);
+  /* ===== THE HANDLER IS WIRED BEFORE THE STOP, AND THE DATA IS ASKED FOR =====
+     `rec.onstop` used to be assigned AFTER `rec.stop()`. The stop event is queued, so it usually survived — but a
+     recorder stopped within a second of starting has produced no chunk at all, and `onstop` then built a Blob out
+     of an empty array and uploaded it: a bubble with a play button and no audio. `requestData()` forces the last
+     chunk out, and the handler is in place first. */
+  let done = false;
+  const finalize = async () => {
+    if (done) return; done = true;
+    try { rec.stream.getTracks().forEach(t => t.stop()); } catch(e){}
+    try { if (REC_SR){ REC_SR.stop(); REC_SR = null; } } catch(e){}
+    if (cancel) return;
+    const REC_CH_local = REC_CH;
+    const type = (REC_CH_local[0] && REC_CH_local[0].type) || 'audio/webm';
+    const blob = new Blob(REC_CH_local, { type: type });
+    /* A NOTE WITH NO AUDIO IS NOT SENT. He got two bubbles that said «الصوت محفوظ» and had nothing in them; a
+       message that lies about what it holds is worse than a message that was not sent. */
+    if (blob.size < 512){
+      showUpFail('التسجيل طلع فاضي — جرّب تسجل تاني (الميكروفون يمكن ممنوع)', null);
+      REC_CH = [];
+      return;
+    }
+    /* the recording's own numbers, readable from the page: size and duration are the proof that a note has audio */
+    try { window.__lastVoice = { size: blob.size, type: type, dur: dur, at: Date.now() }; } catch(e){}
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice', { size: blob.size, type: type, dur: dur }); } catch(e){}
+    REC_BUSY = true;
+    try {
+      const ext = /mp4|m4a/.test(type) ? 'm4a' : 'webm';
+      const file = new File([blob], 'voice-' + Date.now() + '.' + ext, { type: type });
+      const info = await uploadChatFile(file);
+      if (!info){
+        showUpFail(upReason(window.__lastUpErr, type, blob.size), function(){ recRetry(file, dur); });
+        return;
+      }
+      const p = convoPeer() || opsManager();
+      const ftv = (cvProj && cvProj !== '__general') ? cvProj : null;
+      if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { dur: dur, transcript: REC_TX || '', kind: 'voice' } });
+    } catch(e){ toast('التسجيل مابعتش' + errNote(e, 'app')); }
+    finally { REC_BUSY = false; REC_CH = []; }
+  };
+  rec.onstop = finalize;
+  rec.ondataavailable = e => { if (e.data && e.data.size) REC_CH.push(e.data); };
+  try { rec.requestData(); } catch(e){}
+  try { rec.stop(); } catch(e){}
+  /* if the browser never fires onstop, the note is still finished instead of the bar hanging for ever */
+  setTimeout(function(){ try { finalize(); } catch(e){} }, 1500);
   if (cancel) return;
+  rec.onstop = () => { finalize(); };
+  return;
   rec.onstop = async () => {
     const dur = Math.round((Date.now() - REC_T0) / 1000);
     if (dur < 1){ toast('التسجيل قصير أوي — جرّب تاني'); return; }
@@ -23926,7 +24000,27 @@ function recStop(cancel){
   b.addEventListener('pointercancel', end);
   b.addEventListener('pointerleave', function(){ if (held && REC){ /* finger left the button: stop and send */ } });
 })();
-$('#cv-mic').addEventListener('click', () => { if (REC) recStop(false); else recStart(); });
+/* ===== A BUTTON THAT DOES NOTHING IS A LIE =====
+   The call and video buttons are in the header, dimmed and marked `data-soon`, and nothing listened to them: he
+   pressed both and nothing happened at all. They now say what is true, in one sentence, and say it where he
+   pressed it. */
+(function(){
+  const say = function(which){
+    try { toast(which === 'video' ? 'مكالمة الفيديو مش جاهزة بعد — هنجهزها قريب' : 'المكالمة الصوتية مش جاهزة بعد — هنجهزها قريب'); } catch(e){}
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('soon', { btn: which }); } catch(e){}
+  };
+  const a = document.getElementById('cv-call'); if (a) a.addEventListener('click', function(){ say('audio'); });
+  const b = document.getElementById('cv-vcall'); if (b) b.addEventListener('click', function(){ say('video'); });
+})();
+
+$('#cv-mic').addEventListener('click', () => {
+  /* ===== A TAP WAS STARTING AND STOPPING THE SAME RECORDING =====
+     `pointerdown` starts it and `click` fires straight after on a tap, so the recorder was stopped inside the same
+     hundred milliseconds: no chunk, an empty blob, and a bubble that said the audio was saved. A click that lands
+     within 600 ms of the start is the same gesture and is ignored. */
+  if (REC){ if (Date.now() - REC_T0 > 600) recStop(false); return; }
+  recStart();
+});
 
 /* ===== @ : A NAME, NOT A TYPED WORD =====
    Typing «@» at the start of a word opens the people in this conversation above the composer. Picking one puts a
