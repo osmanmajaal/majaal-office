@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1115-v1.3.50';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1120-v1.3.51';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.50';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.51';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -16116,33 +16116,10 @@ async function markRead(list){
 }
 /* the composer says where the next message lands, before he types a word */
 function filingLine(p){
-  const el = $('#cv-fileto'); if (!el) return;
-  if (!p){ el.classList.add('hide'); el.textContent = ''; return; }
-  const t = activeTask();
-  el.classList.remove('hide');
-  if (!cvWS && !wsSet()){
-    el.className = 'cv-fileto warn';
-    el.textContent = 'مكتبك مش متحدد — اختار المشروع من القائمة (☰)';
-    return;
-  }
-  if (t){ el.className = 'cv-fileto'; el.textContent = 'هتتحفظ في «' + (t.title || 'التاسك') + '» عند ' + ((p && p.name) || '') + '، في محادثته'; return; }
-  /* inside «الكل» nothing is filed for him: it goes to عام, and he is told so before he sends */
-  const all = convoMsgList(p), seen = convoList(p);
-  const lastSeen = seen.length ? seen[seen.length - 1].ts : 0;
-  const outside = cvProj === '__general' ? null : all.filter(m => !projOf(m) && m.ts > lastSeen).pop();
-  if (cvProj !== '__general' && outside){
-    el.className = 'cv-fileto warn';
-    el.innerHTML = '<button data-proj-goto="__general">فيه رسالة برّه المشروع — افتح «عام»</button>';
-    return;
-  }
-  /* THE LINE HE READ AS «عام» WAS TRUE AND MISLEADING. Every message is keyed to the person whose
-     thread it is (messages.person_id); «عام» is only the project bucket inside that thread. The screen
-     said the bucket and never the thread, so it read as a general pile. Name the thread first. */
-  const pname = (p && p.name) || '';
-  el.className = 'cv-fileto' + (cvProj ? '' : ' warn');
-  el.textContent = cvProj
-    ? ('هتتحفظ في محادثة ' + pname + '، قسم «عام»')
-    : ('هتتحفظ في محادثة ' + pname + '، من غير مشروع (بتتحسب «عام»)');
+  /* REMOVED. «هتتحفظ في محادثة … من غير مشروع (بتتحسب عام)» sat over the composer for everybody, in every thread.
+     The box is for typing; where a message gets filed is decided by the chips above it. */
+  const el = document.getElementById('cv-fileto');
+  if (el){ try { el.remove(); } catch(e){} }
 }
 function projSwitch(key){
   cvProj = String(key || '');
@@ -20798,7 +20775,9 @@ function convoRender(){
   const _grpNow = (function(){ try { const pid = String(cvPerson || ''); if (pid.indexOf('grp:') < 0) return null;
     return (DB.threads || []).filter(function(x){ return x && String(x.id) === pid.slice(4); })[0] || null; } catch(e){ return null; } })();
   const _grpPh = _grpNow ? 'اكتب في الجروب…' : '';
-  if (inp) inp.placeholder = (kd && kd.ph) ? kd.ph : (_grpPh ? _grpPh : (at ? ('اكتب في «' + (at.title || 'المشروع') + '»…') : 'اكتب للمدير…'));
+  try { const cvEl = document.getElementById('convo'); if (cvEl) cvEl.classList.toggle('is-ai', !!isAIThread(p)); } catch(e){}
+  /* the box is empty, including its prompt: no prefilled text and no standing sentence in it */
+  if (inp) inp.placeholder = '';
   const kr = $('#cv-kind');
   if (kr){ const kh = kindHTML(p); kr.innerHTML = kh; kr.classList.toggle('hide', !kh); }
   try { filingLine(p); } catch(e){}

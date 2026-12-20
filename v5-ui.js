@@ -1018,8 +1018,12 @@
        الصفوف الأقدم من ٩٠ ثانية كانت بتتشال من التاب كأنها مالهاش وجود، فالصفحة تبان فاضية والرقم فوق يقول
        واحد. اللي شافه من دقايق هو خبر، مش عدم: بيفضل في الليستة، وبتحته «آخر ظهور قبل …». اللي أونلاين فوقه
        دايمًا، والترتيب من `chats(c)` نفسه. */
-    const away = people.filter(r => !r.online && r.seen);
-    const list = teamTab === 'online' ? online.concat(away) : teamTab === 'waiting' ? waiting : people;
+    /* ===== أونلاين = أونلاين، جوه الفريق زي بره =====
+       «الفلتر بتاع الاون لاين اشتغل من بره بس من جوه لما بدخل على الفريق مش شغال». The team page had its OWN rule:
+       the online tab appended everybody who had ever been seen, so a tab called «فاتحين دلوقتي» listed people who
+       were not here. The second implementation is deleted, not fixed — `online` is `_openList`, the same call the
+       chip outside and the counter use. */
+    const list = teamTab === 'online' ? online : teamTab === 'waiting' ? waiting : people;
     const tab = (k, l, n, cls) => '<button class="tm-tab' + (teamTab === k ? ' on' : '') + (cls ? ' ' + cls : '') +
       '" data-v5team="' + k + '">' + (n ? '<b>' + num(n) + '</b> ' : '') + esc(l) + '</button>';
     /* ===== الصورة الحقيقية، مش حرف =====

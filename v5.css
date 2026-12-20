@@ -1936,3 +1936,19 @@ html.light #convo .cv-msg.them .who, html.light #convo .cv-msg.them .when, html.
   padding-bottom:5px; border-bottom:1px solid rgba(255,255,255,.08);
 }
 #convo .cv-msg .who-role::before{ content:"• "; color:#D9A94E; }
+
+
+/* ===== الكارت بتاع مصطفى لازم يتقرا =====
+   «الكارت بتاع مصطفى برده مش باين قوي الكلام فيه انا مش عارف اقراه.» The AI employee's reply was drawn in the same
+   muted grey as a timestamp. It is the answer he is waiting for, so it is the most readable thing in the thread:
+   bigger type, full contrast, and a surface that separates it from the conversation. */
+#convo.is-ai .cv-msg.them{ background:#152B4E !important; border:1px solid rgba(159,208,255,.22) !important; }
+#convo.is-ai .cv-msg.them .cv-tx, #convo.is-ai .cv-msg.them .txt, #convo.is-ai .cv-msg.them p{
+  color:#F2F7FF !important; font-size:14.5px !important; line-height:1.8 !important; opacity:1 !important;
+}
+#convo.is-ai .cv-msg.them .who{ color:#9FD0FF !important; font-size:11.5px !important; opacity:1 !important; }
+#convo.is-ai .cv-msg.them .cv-who, #convo.is-ai .cv-msg.them .cv-role{ color:#BBD8F5 !important; opacity:1 !important; }
+#convo.is-ai .cv-work, #convo.is-ai .cv-wcard{ color:#EAF1FB !important; font-size:13px !important; line-height:1.75 !important; }
+html.light #convo.is-ai .cv-msg.them{ background:#EAF1FA !important; border:1px solid #C7D8EA !important; }
+html.light #convo.is-ai .cv-msg.them .cv-tx, html.light #convo.is-ai .cv-msg.them .txt, html.light #convo.is-ai .cv-msg.them p{ color:#101B2B !important; }
+html.light #convo.is-ai .cv-msg.them .who{ color:#2C5C93 !important; }
