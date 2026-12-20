@@ -3346,6 +3346,12 @@
     var more = e.target.closest && e.target.closest('#cv-more');
     if (more){
       e.preventDefault(); e.stopPropagation();
+      /* ===== الملف، مش ليستة =====
+         This used to build a list of buttons out of the header — «ملف الموظف · المشاريع والمحادثات · [a row with no
+         label] · إغلاق المحادثة · بحث · الميديا · كتم · الرسائل المؤقتة · تيم المحادثة». Half of it was a promise
+         and one row had no label at all. The ⋮ opens the conversation profile now: the person, their work, the
+         media, and the settings of this conversation, every row wired. */
+      if (window.__chatProfile && window.__chatProfile(window.__cvPerson ? window.__cvPerson() : null)) return;
       var m = ensureMenu(); if (!m) return;
       var open = !m.classList.contains('hide');
       m.classList.toggle('hide', open);

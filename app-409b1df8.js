@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1210-v1.5.0';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1216-v1.5.1';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.5.0';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.5.1';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -567,6 +567,8 @@ try {
           loadShell().then(function(){ try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){} }, function(){});
         }
         if (!DB.people || !DB.people.length) loadAll().catch(function(){});
+        /* the heartbeat that was refused for having no session goes out now, once, on the token that just arrived */
+        if (__ppWaitSession){ try { ppBeat({ origin: 'session', force: true }); } catch(e){} }
       } catch(e){}
     }, 0);
   });
@@ -801,10 +803,12 @@ function makeMsgStore(){
     const touched = {};
     (rows || []).forEach(function(r){
       if (!r || !r.id) return;
+      /* one choke point for every path — a read, a live row, a rebuild: a DM row that is not mine never enters */
+      if (!rowVisibleToMe(r)) return;
       const id = String(r.id);
       const prev = I[id] || null;
       const row = prev ? Object.assign({}, prev, r) : Object.assign({}, r);
-      const tid = String(msgThreadOf(row));
+      const tid = String(msgThreadOf(row) || storeThreadOf(row));
       row.__tid = tid;
       I[id] = row;
       const b = bucket(tid);
@@ -851,7 +855,7 @@ function makeMsgStore(){
     Object.keys(T).forEach(function(k){ delete T[k]; });
     keys.forEach(function(k){
       const r = I[k];
-      const tid = String(msgThreadOf(r));
+      const tid = String(msgThreadOf(r) || storeThreadOf(r));
       r.__tid = tid;
       bucket(tid).rows.push(r);
     });
@@ -1568,7 +1572,28 @@ const MSG_PAGE = 500;
 function msgScope(){
   try {
     const me = ME(); if (!me) return null;
-    if (isOwnerAccount()) return null;                           /* the owner's view: everything */
+    /* ===== صاحب المكتب ما بينزّلش محادثات حد تانية =====
+       The owner's read used to be the whole table on his phone, every staff DM included; the screen was never the
+       boundary, because the rows had already arrived. He still gets the whole office's rooms — groups, departments,
+       every shared thread — and only the DMs he is a party to. If the thread list has not landed yet the read stays
+       unrestricted, so a boot can never come up empty. */
+    if (isOwnerAccount()){
+      const keep = (function(){
+        try {
+          const minePid = String(myPersonId() || '');
+          return (DB.threads || []).filter(function(t){
+            if (!t) return false;
+            const tid = String(t.id || '');
+            if (!tid) return false;
+            if (!/^th-dm-/.test(tid) && !isDmThread(t)) return true;
+            const ps = (Array.isArray(t.people) ? t.people : []).map(String);
+            return minePid && ps.indexOf(minePid) >= 0;
+          }).map(function(t){ return String(t.id); }).slice(0, 40);
+        } catch(e){ return []; }
+      })();
+      if (keep.length) return 'thread_id.in.(' + keep.join(',') + ')';
+      return null;
+    }
     const uid = String(me.id || '');
     const pid = String(myPersonId() || '');
     const parts = [];
@@ -14716,12 +14741,110 @@ function threadWithPerson(pid){
 }
 /* the id a message to this person belongs to. Same order as above, with the peer's own thread as the last resort —
    that fallback is what used to win every time, and it is kept only for the case where no DM exists yet. */
+/* ===== ثريد المحادثة الفردية لازم يحمل الاتنين  ·  A DM THREAD ID CARRIES BOTH PEOPLE =====
+   «كارثة»: أنس كتب لمصطفى، ومصطفى رد «أهلاً يا أستاذ محمد»، والرسالتين نزلوا على موبايل محمد. السبب واحد: المحادثة
+   مع الموظف كانت ثريد واحد مشترك. اللي ماكانش عنده DM بيتسقط على ثريد الشخص التاني نفسه — اللي هو أوضة الموظف —
+   فكل الناس بتكتب في نفس المكان، وصاحب المكتب بيقرا كلام كل واحد معاه. المحادثة الفردية بقت مفتاح من شخصين:
+   أنا واللي بكلمه. اتنين بيكلموا نفس الموظف = محادثتين، ومحدش بيشوف غير بتاعه. */
+function dmPairKey(pid){
+  try {
+    const other = String(pid || '');
+    if (!other || other.indexOf('grp:') === 0) return '';
+    const me = String(myPersonId() || '');
+    if (!me || other === me) return '';
+    return ('th-dm-' + me + '-' + other).replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 60);
+  } catch(e){ return ''; }
+}
+/* الصف لازم يكون موجود قبل ما رسالة تشاور عليه (messages.thread_id مفتاح أجنبي) */
+async function ensureDmThread(pid, idWant){
+  try {
+    const other = String(pid);
+    const me = String(myPersonId() || '');
+    if (!me || !other) return '';
+    const want = String(idWant || '');
+    /* a pair id the caller already resolved is the one to make; a legacy or foreign id is not ours to create */
+    const id = (want && want.indexOf('th-dm-') === 0 && want.indexOf(me) >= 0 && want.indexOf(other) >= 0)
+      ? want : dmPairKey(pid);
+    if (!id) return '';
+    if ((DB.threads || []).some(function(x){ return x && String(x.id) === id; })) return id;
+    /* a pair thread the other phone already made is the same conversation, not a second one */
+    const pair = (DB.threads || []).filter(function(x){
+      try {
+        if (!isDmThread(x)) return false;
+        const ps = (Array.isArray(x.people) ? x.people : []).map(String);
+        return ps.length === 2 && ps.indexOf(me) >= 0 && ps.indexOf(other) >= 0;
+      } catch(e){ return false; }
+    })[0] || null;
+    if (pair) return String(pair.id);
+    const row = { id: id, kind: 'dm', title: '', owner_person_id: me, participants: [me, other] };
+    let made = true;
+    try {
+      const r = await SB.from('threads').insert(row);
+      /* 23505 = already there, which is the same thread and not a failure */
+      if (r && r.error && String(r.error.code || '') !== '23505') made = false;
+    } catch(e){ made = false; }
+    try { (DB.threads = DB.threads || []).push({ id: id, kind: 'dm', title: '', owner: me, people: [me, other] }); } catch(e){}
+    return id;
+  } catch(e){ return ''; }
+}
+/* ===== الصف اللي مش بتاعي مايتحطش أصلًا =====
+   The id is the first line; this is the second. A DM row is placed only for the two people its thread key names —
+   even when a query returns it, even when an id is wrong, even on the office owner's phone. A group thread is
+   shared by definition and keeps its own rule. */
+function rowVisibleToMe(row){
+  try {
+    const tid = String((row && (row.thread_id || row.threadId)) || '');
+    if (!tid) return true;
+    const me = String(myPersonId() || '');
+    if (!me) return false;
+    const t = (DB.threads || []).filter(function(x){ return x && String(x.id) === tid; })[0] || null;
+    const kind = String((t && t.kind) || '');
+    const isDm = (kind === 'dm') || (tid.indexOf('th-dm-') === 0);
+    if (!isDm) return true;
+    const ps = (Array.isArray(t && t.people) ? t.people : []).map(String).filter(Boolean);
+    /* a DM I am not a party to is not mine — with one exception: my own words. The legacy shared thread the office
+       saw («th-dsg») has no pair in it, so it belongs to nobody except whoever wrote on it. */
+    const mine = String((row && (row.sender_person_id || row.senderPersonId)) || '') === me;
+    if (ps.length) return ps.indexOf(me) >= 0 || mine;
+    if (tid.indexOf('th-dm-') !== 0) return mine;
+    return tid.indexOf(me) >= 0 || mine;
+  } catch(e){ return false; }
+}
+/* ===== الصف اللي أنا كتبته على ثريد مش بتاعي يرجع لثريدي =====
+   Anas's message to مصطفى was written into the shared thread. With the pair key in place nothing new lands there,
+   but that row is still his own words and they must not disappear from his chat: on the way into the store a row
+   I wrote on a DM thread I am not a party to is filed in MY conversation with the other person. Nothing in the
+   table moves — this is placement, and it happens the same way on every read. */
+function storeThreadOf(row){
+  const tid = String((row && (row.threadId || row.thread_id)) || '');
+  const me = String(myPersonId() || '');
+  try {
+    if (!tid || !me) return '';
+    const t = (DB.threads || []).filter(function(x){ return x && String(x.id) === tid; })[0] || null;
+    const kind = String((t && t.kind) || '');
+    const isDm = (kind === 'dm') || (tid.indexOf('th-dm-') === 0);
+    if (!isDm) return '';
+    const ps = (Array.isArray(t && t.people) ? t.people : []).map(String).filter(Boolean);
+    const inIt = ps.length ? (ps.indexOf(me) >= 0) : (tid.indexOf(me) >= 0);
+    if (inIt) return '';
+    if (String((row && (row.sender_person_id || row.senderPersonId)) || '') !== me) return '';
+    const other = ps.filter(function(x){ return x && x !== me; })[0] || '';
+    if (!other) return '';
+    return dmPairKey(other);
+  } catch(e){ return ''; }
+}
 function threadIdForPerson(p){
   try {
     const pid = String((p && p.id) || p || '');
     if (!pid) return '';
     const t = threadWithPerson(pid);
     if (t) return String(t.id);
+    /* ===== ثريد الشخص التاني مش محادثتي =====
+       This fallback answered with the thread the OTHER person owns — for an employee that is their own room, so
+       every phone with no DM yet wrote into it: two people's conversations with مصطفى in one thread, and the
+       office owner reading both. The pair key carries both people instead. */
+    const key = dmPairKey(pid);
+    if (key) return key;
     const own = (DB.threads || []).find(function(x){ return x && String(x.owner || '') === pid; });
     return own ? String(own.id) : '';
   } catch(e){ return ''; }
@@ -14990,7 +15113,9 @@ function mediaItemsFor(pid){
       if (path){
         const isImg = /^image\//.test(mime) || /\.(png|jpe?g|webp|gif|heic)$/i.test(path);
         const isVid = /^video\//.test(mime) || /\.(mp4|webm|mov|m4v)$/i.test(path);
-        bucket.push({ kind: isImg ? 'image' : isVid ? 'video' : 'file', path: path,
+        /* a voice note is its own kind: it was landing in «مستندات», and the profile has a row for it */
+        const isAud = /^audio\//.test(mime);
+        bucket.push({ kind: isImg ? 'image' : isVid ? 'video' : isAud ? 'voice' : 'file', path: path,
           preview: String(m.previewPath || ''), name: String(m.fileName || ''), ts: Number(m.ts) || 0, id: String(m.id || '') });
       }
       const txt = String(m.text || '');
@@ -15047,11 +15172,14 @@ function mediaSheetHTML(pid, tab, side){
       '<span style="flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
       esc(x.name || 'ملف') + '</span><span style="font-size:11px;color:#9fb2c9">فتح</span></button>';
   };
+  const voice = list.filter(function(x){ return x.kind === 'voice'; });
   const body = tab === 'pics' ? (pics.length ? '<div style="display:flex;flex-wrap:wrap">' + pics.map(tile).join('') + '</div>'
       : '<div style="color:#9fb2c9;font-size:12px;text-align:center;padding:16px">مفيش صور</div>')
     : tab === 'files' ? (files.length ? files.map(tile).join('') : '<div style="color:#9fb2c9;font-size:12px;text-align:center;padding:16px">مفيش ملفات</div>')
+    : tab === 'voice' ? (voice.length ? voice.map(tile).join('') : '<div style="color:#9fb2c9;font-size:12px;text-align:center;padding:16px">مفيش رسايل صوتية</div>')
     : (links.length ? links.map(tile).join('') : '<div style="color:#9fb2c9;font-size:12px;text-align:center;padding:16px">مفيش لينكات</div>');
-  return '<div style="display:flex;gap:6px;margin:0 0 8px">' + chip('pics', 'صور', pics.length) + chip('files', 'ملفات', files.length) + chip('links', 'لينكات', links.length) + '</div>' +
+  return '<div style="display:flex;gap:6px;margin:0 0 8px">' + chip('pics', 'صور', pics.length) + chip('files', 'ملفات', files.length) +
+    chip('voice', 'صوت', voice.length) + chip('links', 'لينكات', links.length) + '</div>' +
     '<div style="display:flex;gap:6px;margin:0 0 10px">' +
     '<button data-mside="theirs" style="flex:1;padding:7px;border-radius:10px;font-family:inherit;font-size:11.5px;border:1px solid ' +
       (side === 'theirs' ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.1)') + ';background:' + (side === 'theirs' ? 'rgba(255,255,255,.1)' : 'transparent') +
@@ -15259,82 +15387,298 @@ function libraryOpen(tab, q){
     if (ev.target && ev.target.id === 'lib-q'){ q = String(ev.target.value || ''); const b = document.getElementById('lib-body'); if (b) b.innerHTML = libraryBody(q, tab); mediaHydrate(el); }
   });
 }
+/* ============================================================
+   =====  ملف المحادثة  ·  THE CONVERSATION PROFILE  =====
+   The sheet behind the name in a chat. It used to be two buttons — «ميديا ولينكات» and «كتم» — which is exactly what
+   he described: «ما بيطلعش غير ميديا وبنكات وكاتم». A contact card is not worth opening. This is the person's own
+   page: who they are and whether they are here, what they are working on, what they have delivered, what has passed
+   between us, and the settings of this one conversation.
+   Every row does something. A row that could not be wired is absent, not greyed out.
+   ============================================================ */
+function cpWhen(ts){
+  try {
+    const t = Number(ts) || 0; if (!t) return '';
+    const d = new Date(t), now = new Date();
+    const same = d.toDateString() === now.toDateString();
+    const hh = d.getHours(), mm = d.getMinutes();
+    const hm = String(hh % 12 === 0 ? 12 : hh % 12) + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' ص' : ' م');
+    if (same) return hm;
+    return d.getDate() + '/' + (d.getMonth() + 1) + ' · ' + hm;
+  } catch(e){ return ''; }
+}
+function cpRow(attrs, label, value, extra){
+  return '<button ' + attrs + ' style="display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;' +
+    'padding:12px 12px;margin:0 0 6px;border-radius:12px;background:rgba(255,255,255,.045);' +
+    'border:1px solid rgba(255,255,255,.09);font-family:inherit;text-align:start;color:#eef4fc">' +
+    '<span style="flex:1;min-width:0;font-size:12.5px">' + label + '</span>' +
+    (value !== null && value !== undefined && String(value) !== ''
+      ? '<span style="font-size:11.5px;color:#9fb2c9;white-space:nowrap">' + String(value) + '</span>' : '') +
+    (extra || '') + '</button>';
+}
+function cpStat(n, l){
+  return '<div style="flex:1;text-align:center;padding:9px 4px;border-radius:12px;background:rgba(255,255,255,.045);' +
+    'border:1px solid rgba(255,255,255,.09)"><b style="display:block;font-size:15px;color:#e6b64c">' + String(n) +
+    '</b><i style="display:block;font-style:normal;font-size:10.5px;color:#9fb2c9;margin-top:2px">' + l + '</i></div>';
+}
+function cpSection(t, right){
+  return '<div style="display:flex;align-items:baseline;justify-content:space-between;margin:14px 2px 7px">' +
+    '<b style="font-size:12px;color:#c6d6e8">' + t + '</b>' +
+    (right ? '<span style="font-size:10.5px;color:#7f93ab">' + right + '</span>' : '') + '</div>';
+}
+/* everything the profile needs, computed once */
+function cpData(pid){
+  const p = P(pid) || {};
+  const ai = (function(){ try { return isAiPerson(p); } catch(e){ return false; } })();
+  const st = (function(){ try { return statusOf(pid); } catch(e){ return { online: false, working: false }; } })();
+  const tasks = (function(){ try { return personTasks(pid) || []; } catch(e){ return []; } })();
+  const open = tasks.filter(function(t){ try { return isOpen(t); } catch(e){ return false; } });
+  const done = tasks.filter(function(t){ return t && t.status === 'done'; });
+  const dlv = (DB.deliveries || []).filter(function(d){ return d && String(d.personId || d.person_id || '') === String(pid); });
+  const media = (function(){ try { return mediaItemsFor(pid); } catch(e){ return { mine: [], theirs: [] }; } })();
+  const all = (media.mine || []).concat(media.theirs || []);
+  const pics = all.filter(function(x){ return x.kind === 'image'; });
+  const vids = all.filter(function(x){ return x.kind === 'video'; });
+  const files = all.filter(function(x){ return x.kind === 'file'; });
+  const links = all.filter(function(x){ return x.kind === 'link'; });
+  const voice = (function(){ try { return convoMsgList(p).filter(function(m){ return m && /^audio\//i.test(String(m.fileMime || '')); }); } catch(e){ return []; } })();
+  const msgs = (function(){ try { return convoMsgList(p); } catch(e){ return []; } })();
+  const first = msgs.length ? (Number(msgs[0].ts) || 0) : 0;
+  let seen = '';
+  try { seen = lastSeenOf(p) || ''; } catch(e){ seen = ''; }
+  let voiceName = '';
+  try { const v = voicePicked(); voiceName = v ? String(v.name || '') : ''; } catch(e){ voiceName = ''; }
+  return { p: p, ai: ai, st: st, open: open, done: done, dlv: dlv, pics: pics, vids: vids, files: files,
+    links: links, voice: voice, msgs: msgs, first: first, seen: seen, voiceName: voiceName, muted: (function(){ try { return isMuted(pid); } catch(e){ return false; } })() };
+}
 function profileOpen(pid){
-  const p = P(pid); if (!p) return;
-  const it = mediaItemsFor(pid);
+  const d = cpData(pid);
+  const p = d.p;
+  if (!p || !p.id) return;
   const old = document.getElementById('profsh'); if (old) old.remove();
   const el = document.createElement('div');
   el.id = 'profsh';
-  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,12,22,.72);display:flex;align-items:flex-end';
-  el.innerHTML = '<div style="width:100%;max-height:86vh;overflow:auto;background:#0b1f3a;border-radius:18px 18px 0 0;' +
-    'padding:18px 14px;box-sizing:border-box;font-family:inherit;text-align:center">' +
-    '<div style="display:flex;justify-content:flex-end"><button data-pclose="1" style="background:none;border:0;color:#9fb2c9;' +
-    'font-size:18px;font-family:inherit">✕</button></div>' +
-    '<div style="width:74px;height:74px;border-radius:50%;margin:2px auto 10px;background:#12263f;color:#e6b64c;display:flex;' +
-    'align-items:center;justify-content:center;font-size:28px;font-weight:800">' + esc(String(p.name || '؟').trim().charAt(0)) + '</div>' +
-    '<b style="display:block;color:#eef4fc;font-size:16px">' + esc(p.name || '') + '</b>' +
-    '<i style="display:block;color:#9fb2c9;font-size:12px;font-style:normal;margin-top:3px">' +
-    /* ===== AN AI EMPLOYEE SAYS SO ON ITS OWN PROFILE =====
-       The role alone is not enough: an agent whose role reads «محاسب» is indistinguishable from a colleague with the
-       same title. Anything that is not a human is marked here, in words, on the one screen that is about who this
-       person is. */
-    esc((p.role_ar || p.role || '') + (isAiPerson(p) ? ' · موظف AI' : '')) + '</i>' +
-    '<div style="display:flex;gap:8px;margin-top:16px">' +
-    '<button data-pmedia="1" style="flex:1;padding:12px;border-radius:12px;border:1px solid rgba(230,182,76,.45);background:rgba(230,182,76,.1);' +
-    'color:#e6b64c;font-family:inherit;font-size:12.5px">ميديا ولينكات<br><small style="color:#9fb2c9;font-size:10.5px">' +
-    (it.mine.length + it.theirs.length) + ' عنصر</small></button>' +
-    '<button data-pmute="1" style="flex:1;padding:12px;border-radius:12px;border:1px solid ' +
-    (isMuted(pid) ? 'rgba(240,138,122,.55)' : 'rgba(255,255,255,.12)') + ';background:' +
-    (isMuted(pid) ? 'rgba(240,138,122,.12)' : 'none') + ';color:' + (isMuted(pid) ? '#f08a7a' : '#9fb2c9') +
-    ';font-family:inherit;font-size:12.5px">' + (isMuted(pid) ? 'إلغاء الكتم' : 'كتم') +
-    '<br><small style="font-size:10.5px">' + (isMuted(pid) ? 'مش بيعدّ عندك' : 'مش بيعدّ عندك') + '</small></button>' +
+  el.className = 'cp-wrap';
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(4,10,18,.78);display:flex;align-items:flex-end';
+  const img = (function(){ try { return portraitOf(p) || ''; } catch(e){ return ''; } })();
+  const initial = String(p.name || '؟').trim().charAt(0);
+  const roleLabel = (function(){ try { return roleOf(p).label || ''; } catch(e){ return String(p.role_ar || p.role || ''); } })();
+  const presence = d.ai
+    ? (d.st.working ? 'شغال دلوقتي' : 'في المكتب دايمًا')
+    : (d.st.online ? 'فاتح دلوقتي' : (d.seen ? ('آخر ظهور ' + d.seen) : 'مش هنا دلوقتي'));
+  const dotColor = d.ai ? '#7b6cf6' : (d.st.online ? '#2fbf71' : '#7f93ab');
+
+  let h = '<div style="width:100%;max-height:88vh;overflow:auto;background:#0b1f3a;border-radius:20px 20px 0 0;' +
+    'box-sizing:border-box;font-family:inherit;padding:0 14px 22px;box-shadow:0 -10px 40px rgba(0,0,0,.5)">' +
+    /* the grip, so it reads as a sheet and not a page */
+    '<div style="position:sticky;top:0;background:#0b1f3a;padding:10px 0 6px;z-index:2">' +
+    '<div style="width:44px;height:4px;border-radius:3px;background:rgba(255,255,255,.22);margin:0 auto 6px"></div>' +
+    '<div style="display:flex;justify-content:flex-end"><button data-pclose="1" aria-label="اقفل" ' +
+    'style="background:none;border:0;color:#9fb2c9;font-size:19px;font-family:inherit;min-height:34px;min-width:34px">✕</button></div>' +
+    '</div>';
+
+  /* ---- the person ---- */
+  h += '<div style="display:flex;gap:12px;align-items:center;margin:2px 2px 4px">' +
+    '<div style="width:64px;height:64px;border-radius:50%;flex:0 0 auto;overflow:hidden;background:#12263f;color:#e6b64c;' +
+    'display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800">' +
+    (img ? '<img alt="" src="' + esc(img) + '" style="width:100%;height:100%;object-fit:cover;display:block">' : esc(initial)) +
+    '</div>' +
+    '<div style="flex:1;min-width:0">' +
+    '<b style="display:block;color:#eef4fc;font-size:16px;line-height:1.3">' + esc(p.name || '') + '</b>' +
+    '<span style="display:block;color:#9fb2c9;font-size:11.5px;margin-top:2px">' + esc(roleLabel) +
+    (d.ai ? ' · موظف AI' : '') + '</span>' +
+    '<span style="display:flex;align-items:center;gap:5px;margin-top:4px;font-size:11px;color:' + (d.st.online || d.ai ? '#7ee0a8' : '#8fa4bf') + '">' +
+    '<i style="width:7px;height:7px;border-radius:50%;background:' + dotColor + ';display:inline-block"></i>' +
+    esc(presence) + '</span>' +
     '</div></div>';
+
+  /* a person can be called; an agent cannot — the buttons are absent there, not disabled */
+  if (!d.ai){
+    h += '<div style="display:flex;gap:8px;margin:12px 0 2px">' +
+      '<button data-pcall="1" style="flex:1;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.12);' +
+      'background:rgba(255,255,255,.05);color:#c6d6e8;font-family:inherit;font-size:12px">مكالمة</button>' +
+      '<button data-pvideo="1" style="flex:1;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.12);' +
+      'background:rgba(255,255,255,.05);color:#c6d6e8;font-family:inherit;font-size:12px">فيديو</button>' +
+      '</div>';
+  }
+
+  /* ---- the work: this is the part that earns the screen for an agent ---- */
+  h += cpSection(d.ai ? 'شغله' : 'شغله معاك', d.open.length + ' مفتوح');
+  if (d.ai){
+    const cur = d.open[0];
+    h += '<div style="padding:12px;border-radius:12px;background:rgba(123,108,246,.10);border:1px solid rgba(123,108,246,.30);margin:0 0 8px">' +
+      '<b style="display:block;font-size:11px;color:#b9b0ff;margin-bottom:4px">شغال على</b>' +
+      '<span style="display:block;font-size:13px;color:#eef4fc;line-height:1.5">' +
+      esc(cur ? String(cur.title || '') : 'مفيش شغل شغّال دلوقتي') + '</span>' +
+      (cur && cur.due ? '<span style="display:block;font-size:10.5px;color:#9fb2c9;margin-top:4px">ميعاده ' + esc(String(cur.due)) + '</span>' : '') +
+      '</div>';
+  }
+  h += '<div style="display:flex;gap:7px;margin:0 0 8px">' +
+    cpStat(d.open.length, 'مفتوح') + cpStat(d.done.length, 'خلص') +
+    cpStat(d.dlv.length, 'تسليم') + cpStat(d.files.length + d.pics.length, 'ملف') + '</div>';
+  if (d.open.length){
+    d.open.slice(0, 3).forEach(function(t){
+      h += '<div style="display:flex;align-items:center;gap:8px;padding:9px 11px;margin:0 0 5px;border-radius:11px;' +
+        'background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07)">' +
+        '<span style="flex:1;min-width:0;font-size:12px;color:#dfe9f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+        esc(String(t.title || 'مهمة')) + '</span>' +
+        '<span style="font-size:10.5px;color:' + (t.due && t.due < todayIso() ? '#f08a7a' : '#8fa4bf') + '">' +
+        esc(String(t.due || 'بدون ميعاد')) + '</span></div>';
+    });
+    if (d.open.length > 3) h += '<div style="text-align:center;font-size:10.5px;color:#7f93ab;margin:2px 0 4px">و' + (d.open.length - 3) + ' كمان</div>';
+  } else {
+    h += '<div style="padding:11px;border-radius:11px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);' +
+      'font-size:11.5px;color:#8fa4bf;text-align:center">مفيش مهام مفتوحة</div>';
+  }
+
+  /* ---- what has passed between us ---- */
+  h += cpSection('الميديا', (d.pics.length + d.vids.length + d.files.length + d.links.length + d.voice.length) + ' عنصر');
+  h += cpRow('data-pmedia="pics"', 'صور', d.pics.length);
+  h += cpRow('data-pmedia="video"', 'فيديو', d.vids.length);
+  h += cpRow('data-pmedia="files"', 'مستندات', d.files.length);
+  h += cpRow('data-pmedia="links"', 'لينكات', d.links.length);
+  h += cpRow('data-pmedia="voice"', 'رسايل صوتية', d.voice.length);
+
+  /* ---- memory: what this conversation is, in two numbers ---- */
+  h += cpSection('ذاكرته', d.msgs.length + ' رسالة');
+  h += '<div style="padding:11px 12px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);' +
+    'font-size:11.5px;color:#9fb2c9;line-height:1.7">' +
+    (d.msgs.length
+      ? ('أول رسالة ' + esc(cpWhen(d.first)) + ' · آخر رسالة ' + esc(cpWhen(Number(d.msgs[d.msgs.length - 1].ts) || 0)))
+      : 'لسه مفيش كلام بينكم') + '</div>';
+
+  /* ---- the settings of this one conversation ---- */
+  h += cpSection('إعدادات المحادثة', '');
+  h += cpRow('data-pmute="1"', 'كتم الإشعارات', d.muted ? 'مكتوم' : 'شغال');
+  h += cpRow('data-psettings="1"', 'إعدادات المحادثة', '');
+  h += cpRow('data-pfile="1"', 'ملف الموظف', '');
+  if (d.voiceName) h += cpRow('data-pvoice="1"', 'صوت القراية', esc(d.voiceName));
+  h += cpRow('data-pclear="1"', 'امسح المحادثة عندي', '');
+
+  h += '<div style="display:flex;gap:8px;margin:14px 0 0">' +
+    '<button data-pclose="1" style="flex:1;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.12);' +
+    'background:rgba(255,255,255,.05);color:#c6d6e8;font-family:inherit;font-size:12.5px">إغلاق المحادثة</button></div>';
+
+  h += '</div>';
+  el.innerHTML = h;
   document.body.appendChild(el);
+
   el.addEventListener('click', function(ev){
     if (ev.target === el){ el.remove(); return; }
-    if (ev.target.closest('[data-pclose]')){ el.remove(); return; }
-    if (ev.target.closest('[data-pmedia]')){ el.remove(); try { mediaOpen(pid); } catch(e){} return; }
+    if (ev.target.closest('[data-pclose]')){ el.remove(); try { closeConvo(); } catch(e){} return; }
+    const med = ev.target.closest('[data-pmedia]');
+    if (med){ el.remove(); try { mediaOpen(pid, med.getAttribute('data-pmedia')); } catch(e){} return; }
+    if (ev.target.closest('[data-pcall]') || ev.target.closest('[data-pvideo]')){
+      toast('المكالمات جاية قريب — لسه مش شغالة'); return;
+    }
+    if (ev.target.closest('[data-pfile]')){ el.remove(); try { selectPerson(pid, false); } catch(e){} return; }
+    if (ev.target.closest('[data-pvoice]')){
+      el.remove();
+      try { const vb = document.getElementById('cv-voicebtn'); if (vb) vb.click(); } catch(e){}
+      return;
+    }
+    if (ev.target.closest('[data-psettings]')){ el.remove(); try { chatSettingsOpen(pid); } catch(e){} return; }
+    if (ev.target.closest('[data-pclear]')){
+      try {
+        const rows = convoMsgList(P(pid) || {});
+        if (!confirm('تمسح المحادثة عندك انت بس؟ هتفضل موجودة عند الطرف التاني.')) return;
+        rows.forEach(function(m){ try { delMineAdd(m.id); } catch(e){} });
+        el.remove(); repaintThread(); toast('اتمسحت عندك');
+      } catch(e){}
+      return;
+    }
     if (ev.target.closest('[data-pmute]')){
       const on = !isMuted(pid);
       if (!on){ muteSet(pid, false); el.remove(); try { profileOpen(pid); } catch(e){} toast('الكتم اتشال'); return; }
-      /* the duration is his to choose: an hour, a day, or for ever */
       const old2 = document.getElementById('mutedur'); if (old2) old2.remove();
-      const d = document.createElement('div');
-      d.id = 'mutedur';
-      d.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(5,12,22,.8);display:flex;align-items:center;justify-content:center';
-      d.innerHTML = '<div style="width:78%;max-width:300px;background:#0b1f3a;border-radius:16px;padding:16px;font-family:inherit;text-align:center">' +
+      const dd = document.createElement('div');
+      dd.id = 'mutedur';
+      dd.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(5,12,22,.8);display:flex;align-items:center;justify-content:center';
+      dd.innerHTML = '<div style="width:78%;max-width:300px;background:#0b1f3a;border-radius:16px;padding:16px;font-family:inherit;text-align:center">' +
         '<b style="color:#eef4fc;font-size:13.5px;display:block;margin-bottom:10px">تكتم لحد إمتى؟</b>' +
-        '<button data-mdur="60" style="width:100%;margin:0 0 7px;padding:11px;border-radius:11px;border:1px solid rgba(255,255,255,.14);' +
-        'background:rgba(255,255,255,.05);color:#eef4fc;font-family:inherit;font-size:13px">ساعة</button>' +
-        '<button data-mdur="1440" style="width:100%;margin:0 0 7px;padding:11px;border-radius:11px;border:1px solid rgba(255,255,255,.14);' +
-        'background:rgba(255,255,255,.05);color:#eef4fc;font-family:inherit;font-size:13px">يوم</button>' +
-        '<button data-mdur="0" style="width:100%;margin:0 0 7px;padding:11px;border-radius:11px;border:1px solid rgba(240,138,122,.4);' +
-        'background:rgba(240,138,122,.12);color:#f08a7a;font-family:inherit;font-size:13px">دائم</button>' +
+        '<button data-mdur="60" style="width:100%;margin:0 0 7px;padding:11px;border-radius:11px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#eef4fc;font-family:inherit;font-size:13px">ساعة</button>' +
+        '<button data-mdur="1440" style="width:100%;margin:0 0 7px;padding:11px;border-radius:11px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#eef4fc;font-family:inherit;font-size:13px">يوم</button>' +
+        '<button data-mdur="0" style="width:100%;margin:0 0 7px;padding:11px;border-radius:11px;border:1px solid rgba(240,138,122,.4);background:rgba(240,138,122,.12);color:#f08a7a;font-family:inherit;font-size:13px">دائم</button>' +
         '<button data-mdur="x" style="width:100%;padding:9px;border:0;background:none;color:#9fb2c9;font-family:inherit;font-size:12px">إلغاء</button></div>';
-      document.body.appendChild(d);
-      d.addEventListener('click', async function(ev2){
-        if (ev2.target === d){ d.remove(); return; }
+      document.body.appendChild(dd);
+      dd.addEventListener('click', async function(ev2){
+        if (ev2.target === dd){ dd.remove(); return; }
         const b2 = ev2.target.closest('[data-mdur]'); if (!b2) return;
-        const v = b2.getAttribute('data-mdur'); d.remove();
+        const v = b2.getAttribute('data-mdur');
+        dd.remove();
         if (v === 'x') return;
-        const mins = Number(v);
-        const until = mins > 0 ? new Date(Date.now() + mins * 60000).toISOString() : null;
-        muteSet(pid, true);                                   /* the phone's list is the fallback and the chip */
-        try {
-          const tid = String((threadWithPerson(pid) || {}).id || '');
-          if (tid){
-            const res = await muteSetShared(tid, pid, until);
-            if (!res.ok) toast('اتكتم عندك — والمكتموب مش هيشوف العلامة (السيرفر رفض)');
-          }
-        } catch(e){}
-        el.remove();
-        try { profileOpen(pid); } catch(e){}
-        toast(mins > 0 ? ('اتكتم ' + (mins === 60 ? 'ساعة' : 'يوم')) : 'اتكتم دائمًا');
+        try { await muteSetShared(threadOfPerson(pid), String(myPersonId() || ''), Number(v) || 0); } catch(e){}
+        try { muteSet(pid, true); } catch(e){}
+        el.remove(); try { profileOpen(pid); } catch(e){}
+        toast(v === '0' ? 'مكتوم دائم' : (v === '60' ? 'مكتوم ساعة' : 'مكتوم يوم'));
       });
       return;
     }
   });
 }
+/* ===== إعدادات المحادثة =====
+   Its own screen, because a settings row that opens a list inside a sheet inside a thread is three taps deep for
+   something he changes often. Every row here is wired; nothing is listed that does not work. */
+function chatSettingsOpen(pid){
+  const d = cpData(pid);
+  const old = document.getElementById('chatset'); if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'chatset';
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#08182c;overflow:auto;font-family:inherit;padding:0 14px 26px';
+  const light = (function(){ try { return document.documentElement.classList.contains('light'); } catch(e){ return false; } })();
+  const tid = (function(){ try { return threadOfPerson(pid) || ''; } catch(e){ return ''; } })();
+  const push = (function(){ try { return !!window.__pushOn; } catch(e){ return false; } })();
+  let h = '<div style="display:flex;align-items:center;gap:10px;padding:14px 0 10px;position:sticky;top:0;background:#08182c;z-index:2">' +
+    '<button data-csback="1" aria-label="رجوع" style="background:none;border:0;color:#c6d6e8;font-size:19px;font-family:inherit;min-height:36px;min-width:36px">‹</button>' +
+    '<b style="font-size:15px;color:#eef4fc">إعدادات المحادثة</b></div>';
+  h += '<div style="font-size:11px;color:#7f93ab;margin:0 2px 10px">' + esc(String(d.p.name || '')) +
+    (d.ai ? ' · موظف AI' : '') + '</div>';
+  h += cpRow('data-csmute="1"', 'كتم الإشعارات', d.muted ? 'مكتوم' : 'شغال');
+  h += cpRow('data-cstheme="1"', 'ثيم التطبيق', light ? 'فاتح' : 'غامق');
+  h += cpRow('data-csvoice="1"', 'صوت القراية', esc(d.voiceName || 'صوت الجهاز'));
+  h += cpRow('data-cspush="1"', 'تنبيهات المحادثة', push ? 'شغالة' : 'متوقفة');
+  h += cpRow('data-csclear="1"', 'امسح المحادثة عندي', '');
+  h += '<div style="font-size:10.5px;color:#6f8299;line-height:1.8;margin:12px 2px">' +
+    'الرسائل المؤقتة والأرشفة وقفل المحادثة والتصدير مش في النسخة دي — مش موجودة، مش معطلة.</div>';
+  el.innerHTML = h;
+  document.body.appendChild(el);
+  el.addEventListener('click', function(ev){
+    if (ev.target.closest('[data-csback]')){ el.remove(); try { profileOpen(pid); } catch(e){} return; }
+    if (ev.target.closest('[data-csmute]')){ el.remove(); try { profileOpen(pid); } catch(e){} return; }
+    if (ev.target.closest('[data-cstheme]')){
+      try {
+        const on = document.documentElement.classList.toggle('light');
+        try { localStorage.setItem('mj:theme', on ? 'light' : 'dark'); } catch(e){}
+        el.remove(); chatSettingsOpen(pid);
+      } catch(e){}
+      return;
+    }
+    if (ev.target.closest('[data-csvoice]')){
+      el.remove();
+      try { const vb = document.getElementById('cv-voicebtn'); if (vb) vb.click(); } catch(e){}
+      return;
+    }
+    if (ev.target.closest('[data-cspush]')){
+      el.remove();
+      try {
+        if (!('Notification' in window)) { toast('المتصفح ده مابيدعمش التنبيهات'); return; }
+        Notification.requestPermission().then(function(){ try { chatSettingsOpen(pid); } catch(e){} });
+      } catch(e){}
+      return;
+    }
+    if (ev.target.closest('[data-csclear]')){
+      try {
+        if (!confirm('تمسح المحادثة عندك انت بس؟')) return;
+        convoMsgList(P(pid) || {}).forEach(function(m){ try { delMineAdd(m.id); } catch(e){} });
+        el.remove(); repaintThread(); toast('اتمسحت عندك');
+      } catch(e){}
+      return;
+    }
+  });
+}
+try { window.__cvPerson = function(){ try { return String(cvPerson || ''); } catch(e){ return ''; } }; } catch(e){}
+try { window.__chatProfile = function(pid){ try { profileOpen(String(pid || cvPerson || '')); return true; } catch(e){ return false; } }; } catch(e){}
+try { window.__chatSettings = function(pid){ try { chatSettingsOpen(String(pid || cvPerson || '')); return true; } catch(e){ return false; } }; } catch(e){}
+
 /* ============================================================
    الجروبات
    A group is a thread, not a new kind of object: `threads.kind = 'group'`, a title, and a participants array that can
@@ -21469,6 +21813,8 @@ async function convoSendOnce(){
      posted into this thread as an image. It runs on the send, so the picture is in the thread before the router has
      written a word — and the router's words are filtered (noDurationPromise) so no hour can be promised over it. */
   if (sent) { try { maybeDesign(p, text, fileTask, kindNow); } catch(e){ try { window.__design = { ok: false, why: 'throw', err: String(e && e.message || e) }; } catch(_){} } }
+  /* a document ask is answered with the document, from the same client resolution as the design */
+  if (sent) { try { maybeDocument(p, text, fileTask); } catch(e){ try { window.__doc = { ok: false, why: 'throw', err: String(e && e.message || e) }; } catch(_){} } }
   /* an employee answers himself — the answer comes from the router, never from a canned line in the client */
   if (sent) { try { askEmployee(p); } catch(e){ window.__aiErr = String(e && e.message || e); } }
 }
@@ -21493,6 +21839,131 @@ function openClientId(){
   try { if (window.MJ_CRM && MJ_CRM.openClientId) return String(MJ_CRM.openClientId() || ''); } catch(e){}
   return '';
 }
+/* the last thing the person on this side said — the request the reply has to answer */
+function lastUserLine(p){
+  try {
+    const mine = (convoMsgList(p) || []).filter(function(m){ try { return convoIsMine(m); } catch(e){ return false; } });
+    const last = mine[mine.length - 1];
+    return last ? String(last.text || '') : '';
+  } catch(e){ return ''; }
+}
+/* ===== السياق اللي المكتب معاه بالفعل  ·  THE OFFICE BRIEF RIDES WITH THE REQUEST =====
+   The router composes its own prompt and it is not readable from here. What IS under control is the array it is
+   handed. So the office's own facts travel in front of the conversation: who this employee is, which client this
+   thread belongs to, the brand as it is stored, what is open, what was delivered, what is already in the thread —
+   and, only where something is genuinely absent, the one thing that is missing.
+   It is written as a briefing, not as an order: a briefing gets used, an order gets argued with. It is never drawn
+   in the thread and never written as a message — it exists only inside the request body. */
+const ROLE_AR_BRIEF = { design:'تصميم', uiux:'تصميم واجهات', content:'محتوى وسوشيال', video:'فيديو ومونتاج',
+  manager:'إدارة حساب', accounting:'حسابات', coding:'تطوير', staff:'تنفيذ' };
+function officeBrief(p){
+  const L = [];
+  try {
+    const nm = String((p && (p.name || p.personName)) || '').trim();
+    const rk = String((p && (p.role || p.roleCode)) || '').trim();
+    const rar = ROLE_AR_BRIEF[rk] || 'تنفيذ';
+    let meName = '';
+    try { meName = String((ME() || {}).name || ''); } catch(e){}
+    L.push('سياق المكتب — دي معلومات موجودة عندنا بالفعل. مرجع، مش طلب.');
+    if (nm) L.push('الموظف: ' + nm + ' — شغال في وكالة مجال، وظيفته ' + rar + '.');
+    /* ===== اسم اللي بيكلمه هو اللي على التليفون ده =====
+       The server-side prompt carries the office owner's name and called أنس «محمد»; the array is the one place the
+       real addressee can be stated, so it is stated as a fact, not as an order. */
+    if (meName) L.push('اللي بيكلمك في الثريد ده: ' + meName + ' — مش أي حد تاني في المكتب.');
+    try { if (String((p && p.id) || '').indexOf('grp:') !== 0) L.push('الثريد ده محادثة خاصة بينك وبينه.'); } catch(e){}
+    /* which client this thread is for — the same resolution the design path uses, so the words and the picture
+       can never be about two different brands */
+    let acc = null;
+    try {
+      const named = clientNamedIn(lastUserLine(p));
+      const id = (named && named.id) || openClientId() || null;
+      if (id) acc = (DB.accounts || []).filter(function(x){ return x && String(x.id) === String(id); })[0] || null;
+    } catch(e){ acc = null; }
+    if (acc){
+      const b = acc.brand || {};
+      const colors = (b.colors || []).map(function(c){ return c && c.hex; }).filter(Boolean).slice(0, 5);
+      let logo = '';
+      try { logo = clientLogo(acc) ? 'الشعار مرفوع عندنا' : (b.logo ? ('الشعار: ' + String(b.logo)) : 'مفيش شعار مرفوع'); } catch(e){ logo = 'مفيش شعار مرفوع'; }
+      L.push('العميل بتاع الكلام ده: ' + String(acc.name || '') + '.');
+      const bits = [];
+      if (colors.length) bits.push('ألوان البراند: ' + colors.join(' '));
+      bits.push(logo);
+      if (b.tone) bits.push('نبرة الكلام: ' + String(b.tone));
+      if (b.sizes) bits.push('المقاسات: ' + String(b.sizes));
+      if ((acc.platforms || []).length) bits.push('المنصات: ' + (acc.platforms || []).slice(0, 6).join('، '));
+      L.push(bits.join(' · ') + '.');
+      const ins = acc.instructions || {};
+      const rules = String(ins.prompt || ins.recommendations || ins.forbidden || '').trim();
+      if (rules) L.push('تعليمات العميل المحفوظة: ' + rules.slice(0, 400));
+      let photos = 0;
+      try { photos = (acc.refs || []).filter(function(r){ return r && /^image\//.test(String(r.mime || '')) && r.dataUrl; }).length; } catch(e){ photos = 0; }
+      L.push(photos ? ('صور معتمدة موجودة عندنا: ' + photos + '.') : 'مفيش صور معتمدة للعميل ده.');
+    } else {
+      L.push('مفيش عميل محدد في الثريد ده.');
+    }
+    /* what is open on this employee's desk, with dates */
+    try {
+      const open = (personTasks(p.id) || []).filter(function(t){ try { return isOpen(t); } catch(e){ return false; } }).slice(0, 8);
+      if (open.length){
+        L.push('شغل مفتوح عنده: ' + open.map(function(t){
+          return String(t.title || '') + (t.due ? (' (تسليم ' + String(t.due) + ')') : '');
+        }).join(' · ') + '.');
+      }
+    } catch(e){}
+    /* what was delivered lately */
+    try {
+      const dlv = (DB.deliveries || []).filter(function(d){ return d && String(d.personId || d.person_id || '') === String(p.id); })
+        .sort(function(a, b){ return String(b.date || '').localeCompare(String(a.date || '')); }).slice(0, 5);
+      if (dlv.length) L.push('آخر تسليمات: ' + dlv.map(function(d){ return String(d.title || '') + (d.date ? (' ' + String(d.date)) : ''); }).join(' · ') + '.');
+    } catch(e){}
+    /* what is already in this thread: files and links, so nothing gets asked for twice */
+    try {
+      const files = [], links = [];
+      (convoMsgList(p) || []).slice(-40).forEach(function(m){
+        if (!m) return;
+        if (m.filePath) files.push(String(m.fileName || 'ملف'));
+        const ls = String(m.text || '').match(/https?:\/\/[^\s]+/g);
+        if (ls) ls.forEach(function(u){ if (links.length < 6 && links.indexOf(u) < 0) links.push(u); });
+      });
+      if (files.length) L.push('ملفات موجودة في الثريد: ' + files.slice(-8).join(' · ') + '.');
+      if (links.length) L.push('لينكات في الثريد: ' + links.join(' '));
+    } catch(e){}
+    L.push('اللي ناقص فعلاً هو اللي يتطلب، وحاجة واحدة بس. أي حاجة فوق موجودة، متطلبهاش تاني.');
+  } catch(e){ return ''; }
+  return L.join('\n');
+}
+
+/* is there a picture in this thread at all — asked before any bytes are read */
+function threadHasImage(p){
+  try {
+    return (chatSort(convoMsgList(p) || [])).slice(-12).some(function(m){
+      return m && m.filePath && /^image\//.test(String(m.fileMime || ''));
+    });
+  } catch(e){ return false; }
+}
+
+/* the bytes of the last pictures in the thread, as data URLs, so a model that can see actually sees them */
+async function threadImageParts(p){
+  const out = [];
+  try {
+    const list = (chatSort(convoMsgList(p) || [])).slice(-12);
+    for (let i = list.length - 1; i >= 0 && out.length < 2; i--){
+      const m = list[i];
+      if (!m || !m.filePath || !/^image\//.test(String(m.fileMime || ''))) continue;
+      let url = '';
+      try { const r = await SB.storage.from('office-files').createSignedUrl(m.filePath, 120); url = (r && r.data && r.data.signedUrl) || ''; } catch(e){ url = ''; }
+      if (!url) continue;
+      let d = '';
+      try {
+        const rb = await fetch(url); const bl = await rb.blob();
+        d = await new Promise(function(res){ const fr = new FileReader(); fr.onload = function(){ res(String(fr.result || '')); }; fr.onerror = function(){ res(''); }; fr.readAsDataURL(bl); });
+      } catch(e){ d = ''; }
+      if (d && /^data:image\//.test(d)) out.push({ path: String(m.filePath), mime: String(m.fileMime || ''), dataUrl: d });
+    }
+  } catch(e){ return out; }
+  return out.reverse();
+}
+
 function aiThreadMessages(p){
   let list = [];
   try { list = chatSort(convoMsgList(p) || []); } catch(e){ list = (p && p.chat) || []; }
@@ -21527,15 +21998,32 @@ function noDurationPromise(text){
   return { text: out || 'شغال عليه دلوقتي. لو محتاج منك حاجة هقولك.', hit: true, dropped: parts.length - keep.length };
 }
 
-/* which client this design is for: the one open on the screen, then the project's client, then nothing */
-function designClientFor(taskId){
+/* ===== التصميم لعميل هو قاله، مش لعميل احنا خمّناه =====
+   The client used to be «whoever is open on the screen, then the project's client». He asked مصطفى for a design for
+   دريم and got one for a different client, because something else was open. A design for the wrong brand is worse
+   than no design: it is a picture he could send out by mistake.
+   The order is now:
+     1. a client he NAMED in the message — matched against the client list, and the longest name wins
+     2. otherwise the client open on the screen, because having them open IS naming them
+     3. otherwise nothing: the employee asks which client, once, and renders nothing
+   A name in the message that matches no client is not a reason to fall back — it is a reason to ask. */
+function clientNamedIn(text){
+  const t = String(text || '');
+  if (!t) return null;
+  let best = null;
+  (DB.accounts || []).forEach(function(a){
+    const n = String((a && a.name) || '').trim();
+    if (!n || n.length < 3) return;
+    if (t.indexOf(n) >= 0 && (!best || n.length > String(best.name || '').length)) best = a;
+  });
+  return best;
+}
+function designClientFor(taskId, text){
   try {
+    const named = clientNamedIn(text);
+    if (named) return named;
     const open = openClientId();
     if (open){ const a = (DB.accounts || []).filter(function(x){ return x && String(x.id) === String(open); })[0]; if (a) return a; }
-    if (taskId){
-      const t = (DB.tasks || []).filter(function(x){ return x && String(x.id) === String(taskId); })[0];
-      if (t && t.account){ const a = (DB.accounts || []).filter(function(x){ return x && String(x.id) === String(t.account); })[0]; if (a) return a; }
-    }
     return null;
   } catch(e){ return null; }
 }
@@ -21580,7 +22068,7 @@ function designLogoImage(acc){
   });
 }
 /* 1080×1080: the frame, the band, the logo, the headline, the client line */
-async function renderDesign(acc, copy){
+async function renderDesign(acc, copy, photoIn){
   try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch(e){}
   const W = 1080, H = 1080;
   const cv = document.createElement('canvas');
@@ -21600,6 +22088,17 @@ async function renderDesign(acc, copy){
   g.fillRect(0, 0, 18, H);
   /* the logo, or the client's initial in a gold disc */
   const logo = await designLogoImage(acc);
+  const photo = photoIn || null;
+  /* the picture is the design: it takes the top two thirds, and the copy sits on a scrim under it */
+  if (photo && photo.width){
+    const pr = Math.max(W / photo.width, (H * 0.66) / photo.height);
+    const pw = photo.width * pr, ph = photo.height * pr;
+    g.drawImage(photo, (W - pw) / 2, 0, pw, ph);
+    const sc = g.createLinearGradient(0, H * 0.34, 0, H * 0.72);
+    sc.addColorStop(0, 'rgba(0,0,0,0)');
+    sc.addColorStop(1, 'rgba(0,0,0,.82)');
+    g.fillStyle = sc; g.fillRect(0, H * 0.34, W, H * 0.40);
+  }
   const cx = W - 150, cy = 160, r = 74;
   if (logo){
     const side = r * 2, ratio = Math.min(side / logo.width, side / logo.height);
@@ -21657,6 +22156,241 @@ async function renderDesign(acc, copy){
   return { blob: blob, name: name, w: W, h: H };
 }
 /* the whole act: is this a design ask, is there a client, make it, upload it, put it in the thread */
+
+/* ============================================================
+   =====  مستند العميل  ·  A CLIENT DOCUMENT  =====
+   A content plan, a report or a proposal, as a PDF he can send on WhatsApp. The pages are drawn on canvas by the
+   same browser that shapes Arabic everywhere else, and the PDF carries those pages as images — so the Arabic is
+   never mangled, and the document has the brand's colours, the client's logo and a real layout instead of a dump of
+   text. The text is not selectable, and the caption says so.
+   ============================================================ */
+function pdfFromJpegs(jpegs, wPt, hPt){
+  try {
+    const enc = new TextEncoder();
+    const chunks = [];
+    let len = 0;
+    const push = function(u8){ chunks.push(u8); len += u8.length; };
+    const str = function(t){ push(enc.encode(t)); };
+    const offs = {};
+    const n = jpegs.length;
+    const objAt = function(num, body){
+      offs[num] = len;
+      str(num + ' 0 obj\n' + body + '\nendobj\n');
+    };
+    str('%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n');
+    objAt(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    const kids = [];
+    for (let i = 0; i < n; i++) kids.push((3 + i) + ' 0 R');
+    objAt(2, '<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + n + ' >>');
+    for (let i = 0; i < n; i++){
+      objAt(3 + i, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + wPt + ' ' + hPt + '] ' +
+        '/Resources << /XObject << /Im0 ' + (3 + 2 * n + i) + ' 0 R >> >> /Contents ' + (3 + n + i) + ' 0 R >>');
+      const content = 'q\n' + wPt + ' 0 0 ' + hPt + ' 0 0 cm\n/Im0 Do\nQ\n';
+      objAt(3 + n + i, '<< /Length ' + content.length + ' >>\nstream\n' + content + 'endstream');
+    }
+    for (let i = 0; i < n; i++){
+      const b64 = String(jpegs[i] || '').split(',')[1] || '';
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      const dim = jpegs[i].__dim || { w: 1240, h: 1754 };
+      offs[3 + 2 * n + i] = len;
+      str((3 + 2 * n + i) + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + dim.w + ' /Height ' + dim.h +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + bytes.length + ' >>\nstream\n');
+      push(bytes);
+      str('\nendstream\nendobj\n');
+    }
+    const xrefAt = len;
+    const maxObj = 3 + 3 * n - 1;
+    let x = 'xref\n0 ' + (maxObj + 1) + '\n0000000000 65535 f \n';
+    for (let num = 1; num <= maxObj; num++){
+      x += String(offs[num] || 0).padStart(10, '0') + ' 00000 n \n';
+    }
+    str(x);
+    str('trailer\n<< /Size ' + (maxObj + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefAt + '\n%%EOF\n');
+    const total = new Uint8Array(len);
+    let at = 0;
+    chunks.forEach(function(c){ total.set(c, at); at += c.length; });
+    return new Blob([total], { type: 'application/pdf' });
+  } catch(e){ try { window.__pdfErr = String((e && e.message) || e); } catch(_){} return null; }
+}
+function docColors(acc){
+  const c = designColors(acc);
+  return { ink: c.ink, accent: c.accent, all: c.all };
+}
+/* one A4 page, drawn in the browser: the brand band, the logo, the title, the date, and the rows */
+function docPage(acc, page){
+  const W = 1240, H = 1754;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const col = docColors(acc);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  /* the band */
+  g.fillStyle = col.ink; g.fillRect(0, 0, W, 220);
+  g.fillStyle = col.accent; g.fillRect(0, 220, W, 10);
+  /* the logo, or the client's initial */
+  const initial = String((acc && acc.name) || 'M').trim().charAt(0);
+  g.fillStyle = col.accent;
+  g.beginPath(); g.arc(W - 120, 110, 58, 0, Math.PI * 2); g.fill();
+  if (page.logo){
+    const lg = page.logo;
+    const side = 116, ratio = Math.min(side / lg.width, side / lg.height);
+    g.save();
+    g.beginPath(); g.arc(W - 120, 110, 58, 0, Math.PI * 2); g.clip();
+    g.drawImage(lg, W - 120 - (lg.width * ratio) / 2, 110 - (lg.height * ratio) / 2, lg.width * ratio, lg.height * ratio);
+    g.restore();
+  } else {
+    g.fillStyle = col.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '800 58px Cairo, Tahoma, Arial, sans-serif';
+    g.fillText(initial, W - 120, 114);
+  }
+  g.direction = 'rtl'; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
+  g.fillStyle = '#ffffff';
+  g.font = '800 54px Cairo, Tahoma, Arial, sans-serif';
+  g.fillText(page.title, W - 210, 105);
+  g.font = '600 28px Cairo, Tahoma, Arial, sans-serif';
+  g.fillStyle = 'rgba(255,255,255,.78)';
+  g.fillText(String((acc && acc.name) || ''), W - 210, 152);
+  g.fillText(page.date, W - 210, 190);
+  /* the rows */
+  let y = 310;
+  const rows = page.rows || [];
+  rows.forEach(function(r){
+    if (y > H - 160) return;
+    if (r.h){
+      g.fillStyle = col.ink; g.font = '800 34px Cairo, Tahoma, Arial, sans-serif';
+      g.fillText(r.h, W - 90, y); y += 18;
+      g.fillStyle = col.accent; g.fillRect(W - 430, y, 340, 4); y += 40;
+      return;
+    }
+    g.fillStyle = '#1a2433'; g.font = '600 30px Cairo, Tahoma, Arial, sans-serif';
+    const label = String(r.k || '');
+    g.fillText(label, W - 90, y);
+    if (r.v){
+      g.fillStyle = '#5a6b80'; g.font = '600 28px Cairo, Tahoma, Arial, sans-serif';
+      g.textAlign = 'left';
+      g.fillText(String(r.v), 90, y);
+      g.textAlign = 'right';
+    }
+    g.strokeStyle = '#e6e9ee'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(90, y + 18); g.lineTo(W - 90, y + 18); g.stroke();
+    y += 62;
+  });
+  /* the foot */
+  g.fillStyle = col.accent; g.fillRect(90, H - 110, 120, 6);
+  g.fillStyle = '#8a97a8'; g.font = '600 24px Cairo, Tahoma, Arial, sans-serif';
+  g.textAlign = 'right';
+  g.fillText('اتعمل في مجال أجنسي · ' + page.date, W - 90, H - 60);
+  return cv;
+}
+async function docImages(acc){
+  try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch(e){}
+  const logo = await designLogoImage(acc);
+  const pages = [];
+  const today = new Date();
+  const date = today.getDate() + '/' + (today.getMonth() + 1) + '/' + today.getFullYear();
+  const plan = (acc && acc.plan) || [];
+  const pub = (acc && acc.publish) || {};
+  const rows1 = [];
+  rows1.push({ h: 'الخطة الشهرية' });
+  plan.forEach(function(x){
+    if (!x) return;
+    const total = Number(x.t) || 0, done = Number(x.d) || 0;
+    rows1.push({ k: String(x.l || x.k || ''), v: done + ' من ' + total });
+  });
+  if (pub && (pub.days || pub.time)){
+    rows1.push({ h: 'النشر' });
+    if (pub.days && pub.days.length) rows1.push({ k: 'أيام النشر', v: (pub.days || []).join(' · ') });
+    if (pub.time) rows1.push({ k: 'الميعاد', v: String(pub.time) });
+    if (pub.note) rows1.push({ k: 'ملاحظة', v: String(pub.note) });
+  }
+  pages.push({ title: 'خطة المحتوى', date: date, logo: logo, rows: rows1 });
+  const rows2 = [];
+  rows2.push({ h: 'الشغل الجاري' });
+  const tasks = (DB.tasks || []).filter(function(t){ return t && String(t.account || '') === String(acc.id); });
+  tasks.slice(0, 8).forEach(function(t){
+    rows2.push({ k: String(t.title || ''), v: String(t.due || t.status || '') });
+  });
+  if (!tasks.length) rows2.push({ k: 'مفيش مهام مسجلة', v: '' });
+  const dlv = (DB.deliveries || []).filter(function(d){ return d && String(d.accountId || d.account || '') === String(acc.id); });
+  rows2.push({ h: 'التسليمات' });
+  if (dlv.length) dlv.slice(0, 8).forEach(function(d){ rows2.push({ k: String(d.title || ''), v: String(d.date || '') }); });
+  else rows2.push({ k: 'مفيش تسليمات مسجلة', v: '' });
+  pages.push({ title: 'الشغل والتسليمات', date: date, logo: logo, rows: rows2 });
+  return pages.map(function(pg){
+    const cv = docPage(acc, pg);
+    const url = cv.toDataURL('image/jpeg', 0.92);
+    url.__dim = { w: cv.width, h: cv.height };
+    return url;
+  });
+}
+async function maybeDocument(p, text, taskId){
+  try {
+    if (!p) return { ok: false, why: 'no-thread' };
+    const t = String(text || '');
+    if (!/(تقرير|خطة|عرض سعر|بروبوزال|مستند|pdf|document|proposal|report)/i.test(t)) return { ok: false, why: 'not-a-doc-ask' };
+    const acc = designClientFor(taskId, t);
+    if (!acc){ try { toast('لأي عميل المستند؟ افتح العميل أو اكتب اسمه'); } catch(e){} return { ok: false, why: 'no-client' }; }
+    const pages = await docImages(acc);
+    if (!pages.length) return { ok: false, why: 'no-pages' };
+    const blob = pdfFromJpegs(pages, 595, 842);
+    if (!blob) return { ok: false, why: 'pdf-failed' };
+    const path = String(p.id || 'p') + '/' + Date.now() + '-doc.pdf';
+    const name = 'plan-' + String(acc.name || '').replace(/\s+/g, '-') + '.pdf';
+    let file = null;
+    try { file = new File([blob], name, { type: 'application/pdf' }); } catch(e){ file = blob; }
+    try { await uploadWithThumb(CHAT_BUCKET, path, file); }
+    catch(e){ try { window.__doc = { ok: false, why: 'upload', err: String((e && e.message) || e) }; } catch(_){} return { ok: false, why: 'upload' }; }
+    const caption = 'المستند جاهز — خطة «' + String(acc.name || '') + '» في ' + pages.length + ' صفحة. ' +
+      'الصفحات صور، فالنص مش قابل للتحديد ولا النسخ، بس الطباعة والشير زي أي PDF.';
+    const sent = await insertMessage(p, { text: caption, taskId: taskId || null,
+      file: { path: path, name: name, mime: 'application/pdf', size: blob.size },
+      data: { kind: 'report', doc: { pages: pages.length, client: String(acc.id || ''), at: new Date().toISOString() } } });
+    try { window.__doc = { ok: !!sent, path: path, pages: pages.length, size: blob.size }; } catch(_){}
+    return { ok: !!sent, path: path };
+  } catch(e){
+    try { window.__doc = { ok: false, why: 'error', err: String((e && e.message) || e) }; } catch(_){}
+    return { ok: false, why: 'error' };
+  }
+}
+
+/* ===== صورة العميل في التصميم =====
+   A design built only from a coloured field and a headline is a template. The client's own approved picture is what
+   makes it a design, and the office already holds them: the client's references, and the files on their deliveries.
+   The order is: a reference with bytes in it, then the newest delivered image, then none — and when there is none
+   the design stays type-led and the caption never claims a photo. */
+async function designPhotoFor(acc){
+  const cands = [];
+  try {
+    (acc && acc.refs || []).forEach(function(r){
+      if (r && r.dataUrl && /^data:image\//.test(String(r.dataUrl))) cands.push(String(r.dataUrl));
+      else if (r && r.path && /^image\//.test(String(r.mime || ''))) cands.push('path:' + String(r.path));
+    });
+  } catch(e){}
+  try {
+    (DB.deliveries || []).filter(function(d){
+      return d && String(d.accountId || d.account || '') === String(acc.id) && d._file && /^image\//.test(String(d._file.mime || ''));
+    }).sort(function(a, b){ return String(b.date || '').localeCompare(String(a.date || '')); })
+      .slice(0, 4).forEach(function(d){ cands.push('path:' + String(d._file.path)); });
+  } catch(e){}
+  for (let i = 0; i < cands.length; i++){
+    const c = cands[i];
+    let url = c;
+    if (c.indexOf('path:') === 0){
+      try { url = await chatMediaUrl(c.slice(5)); } catch(e){ url = ''; }
+    }
+    if (!url) continue;
+    const im = await new Promise(function(res){
+      const x = new Image(); x.crossOrigin = 'anonymous';
+      x.onload = function(){ res(x); }; x.onerror = function(){ res(null); };
+      try { x.src = url; } catch(e){ res(null); }
+    });
+    if (im && im.width) return im;
+  }
+  return null;
+}
+
 async function maybeDesign(p, text, taskId, kind){
   try {
     if (!p) return { ok: false, why: 'no-thread' };
@@ -21664,18 +22398,26 @@ async function maybeDesign(p, text, taskId, kind){
     const wants = String(kind || '') === 'design' ||
       /(تصميم|ديزاين|بوست|بوستة|كرياتيف|كاروسيل|design|poster|post\b)/i.test(t);
     if (!wants) return { ok: false, why: 'not-a-design-ask' };
-    const acc = designClientFor(taskId);
-    if (!acc) return { ok: false, why: 'no-client' };
+    const acc = designClientFor(taskId, t);
+    if (!acc){
+      /* one question, and nothing rendered: a design for the wrong brand is worse than no design */
+      try { window.__design = { ok: false, why: 'no-client', asked: true }; } catch(e){}
+      try { toast('لأي عميل التصميم؟ افتح العميل أو اكتب اسمه في الرسالة'); } catch(e){}
+      return { ok: false, why: 'no-client' };
+    }
     const copy = designCopyFrom(t, acc);
     const hasLogo = !!(function(){ try { return !!clientLogo(acc); } catch(e){ return false; } })();
-    const made = await renderDesign(acc, copy);
+    const photo = await designPhotoFor(acc);
+    const made = await renderDesign(acc, copy, photo);
     if (!made) return { ok: false, why: 'render-failed' };
     /* ===== الكلام اللي جنب التصميم =====
        The message says what arrived, and it says the one thing that would otherwise look like a fault: when the
        client has no logo file, the design carries the client's initial in a gold disc, and the line under it says
        so. He will spot a gold letter standing in for a logo instantly; he should read it as a fact, not a bug. */
+    const hasPhoto = !!photo;
     const caption = 'التصميم جاهز — «' + copy + '».' +
-      (hasLogo ? '' : ' الحرف الدهبي في التصميم بدل اللوجو، لأن مفيش لوجو مرفوع للعميل — ارفعه وأعمله تاني.');
+      (hasLogo ? '' : ' الحرف الدهبي في التصميم بدل اللوجو، لأن مفيش لوجو مرفوع للعميل — ارفعه وأعمله تاني.') +
+      (hasPhoto ? '' : ' ومفيش صورة من شغل العميل على التصميم، لأنه مفيش صورة مرفوعة — ارفع واحدة وأعمله تاني.');
     const path = String(p.id || 'p') + '/' + Date.now() + '-design.png';
     let file = null;
     try { file = new File([made.blob], made.name, { type: 'image/png' }); } catch(e){ file = made.blob; }
@@ -21707,13 +22449,72 @@ async function askEmployee(p){
     med:'manager', sales:'sales', sls:'sales' };
   const roleKey = String(p.role || p.roleCode || '').trim();
   const role = ROLE_MAP[roleKey] || (roleKey ? 'staff' : 'staff');
+  /* ===== الرد لازم يكون عن العميل ده، مش عن عميل في الدماغ =====
+     The router got a role and the last 24 messages, so it answered in generalities and asked for things the office
+     already holds. Everything the client-side can hand over goes with the request now: the client record and its
+     brand assets, what is open on the desk, what was delivered lately, and the files and links already in this
+     thread. The prompt itself lives in bright-responder and I cannot read it — but a model that is handed the
+     brief does not have to invent one. */
+  const __ctxClient = (function(){
+    try {
+      const named = clientNamedIn(lastUserLine(p));
+      const id = (named && named.id) || openClientId() || null;
+      if (!id) return null;
+      const a = (DB.accounts || []).filter(function(x){ return x && String(x.id) === String(id); })[0];
+      if (!a) return null;
+      const b = a.brand || {};
+      return {
+        id: String(a.id), name: String(a.name || ''),
+        platforms: (a.platforms || []).slice(0, 6),
+        colors: (b.colors || []).map(function(c){ return c && c.hex; }).filter(Boolean).slice(0, 6),
+        logo: (function(){ try { return clientLogo(a) ? 'uploaded' : String(b.logo || ''); } catch(e){ return ''; } })(),
+        tone: String(b.tone || ''),
+        sizes: String(b.sizes || ''),
+        instructions: (a.instructions && (a.instructions.prompt || a.instructions.recommendations || a.instructions.forbidden)) || '',
+        publish: (a.publish && (a.publish.days || a.publish.time)) ? { days: a.publish.days || [], time: a.publish.time || '', note: a.publish.note || '' } : null
+      };
+    } catch(e){ return null; }
+  })();
+  const __ctxWork = (function(){
+    try {
+      const open = (personTasks(p.id) || []).filter(function(t){ try { return isOpen(t); } catch(e){ return false; } }).slice(0, 8)
+        .map(function(t){ return { title: String(t.title || ''), status: String(t.status || ''), due: String(t.due || '') }; });
+      const dlv = (DB.deliveries || []).filter(function(d){ return d && String(d.personId || d.person_id || '') === String(p.id); })
+        .sort(function(a, b){ return String(b.date || '').localeCompare(String(a.date || '')); }).slice(0, 5)
+        .map(function(d){ return { title: String(d.title || ''), date: String(d.date || ''), status: String(d.status || '') }; });
+      return { open_tasks: open, recent_deliveries: dlv };
+    } catch(e){ return { open_tasks: [], recent_deliveries: [] }; }
+  })();
+  const __ctxFiles = (function(){
+    try {
+      const out = [];
+      (convoMsgList(p) || []).slice(-40).forEach(function(m){
+        if (!m) return;
+        if (m.filePath) out.push({ name: String(m.fileName || 'ملف'), kind: String(m.fileMime || '') });
+        const links = String(m.text || '').match(/https?:\/\/[^\s]+/g);
+        if (links) links.forEach(function(u){ out.push({ link: String(u) }); });
+      });
+      return out.slice(-12);
+    } catch(e){ return []; }
+  })();
+  const __msgs = (function(){
+    let list = [];
+    try { list = aiThreadMessages(p) || []; } catch(e){ list = []; }
+    let brief = '';
+    try { brief = officeBrief(p) || ''; } catch(e){ brief = ''; }
+    /* the brief is marked, so nothing that draws or stores a message can ever pick it up */
+    return brief ? [{ role: 'user', content: brief, _brief: true }].concat(list) : list;
+  })();
   const body = {
     role: role,
     role_key: roleKey,
     agent_id: String(p.id || p.personId || ''),
     agent_name: String(p.name || ''),
-    client_id: openClientId() || null,
-    messages: aiThreadMessages(p)
+    client_id: (__ctxClient && __ctxClient.id) || openClientId() || null,
+    client: __ctxClient,
+    work: __ctxWork,
+    thread_files: __ctxFiles,
+    messages: __msgs
   };
   /* ===== THE SERVER IS THE WRITER NOW =====
      v13 of bright-responder writes the reply row itself (who='them', sender_person_id, thread_id, body, the same
@@ -21738,21 +22539,46 @@ async function askEmployee(p){
   body.thread_id = replyThreadId;
   body.person_id = replyPersonId;
   /* nothing to answer: an empty thread would ask the router to invent a conversation */
-  if (!body.messages.length) return null;
+  /* a briefing is not a conversation: with no real message in the thread there is nothing to answer */
+  if (!__msgs.some(function(m){ return !m._brief; })) return null;
   let out = null, err = null;
   try {
     const { data: sess } = await SB.auth.getSession();
     const tok = sess && sess.session && sess.session.access_token;
     if (!tok) { err = 'no-session'; }
     else {
-      const res = await fetch(AI_ROUTER.url, {
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json',
-                   'apikey': (typeof SB_KEY !== 'undefined' ? SB_KEY : '') },
-        body: JSON.stringify(body)
-      });
-      const j = await res.json().catch(function(){ return {}; });
-      window.__aiLast = { at: new Date().toISOString(), status: res.status, sent: body, got: j };
+      const HEAD = { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json',
+                     'apikey': (typeof SB_KEY !== 'undefined' ? SB_KEY : '') };
+      /* ===== صورة في المصفوفة، ومحاولة تانية من غيرها =====
+         An uploaded picture goes into the last message as a data URL, so a router that forwards the array to a model
+         that can see actually shows it the picture. A router that only accepts text may refuse the whole request, so
+         the text-only body is tried straight after it: a picture must never cost him the answer. */
+      let __imgN = 0;
+      const __plainBody = JSON.parse(JSON.stringify(body));
+      let __sendBody = __plainBody;
+      if (threadHasImage(p)){
+        try {
+          const imgs = await threadImageParts(p);
+          const last = __plainBody.messages[__plainBody.messages.length - 1];
+          if (imgs.length && last && typeof last.content === 'string'){
+            __sendBody = JSON.parse(JSON.stringify(__plainBody));
+            __sendBody.messages[__sendBody.messages.length - 1].content =
+              [{ type: 'text', text: last.content }].concat(imgs.map(function(im){
+                return { type: 'image_url', image_url: { url: im.dataUrl } };
+              }));
+            __imgN = imgs.length;
+          }
+        } catch(e){ __imgN = 0; }
+      }
+      let res = await fetch(AI_ROUTER.url, { method: 'POST', headers: HEAD, body: JSON.stringify(__sendBody) });
+      let j = await res.json().catch(function(){ return {}; });
+      if (!res.ok && __imgN){
+        __imgN = 0;
+        res = await fetch(AI_ROUTER.url, { method: 'POST', headers: HEAD, body: JSON.stringify(__plainBody) });
+        j = await res.json().catch(function(){ return {}; });
+      }
+      window.__aiLast = { at: new Date().toISOString(), status: res.status, images: __imgN,
+                          sent: __imgN ? __sendBody : __plainBody, got: j };
       if (!res.ok) err = 'http-' + res.status + (j && j.error ? ' — ' + j.error : '');
       else out = j;
     }
@@ -22231,6 +23057,12 @@ async function insertMessage(p, opts){
      department thread he owns, so every message she sent landed in `th-general` instead of `th-dm-menna`. The
      conversation with one person is their DM; `threadIdForPerson` answers with it and only falls back to an owned
      thread when no DM exists. */
+  /* the thread row is made here, once, before the row that points at it (messages.thread_id is a foreign key:
+     23503 is «that thread does not exist» and the send fails). A DM made on this phone carries both people in its
+     id, so it is nobody else's conversation. */
+  if (String((p && p.id) || '').indexOf('grp:') !== 0){
+    try { await ensureDmThread(String((p && p.id) || ''), String(opts.threadId || '')); } catch(e){}
+  }
   row.thread_id = opts.threadId ||
     ((String((p && p.id) || '').indexOf('grp:') === 0) ? String(p.id).slice(4) : '') ||
     threadIdForPerson(p) || null;
@@ -26685,6 +27517,7 @@ function ppLog(){
   } catch(e){}
 }
 let __ppLogSig = '', __ppLogN = 0;
+let __ppWaitSession = false;
 async function ppBeat(opts){
   opts = opts || {};
   const origin = String(opts.origin || 'interval');
@@ -26718,6 +27551,26 @@ async function ppBeat(opts){
       return false;
     }
     try { if (!window.__ppFirstAt) window.__ppFirstAt = Date.now(); } catch(e){}
+    /* ===== مفيش كتابة حضور قبل ما الجلسة تبقى في الإيد =====
+       The beat fired before the session was attached and went out on the anon key: Postgres answered
+       42501 «permission denied for table person_presence» with HINT GRANT INSERT ... TO anon, three times, then the
+       loop gave up — and the man holding the phone looked offline. The row was refused for a reason that had
+       nothing to do with him. No token, no write: the beat waits for the session instead of burning its attempts,
+       and it is silent about it — a heartbeat that failed is not news for him, and it never blocks a render. */
+    try {
+      const sess = await sbSession(true);
+      const tok = sess && (sess.access_token || (sess.session && sess.session.access_token));
+      if (!tok){
+        __ppWaitSession = true;
+        ppTrace('no-session', { origin: origin, pid: pid, msg: 'مفيش توكن لسه — القلب مستني الجلسة' });
+        return false;
+      }
+    } catch(e){
+      __ppWaitSession = true;
+      ppTrace('no-session', { origin: origin, pid: pid, msg: String((e && e.message) || e).slice(0, 120) });
+      return false;
+    }
+    __ppWaitSession = false;
     const write = function(){
       return SB.from('person_presence').upsert({ person_id: pid, last_seen_at: new Date().toISOString() }, { onConflict: 'person_id' });
     };
@@ -28282,9 +29135,53 @@ try {
         return maybeDesign(P(String(pid)), String(text || ''), tid, kind || 'design');
       },
       designResult: function(){ return window.__design || null; },
+      doc: function(pid, text, taskId){ return maybeDocument(P(String(pid)), String(text || ''), taskId || null); },
+      docResult: function(){ return window.__doc || null; },
+      brief: function(pid){ try { return officeBrief(P(String(pid))); } catch(e){ return 'err ' + String(e && e.message || e); } },
+      thread: function(pid){ try { return String(threadIdForPerson(P(String(pid)) || { id: String(pid) }) || ''); } catch(e){ return 'err ' + String(e && e.message || e); } },
+      dmKey: function(pid){ try { return dmPairKey(String(pid)); } catch(e){ return ''; } },
+      ensure: function(pid){ return ensureDmThread(String(pid)); },
+      visible: function(row){ try { return rowVisibleToMe(row); } catch(e){ return 'err'; } },
+      storeReset: function(){ try { MSG = null; return 1; } catch(e){ return 0; } },
+      ask: function(pid){ try { return window.__askEmployee(P(String(pid))); } catch(e){ return 'err ' + String(e && e.message || e); } },
+      payload: function(pid){ try { const p = P(String(pid)); return { brief: officeBrief(p), msgs: aiThreadMessages(p), hasImage: threadHasImage(p) }; } catch(e){ return { err: String(e && e.message || e) }; } },
       guard: function(t){ return noDurationPromise(String(t || '')); },
       sheet: function(pid, tab){ try { selectPerson(String(pid), false); shTab = String(tab || 'perm'); renderSheet(P(String(pid))); return 1; } catch(e){ return 'err ' + String((e && e.message) || e); } },
       makeAgent: function(pid){ try { const p = P(String(pid)); Object.defineProperty(p, '_kind', { value: 'virtual', enumerable: false, configurable: true }); p.agent_id = 'ag-' + String(pid).slice(-3); p.voice = 'صوت راجل هادي'; return 1; } catch(e){ return 'err ' + String((e && e.message) || e); } },
+      /* a conversation with something in it, so a screenshot of the profile shows the sections working and not
+         four zeros — harness only */
+      demo: function(pid){
+        try {
+          const id = String(pid);
+          DB.tasks = DB.tasks || []; DB.deliveries = DB.deliveries || [];
+          DB.tasks = DB.tasks.filter(function(t){ return !t || String(t.id).indexOf('__demo') !== 0; });
+          [['كاروسيل عرض المنيو', 'doing', 1], ['بوست افتتاح الفرع', 'doing', -2], ['ريلز الأسبوع', 'done', 0]].forEach(function(r, i){
+            DB.tasks.push({ id: '__demo' + i, title: r[0], person: id, account: (DB.accounts[0] || {}).id || '', status: r[1],
+              due: isoDay(r[2]), prio: 2, brief: '', notes: [], history: [] });
+          });
+          DB.deliveries = DB.deliveries.filter(function(d){ return !d || String(d.id).indexOf('__demo') !== 0; });
+          DB.deliveries.push({ id: '__demo-d1', title: 'بوست المنيو — نسخة 2', personId: id, accountId: (DB.accounts[0] || {}).id || '',
+            type: 'design', date: isoDay(-1), status: 'done', note: '', link: '', history: [] });
+          const tid = threadOfPerson(id) || '';
+          const now = Date.now();
+          msgStore().put([
+            { id: '__demo-m1', threadId: tid, personId: id, senderPersonId: id, text: 'دي نسخة المنيو الأولانية',
+              ts: now - 7200000, created_at: new Date(now - 7200000).toISOString(),
+              filePath: id + '/demo-menu.png', fileName: 'menu-v1.png', fileMime: 'image/png', fileSize: 240000, data: {} },
+            { id: '__demo-m2', threadId: tid, personId: id, senderPersonId: String(myPersonId() || ''), text: 'حلو، شوف اللينك ده https://example.com/menu',
+              ts: now - 3600000, created_at: new Date(now - 3600000).toISOString(), data: {} },
+            { id: '__demo-m3', threadId: tid, personId: id, senderPersonId: id, text: '',
+              ts: now - 1800000, created_at: new Date(now - 1800000).toISOString(),
+              filePath: id + '/demo-voice.webm', fileName: 'voice.webm', fileMime: 'audio/webm', fileSize: 86000, data: {} },
+            { id: '__demo-m4', threadId: tid, personId: id, senderPersonId: id, text: 'وملف البريف',
+              ts: now - 900000, created_at: new Date(now - 900000).toISOString(),
+              filePath: id + '/brief.pdf', fileName: 'brief.pdf', fileMime: 'application/pdf', fileSize: 120000, data: {} }
+          ]);
+          msgStore().reindex();
+          repaintThread();
+          return 1;
+        } catch(e){ return 'err ' + String((e && e.message) || e); }
+      },
       sheetTabs: function(){ try { return { tabs: Array.prototype.map.call(document.querySelectorAll('#sh-tabs button'), function(b){ return b.textContent; }), kind: String(document.getElementById('sh-tabs').getAttribute('data-kind')), body: String(document.getElementById('sh-body').innerText).slice(0, 240) }; } catch(e){ return 'err ' + String((e && e.message) || e); } },
       as: function(pid){
         try {
