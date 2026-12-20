@@ -3269,6 +3269,15 @@
       var c = document.getElementById('cv-close'); if (c) c.click();
       return;
     }
+    /* ===== مكالمة وفيديو: موجودين زي واتساب، ومش شغالين، وبيقولوا كده =====
+       محمد طلبهم صريح: يبانوا في الهيدر ولو مش شغالين. زر ذهبي بيفشل أوحش من الاتنين، فالدوسة بتقول
+       «قريب» بهدوء ومابتعديش في صمت. */
+    var _cvc = e.target.closest && e.target.closest('#cv-call, #cv-vcall');
+    if (_cvc){
+      e.preventDefault(); e.stopPropagation();
+      try { v5toast('المكالمات جاية قريب — لسه مش شغالة', false); } catch(x){}
+      return;
+    }
     var soon = e.target.closest && e.target.closest('.cv-menu button[data-soon]');
     if (soon){
       e.preventDefault(); e.stopPropagation();

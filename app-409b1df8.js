@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0220-v1.3.7';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0225-v1.3.8';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.7';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.8';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -10380,7 +10380,16 @@ function restoreScreenState(){
   var _saved = '';
   try { _saved = String(localStorage.getItem('mj_v5_route') || ''); } catch(e){ _saved = ''; }
   /* صفحة محفوظة بتستاهل نستنى: الصلاحيات والبروفايل بيوصلوا بعد الشل، وقبلهم routeOpen بترفض الصفحة */
-  var _wantRestore = !!_saved && _saved !== 'scene' && _saved !== 'leads';
+  /* ===== فتحة جديدة = المكتب. رجوع من الخلفية = نفس الصفحة =====
+     قاعدة محمد (٢:٠٨): «قفل التطبيق وفتحه من الأول» = المشهد دايمًا، و«خرج منه ورجع» = نفس الصفحة
+     اللي كان فيها. قبل كده الاتنين كانوا بيتعاملوا كاسترجاع، فهو كان بيخرج من التطبيق ويرجع يلاقي
+     نفسه في المشهد.
+     التفرقة بينهم بالـsessionStorage: الفتحة الجديدة مابيكونش فيه، والرجوع لنفس الصفحة بيفضل شايله.
+     يعني الاسترجاع بيحصل بس لو ده رجوع فعلي. */
+  var _resumed = false;
+  try { _resumed = sessionStorage.getItem('mj_live') === '1'; } catch(e){ _resumed = false; }
+  try { sessionStorage.setItem('mj_live', '1'); } catch(e){}
+  var _wantRestore = _resumed && !!_saved && _saved !== 'scene' && _saved !== 'leads';
   var _tries = 0, _done = false;
   var _toHome = setInterval(function(){
     _tries++;
