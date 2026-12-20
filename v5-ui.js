@@ -851,9 +851,15 @@
   const _isBot = r => { const k = String((r && r.kind) || ''); return k === 'ai' || k === 'virtual'; };
   /* أونلاين = إنسان عنده heartbeat. الموظف الذكي مش أونلاين، هو شغال أو مش شغال. */
   const _online = r => !_isGroup(r) && !_isBot(r) && !!r.online;
-  const _waiting = r => !_isGroup(r) && !!(r.waiting || r.unread > 0);
+  /* ===== «مستني ردك» = رسالة منهم لسه مقروءتش، وخلاص =====
+     «انا قريت وخلاص مش عايز ارد ما يفضلش محطوط لي هنا» — reading is the clear, not replying. `r.waiting` is
+     exactly that fact (the last message is theirs and this person has not read it), computed once in the chat rows.
+     This used to add `|| r.unread > 0`, a SECOND definition of the same thing, so the page header, the card and the
+     list could each answer differently — 10 in the header, one card, 1 on the home screen. One predicate now. */
+  const _waiting = r => !_isGroup(r) && !!r.waiting;
   const _working = r => _isBot(r) && !!r.working;
-  const _groupWaiting = r => _isGroup(r) && !!(r.waiting || r.unread > 0);
+  /* one predicate for «مستني ردك», groups included: the last message is theirs and it has not been read */
+  const _groupWaiting = r => _isGroup(r) && !!r.waiting;
   /* ===== «محدش يعدّ نفسه» =====
      His rule in his own words, 20 Dec. Each account shows only the OTHER people who are online: at his account,
      with both phones open, the number is 1 (Anas), and at Anas's it is 1 (him). Never 2.
@@ -956,10 +962,14 @@
             var n = online;
             /* ===== NOBODY ONLINE IS AN EMPTY CELL, NOT A ZERO =====
                «خليها فاضية لما مفيش حد» — a zero reads as a measurement, an empty cell reads as «nobody». */
-            return n ? '<i><b class="ok">' + cnt(n) + '</b> فاتحين دلوقتي</i>' : '';
+            return n ? '<i><b class="ok">' + cnt(n) + '</b> فاتحين دلوقتي</i>' : '';   /* empty, never 0 */
           })() + '<i><b class="gold">' + cnt(all.filter(r => _waiting(r) && !_isBot(r)).length) + '</b> مستنيين رد</i></span>', people) +
       card('agents', 'الفريق الذكي', 'موظفين بيشتغلوا معاك على طول', bots.length, 'محادثة',
-        '<span class="hm-meta"><i><b class="ok">' + cnt(bots.length) + '</b> في المكتب</i><i><b class="gold">' + cnt(all.filter(r => _waiting(r) && _isBot(r)).length) + '</b> مستنيين رد</i></span>', bots, 'ai') +
+        /* «في المكتب» is a DIFFERENT fact from «فاتحين دلوقتي»: an AI employee is always here and has no presence
+           to be online with. Two facts, two words, each from its own single answer — and a zero is not printed. */
+        '<span class="hm-meta"><i><b class="ok">' + cnt(bots.length) + '</b> في المكتب</i>' +
+          (function(){ var wb = all.filter(r => _waiting(r) && _isBot(r)).length;
+            return wb ? '<i><b class="gold">' + cnt(wb) + '</b> مستنيين رد</i>' : ''; })() + '</span>', bots, 'ai') +
       card('groups', 'الجروبات', 'جروبات المشاريع والعملاء', groups.length, 'جروب',
         (all.filter(_groupWaiting).length
           ? '<span class="hm-meta"><i><b class="gold">' + cnt(all.filter(_groupWaiting).length) + '</b> فيهم حاجة مستنياك</i></span>'
@@ -972,7 +982,12 @@
     const isGroup = _isGroup;
     const isBot = _isBot;
     let list = all, title = '';
-    if (kind === 'online'){ list = _openList(c, all).concat(all.filter(r => !_online(r) && r.seen && _rowPid(r) !== _myPid(c))); title = 'فاتحين دلوقتي'; }
+    /* ===== أونلاين = أونلاين =====
+       «الفلتر بتاع الاون لاين انا عايز الناس الاونلاين بس اللي تبان فيه، سواء من جوه الفريق او من بره.» The page
+       used to append everybody who had ever been seen, so eight names showed under a title that said «أون لاين
+       دلوقتي» — one of them twenty hours gone. The chip filters, and a filter that keeps everything is not a
+       filter. It is the same `_openList` the counter uses, so the page and the number can never disagree. */
+    if (kind === 'online'){ list = _openList(c, all); title = 'فاتحين دلوقتي'; }
     else if (kind === 'waiting'){ list = all.filter(_waiting); title = 'مستنيين ردك'; }
     else if (kind === 'agents'){ list = all.filter(isBot); title = 'الفريق الذكي'; }
     else if (kind === 'groups'){ list = all.filter(isGroup); title = 'الجروبات'; }
@@ -997,7 +1012,8 @@
     const people = all.filter(r => { const k = String(r.kind || ''); return k !== 'group' && k !== 'ai' && k !== 'virtual'; });
     /* «محدش يعدّ نفسه»: the same exclusion as the home card, so the page and the card cannot disagree. */
     const online = _openList(c, people);
-    const waiting = people.filter(r => r.waiting || r.unread > 0);
+    /* the same predicate as the card and the page — one answer for one fact */
+    const waiting = people.filter(_waiting);
     /* ===== اللي خرج لسه في الصفحة، بس بلغة واضحة =====
        الصفوف الأقدم من ٩٠ ثانية كانت بتتشال من التاب كأنها مالهاش وجود، فالصفحة تبان فاضية والرقم فوق يقول
        واحد. اللي شافه من دقايق هو خبر، مش عدم: بيفضل في الليستة، وبتحته «آخر ظهور قبل …». اللي أونلاين فوقه
@@ -3213,8 +3229,12 @@
     /* ===== الشيت بيتقفل من مكانين: الـ✕ وزرار الموبايل =====
        الشل هو اللي بينادي الدالة دي لما زرار الرجوع يتضغط والشيت مفتوح (popstate في app). */
     function closePageSettings(){ try { const b = document.getElementById('v5-pgset-sheet'); if (b) b.remove(); } catch(e){} }
+    try { if (window.__V5) window.__V5.closePageSettings = closePageSettings; } catch(e){}
     function back() {
       const r = route;
+      /* the settings sheet this page opened is the first thing back closes — it is on top of the page, so it is
+         what «رجوع» means while it is open */
+      try { if (document.getElementById('v5-pgset-sheet')){ closePageSettings(); return; } } catch(e){}
       /* ===== الطبقة المفتوحة الأول =====
          الثريد والدرج والشيت مش شاشات v5، فكان الرجوع من ثريد جروب بيقفّل الستاك كله ويروح المشهد.
          الأول نقفل اللي مفتوح فوق، وبعدها خطوة واحدة في الستاك. */

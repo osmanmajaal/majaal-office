@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1000-v1.3.36';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1025-v1.3.40';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.36';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.40';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -787,7 +787,20 @@ function assemble(pe, cl, ta, de, ms, of){
      list is empty; if one ever arrives without it, the row is still on the window (__orphans) instead of vanishing
      between the table and the screen, which is the failure this app has paid for twice. */
   out.orphanMsgs = [];
-  (ms || []).forEach(r => { const home = msgHomePersonId(r); const p = byId[home]; if (p) p.chat.push(mapMsg(r)); else out.orphanMsgs.push(r); });
+  /* ===== A ROOM BUILT WHILE THE ROWS ARE BEING PLACED IS STILL A ROOM =====
+     `byId` is a snapshot taken before this loop, and `msgHomePersonId` can now BUILD a group's room on the spot
+     (a group message belongs to its thread, not to whoever wrote it). The new room was pushed onto out.people but
+     never into the snapshot, so every group row fell into «orphan» and the group opened with nothing above the
+     message he had just sent — «الجروب مش قادر يجيب الرسايل القديمه». The lookup falls back to the live roster and
+     the new room joins the snapshot, so the history lands in the thread it belongs to. */
+  (ms || []).forEach(r => {
+    try {
+      const home = msgHomePersonId(r);
+      let p = byId[home];
+      if (!p && home){ p = out.people.find(function(x){ return x && String(x.id) === String(home); }) || null; if (p) byId[home] = p; }
+      if (p) p.chat.push(mapMsg(r)); else out.orphanMsgs.push(r);
+    } catch(e){ out.orphanMsgs.push(r); }
+  });
   try { window.__orphans = out.orphanMsgs.map(function(r){ return { id:r.id, thread:r.thread_id || '', ts:r.ts || '', person:r.person_id || null, body:String(r.body || '').slice(0,60) }; }); } catch(e){}
   /* sort once, here: every screen that reads p.chat afterwards (this thread, the person sheet, the
      chats list, and every "who spoke last" check) then gets the real order without knowing about it */
@@ -15971,6 +15984,11 @@ async function markRead(list){
   __readsLast = { pid: pid, wanted: ids.length, ok: !!ok,
     err: lastErr ? String(lastErr.message || lastErr) : '', at: new Date().toISOString() };
   if (ok){
+    /* ===== A MARK THAT LANDED MUST BE READABLE BY THE SCREEN THAT ASKS =====
+       `isReadByMe` answers «no» for everything until the read map has been loaded once, so a mark written before
+       that first load left «مستنيين ردك» exactly where it was: he opened مصطفى's chat, read it, left, and the row
+       was still sitting in the list. The map now counts as loaded from the moment a mark lands in it. */
+    try { READS_AT = READS_AT || Date.now(); } catch(e){}
     try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
     /* «وارد جديد» is drawn from these rows, so the list has to be rebuilt on the mark itself — not on the next
        visit to the screen. Opening a thread is the whole trigger he asked for. */
@@ -17101,6 +17119,16 @@ try {
    expects: a conversation, then a sheet, then a drawer section, then a v5 screen. Nothing here navigates the browser
    away — every step is inside the app. */
 function backTarget(){
+  /* ===== THE PAGE-SETTINGS SHEET IS A LAYER, AND THE BACK CONTROL DID NOT KNOW IT =====
+     «انت ليه مش قادر تفهمني في الحته دي»: Messages → the settings screen inside messages → the arrow → the app
+     menu. The sheet that screen opens (`#v5-pgset-sheet`) is appended to <body>, outside #v5, and this function is
+     a fixed priority list of layers — so it walked past the sheet, matched the v5 route underneath it, and the
+     route's own back answered a question about a page he was not looking at. The open layer answers first: the
+     sheet is closed and he is back on Messages, which is where he came from. */
+  try {
+    const ps = document.getElementById('v5-pgset-sheet');
+    if (ps) return { kind:'pgset', title:'' };
+  } catch(e){}
   /* THE TITLE IS THE THING ON THE SCREEN, not the word «رجوع». A header that says «رجوع» tells him what the
      button does; a header that says «الحسابات» tells him where he is. The v5 screens print their own big
      heading right under the bar, so they leave the header title empty rather than say it twice. */
@@ -17162,6 +17190,7 @@ function goBackOne(){
   const t = backTarget();
   if (!t) return false;
   try {
+    if (t.kind === 'pgset'){ try { if (window.__V5 && window.__V5.closePageSettings) window.__V5.closePageSettings(); } catch(e){} backBarPaint(); return true; }
     if (t.kind === 'convo'){ closeConvo(); backBarPaint(); return true; }
     if (t.kind === 'leadsheet'){ try { leadSheetClose(); } catch(e){} backBarPaint(); return true; }
     if (t.kind === 'leads'){ try { closeLeads(); } catch(e){} backBarPaint(); return true; }
