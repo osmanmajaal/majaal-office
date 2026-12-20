@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1145-v1.3.56';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1150-v1.3.57';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.56';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.57';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -15064,7 +15064,17 @@ async function reloadGroupThread(tid){
        message that just went out stays, and a zero-row answer on a thread that has rows is recorded as the failed
        read it is, not painted as an empty conversation. */
     const prevRow = (DB.people || []).filter(function(x){ return x && String(x.id) === gp.id; })[0] || null;
-    const had = (prevRow && Array.isArray(prevRow.chat)) ? prevRow.chat.slice() : [];
+    /* ===== THE SEND PATH MAY NOT SHRINK THE ROOM EITHER =====
+       «اول لما ببعت رساله واحده بترجع تاني رسائل زي ما كانت … وبيعمل لوب مع كل رساله.» The rows this room already
+       had are taken from the room, and if the room has been rebuilt since, from ROOM_ROWS — the same store the
+       render uses. Leaving and re-entering restored everything, so the data was never the problem: this path was. */
+    let had = (prevRow && Array.isArray(prevRow.chat)) ? prevRow.chat.slice() : [];
+    if (!had.length){
+      try {
+        const mem = ROOM_ROWS[String(gp.id)];
+        if (mem && Array.isArray(mem.rows) && mem.rows.length) had = mem.rows.slice();
+      } catch(e){}
+    }
     const rows = (r && Array.isArray(r.data) ? r.data : []).map(mapMsg);
     if (!rows.length && had.length){
       try { window.__grpRead = { tid: t, rows: 0, kept: had.length, err: 'empty read — kept what was on screen', at: new Date().toISOString() }; } catch(e){}
@@ -24282,6 +24292,12 @@ try {
   }
 } catch(e){}
 let REC = null, REC_CH = [], REC_T0 = 0, REC_TIMER = 0, REC_SR = null, REC_TX = '', REC_BUSY = false;
+/* ===== THE MICROPHONE IS HIS PHONE'S, NOT OURS =====
+   «اول لما ببعت الفويس انا موبايلي نفسه بيعلق ما بيرضاش يبعت فويس تاني لاي حاجه … موبايلي نفسه.» The stream was a
+   local in `recStart`, and `recStop` nulls `REC` BEFORE the send finishes — so the release had nothing to stop and
+   the tracks stayed live: the mic light on, the keyboard dead, other apps unable to record. The stream is kept here,
+   and every track is stopped by hand, with its readyState logged so «ended» is a fact and not a hope. */
+let REC_STREAM = null;
 function recShow(on){ const bar = $('#cv-rec'), cp = $('#cv-composer'); if (bar) bar.classList.toggle('hide', !on); if (cp) cp.style.display = on ? 'none' : ''; }
 function recTick(){ const t = Math.floor((Date.now() - REC_T0) / 1000); const el = $('#rec-t'); if (el) el.textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
 async function recStart(){
@@ -24289,6 +24305,7 @@ async function recStart(){
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){ toast('التسجيل مش متاح في المتصفح ده'); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    REC_STREAM = stream;
     const mime = (window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) ? 'audio/webm;codecs=opus' : '';
     REC = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     REC_CH = []; REC_TX = '';
@@ -24369,7 +24386,21 @@ async function recRetry(file, dur){
    released in three different places, and one missed path left the whole composer stuck. This releases all of them
    and can be called twice. */
 function releaseRecorder(){
-  try { if (REC && REC.stream){ REC.stream.getTracks().forEach(function(t){ try { t.stop(); } catch(e){} }); } } catch(e){}
+  /* every stream we ever opened, every track in it, stopped and reported */
+  try {
+    const streams = [];
+    if (REC_STREAM) streams.push(REC_STREAM);
+    if (REC && REC.stream) streams.push(REC.stream);
+    streams.forEach(function(st){
+      try { (st.getTracks() || []).forEach(function(t){ try { t.stop(); } catch(e){} }); } catch(e){}
+      try { (st.getAudioTracks() || []).forEach(function(t){ try { t.stop(); } catch(e){} }); } catch(e){}
+    });
+    let states = [];
+    try { if (REC_STREAM) states = (REC_STREAM.getTracks() || []).map(function(t){ return String(t.readyState || '?'); }); } catch(e){}
+    try { window.__micRelease = { at: new Date().toISOString(), tracks: states, stillLive: states.filter(function(x){ return x === 'live'; }).length }; } catch(e){}
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('mic-release', { tracks: states.join(','), live: states.filter(function(x){ return x === 'live'; }).length }); } catch(e){}
+  } catch(e){}
+  REC_STREAM = null;
   try { if (REC_SR){ REC_SR.stop(); REC_SR = null; } } catch(e){}
   try { clearInterval(REC_TIMER); } catch(e){}
   try { recShow(false); } catch(e){}
@@ -24380,6 +24411,9 @@ function releaseRecorder(){
   try { const send = document.getElementById('cv-send'); if (send) send.disabled = false; } catch(e){}
 }
 try { window.__releaseRecorder = releaseRecorder; } catch(e){}
+/* leaving the app is leaving the microphone: a track that outlives the screen costs him the phone */
+try { window.addEventListener('pagehide', function(){ try { releaseRecorder(); } catch(e){} }); } catch(e){}
+try { document.addEventListener('visibilitychange', function(){ if (document.hidden){ try { releaseRecorder(); } catch(e){} } }); } catch(e){}
 function recStop(cancel){
   if (!REC) return;
   clearInterval(REC_TIMER);
