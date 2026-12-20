@@ -1393,3 +1393,47 @@ body.bb-on #topbar{background:#0a1420}
 .cv-fwd-box h4{margin:0 0 10px; font-size:13.5px; color:#e8eef6}
 .cv-fwd-row{display:flex; align-items:center; gap:10px; width:100%; border:0; background:none; color:#e8eef6;
   font:600 13px/1 inherit; padding:12px 6px; text-align:start; border-bottom:1px solid rgba(255,255,255,.07)}
+
+
+/* ============================================================================
+   THE MESSENGER, AS APPROVED (20 Dec)
+   ----------------------------------------------------------------------------
+   He could not read the chat: both sides were dark bubbles with dark text, and
+   the two colours that tell «mine» from «theirs» were the same colour. The
+   approved design has one rule and it is not a taste: his messages are GOLD
+   with dark text, the other side is NAVY with near-white text. Everything below
+   is that rule, applied to the bubble, its name line, its text and its time.
+   ============================================================================ */
+#cv-thread .cv-msg.me{
+  background:linear-gradient(165deg,#F2CE79 0%,#D9A94E 100%);
+  border:1px solid rgba(230,182,76,.55);
+  color:#1A1206;
+  box-shadow:0 3px 12px rgba(0,0,0,.26);
+}
+#cv-thread .cv-msg.them{
+  background:#14294A;
+  border:1px solid rgba(255,255,255,.10);
+  color:#EDF3FB;
+  box-shadow:0 3px 12px rgba(0,0,0,.22);
+}
+#cv-thread .cv-msg.me, #cv-thread .cv-msg.me .who, #cv-thread .cv-msg.me .when,
+#cv-thread .cv-msg.me .txt, #cv-thread .cv-msg.me b{ color:#1A1206; }
+#cv-thread .cv-msg.them, #cv-thread .cv-msg.them .who, #cv-thread .cv-msg.them .when,
+#cv-thread .cv-msg.them .txt, #cv-thread .cv-msg.them b{ color:#EDF3FB; }
+#cv-thread .cv-msg.me .when{ color:#5A4410; opacity:.85; }
+#cv-thread .cv-msg.them .when{ color:#B9C9DE; opacity:.85; }
+#cv-thread .cv-msg.me .who{ color:#6B5214; }
+#cv-thread .cv-msg.them .who{ color:#A9C0DA; }
+/* the attachments row keeps its own dark surface, and reads on both bubbles */
+#cv-thread .cv-msg .att{ background:rgba(0,0,0,.28); border-color:rgba(255,255,255,.14); color:#EDF3FB; }
+#cv-thread .cv-msg.me .att{ background:rgba(26,18,6,.14); border-color:rgba(26,18,6,.22); color:#1A1206; }
+#cv-thread .cv-msg.me .att b{ color:#1A1206; }
+/* the voice note inside his gold bubble: gold-on-gold is unreadable, so it inverts */
+#cv-thread .cv-msg.me .cv-voice button{ background:#1A1206; color:#F2CE79; }
+#cv-thread .cv-msg.me .cv-voice .bar{ background:rgba(26,18,6,.28); }
+#cv-thread .cv-msg.me .cv-voice .bar i{ background:#1A1206; }
+
+/* ===== THE CHIP RAIL DOES NOT BELONG OVER A THREAD =====
+   A row of task chips drawn above the messages, clipped by the header and unreadable: it is a filter for a
+   different screen and it was sitting on top of this one. */
+#convo .cv-rail, #cv-thread .cv-rail{ display:none !important; }

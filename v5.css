@@ -1864,3 +1864,45 @@ html.light #v5 .hm-quick button{ color:#dbe5f1 !important }
 .cv-collapse-btn{ align-self:center; margin:6px auto; padding:7px 14px; border-radius:14px;
   background:rgba(255,255,255,.08); border:1px solid rgba(147,168,194,.28); color:#dfe7f2;
   font:inherit; font-size:12px; font-weight:700 }
+
+
+/* ============================================================================
+   THE MESSENGER: ONE RULE, BOTH THEMES (20 Dec)
+   ----------------------------------------------------------------------------
+   The light theme carried its own bubble rule with `!important`: a 15% gold
+   wash with WHITE text. That is why he «مش عارف أقرا حاجة» — white on pale gold
+   is invisible, and the other side was dark on dark. The approved design has
+   one rule: his messages are gold with dark text, the other side is navy with
+   near-white text. It is the same in the light theme and the dark one.
+   ============================================================================ */
+#convo .cv-msg.me,
+html.light #convo .cv-msg.me{
+  background:linear-gradient(165deg,#F2CE79 0%,#D9A94E 100%) !important;
+  border:1px solid rgba(230,182,76,.55) !important;
+  color:#1A1206 !important;
+  box-shadow:0 3px 12px rgba(0,0,0,.22) !important;
+}
+#convo .cv-msg.them,
+html.light #convo .cv-msg.them{
+  background:#14294A !important;
+  border:1px solid rgba(255,255,255,.10) !important;
+  color:#EDF3FB !important;
+  box-shadow:0 3px 12px rgba(0,0,0,.18) !important;
+}
+#convo .cv-msg.me .who, #convo .cv-msg.me .when, #convo .cv-msg.me .txt,
+html.light #convo .cv-msg.me .who, html.light #convo .cv-msg.me .when, html.light #convo .cv-msg.me .txt{
+  color:#1A1206 !important;
+}
+#convo .cv-msg.them .who, #convo .cv-msg.them .when, #convo .cv-msg.them .txt,
+html.light #convo .cv-msg.them .who, html.light #convo .cv-msg.them .when, html.light #convo .cv-msg.them .txt{
+  color:#EDF3FB !important;
+}
+#convo .cv-msg.me .when{ color:#5A4410 !important; opacity:.9 !important; }
+#convo .cv-msg.them .when{ color:#B9C9DE !important; opacity:.9 !important; }
+#convo .cv-msg .att{ background:rgba(0,0,0,.28) !important; border-color:rgba(255,255,255,.14) !important; color:#EDF3FB !important; }
+#convo .cv-msg.me .att{ background:rgba(26,18,6,.14) !important; border-color:rgba(26,18,6,.22) !important; color:#1A1206 !important; }
+#convo .cv-msg.me .cv-voice button{ background:#1A1206 !important; color:#F2CE79 !important; }
+#convo .cv-msg.me .cv-voice .bar{ background:rgba(26,18,6,.28) !important; }
+#convo .cv-msg.me .cv-voice .bar i{ background:#1A1206 !important; }
+/* the chip rail is a filter for another screen; it must not sit over the thread */
+#convo .cv-rail, #cv-thread .cv-rail{ display:none !important; }

@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0855-v1.3.21';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0915-v1.3.23';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.21';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.23';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -14737,6 +14737,11 @@ function groupVisible(t){
   try {
     if (!t || String(t.kind || '') !== 'group') return false;
     const myPid = String(myPersonId() || '');
+    /* ===== THE OWNER BEFORE THE ID =====
+       «مفيش جروبات ظاهرة على حسابك» on his phone while Anas sees them: the membership test needs his person id,
+       and when that has not resolved the answer is «no groups» for the one account that owns them. The owner and
+       the super are asked first, before the id is required at all. */
+    try { if (isOwnerAccount() || isSuper()) return true; } catch(e){}
     if (!myPid) return false;
     if (GROUP_ADMIN_PIDS.indexOf(myPid) >= 0) return true;
     /* ===== صاحب المكتب بيشوف كل جروب =====
@@ -24464,6 +24469,23 @@ if (TEST && Q.get('v6')){
     document.body.setAttribute('data-boot', 'ok');
     /* screenshot hook: ?__t=1&v6=1&drawer=menu opens the sections list, &drawer=leads the leads page */
     if (Q.get('drawer')) setTimeout(function(){ try { openDrawer('menu'); if (Q.get('drawer') !== 'menu') menuGo(Q.get('drawer')); } catch(e){ document.title = 'DR ERR: ' + e.message; } }, 700);
+    /* &chat=1: a thread with both sides in it, so the messenger can be photographed without a login */
+    if (Q.get('chat')){
+      setTimeout(function(){
+        try {
+          const p0 = DB.people[0];
+          const now = Date.now();
+          p0.chat = [
+            { id:'t1', who:'me',   text:'مصطفى، البوست نزل برقم غلط. محتاجة نسخة معدّلة.', ts: now - 6*60000 },
+            { id:'t2', who:'them', text:'قرأت البريف وملاحظات العميل، وظبط الرقم في الفوتر، وجهّزت النسخة النهائية.', ts: now - 5*60000 },
+            { id:'t3', who:'me',   text:'تمام. هكبّر الشعار وأبعتها في 3 دقايق.', ts: now - 2*60000 }
+          ];
+          cvPerson = p0.id;
+          openConvo(p0.id);
+          setTimeout(function(){ try { convoRender(); } catch(e){} }, 400);
+        } catch(e){ document.title = 'CHAT ERR: ' + e.message; }
+      }, 1200);
+    }
   } catch(e){ document.title = 'SEED ERR: ' + e.message; }
 }
 function testSeed(){
