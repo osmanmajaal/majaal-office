@@ -853,6 +853,16 @@
   const _waiting = r => !_isGroup(r) && !!(r.waiting || r.unread > 0);
   const _working = r => _isBot(r) && !!r.working;
   const _groupWaiting = r => _isGroup(r) && !!(r.waiting || r.unread > 0);
+  /* هو نفسه: صفّه مستثنى من الليستة (عشان مايشوفش نفسه في المحادثات)، فعدّاده لازم يزوّد واحد —
+     بشرط إن نبضته فعلًا وصلت. لو مش متأكد، صفر. */
+  const _meOpenOf = function(cc){
+    try {
+      const me = (cc && cc.me) || null;
+      const pid = String((me && (me.personId || me.person_id)) || '');
+      if (!pid || !cc.statusOf) return 0;
+      return cc.statusOf(pid).online ? 1 : 0;
+    } catch(e){ return 0; }
+  };
 
   function scrHome(c, h) {
     const all = (h.chats && h.chats.rows) ? h.chats.rows : [];
@@ -907,10 +917,16 @@
         '<button data-v5newchat="1">محادثة جديدة</button>' +
         '<button data-v5go="waiting">مستنيين ردك</button>' +
       '</div>' +
+      /* ===== الرقم صح والكلمة هي اللي كانت غلط =====
+         «أونلاين» على تليفونه هو معناها إن حد تاني فاتح التطبيق — وهو نفسه مستثنى من الليستة، فالصفر
+         يبان كأنه عطل. الكلمة بقت «فاتحين دلوقتي»، وبقى بيتعدّ هو نفسه معاهم لأنه فاتح فعلًا (نبضته
+         شغالة). والأرقام نفسها ما اتغيّرتش في مصدرها: نفس `statusOf` ونفس النبضة.
+         والفريق الذكي مش «شغالين» — هو في المكتب دايمًا؛ الشغل معناه حاجة تانية، فالكارت بيقول
+         «في المكتب» ويعدّهم كلهم. */
       card('team', 'الفريق', 'الموظفين الحقيقيين اللي معاك', people.length, 'محادثة',
-        '<span class="hm-meta"><i><b class="ok">' + num(all.filter(r => _online(r) && !_isBot(r)).length) + '</b> أونلاين</i><i><b class="gold">' + num(all.filter(r => _waiting(r) && !_isBot(r)).length) + '</b> مستنيين رد</i></span>', people) +
+        '<span class="hm-meta"><i><b class="ok">' + num(all.filter(r => _online(r) && !_isBot(r)).length + _meOpenOf(c)) + '</b> فاتحين دلوقتي</i><i><b class="gold">' + num(all.filter(r => _waiting(r) && !_isBot(r)).length) + '</b> مستنيين رد</i></span>', people) +
       card('agents', 'الفريق الذكي', 'موظفين بيشتغلوا معاك على طول', bots.length, 'محادثة',
-        '<span class="hm-meta"><i><b class="ok">' + num(all.filter(_working).length) + '</b> شغالين</i><i><b class="gold">' + num(all.filter(r => _waiting(r) && _isBot(r)).length) + '</b> مستنيين رد</i></span>', bots, 'ai') +
+        '<span class="hm-meta"><i><b class="ok">' + num(bots.length) + '</b> في المكتب</i><i><b class="gold">' + num(all.filter(r => _waiting(r) && _isBot(r)).length) + '</b> مستنيين رد</i></span>', bots, 'ai') +
       card('groups', 'الجروبات', 'جروبات المشاريع والعملاء', groups.length, 'جروب',
         (all.filter(_groupWaiting).length
           ? '<span class="hm-meta"><i><b class="gold">' + num(all.filter(_groupWaiting).length) + '</b> فيهم حاجة مستنياك</i></span>'
