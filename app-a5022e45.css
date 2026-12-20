@@ -1,5 +1,9 @@
 /* Cairo variable font, inlined for offline use. Paste into <style>. */
-@font-face{font-family:'Cairo';src:url('assets/cairo-667c9871.woff2') format('woff2') format('truetype');font-weight:200 1000;font-style:normal;font-display:swap;}
+/* ===== الخط كان بيقع من أول سطر =====
+   `format('woff2') format('truetype')` — two formats with no comma — makes the whole `src` invalid, so the browser
+   drops the descriptor, no face called Cairo exists, and every Arabic glyph in the app and on the design canvas
+   falls back to Tahoma. The woff2 file was fine all along; the line that pointed at it was not. */
+@font-face{font-family:'Cairo';src:url('assets/cairo-667c9871.woff2') format('woff2');font-weight:200 1000;font-style:normal;font-display:swap;}
 .bt b,.sec b,.card .hd b,.task .tt span,.sh-nm input,.mhead b,.dcard .dh b,.stat b,.ds b,.mrow h5,.btn,.empty b,.bub,.bub pre,.chat-hint b,.kv b,.sw,.plan-row,.tag,.steps button,.sh-tabs button,.tabs button,.nav,.dr-head b,.ob-step b,.modal b,.field label{font-family:var(--fh);letter-spacing:0}
 .bt b,.sec b,.card .hd b,.mhead b,.dcard .dh b,.stat b,.ds b,.mrow h5,.empty b,.chat-hint b,.dr-head b,.ob-step b{font-weight:800}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}

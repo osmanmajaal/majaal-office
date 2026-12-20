@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1540-v1.6.6';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1628-v1.6.7';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.6';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.7';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -623,6 +623,20 @@ async function sbSession(force){
     const s = await SB.auth.getSession();
     __sbSession = (s && s.data && s.data.session) ? s.data.session : null;
   } catch(e){ __sbSession = null; }
+  /* ===== A NULL HERE IS OFTEN A REFRESH IN FLIGHT, NOT A SIGN-OUT =====
+     supabase-js refreshes the token on its own, and `getSession()` can answer null for the moment it is doing so.
+     Every caller read that null as «he is logged out» and raised the red bar, which then stayed until a later load
+     succeeded — a signed-in man told to sign in again in the middle of his day. So a null is not believed until the
+     client has been asked to refresh once and still has nothing. A genuinely signed-out client answers that call
+     with an error and no session, so this costs one round trip in the case that was already broken. */
+  if (!__sbSession){
+    try {
+      const r = await SB.auth.refreshSession();
+      const s2 = r && r.data && r.data.session;
+      if (s2) __sbSession = s2;
+      try { window.__sessRetry = { at: new Date().toISOString(), got: !!s2 }; } catch(e){}
+    } catch(e){ try { window.__sessRetry = { at: new Date().toISOString(), got: false, err: String(e && e.message || e) }; } catch(_){} }
+  }
   return __sbSession;
 }
 /* ===== THE SESSION ARRIVES, THE READS FOLLOW IT =====
@@ -13549,11 +13563,21 @@ function workHTML(m){
       h += '<div class="st ' + cls + '"><i></i><span>' + esc(String(st.t || st.title || st.text)) + '</span></div>';
     });
   } else {
-    h += '<div class="st now"><i></i><span>شغال على طلبك…</span></div>';
+    /* nothing to list yet: one short line, not an empty frame with a clock under it */
+    h += '<div class="st now"><i></i><span>الشغل بدأ</span></div>';
   }
   if (working){
     const since = Number(m.workSince || m.ts) || Date.now();
-    h += '<div class="el" data-since="' + since + '">من ' + elLabel(Date.now() - since) + '</div>';
+    const ageMs = Date.now() - since;
+    /* ===== A TIMER IS NOT A STATUS =====
+       «من 11 دقايق» under a card that has produced nothing is an accusation, not information. Past three minutes
+       with no step and no file the card carries the same reason the image line does, instead of counting up. */
+    if (ageMs > 180000 && !steps.length){
+      h += '<div class="cv-wk-stop"><b>مفيش نتيجة لسه</b>' +
+        '<span>الطلب بدأ من ' + elLabel(ageMs) + ' ومحدش رد. ابعتها تاني أو كلّم الموظف.</span></div>';
+    } else {
+      h += '<div class="el" data-since="' + since + '">من ' + elLabel(ageMs) + '</div>';
+    }
   } else if (steps.length){
     h += '<button class="wk-toggle" data-act="wkclose" data-msg="' + esc(m.id) + '">اقفل الخطوات</button>';
   }
@@ -17195,7 +17219,10 @@ function senderNameOf(m, p){
        data.agent and data.agent_name, which is why every reply in the group wore the room's name. His name is read
        from there first; a room id (`grp:…`) means the reply belongs to the room and the room's name is right. */
     const ag = String((m && ((m.data && m.data.agent) || m.agent)) || '');
-    if (ag && ag.indexOf('grp:') !== 0){
+    /* a room id here means the reply named nobody: a room name over an employee's words is the wrong name, so the
+       label is left off and the bubble speaks for itself */
+    if (ag && ag.indexOf('grp:') === 0) return '';
+    if (ag){
       const an = String(((m.data && m.data.agent_name) || m.agent_name || '') || '').trim();
       if (an) return an;
       const row = (DB.people || []).find(function(x){ return x && String(x.id) === ag; });
@@ -21871,6 +21898,16 @@ function convoRender(){
         if (th.scrollHeight > beforeH) showNewPill(true);
       }
       try { collapseGroupReplies(th); } catch(e){}
+      /* ===== ONE MESSAGE, ONE FAILURE, ONE SENTENCE =====
+         A message can carry both the image line and the work card, and past three minutes both said the same thing
+         in red — two boxes in one bubble, which reads as two separate disasters. The card's sentence wins because
+         it is the one that knows about the work order; the image line goes quiet under it. */
+      try {
+        th.querySelectorAll('.cv-msg').forEach(function(b){
+          if (!b.querySelector('.cv-work .cv-wk-stop')) return;
+          b.querySelectorAll('.cv-mwrap .cv-wk-stop').forEach(function(x){ if (x.parentNode) x.parentNode.removeChild(x); });
+        });
+      } catch(e){}
       try { hydrateChat(); } catch(e){}
       try { mountWorkCards(); } catch(e){}
       try { mountDotFields(); } catch(e){}
@@ -22539,7 +22576,19 @@ function designLogoImage(acc){
 }
 /* 1080×1080: the frame, the band, the logo, the headline, the client line */
 async function renderDesign(acc, copy, photoIn){
-  try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch(e){}
+  /* ===== WAITING FOR THE FONTS IS NOT WAITING ON A PROMISE =====
+     `document.fonts.ready` resolves at once when no face is defined, so it proved nothing: the canvas drew in
+     Tahoma and every render «succeeded». The faces are asked for by name and weight now, and only then is a glyph
+     measured. If a face is still missing the design is drawn in the fallback, but the fact is written down. */
+  let fontsOk = false;
+  try {
+    if (document.fonts && document.fonts.load){
+      await Promise.all([document.fonts.load('800 96px Cairo'), document.fonts.load('700 44px Cairo'),
+                         document.fonts.load('600 30px Cairo')]);
+      fontsOk = !!(document.fonts.check('800 96px Cairo'));
+    }
+  } catch(e){ fontsOk = false; }
+  try { window.__designFont = { cairo: fontsOk, at: new Date().toISOString() }; } catch(e){}
   const W = 1080, H = 1080;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
@@ -22603,9 +22652,12 @@ async function renderDesign(acc, copy, photoIn){
     if (line) out.push(line);
     return out;
   };
+  /* ===== LESS COPY, BIGGER AIR =====
+     «الكلام كله محطوط على الصورة وحش جدا»: three lines of headline filled the frame. Two lines, and the size only
+     drops when two will not fit — the picture is the design, the words are its caption. */
   let out = wrap(size);
-  while (out.length > 3 && size > 54){ size -= 8; out = wrap(size); }
-  out.slice(0, 3).forEach(function(l, i){ lines.push(l); });
+  while (out.length > 2 && size > 62){ size -= 8; out = wrap(size); }
+  out.slice(0, 2).forEach(function(l, i){ lines.push(l); });
   const baseY = H / 2 - (lines.length - 1) * (size * 0.62) + size * 0.35;
   g.font = '800 ' + size + 'px Cairo, Tahoma, Arial, sans-serif';
   lines.forEach(function(l, i){ g.fillText(l, W - 96, baseY + i * size * 1.24); });
@@ -23039,9 +23091,16 @@ async function askEmployee(p){
         pids.forEach(function(pid){
           const row = (DB.people || []).filter(function(x){ return x && String(x.id) === pid; })[0] || null;
           if (!row) return;
+          /* ===== ONE PREDICATE FOR «IS THIS AN AI EMPLOYEE» =====
+             This asked three fields by name (`ai`, `isAi`, `kind === 'ai'`) while `aiPerson()` — the function that
+             decides whether a room gets answered at all — also accepts `_kind: 'virtual'` and the `__aiIds` list.
+             So a room could be answered by employees the roster did not contain: the request went out with an empty
+             `ai_roster`, and the function had to guess who works there. The same predicate answers both now. */
+          let _isAi = false;
+          try { _isAi = !!aiPerson(row); } catch(e){ _isAi = !!(row.ai || row.isAi || row.kind === 'ai'); }
           parts.push({ id: pid, name: String(row.name || ''), role: String(row.role || row.roleCode || ''),
                        role_ar: ROLE_AR_BRIEF[String(row.role || row.roleCode || '')] || '',
-                       ai: !!(row.ai || row.isAi || row.kind === 'ai') });
+                       ai: _isAi });
         });
       } catch(e){}
       if (parts.length) body.participants = parts;
@@ -23270,6 +23329,22 @@ async function askEmployee(p){
      When the function names the employee who answered, the row carries that employee so the group draws his name and
      his face. When it does not name one — which is every reply today — nothing is guessed: the room stays, because a
      wrong name on a message is worse than no name. */
+  /* ===== A ROOM IS NOT A PERSON =====
+     When the function answers a room without naming an employee, `data.agent` stayed the room id and the bubble wore
+     the room's name — «أوبريشن سوشيال» over a sentence that begins «أنا مصطفى المصمم». If he addressed one employee,
+     that employee is who answered and the row says so. If nobody was addressed and the function named nobody, the
+     row carries no employee at all rather than the room pretending to be one. */
+  if (_isGrp){
+    const _addressed = String(body.addressed_employee_id || '');
+    const _named = String((out && (out.employee_id || out.agent_id || out.person_id || out.sender_person_id)) || '');
+    if (!_named && _addressed){
+      data.agent = _addressed;
+      try {
+        const _row = (DB.people || []).find(function(x){ return x && String(x.id) === _addressed; });
+        if (_row && _row.name) data.agent_name = String(_row.name);
+      } catch(e){}
+    }
+  }
   try {
     const emp = (out && (out.employee_id || out.employeeId || out.agent_id || out.person_id || out.sender_person_id ||
                          out.replier || out.by ||
@@ -29838,6 +29913,17 @@ try {
         } catch(e){ return 'err ' + String((e && e.message) || e); }
       },
       render: function(){ try { repaintThread(); return 1; } catch(e){ return 0; } },
+      /* the design canvas on its own, as a data URL: the only way to look at the picture without uploading it */
+      designPreview: async function(copy){
+        try {
+          const acc = (DB.accounts || [])[0] || null;
+          if (!acc) return { err: 'no client' };
+          const made = await renderDesign(acc, String(copy || 'عرض جديد من مجال'), null);
+          if (!made || !made.blob) return { err: 'no blob' };
+          const url = await new Promise(function(res){ const fr = new FileReader(); fr.onload = function(){ res(fr.result); }; fr.onerror = function(){ res(''); }; fr.readAsDataURL(made.blob); });
+          return { url: String(url || ''), font: window.__designFont || null, w: made.w, h: made.h };
+        } catch(e){ return { err: String(e && e.message || e) }; }
+      },
       design: function(pid, text, taskId, kind){
         let tid = taskId || null;
         try {
@@ -29857,6 +29943,17 @@ try {
       docResult: function(){ return window.__doc || null; },
       brief: function(pid){ try { return officeBrief(P(String(pid))); } catch(e){ return 'err ' + String(e && e.message || e); } },
       people: function(){ try { return (DB.people || []).map(function(p){ return String(p.id); }); } catch(e){ return []; } },
+      /* harness only: a group room, so a room can be exercised without a login. Nothing on a phone can reach it. */
+      group: function(tid, title, people){
+        try {
+          const t = String(tid);
+          DB.threads = (DB.threads || []).filter(function(x){ return String(x.id) !== t; });
+          DB.threads.push({ id: t, kind: 'group', title: String(title || 'جروب'),
+            owner: String(myPersonId() || ''), people: (people || []).map(String) });
+          try { msgStore().reindex(); } catch(e){}
+          return 1;
+        } catch(e){ return 'err ' + String(e && e.message || e); }
+      },
       threads: function(){ try { return (DB.threads || []).map(function(t){ return { id: String(t.id || ''), kind: String(t.kind || ''), people: (t.people || []).map(String), owner: String(t.owner || '') }; }); } catch(e){ return []; } },
       reloadShell: function(){ try { return loadShell().then(function(){ return (DB.threads || []).length; }, function(){ return -1; }); } catch(e){ return -1; } },
       scope: function(){ try { return String(msgScope() || '').slice(0, 400); } catch(e){ return 'err'; } },

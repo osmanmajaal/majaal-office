@@ -1776,6 +1776,23 @@ html.light #cv-in{ background:rgba(255,255,255,.06) !important; color:#eaf1f9 !i
 html.light #cv-in::placeholder{ color:#8fa3bd !important }
 html.light .cv-msg .when, html.light .cv-msg .tm, html.light .cv-msg time{ color:#8fa3bd !important }
 
+/* ===== فقاعة الـAI ليها سطحها هي، في وضع الـAI وفي أي ثيم =====
+   المقيس على العنصر نفسه: في #convo.mode-ai الفقاعة كانت background:rgba(0,0,0,0) و color:#152537 —
+   من غير سطح، وبكلام غامق على ثريد غامق. القاعدة اللي كانت بتعمل ده (mode-ai .cv-msg.them{background:none})
+   بتحط الفقاعة على اللي وراها. هنا بقت ليها خلفية كحلي وكلام فاتح في الوضعين، والاسم فضل ذهبي زي التصميم. */
+#convo.mode-ai .cv-msg.them,
+html.light #convo.mode-ai .cv-msg.them{
+  background:#14294A !important; border:1px solid rgba(255,255,255,.10) !important;
+  color:#EDF3FB !important; border-radius:14px !important; padding:9px 11px !important;
+  box-shadow:0 3px 12px rgba(0,0,0,.22) !important; max-width:100% !important; margin-bottom:2px !important }
+#convo.mode-ai .cv-msg.them .who,
+html.light #convo.mode-ai .cv-msg.them .who{ color:#e6b64c !important }
+#convo.mode-ai .cv-msg.them .when,
+html.light #convo.mode-ai .cv-msg.them .when{ color:#B9C9DE !important }
+#convo.mode-ai .cv-msg.them .txt, #convo.mode-ai .cv-msg.them b, #convo.mode-ai .cv-msg.them span,
+html.light #convo.mode-ai .cv-msg.them .txt, html.light #convo.mode-ai .cv-msg.them b,
+html.light #convo.mode-ai .cv-msg.them span{ color:#EDF3FB !important; -webkit-text-fill-color:#EDF3FB !important }
+
 /* ===== اللي مش شغال، مش موجود =====
    فويس · كاميرا · مرفقات · مكالمات · إشارة · إملاء: مش متأكد منهم، فمش بيتعرضوا.
    مش رمادي ومش معطّل — مش موجود. */
@@ -2068,3 +2085,14 @@ html.light .cv-wk-stop span{ color:#3A4654 !important }
 html.light #cv-thread .cv-msg .cv-wk-stop span{ color:#33404E !important; -webkit-text-fill-color:#33404E !important }
 html.light #cv-thread .cv-msg .cv-wk-stop b{ color:#8A2318 !important; -webkit-text-fill-color:#8A2318 !important }
 html.light #cv-thread .cv-msg .cv-wk-row .wk-txt{ color:#2E3A47 !important; -webkit-text-fill-color:#2E3A47 !important }
+
+/* ===== THE WORK CARD HAS TO BE READABLE IN DAYLIGHT =====
+   On his light theme the card read as an empty frame with a timer: the title and the stage line were the dark
+   theme's pale colours on a near-white card. Same treatment as the failure line — dark words, gold kept to the dot —
+   and the fill is forced, because `color` alone did not win here the first time. */
+html.light #cv-thread .cv-msg .cv-work .wk-h{ color:#8A5A12 !important; -webkit-text-fill-color:#8A5A12 !important }
+html.light #cv-thread .cv-msg .cv-work .st span{ color:#2E3A47 !important; -webkit-text-fill-color:#2E3A47 !important }
+html.light #cv-thread .cv-msg .cv-work .st.wait span{ color:#6B7A8C !important; -webkit-text-fill-color:#6B7A8C !important }
+html.light #cv-thread .cv-msg .cv-work .el{ color:#4A5663 !important; -webkit-text-fill-color:#4A5663 !important }
+#cv-thread .cv-msg .cv-work .st span,
+#cv-thread .cv-msg .cv-work .el{ -webkit-text-fill-color: currentColor }
