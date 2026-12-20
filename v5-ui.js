@@ -3312,7 +3312,7 @@
     if (m) return m;
     m = document.createElement('div');
     m.id = 'cv-menu'; m.className = 'cv-menu hide';
-    ['cv-sheetbtn:ملف الموظف','cv-open-list:المشاريع والمحادثات','cv-close:إغلاق المحادثة']
+    ['cv-sheetbtn:ملف الموظف','cv-open-list:المشاريع والمحادثات','cv-voicebtn:صوت الموظف','cv-close:إغلاق المحادثة']
       .forEach(function(pair){
         var id = pair.split(':')[0], label = pair.slice(id.length + 1);
         var b = document.getElementById(id);

@@ -410,8 +410,14 @@
        also where a NEW conversation starts. */
     let _mine = null;
     try { if (typeof c.visiblePeople === 'function') _mine = c.visiblePeople(); } catch(e){ _mine = null; }
-    const _okIds = (Array.isArray(_mine) ? {} : null);
-    if (Array.isArray(_mine)) _mine.forEach(x => { if (x && x.id) _okIds[String(x.id)] = 1; });
+    /* ===== قايمة فاضية مش معناها إن مفيش محادثات =====
+       `visiblePeople()` answering [] (no threads loaded yet, a rule that could not be computed) was taken as an
+       allow-list of nobody: `_okIds` became `{}`, every person failed `_okIds[id]`, and the whole chats list came
+       back empty — three cards with dashes and nothing behind any of them. An empty answer is not a filter; the
+       roster is used instead, and the per-person rules still apply to each row. */
+    const _allow = (Array.isArray(_mine) && _mine.length) ? _mine : null;
+    const _okIds = _allow ? {} : null;
+    if (_allow) _allow.forEach(x => { if (x && x.id) _okIds[String(x.id)] = 1; });
     /* ===== A ROW THAT OPENS ON NOTHING IS NOT A CONVERSATION =====
        A thread with no messages drew a row saying «مفيش رسائل» that opened a blank screen — the general room did it
        to everybody. It is dropped here, with one exception: a conversation this session just started, which is on
@@ -427,7 +433,7 @@
        `visiblePeople()` was only used as an allow-list, and the rows themselves came from the people array the app
        handed in when the screen was mounted — so a conversation created after that (a group, a thread started from
        the picker) was allowed and still absent. When the app gives its own list, that list IS the source. */
-    const _src = Array.isArray(_mine) ? _mine : (c.people || []);
+    const _src = _allow ? _allow : (c.people || []);
     const _people = _src.filter(p => p && !(_myPid && String(p.id) === _myPid) &&
       (!_okIds || _okIds[String(p.id)]) && (_msgCount(p) > 0 || _started[String(p.id)] || !_isBot(p)));
     const rows = _people.map(p => {

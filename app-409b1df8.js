@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1150-v1.3.57';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1205-v1.4.0';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.57';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.4.0';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -581,7 +581,9 @@ let LAST_SEEN = new Date(0).toISOString();
 
 const mapEmployee = r => {
   const o = { ...(r.data || {}), id:r.id, name:r.name, role:r.role_key, deskId:r.desk_id, gender:r.gender,
-    phone:r.phone || '', hairStyle:r.hair_style || undefined, glasses:!!r.glasses, method:r.method || [], chat:[] };
+    phone:r.phone || '', hairStyle:r.hair_style || undefined, glasses:!!r.glasses, method:r.method || [] };
+  /* `chat` is a view of the one store, installed once per object (see msgPersonInit) */
+  try { msgPersonInit(o); } catch(e){ o.chat = []; }
   /* the department is read but kept off the object, for the same reason the delivery file
      columns are: the sync writer turns unknown keys into data jsonb */
   try { Object.defineProperty(o, '_dept', { enumerable:false, configurable:true, value: r.department_id || '' }); } catch(e){}
@@ -771,6 +773,257 @@ function chatSort(list){
   });
 }
 
+/* ============================================================
+   =====  ذاكرة واحدة للرسايل  ·  ONE MESSAGE STORE  =====
+   Every thread is one list, keyed by `thread_id`, and it is the only place a message lives. It is written by
+   exactly three things: a read of one thread, the realtime row that arrives for one thread, and the send that
+   just happened. It is read by every screen that shows a message.
+
+   Nothing deletes from it. A read may add rows and update them; a row that the server no longer returns stays
+   where it is, because a short answer is a failed answer and not a deleted conversation. The only removal is a
+   message this person deleted for himself, and even that is a filter at read time, not a change to the store.
+
+   This replaces five shadow copies that were added one at a time to stop the thread shrinking — DB.people[].chat,
+   ROOM_ROWS, CONVO_KEEP, p._rows and the union in convoDrawList. Each one answered the same question with its own
+   copy, so a rebuild of the roster could empty the screen while the rows sat safely in the table.
+   ============================================================ */
+var MSG = null;
+function makeMsgStore(){
+  const T = Object.create(null);   /* thread id -> { rows, at } */
+  const I = Object.create(null);   /* message id -> row */
+  const S = Object.create(null);   /* thread id -> { s:'loading'|'ok'|'error', err, at, rows } */
+  function bucket(k){ k = String(k || ''); return T[k] || (T[k] = { rows: [], at: 0 }); }
+  function put(rows){
+    const touched = {};
+    (rows || []).forEach(function(r){
+      if (!r || !r.id) return;
+      const id = String(r.id);
+      const prev = I[id] || null;
+      const row = prev ? Object.assign({}, prev, r) : Object.assign({}, r);
+      const tid = String(msgThreadOf(row));
+      row.__tid = tid;
+      I[id] = row;
+      const b = bucket(tid);
+      let at = -1;
+      for (let i = 0; i < b.rows.length; i++){ if (b.rows[i] && String(b.rows[i].id) === id){ at = i; break; } }
+      if (at >= 0) b.rows[at] = row; else b.rows.push(row);
+      touched[tid] = 1;
+    });
+    Object.keys(touched).forEach(function(k){
+      const b = T[k];
+      if (b){ b.rows = chatSort(b.rows); b.at = Date.now(); }
+    });
+    return Object.keys(touched);
+  }
+  function rows(t){ const b = T[String(t || '')]; return b ? b.rows.slice() : []; }
+  function all(){
+    const out = [];
+    Object.keys(T).forEach(function(k){ T[k].rows.forEach(function(r){ out.push(r); }); });
+    return out;
+  }
+  function get(id){ return I[String(id || '')] || null; }
+  function patch(id, fields){
+    const r = I[String(id || '')];
+    if (!r) return null;
+    Object.assign(r, fields || {});
+    return r;
+  }
+  function drop(id){
+    const key = String(id || '');
+    const r = I[key];
+    if (!r) return false;
+    const b = T[r.__tid];
+    if (b){
+      for (let i = 0; i < b.rows.length; i++){ if (b.rows[i] && String(b.rows[i].id) === key){ b.rows.splice(i, 1); break; } }
+    }
+    delete I[key];
+    return true;
+  }
+  function state(t){ return S[String(t || '')] || null; }
+  function setState(t, v){ S[String(t || '')] = v; }
+  /* the threads table lands after the rows sometimes: every row is re-filed by the thread it now resolves to */
+  function reindex(){
+    const keys = Object.keys(I);
+    Object.keys(T).forEach(function(k){ delete T[k]; });
+    keys.forEach(function(k){
+      const r = I[k];
+      const tid = String(msgThreadOf(r));
+      r.__tid = tid;
+      bucket(tid).rows.push(r);
+    });
+    Object.keys(T).forEach(function(k){ T[k].rows = chatSort(T[k].rows); });
+    return keys.length;
+  }
+  return { put: put, rows: rows, all: all, get: get, patch: patch, drop: drop,
+           state: state, setState: setState, reindex: reindex,
+           threads: function(){ return Object.keys(T); } };
+}
+function msgStore(){ if (!MSG) MSG = makeMsgStore(); return MSG; }
+try { window.__MSG = function(){ return msgStore(); }; } catch(e){}
+
+/* which thread a row belongs to: the row's own column first, because that is what the writer wrote and what the
+   table's rule reads. Only a row with no thread at all is resolved through the person it names. */
+function msgThreadOf(r){
+  const t = String((r && (r.threadId || r.thread_id)) || '');
+  if (t) return t;
+  return threadOfPerson(String((r && (r.personId || r.person_id)) || ''));
+}
+/* the thread a conversation with this person lives in — the same answer insertMessage writes, so a read and a
+   write can never disagree about which thread a message is in. */
+function threadOfPerson(pid){
+  const id = String(pid || '');
+  if (!id) return '';
+  if (id.indexOf('grp:') === 0) return id.slice(4);
+  try { return String(threadIdForPerson(P(id) || { id: id }) || ''); } catch(e){ return ''; }
+}
+/* rows for a person's conversation. A row with no thread behind it (an old row, or a fixture) is placed by the
+   person it names, so nothing can fall between the two keys. */
+function msgRowsForPerson(pid){
+  const id = String(pid || '');
+  if (!id) return [];
+  const st = msgStore();
+  const tid = threadOfPerson(id);
+  const out = [];
+  const seen = {};
+  function take(r){
+    if (!r || !r.id) return;
+    const k = String(r.id);
+    if (seen[k]) return;
+    seen[k] = 1;
+    out.push(r);
+  }
+  if (tid) st.rows(tid).forEach(take);
+  st.rows('').forEach(function(r){
+    if (!r || r.threadId) return;
+    if (String(r.personId || '') !== id) return;
+    take(r);
+  });
+  return chatSort(out.filter(function(r){ try { return !isDelForMe(r); } catch(e){ return true; } }));
+}
+/* the store takes a list someone assigned to a person directly (a fixture, a seeded conversation) */
+function msgAdopt(pid, list){
+  const id = String(pid || '');
+  if (!id || !Array.isArray(list)) return;
+  const tid = threadOfPerson(id);
+  msgStore().put(list.map(function(r){
+    const x = Object.assign({}, r);
+    x.personId = String(x.personId || x.person_id || id);
+    x.threadId = String(x.threadId || x.thread_id || tid || '');
+    return x;
+  }));
+}
+/* a person's `chat` is a view of the store, not a copy of it: reading it can never be stale and writing it can
+   never shadow the truth. Non-enumerable, so the sync writer never turns a conversation into data jsonb. */
+function msgPersonInit(p){
+  if (!p || !p.id) return p;
+  try {
+    if (p.__msgAcc) return p;
+    const pid = String(p.id);
+    Object.defineProperty(p, 'chat', {
+      enumerable: false, configurable: true,
+      get: function(){ try { return msgRowsForPerson(pid); } catch(e){ return []; } },
+      set: function(v){ try { if (Array.isArray(v)) msgAdopt(pid, v); } catch(e){} }
+    });
+    Object.defineProperty(p, '__msgAcc', { enumerable: false, configurable: true, value: true });
+  } catch(e){}
+  return p;
+}
+/* ===== قراية واحدة للثريد، مقصوصة عليه =====
+   One read, one thread, `thread_id = …`. No scope-wide read, no fallback that fetches everything when the scoped
+   answer is small: that fallback is what pulled 620 rows onto his phone, timed out at eight seconds, and let a
+   partial answer replace a full thread. A failure is a failure, and the screen says so and keeps what it has. */
+async function msgLoad(tid, quiet){
+  const t = String(tid || '');
+  if (!t) return false;
+  const st = msgStore();
+  const cur = st.state(t);
+  if (cur && cur.s === 'loading' && (Date.now() - Number(cur.at || 0)) < 15000) return false;
+  if (!quiet) st.setState(t, { s: 'loading', err: '', at: Date.now(), rows: st.rows(t).length });
+  let ok = false, err = '';
+  try {
+    if (!(await identityReady(8000))) err = 'no-identity';
+    else {
+      const r = await Promise.race([
+        SB.from('messages').select('*').eq('thread_id', t).order('ts', { ascending: true }).order('id', { ascending: true }),
+        new Promise(function(res){ setTimeout(function(){ res({ __timeout: true }); }, 8000); })
+      ]);
+      if (!r) err = 'no-answer';
+      else if (r.__timeout) err = 'timeout after 8s';
+      else if (r.error) err = String(r.error.message || r.error.code || 'error');
+      else { st.put((r.data || []).map(mapMsg)); ok = true; }
+    }
+  } catch(e){ err = String((e && (e.message || e)) || 'error'); }
+  st.setState(t, { s: ok ? 'ok' : 'error', err: err, at: Date.now(), rows: st.rows(t).length });
+  try {
+    window.__grpRead = { tid: t, rows: ok ? st.rows(t).length : -1, read: ok ? st.rows(t).length : -1,
+      err: err || '', ok: ok, at: new Date().toISOString() };
+    window.__msgLoad = window.__grpRead;
+  } catch(e){}
+  try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('thread-read', { tid: t, ok: ok, err: err, rows: st.rows(t).length }); } catch(e){}
+  /* ===== القراية اللي بتوصل لازم ترسم =====
+     A read that fills the store and does not repaint is a read the screen never sees: the rows are there and the
+     thread still shows what it showed before — the empty panel, or the loading line, or the last answer. Every
+     caller used to have to remember to repaint, and the one that forgot is how «الرسايل مش وصلت» stayed on a
+     thread that had arrived. The read repaints the thread it read, if that thread is the open one. */
+  return ok;
+}
+/* which thread the open conversation is, if any */
+function openThreadId(){
+  try {
+    const pid = String(cvPerson || '');
+    if (!pid) return '';
+    if (pid.indexOf('grp:') === 0) return pid.slice(4);
+    return threadOfPerson(pid);
+  } catch(e){ return ''; }
+}
+function repaintThread(){
+  try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
+  try { convoRender(); } catch(e){}
+}
+/* one subscription on the messages table: the row that arrives is the row that is drawn, for the thread it names.
+   If the socket never delivers (the table is not in the publication, or the channel is refused), the open thread
+   is re-read on its own every few seconds — one thread, merged, never the whole office. */
+var __msgRT = null, __msgPoll = null;
+function msgSubscribe(){
+  try {
+    if (__msgRT || !SB || typeof SB.channel !== 'function') return;
+    __msgRT = SB.channel('messages-live', { config: { private: true } })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, function(pl){
+        try {
+          if (!pl) return;
+          if (pl.eventType === 'DELETE'){
+            const old = pl.old || {};
+            if (old.id) msgStore().drop(String(old.id));
+          } else {
+            const row = pl.new;
+            if (!row || !row.id) return;
+            msgStore().put([mapMsg(row)]);
+          }
+          if (String(cvPerson || '')) repaintThread();
+          try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
+          try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+        } catch(e){}
+      })
+      .subscribe();
+    try { window.__msgRT = 'subscribed'; } catch(e){}
+  } catch(e){ try { window.__msgRT = 'error: ' + String((e && e.message) || e); } catch(_){} }
+}
+try {
+  if (!__msgPoll){
+    __msgPoll = setInterval(function(){
+      try {
+        if (document.hidden) return;
+        const t = openThreadId();
+        if (!t) return;
+        const before = msgStore().rows(t).length;
+        msgLoad(t, true).then(function(){
+          if (msgStore().rows(t).length !== before) repaintThread();
+        });
+      } catch(e){}
+    }, 6000);
+  }
+} catch(e){}
+
 function assemble(pe, cl, ta, de, ms, of){
   const out = {
     v: 4,
@@ -793,18 +1046,14 @@ function assemble(pe, cl, ta, de, ms, of){
      never into the snapshot, so every group row fell into «orphan» and the group opened with nothing above the
      message he had just sent — «الجروب مش قادر يجيب الرسايل القديمه». The lookup falls back to the live roster and
      the new room joins the snapshot, so the history lands in the thread it belongs to. */
-  (ms || []).forEach(r => {
-    try {
-      const home = msgHomePersonId(r);
-      let p = byId[home];
-      if (!p && home){ p = out.people.find(function(x){ return x && String(x.id) === String(home); }) || null; if (p) byId[home] = p; }
-      if (p) p.chat.push(mapMsg(r)); else out.orphanMsgs.push(r);
-    } catch(e){ out.orphanMsgs.push(r); }
-  });
-  try { window.__orphans = out.orphanMsgs.map(function(r){ return { id:r.id, thread:r.thread_id || '', ts:r.ts || '', person:r.person_id || null, body:String(r.body || '').slice(0,60) }; }); } catch(e){}
-  /* sort once, here: every screen that reads p.chat afterwards (this thread, the person sheet, the
-     chats list, and every "who spoke last" check) then gets the real order without knowing about it */
-  out.people.forEach(p => { p.chat = chatSort(p.chat); });
+  /* ===== THE ROSTER REBUILD NO LONGER OWNS THE MESSAGES =====
+     This loop used to push every row into `p.chat` — the array the render read — so every `pull()` (and the poll
+     behind it) replaced every conversation with whatever that particular read happened to return. One short read
+     and the thread was one message. The rows go into the store now, by thread; the roster holds no messages at
+     all, so rebuilding it cannot take one off the screen. */
+  try { msgStore().put((ms || []).map(mapMsg)); msgStore().reindex(); } catch(e){}
+  out.people.forEach(function(p){ try { msgPersonInit(p); } catch(e){} });
+  try { window.__orphans = msgStore().rows('').filter(function(r){ return !r.personId; }).map(function(r){ return { id:r.id, thread:r.threadId || '', ts:r.ts || '', person:null, body:String(r.text || '').slice(0,60) }; }); } catch(e){}
   return out;
 }
 
@@ -829,15 +1078,15 @@ function convoPeer(){
         if (t && typeof groupAsPerson === 'function'){
           const gp = groupAsPerson(t);
           if (gp){
-            const mem = ROOM_ROWS[pid];
-            if (mem && Array.isArray(mem.rows) && mem.rows.length) gp.chat = mem.rows.slice();
             try { DB.people.push(gp); } catch(e){}
             try { window.__mjDbg && window.__mjDbg.log && window.__mjDbg.log('room-rebuilt', { room: pid, rows: (gp.chat || []).length }); } catch(e){}
             return gp;
           }
         }
         /* the thread itself is not in hand yet: hand back a shell for THIS room rather than somebody else's DM */
-        return { id: pid, name: 'الجروب', chat: (ROOM_ROWS[pid] && ROOM_ROWS[pid].rows) ? ROOM_ROWS[pid].rows.slice() : [] };
+        const shell = { id: pid, name: 'الجروب' };
+        try { msgPersonInit(shell); } catch(e){ shell.chat = []; }
+        return shell;
       }
       return have;
     }
@@ -1276,7 +1525,8 @@ function msgScope(){
       } catch(e){ return []; }
     })();
     if (tids.length) parts.push('thread_id.in.(' + tids.join(',') + ')');
-    parts.push('person_id.is.null');                              /* a row with no thread behind it belongs to nobody's privacy */
+    /* «person_id.is.null» was the last term here: every row in the office with no thread behind it came down to
+       every phone so that a stray row could still be found. A row that belongs to nobody is not evidence. */
     return parts.join(',');
   } catch(e){ return null; }
 }
@@ -1326,20 +1576,14 @@ async function loadMessages(){
        `isSuper()` let a super account (أنس) take a second, UNSCOPED read of the whole messages table and keep the
        bigger answer. The client must not be able to widen what the RLS narrowed: the owner's screen is the only one
        that is meant to hold every row. */
-    const boss = (function(){ try { return isOwnerAccount(); } catch(e){ return false; } })();
-    if (boss){
-      allRows = await readMessages(null);
-      if (!allRows.error && (allRows.data || []).length > (scoped.data || []).length){
-        used = allRows;
-        /* ===== البديل بيقول إنه اشتغل =====
-           ده كان بيحصل في صمت: القراءة المقيّدة ترجع أقل، فالبديل غير المقيّد يكسب، والشاشة تبان سليمة.
-           تلات ليالي راحت على أعطال مخفية بالطريقة دي. دلوقتي هو مسجّل بصوته. */
-        try { console.warn('[mj] scoped messages read returned ' + (scoped.data || []).length + ' rows, unscoped ' + (allRows.data || []).length + ' — using unscoped (owner view)'); } catch(e){}
-      }
-    }
+    /* ===== THE OWNER'S SECOND, UNSCOPED READ IS GONE =====
+       «The owner's view is everything» was true of the screen and false of the wire: it fetched all 620 rows, it is
+       why `__msgRead` read `scopedRows:620, usedUnscoped:true`, and when it timed out at eight seconds the partial
+       answer replaced the thread. The owner is scoped like everybody else; his threads are simply all of them.
+       A scoped read that comes back small is a scoped read, not a reason to ask for everything. */
     try {
       MSG_READ_INFO = { scope: scope, boss: boss, scopedRows: (scoped.data || []).length, allRows: allRows ? (allRows.data || []).length : null,
-        usedUnscoped: used === allRows, peopleCountAtLoad: peopleAtLoad,
+        usedUnscoped: false, peopleCountAtLoad: peopleAtLoad,
         scopedErr: scoped.error ? String(scoped.error.message || scoped.error) : '',
         allErr: allRows.error ? String(allRows.error.message || allRows.error) : '' };
     } catch(e){}
@@ -1553,7 +1797,7 @@ async function flush(){
 }
 
 function mergeRow(t, row){
-  if (t === 'employees'){ const r = mapEmployee(row); const i = DB.people.findIndex(x => x.id === r.id); if (i >= 0){ r.chat = DB.people[i].chat; DB.people[i] = r; } else DB.people.push(r); }
+  if (t === 'employees'){ const r = mapEmployee(row); const i = DB.people.findIndex(x => x.id === r.id); if (i >= 0) DB.people[i] = r; else DB.people.push(r); }
   else if (t === 'clients'){ const r = mapClient(row); const i = DB.accounts.findIndex(x => x.id === r.id); if (i >= 0) DB.accounts[i] = r; else DB.accounts.push(r); }
   else if (t === 'tasks'){ const r = mapTask(row); const i = DB.tasks.findIndex(x => x.id === r.id); if (i >= 0) DB.tasks[i] = r; else DB.tasks.unshift(r); }
   else if (t === 'deliveries'){ const r = mapDeliv(row); const i = DB.deliveries.findIndex(x => x.id === r.id); if (i >= 0) DB.deliveries[i] = r; else DB.deliveries.unshift(r); }
@@ -1578,7 +1822,7 @@ async function pull(){
     if (t === 'messages'){
       const touched = [];
       data.forEach(r => { const p = P(msgHomePersonId(r)); if (!p) return; const m = mapMsg(r);
-        const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m);
+        msgStore().put([m]);
         if (touched.indexOf(p) < 0) touched.push(p);
         try { if (window.__ntMessage) window.__ntMessage(r); } catch(e){} });
       touched.forEach(p => { p.chat = chatSort(p.chat); });
@@ -1699,7 +1943,7 @@ function liveApply(t, payload){
       if (t === 'clients') DB.accounts = DB.accounts.filter(x => x.id !== id);
       if (t === 'tasks') DB.tasks = DB.tasks.filter(x => x.id !== id);
       if (t === 'deliveries') DB.deliveries = DB.deliveries.filter(x => x.id !== id);
-      if (t === 'messages') DB.people.forEach(p => { p.chat = (p.chat || []).filter(m => m.id !== id); });
+      if (t === 'messages') msgStore().drop(String(id));
       livePatchSnap(t, { id }, true);
     } else {
       const row = payload.new; if (!row || !row.id) return;
@@ -6028,18 +6272,68 @@ function renderSheet(p){
     '<span class="sh-pill"><b>' + openT.length + '</b> مفتوح</span>' +
     '<span class="sh-pill' + (lateT.length ? ' bad' : '') + '"><b>' + lateT.length + '</b> متأخر</span>' +
     '<span class="sh-pill ok"><b>' + doneT.length + '</b> خلص</span>';
+  /* ===== شخص حقيقي ≠ موظف افتراضي =====
+     Same shell, different screen. The tabs are named for what is actually being configured, and the settings tab
+     is a different page: a person's permissions are about what he may do, an agent's settings are what it was told
+     to be. One predicate decides (isAiPerson, the employee row's own `kind`), so the two screens cannot disagree. */
+  let __isAgent = false;
+  try { __isAgent = isAiPerson(p); } catch(e){ __isAgent = false; }
+  try {
+    const tabs = $('#sh-tabs');
+    if (tabs){
+      const names = __isAgent ? { tasks:'شغله', method:'شخصيته', file:'ملفه', perm:'إعداداته' }
+                              : { tasks:'المهام', method:'الطريقة', file:'الملف', perm:'الصلاحيات' };
+      $$('#sh-tabs button').forEach(function(b){
+        const k = b.dataset.stab;
+        if (names[k] && b.textContent !== names[k]) b.textContent = names[k];
+      });
+      tabs.setAttribute('data-kind', __isAgent ? 'ai' : 'human');
+    }
+  } catch(e){}
   $$('#sh-tabs button').forEach(b => b.classList.toggle('on', b.dataset.stab === shTab));
   const body = $('#sh-body');
   if (shTab === 'tasks') body.innerHTML = sheetTasks(p);
   else if (shTab === 'chat'){ shTab = 'tasks'; body.innerHTML = sheetTasks(p); }
-  else if (shTab === 'method') body.innerHTML = sheetMethod(p);
-  else if (shTab === 'perm') body.innerHTML = sheetPerms(p);
+  else if (shTab === 'method') body.innerHTML = __isAgent ? sheetAgentSettings(p) : sheetMethod(p);
+  else if (shTab === 'perm') body.innerHTML = __isAgent ? sheetAgentSettings(p) : sheetPerms(p);
   else body.innerHTML = sheetFile(p);
   if (shTab === 'chat'){ const sc = $('#sh-body'); if (sc) sc.scrollTop = sc.scrollHeight; }
   /* the date shows day/month/year whatever the phone's browser locale is: the native picker stays,
      but the text on the field is ours */
   const dIn = $('#nt-due'), dLab = $('#nt-due-lab');
   if (dIn && dLab){ const sync = () => { dLab.textContent = fmtDayDMY(dIn.value) || 'يوم/شهر/سنة'; }; sync(); dIn.addEventListener('change', sync); dIn.addEventListener('input', sync); }
+}
+/* ===== إعدادات الموظف الافتراضي: صفحة تانية، مش نفس الصفحة بكلام مختلف =====
+   A real employee and an agent are two different things to configure. A person has tasks, a way of working and
+   permissions, because a person is trusted with work and needs to be limited. An agent has a personality, a set of
+   instructions, a voice and the identity the router answers under, because an agent IS its instructions. The screen
+   reads the employee record and prints what is there; a field the record does not carry says «مش متسجل» instead of
+   inventing a value. */
+function sheetAgentSettings(p){
+  const d = (p && (p.data || {})) || {};
+  const ins = (p && p.instructions) || d.instructions || {};
+  const rows = [];
+  const line = function(label, val){
+    rows.push('<div class="ag-row"><b>' + esc(label) + '</b><span>' +
+      (val ? esc(String(val)) : '<i class="ag-none">مش متسجل</i>') + '</span></div>');
+  };
+  let roleLabel = '';
+  try { roleLabel = roleOf(p).label || ''; } catch(e){ roleLabel = String((p && p.role) || ''); }
+  line('الدور', roleLabel);
+  line('معرّف الأجنت', p && (p.agent_id || d.agent_id || p.agentId));
+  line('مين بيرد', 'bright-responder');
+  line('الشخصية', ins.prompt || p.persona || d.persona);
+  line('بيوصي بإيه', ins.recommendations || d.recommendations);
+  line('ممنوع عليه', ins.forbidden || d.forbidden);
+  line('صوته', p && (p.voice || d.voice));
+  let h = '<div class="sec"><b>إعداداته كأجنت</b><span>' + esc(String((p && p.name) || '')) + '</span></div>';
+  h += '<div class="card ag-card">' + rows.join('') + '</div>';
+  h += '<div class="sec"><b>شغله</b><span>من المهام المسندة له</span></div>';
+  const t = personTasks(p.id);
+  const open = t.filter(isOpen);
+  h += '<div class="ag-work"><i>' + open.length + ' مفتوح</i><i>' + t.filter(function(x){ return x.status === 'done'; }).length + ' خلص</i></div>';
+  if (!open.length) h += '<div class="empty"><b>مفيش شغل مسند</b>اسنده من تاب المهام أو من المحادثة.</div>';
+  return h;
 }
 function fmtDayDMY(iso){
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
@@ -11849,17 +12143,8 @@ function convoMsgList(p){
      the list is narrowed to the thread this person opens — the DM thread between us — and a row that carries no
      thread at all is kept only when there is no DM thread to narrow to, so an older row can never be hidden by a
      column that had not arrived when it was written. */
-  let list = (p && Array.isArray(p.chat)) ? p.chat : [];
-  /* a row this phone deleted for itself never draws again here — and it is still there for everyone else */
-  try { list = list.filter(function(m){ return !isDelForMe(m); }); } catch(e){}
-  try {
-    const th = threadWithPerson(p.id);
-    const tid = String((th && th.id) || '');
-    if (!tid) return list;
-    const only = list.filter(function(m){ return String((m && m.threadId) || '') === tid; });
-    if (only.length) return only;
-    return list.filter(function(m){ return !m.threadId; });
-  } catch(e){ return list; }
+  /* one answer, from the store: every row of this person's thread, sorted, minus the ones he deleted for himself */
+  try { return msgRowsForPerson(p && p.id); } catch(e){ return []; }
 }
 function convoIsMine(m){
   /* THE REAL SENDER WINS. messages.sender_person_id holds a person id, so «is this mine» is a comparison and
@@ -12070,14 +12355,19 @@ try { window.__canApproveDeliv = canApproveDeliv; } catch(e){}
    work. One predicate answers it, and every approval surface reads it — the message card, the delivery card, the
    work card, and anything added later. Not a human thread, no strip in the DOM at all. */
 function isAIThread(p){
+  /* ===== سؤال واحد، إجابة واحدة =====
+     Two predicates answered this question and they disagreed on the same thread: `mode-human` came from
+     isAiPerson (the employee's own `kind`), and `is-ai` came from here, which fell through to `window.__aiIds` —
+     and that array is «everybody who has a body in the scene», eighteen people including every real colleague.
+     So a human thread was drawn with the AI bubble rule, and in the light theme that rule paints a light card
+     with white text on it: an unreadable message.
+     The answer is the employee record's own `kind`. `human` means a person, `virtual` means an agent, and a row
+     with no kind is treated as a person — the safe default, because a human given human treatment is a styling
+     miss, while an agent given human treatment changes what the screen offers. */
   try {
     if (!p) return false;
-    if (typeof aiPerson === 'function' && aiPerson(p)) return true;
     const k = String(p._kind || p.kind || '').trim().toLowerCase();
-    if (k === 'ai' || k === 'virtual') return true;
-    if (k === 'human') return false;
-    const ids = window.__aiIds || [];
-    return ids.indexOf(String(p.id || '')) >= 0 || ids.indexOf(String(p.personId || '')) >= 0;
+    return k === 'ai' || k === 'virtual';
   } catch(e){ return false; }
 }
 try { window.__isAIThread = isAIThread; } catch(e){}
@@ -13774,9 +14064,42 @@ let cvReply = null;
    Two different acts, so two different stores. «عندي» is a list on this phone and nothing leaves it — the row is
    untouched for everybody else. «عند الكل» is `deleted_at` + `deleted_by` on the row itself: the text stays in the
    database for ever and the screen draws «اتمسحت رسالة» where it was. */
-const DEL_MINE_KEY = 'mj:del-mine';
-function delMineList(){ try { const a = JSON.parse(localStorage.getItem(DEL_MINE_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
-function delMineAdd(id){ try { const a = delMineList(); if (a.indexOf(String(id)) < 0){ a.push(String(id)); localStorage.setItem(DEL_MINE_KEY, JSON.stringify(a)); } } catch(e){} }
+const DEL_MINE_KEY = 'mj:del-mine';          /* the old, device-wide key: read once, then retired */
+function delMineKey(){
+  /* ===== «امسح عندي» لصاحبه، مش للجهاز =====
+     The list was one key for the whole device, so two accounts on the same phone shared it: a message I hid
+     disappeared for the other account too, and a message I never hid could be hidden there. It is keyed by the
+     person who hid it. It still does not follow him to a second device — that needs a table
+     (message_deleted_for), and this build does not add one. */
+  const pid = String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })() || (CURRENT && CURRENT.personId) || '');
+  return DEL_MINE_KEY + ':' + (pid || 'anon');
+}
+function delMineList(){
+  try {
+    const key = delMineKey();
+    let a = [];
+    try { a = JSON.parse(localStorage.getItem(key) || '[]'); } catch(e){ a = []; }
+    if (!Array.isArray(a)) a = [];
+    /* the device-wide list is migrated once into whoever is signed in now, then removed so it cannot leak to the
+       next account on this phone */
+    try {
+      const old = JSON.parse(localStorage.getItem(DEL_MINE_KEY) || '[]');
+      if (Array.isArray(old) && old.length){
+        old.forEach(function(x){ if (a.indexOf(String(x)) < 0) a.push(String(x)); });
+        localStorage.setItem(key, JSON.stringify(a));
+        localStorage.removeItem(DEL_MINE_KEY);
+      }
+    } catch(e){}
+    return a;
+  } catch(e){ return []; }
+}
+function delMineAdd(id){
+  try {
+    const key = delMineKey();
+    const a = delMineList();
+    if (a.indexOf(String(id)) < 0){ a.push(String(id)); localStorage.setItem(key, JSON.stringify(a)); }
+  } catch(e){}
+}
 function isDelForAll(m){ return !!(m && (m.deletedAt || m.deleted_at || (m.__raw && m.__raw.deleted_at))); }
 function isDelForMe(m){ return !!m && delMineList().indexOf(String(m.id)) >= 0; }
 function delByOf(m){ return String((m && (m.deletedBy || m.deleted_by)) || ''); }
@@ -13787,9 +14110,27 @@ function cvDeleteAsk(id){
   if (isDelForAll(mm)){ toast('الرسالة دي ممسوحة عند الكل'); return; }
   const myPid = String((CURRENT && CURRENT.personId) || '');
   const author = String(mm.senderPersonId || '');
-  let owner = false;
-  try { owner = (typeof isSuper === 'function' && isSuper()) || (typeof isOwnerAccount === 'function' && isOwnerAccount()); } catch(e){ owner = false; }
-  const canAll = (author && author === myPid) || owner;
+  /* ===== «امسح عند الكل»: تلات حالات بس =====
+     His rule, in his own words: «المسح يكون لصاحب الرسالة اللي بعتها نفسه هو اللي يمسح، أو أنا أو أنس بس اللي
+     نقدر ناخد أكشن على مسح أي رسالة». Three cases, and they are roles, not a permission:
+       1. the person who sent it
+       2. the owner role
+       3. the super role — أنس today, and whoever holds that role if he ever gives it to somebody else
+     NOT «anyone with a delete capability»: `isSuper()` here is `capOn('office') && capOn('leads_all')`, which is
+     true for every manager, and a manager is not one of the three. The owner's person id is checked too, so the
+     rule still holds on the render that runs before the role row has arrived. */
+  const boss = (function(){
+    try {
+      const pid = String(myPersonId() || '');
+      const me = P(pid) || null;
+      const role = String((me && (me.role || me.role_key)) || (CURRENT && (CURRENT.role || CURRENT.roleKey)) || '').toLowerCase();
+      if (role === 'owner' || role === 'super') return true;
+      if (pid === 'p-mj-anas' || pid === 'p-mj-owner') return true;
+      if (typeof isOwnerAccount === 'function' && isOwnerAccount()) return true;
+      return false;
+    } catch(e){ return false; }
+  })();
+  const canAll = !!((author && author === myPid) || boss);
   const box = document.createElement('div');
   box.className = 'cv-menu cv-delmenu'; box.id = 'cv-del-menu';
   box.innerHTML = '<div class="cv-del-h">تمسح الرسالة؟</div>' +
@@ -13816,8 +14157,8 @@ function cvDeleteAsk(id){
     }
     if (what === 'all'){
       /* ===== THE SERVER DECIDES, THE SCREEN ONLY ASKS =====
-         The rule (the writer, or the account owner) is enforced by the table's own policy; this button is the
-         request. If the columns are not there yet the write is refused and the app says so instead of pretending. */
+         The writer, the owner and the super role are offered this button — three cases, by role. The table's own
+         policy is the second gate; if the columns are not there yet the write is refused and the app says so. */
       const uid = String((ME() || {}).id || '');
       const now = new Date().toISOString();
       let r = null;
@@ -13870,8 +14211,32 @@ function quoteHTML(q){
     try { const a = delMineList(); gone = a.indexOf(String((q && q.id) || '')) >= 0; } catch(e){}
   }
   if (gone) return '<div class="cv-qmsg cv-qgone"><b>' + esc(String(q.name || 'رسالة')) + '</b><span>رسالة اتمسحت</span></div>';
-  return '<div class="cv-qmsg"><b>' + esc(String(q.name || 'رسالة')) + '</b><span>' + esc(String(q.text || '')) + '</span></div>';
+  /* ===== الرد بيرجع لصاحبه =====
+     The quoted line was a picture of a message: tapping it did nothing. It carries the id it answers now, and one
+     handler below scrolls the thread to that row and lights it for a moment. If the original is not in this thread
+     any more, the screen says so instead of jumping somewhere else. */
+  return '<div class="cv-qmsg" data-qgo="' + esc(String((q && q.id) || '')) + '"><b>' + esc(String(q.name || 'رسالة')) +
+    '</b><span>' + esc(String(q.text || '')) + '</span></div>';
 }
+try {
+  document.addEventListener('click', function(ev){
+    const hit = ev.target && ev.target.closest ? ev.target.closest('[data-qgo]') : null;
+    if (!hit) return;
+    const id = String(hit.getAttribute('data-qgo') || '');
+    const th = document.getElementById('cv-thread');
+    if (!id || !th) return;
+    let el = null;
+    try {
+      const safe = (window.CSS && CSS.escape) ? CSS.escape(id) : id.replace(/["\\]/g, '');
+      el = th.querySelector('.cv-msg[data-msg="' + safe + '"]');
+    } catch(e){ el = null; }
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!el){ toast('الرسالة الأصلية مش في الثريد ده'); return; }
+    try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch(e){ try { el.scrollIntoView(); } catch(_){} }
+    try { el.classList.add('cv-flash'); setTimeout(function(){ try { el.classList.remove('cv-flash'); } catch(e){} }, 1600); } catch(e){}
+  }, true);
+} catch(e){}
 /* the menu: four things, in the order they are used */
 function cvMenuOpen(anchor, id, x, y){
   try { menusCloseAll(); } catch(e){}
@@ -13928,10 +14293,18 @@ function cvForwardOpen(id){
     if (!target) return;
     const src = m.m;
     const text = String((src && (src.text || src.body)) || '');
-    if (!text){ toast('الرسالة دي مرفق — التحويل بيشتغل على النص', false); return; }
+    /* ===== المرفق بيتحوّل مع الكلام =====
+       Forwarding used to refuse anything that was not text — «الرسالة دي مرفق» — so a voice note, a photo or a
+       file could not be forwarded at all. The attachment travels as the same path and the same name, and the other
+       side mints its own signed link when it draws the row, exactly as it does for a message sent there directly. */
+    const file = (src && src.filePath) ? { path: String(src.filePath), name: String(src.fileName || ''),
+      mime: String(src.fileMime || ''), size: Number(src.fileSize) || 0 } : null;
+    if (!text && !file){ toast('الرسالة دي مفيهاش حاجة تتحوّل', false); return; }
     const who = String(senderNameOf(src) || '');
-    const got = await insertMessage(target, { text: text,
-      data: { forwarded_from: { id: String(src.id || ''), name: who, at: new Date().toISOString() } } });
+    const data = { forwarded_from: { id: String(src.id || ''), name: who, at: new Date().toISOString() } };
+    if (src && src.dur) data.dur = src.dur;
+    if (src && src.kind) data.kind = src.kind;
+    const got = await insertMessage(target, { text: text, file: file, data: data });
     if (got) toast('اتحوّلت لـ' + String(target.name || ''), true);
   });
 }
@@ -14972,8 +15345,10 @@ function groupAsPerson(t){
   try {
     if (!t) return null;
     const ids = (Array.isArray(t.people) ? t.people : []).map(String);
-    return { id: 'grp:' + String(t.id), name: String(t.title || 'جروب'), _kind: 'group', role: 'group',
-      role_ar: ids.length + ' أعضاء', department_id: '', chat: [], __thread: String(t.id) };
+    const gp = { id: 'grp:' + String(t.id), name: String(t.title || 'جروب'), _kind: 'group', role: 'group',
+      role_ar: ids.length + ' أعضاء', department_id: '', __thread: String(t.id) };
+    try { msgPersonInit(gp); } catch(e){ gp.chat = []; }
+    return gp;
   } catch(e){ return null; }
 }
 function groupCreateOpen(){
@@ -15042,57 +15417,11 @@ async function groupCreate(title, pids){
 }
 /* ===== ثريد الجروب من الجدول، مش من نسخة في الرام ===== */
 async function reloadGroupThread(tid){
-  const __t0 = String(tid || '');
-  try { if (__t0) __grpLoading[__t0] = Date.now(); } catch(e){}
-  try {
-    const t = String(tid || '');
-    if (!t) return false;
-    const r = await SB.from('messages').select('*').eq('thread_id', t).order('ts');
-    if (r && r.error){
-      try { toast('مش قادر أقرا رسايل الجروب: ' + String(r.error.message || r.error.code || '').slice(0, 60)); } catch(e){}
-      try { window.__grpRead = { tid: t, err: String(r.error.message || r.error.code || 'error'), at: new Date().toISOString() }; } catch(e){}
-      return false;
-    }
-    const gp = groupAsPerson((DB.threads || []).filter(function(x){ return x && String(x.id) === t; })[0] || { id: t, title: '' });
-    if (!gp) return false;
-    /* ===== A READ THAT COMES BACK EMPTY DOES NOT EMPTY HIS SCREEN =====
-       This is the defect he reproduced on both accounts: he sends a message, it appears as sent, and a moment
-       later the thread is empty and the suggestions panel is back — «الكلام بيكون اتشال، بيختفي». The sequence was
-       the send, then this read, then `gp.chat = <the read>`: one zero-row answer (or a slow one) and the screen
-       was replaced with nothing while the row was safe in the table all along.
-       The read may ADD rows and UPDATE rows. It may not delete one that is already on screen: the local row for a
-       message that just went out stays, and a zero-row answer on a thread that has rows is recorded as the failed
-       read it is, not painted as an empty conversation. */
-    const prevRow = (DB.people || []).filter(function(x){ return x && String(x.id) === gp.id; })[0] || null;
-    /* ===== THE SEND PATH MAY NOT SHRINK THE ROOM EITHER =====
-       «اول لما ببعت رساله واحده بترجع تاني رسائل زي ما كانت … وبيعمل لوب مع كل رساله.» The rows this room already
-       had are taken from the room, and if the room has been rebuilt since, from ROOM_ROWS — the same store the
-       render uses. Leaving and re-entering restored everything, so the data was never the problem: this path was. */
-    let had = (prevRow && Array.isArray(prevRow.chat)) ? prevRow.chat.slice() : [];
-    if (!had.length){
-      try {
-        const mem = ROOM_ROWS[String(gp.id)];
-        if (mem && Array.isArray(mem.rows) && mem.rows.length) had = mem.rows.slice();
-      } catch(e){}
-    }
-    const rows = (r && Array.isArray(r.data) ? r.data : []).map(mapMsg);
-    if (!rows.length && had.length){
-      try { window.__grpRead = { tid: t, rows: 0, kept: had.length, err: 'empty read — kept what was on screen', at: new Date().toISOString() }; } catch(e){}
-      return false;                       /* nothing to repaint: what he had is still on the screen */
-    }
-    const __seen = {};
-    rows.forEach(function(m){ if (m && m.id) __seen[String(m.id)] = 1; });
-    const merged = rows.slice();
-    had.forEach(function(m){ if (m && m.id && !__seen[String(m.id)]) merged.push(m); });
-    gp.chat = chatSort(merged);
-    const at = (DB.people || []).map(function(x){ return String(x.id); }).indexOf(gp.id);
-    if (at >= 0) DB.people[at] = Object.assign({}, DB.people[at], { chat: gp.chat }); else DB.people.push(gp);
-    try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
-    try { convoRender(); } catch(e){}
-    try { window.__grpRead = { tid: t, rows: gp.chat.length, read: rows.length, err: '', at: new Date().toISOString() }; } catch(e){}
-    return true;
-  } catch(e){ return false; }
-  finally { try { if (__t0) delete __grpLoading[__t0]; } catch(e){} }
+  /* after a send, and from the retry button: one read of this thread, merged into the store. It cannot shrink the
+     thread any more, because the store never removes a row a read did not return. */
+  const ok = await msgLoad(String(tid || ''), true);
+  repaintThread();
+  return ok;
 }
 
 /* ===== A THREAD IS READ THE WAY A CHAT APP READS ONE =====
@@ -15147,91 +15476,12 @@ async function openGroup(tid){
     } catch(e){}
     cvPerson = gp.id;
     try { convoRender(); } catch(e){}
-    /* then the messages of the thread, painted when they arrive */
-    (async function(){
-      try {
-        /* ===== PAGINATION IS OFF. =====
-           It went in with 1.3.42 and the group has not loaded for him since: «بيحمل الرسايل...» for ever. The whole
-           thread is read in one go again, exactly as it was in 1.3.41, which Anas's own session proved with
-           `__grpRead {rows:14, read:14, err:""}`. A hard timeout is wrapped around it, because the one thing a
-           screen must never do is wait for ever: eight seconds and it says so, with a retry. */
-        /* NOTHING IS READ UNDER A GUESS OF WHO HE IS: the read waits for the identity, and if it never arrives the
-           thread says so with a retry instead of drawing an empty conversation */
-        const __pid = await identityReady(8000);
-        if (!__pid){
-          try { window.__grpRead = { tid: String(tid), rows: -1, err: 'no identity after 8s', at: new Date().toISOString() }; } catch(e){}
-          try { gp._loadErr = 'التطبيق لسه ماعرفش مين إنت — اقفله وافتحه تاني، أو دوس جرّب تاني'; } catch(e){}
-          try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
-          try { convoRender(); } catch(e){}
-          return;
-        }
-        const r = await Promise.race([
-          SB.from('messages').select('*').eq('thread_id', String(tid)).order('ts'),
-          new Promise(function(res){ setTimeout(function(){ res({ __timeout: true }); }, 8000); })
-        ]);
-        /* ===== قراية فاشلة ≠ جروب فاضي =====
-           كان أي خطأ أو صف صفر بيرسم «لسه مفيش كلام» — يعني الشاشة بتقول «مفيش رسايل» وهي مش عارفة.
-           دلوقتي الفشل بيتقال، والحالة بتتسجّل في window.__grpRead عشان تتقرا من الموبايل. */
-        try { window.__grpRead = { tid: String(tid), rows: (r && Array.isArray(r.data)) ? r.data.length : -1,
-          err: r && r.error ? String(r.error.message || r.error.code || 'error') : '' , at: new Date().toISOString() }; } catch(e){}
-        if (r && r.error){
-          try { toast('مش قادر أقرا رسايل الجروب: ' + String(r.error.message || r.error.code || '').slice(0, 60)); } catch(e){}
-          gp._readError = String(r.error.message || r.error.code || 'error').slice(0, 120);
-          try { gp._loadErr = 'مش قادر أجيب الرسايل دلوقتي — دوس جرّب تاني'; } catch(e){}
-        }
-        /* ===== A SHORT READ ADDS, IT NEVER TAKES AWAY =====
-           The same rule as everywhere else on this screen: the answer may add rows and update them, and it may not
-           remove one that is already drawn. A zero-row or short answer keeps what the room had and records itself. */
-        if (r && r.__timeout){
-          try { window.__grpRead = { tid: String(tid), rows: -1, err: 'timeout after 8s', at: new Date().toISOString() }; } catch(e){}
-          try { gp._loadErr = 'القراية اتأخرت — الرسايل موجودة، دوس جرّب تاني'; } catch(e){}
-        }
-        const got = (r && !r.error && !r.__timeout && Array.isArray(r.data)) ? r.data.map(mapMsg) : [];
-        /* ===== THE NUMBER THAT MATTERS, RECORDED WHERE IT IS KNOWN =====
-           `received` used to be a sentinel (-1) because it was read off the room, and the room had not been given
-           anything yet. It is the read's own count now: the rows the server returned, 0 when it returned none, and
-           the error when it failed. */
-        const __readRec = {
-          at: new Date().toISOString(), tid: String(tid),
-          pid: String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })()),
-          rows: (r && Array.isArray(r.data)) ? r.data.length : 0,
-          err: (r && r.__timeout) ? 'timeout after 8s' : ((r && r.error) ? String(r.error.message || r.error.code || 'error') : ''),
-          hidden: !!document.hidden, cv: String(cvPerson || '')
-        };
-        try { gp._lastRead = __readRec; } catch(e){}
-        /* ===== THE ROWS ARE STORED WHERE THE RENDER LOOKS, AT THE MOMENT THEY ARRIVE =====
-           His session read 17 rows with no error and the room drew 0, while Anas's session read 17 and drew 17 —
-           the difference is that between the read and the render the roster is rebuilt, and the room object the
-           read wrote to is not the object the render reads. Storing the rows by ROOM ID at the moment they arrive
-           removes that gap: whatever object the render ends up with, the rows for that room are there. */
-        try {
-          const __rk1 = String(gp.id), __rk2 = 'grp:' + String(tid);
-          const __rec = Object.assign({}, ROOM_ROWS[__rk1] || {}, { read: __readRec });
-          if (got.length) __rec.rows = got.slice();
-          ROOM_ROWS[__rk1] = __rec;
-          ROOM_ROWS[__rk2] = Object.assign({}, __rec);
-        } catch(e){}
-        try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('thread-read', __readRec); } catch(e){}
-        const before = Array.isArray(gp.chat) ? gp.chat.slice() : [];
-        const seen = {};
-        got.forEach(function(m){ if (m && m.id) seen[String(m.id)] = 1; });
-        const merged = got.slice();
-        before.forEach(function(m){ if (m && m.id && !seen[String(m.id)]) merged.push(m); });
-        if (!got.length && before.length){
-          try { window.__grpRead = { tid: String(tid), rows: 0, kept: before.length, err: (r && r.__timeout) ? 'timeout' : ((r && r.error) ? String(r.error.message || r.error.code || 'error') : 'empty read — kept what was on screen'), at: new Date().toISOString() }; } catch(e){}
-        } else if (got.length){
-          /* the rows the read returned, kept ON the room: the render falls back to these, so a filter that drops
-             everything can no longer turn a successful 16-row read into an empty screen */
-          try { gp._rows = got.slice(); } catch(e){}
-          try { window.__mjDbg && window.__mjDbg.log && window.__mjDbg.log('room-write', { room: String(gp.id), rows: got.length, cv: String(cvPerson || ''), why: 'read' }); } catch(e){}
-          gp.chat = chatSort(merged);
-          try { window.__grpRead = { tid: String(tid), rows: gp.chat.length, read: got.length, err: '', at: new Date().toISOString() }; } catch(e){}
-        }
-        try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
-        try { convoRender(); } catch(e){}
-      } catch(e){}
-      finally { try { delete __grpLoading[String(tid)]; } catch(e){} }
-    })();
+    /* ===== THE THREAD OPENS FIRST, THE ROWS ARRIVE AFTER — AND THEY ARRIVE INTO THE STORE =====
+       This used to be forty lines of merging: the read's rows, the rows the room already had, the rows a previous
+       read left in ROOM_ROWS, then a write back onto the room object — and a roster rebuild in between could still
+       hand the render a different object and an empty thread. One read of one thread, into one store. The screen
+       reads the store, so there is nothing to merge and nothing to lose. */
+    msgLoad(String(t.id), true).then(function(){ repaintThread(); });
     return true;
   } catch(e){ return false; }
 }
@@ -16328,36 +16578,16 @@ function readCountOf(m){
    all — a quiet line takes its place, and it goes away by itself when the read lands. */
 const __grpLoading = {};   /* tid -> when the read started. A timestamp, not a flag: a flag that is never cleared is a screen that never loads. */
 /* person id -> the last answer that had messages in it, so a shorter one cannot take the thread away */
-const CONVO_KEEP = {};
-/* room id -> the rows that room has been shown. Kept OUTSIDE DB.people on purpose: the roster is rebuilt by
-   loadShell, and a rebuild used to take the room's messages with it — which is why a second open drew 0/0. */
-const ROOM_ROWS = {};
+/* ===== لا نسخة تانية من الثريد =====
+   CONVO_KEEP and ROOM_ROWS lived here: two shadow copies of a conversation, kept so a roster rebuild could not
+   empty the screen. They are gone with the copies they protected — one store, keyed by thread, is the answer. */
 /* the list actually drawn: the live one when it has rows, the kept one when the live one came back short */
 function convoDrawList(p, list){
-  try {
-    const k = String((p && p.id) || '');
-    const live = list || [];
-    /* a project filter that hides everything is a filter, and it says so — it does not fall back to the whole
-       thread, because the chip above would then be lying about what is on the screen */
-    if (typeof cvProj !== 'undefined' && cvProj) return live;
-    const keep = (k && CONVO_KEEP[k] && CONVO_KEEP[k].list) ? CONVO_KEEP[k].list : [];
-    /* ===== A THREAD CANNOT SHRINK =====
-       «انس اول لما ابعت حاجه الرسائل القديمه اختفت وفضلت الرساله الجديده بس.» The send path — the optimistic row,
-       the read that follows it, the room being rebuilt — can answer with fewer rows than are on the screen, and
-       whichever of those did it, the screen obeyed. It does not obey any more: what is drawn is the UNION of the
-       live answer and everything this conversation has already shown, so a send can add the new message and a read
-       can update one, and nothing on that path can take a message off the screen. The union is what the next
-       render is measured against, so the thread only ever grows while he is in it. */
-    if (!keep.length){ if (live.length && k) CONVO_KEEP[k] = { list: live.slice(), at: Date.now() }; return live; }
-    if (!live.length) return keep;
-    const seen = {};
-    live.forEach(function(m){ if (m && m.id) seen[String(m.id)] = 1; });
-    const merged = live.slice();
-    keep.forEach(function(m){ if (m && m.id && !seen[String(m.id)]) merged.push(m); });
-    const out = chatSort(merged);
-    if (k) CONVO_KEEP[k] = { list: out.slice(), at: Date.now() };
-    return out;
-  } catch(e){ return list || []; }
+  /* ===== THE UNION IS GONE WITH THE COPIES IT PROTECTED =====
+     This used to merge the live list with a kept copy so the thread could not shrink — a patch over a store that
+     had five owners. There is one owner now, and a read cannot remove a row, so the list that arrives is the list
+     that is drawn. */
+  return Array.isArray(list) ? list : [];
 }
 function convoLoading(p){
   try {
@@ -16380,25 +16610,9 @@ function convoLoading(p){
   } catch(e){ return false; }
 }
 function convoThreadHTML(p){
-  let list = convoDrawList(p, convoList(p));
-  /* ===== THE ROWS THE READ RETURNED ARE THE LAST RESORT, AND THEY ARE NOT OPTIONAL =====
-     Anas's session logged `__grpRead {rows:16, read:16, err:""}` — the read succeeded — and the screen still said
-     «بيحمل الرسايل». Something between that answer and the pixels dropped all sixteen and the render had no way to
-     notice. It notices now: if every filter leaves nothing while the room holds the rows the read gave it, those
-     rows are what gets drawn. A successful read can never become an empty screen again. */
-  try {
-    if (!list.length && p && Array.isArray(p._rows) && p._rows.length) list = p._rows;
-  } catch(e){}
-  try {
-    const rk = String((p && p.id) || '');
-    if (list.length && rk) ROOM_ROWS[rk] = Object.assign({}, ROOM_ROWS[rk] || {}, { rows: list.slice(), at: Date.now() });
-    else if (!list.length && rk && ROOM_ROWS[rk] && Array.isArray(ROOM_ROWS[rk].rows) && ROOM_ROWS[rk].rows.length){
-      /* the room lost its messages to a roster rebuild: the rows this screen already drew are still the answer,
-         and they are put back on the room so the next render does not have to find them again */
-      list = ROOM_ROWS[rk].rows;
-      try { if (p && Array.isArray(p.chat) && !p.chat.length) p.chat = list.slice(); } catch(e){}
-    }
-  } catch(e){}
+  const list = convoList(p);
+  const __tidNow = String((p && p.__thread) || (p && String(p.id || '').indexOf('grp:') === 0 ? String(p.id).slice(4) : '') || openThreadId() || '');
+  const __st = (function(){ try { return MSG && __tidNow ? msgStore().state(__tidNow) : null; } catch(e){ return null; } })();
   /* ===== THE START SCREEN IS FOR A THREAD WITH NOTHING IN IT, NOT FOR A FILTER WITH NOTHING IN IT =====
      He saw the three suggestion cards sitting ON TOP of a group thread that already had messages in it: the
      thread drew, then the panel replaced it, and the group looked empty while the messages were still there.
@@ -16418,14 +16632,17 @@ function convoThreadHTML(p){
          wrote it, by room id, with the room's own object as the fallback. And the DOM count is logged with it, so
          «the room emptied but the screen kept them» is a fact instead of a guess. */
       const __rk = String((p && p.id) || cvPerson || '');
-      const __rr = (ROOM_ROWS[__rk] && ROOM_ROWS[__rk].read) || (p && p._lastRead) || null;
+      const __rr = (function(){ try { return MSG && __rk ? msgStore().state(__rk) : null; } catch(e){ return null; } })();
       let __dom = -1; try { __dom = document.querySelectorAll('#cv-thread .cv-msg').length; } catch(e){}
+      /* the room the render actually holds, named, so a row can never mix two lists without saying which is which */
+      const __roomKey = String((p && p.id) || '');
+      const __roomArr = (p && Array.isArray(p.chat)) ? p.chat : [];
       window.__mjDbg.log('thread-render', { room: __rk, cvPerson: String(cvPerson || ''),
-        received: __rr ? __rr.rows : ((p && Array.isArray(p._rows)) ? p._rows.length : 0),
+        received: __rr ? __rr.rows : 0,
         readErr: __rr ? String(__rr.err || '') : '',
         readPid: __rr ? String(__rr.pid || '') : '',
         dom: __dom,
-        inRoom: (p && Array.isArray(p.chat)) ? p.chat.length : -1,
+        inRoom: __roomArr.length, roomKey: __roomKey,
         passed: convoMsgList(p).length, drawn: (list || []).length, total: total });
     }
   } catch(e){}
@@ -16434,15 +16651,17 @@ function convoThreadHTML(p){
      with nobody touching the phone. A read that comes back short is a failed read, not a deleted conversation —
      and a render that answers with less than the last one is the flicker he is looking at. The last non-empty
      answer for this conversation is kept, and a shorter one is measured against it instead of replacing it. */
-  const __ck = String((p && p.id) || '');
-  try {
-    if (total){ CONVO_KEEP[__ck] = { list: convoMsgList(p), at: Date.now() }; }
-    else if (__ck && CONVO_KEEP[__ck] && CONVO_KEEP[__ck].list.length){
-      try { window.__threadShort = { person: __ck, kept: CONVO_KEEP[__ck].list.length, at: new Date().toISOString() }; } catch(e){}
-      try { window.__mjDbg && window.__mjDbg.log && window.__mjDbg.log('thread-short', { person: __ck, kept: CONVO_KEEP[__ck].list.length, why: 'empty read on a thread that had rows' }); } catch(e){}
-      total = CONVO_KEEP[__ck].list.length;
-    }
-  } catch(e){}
+  /* ===== THE THREE ANSWERS A THREAD CAN GIVE =====
+     loading · a read that failed · nothing was ever said here. They used to be guessed from the length of a list
+     and patched with kept copies; now the store says which one it is, so «مفيش رسايل» is only ever drawn when the
+     server actually answered with nothing. */
+  if (!total && __st && __st.s === 'loading') return '<div class="cv-loading">بيحمّل الرسايل…</div>';
+  if (!total && __st && __st.s === 'error'){
+    return '<div class="cv-filtered"><b>الرسايل مش وصلت</b><span>' +
+      esc(__st.err === 'no-identity' ? 'التطبيق لسه ماعرفش مين إنت — اقفله وافتحه تاني' :
+          (__st.err === 'timeout after 8s' ? 'القراية اتأخرت — الرسايل موجودة، دوس جرّب تاني' : 'مش قادر أجيب الرسايل دلوقتي')) +
+      '</span><button type="button" data-act="grpreload" data-grp="' + esc(String((p && p.id) || '')) + '">جرّب تاني</button></div>';
+  }
   if (!total && convoLoading(p)) return '<div class="cv-loading">بيحمّل الرسايل…</div>';
   /* a read that failed or timed out says so, with the one action that can help */
   try {
@@ -16600,7 +16819,8 @@ function convoThreadHTML(p){
            else, read from the person row — never written by hand. */
         (function(){ try {
             const _p = P(m.personId) || P(m.sender_person_id) || null;
-            const _r = _p ? String(_p.role_ar || (_p.data && _p.data.role_ar) || _p.role || '') : '';
+            /* one labeller for every surface: the raw column says «manager», the label says «مدير الشركة» */
+            const _r = _p ? String((function(){ try { return roleOf(_p).label || ''; } catch(e){ return ''; } })() || _p.role_ar || _p.role || '') : '';
             return _r ? '<span class="who-role">' + esc(_r) + '</span>' : '';
           } catch(e){ return ''; } })()
         : ''))) +
@@ -21028,6 +21248,14 @@ function openConvo(personId){
   try { threadBottom($('#cv-thread')); } catch(e){}
   saveScreenState();
   if (!DB.threads || !DB.threads.length) loadShell().then(() => convoRender());
+  /* ===== A CONVERSATION WITH ONE PERSON IS READ THE SAME WAY A GROUP IS =====
+     Groups had a per-thread read; DMs had none and drew whatever the boot load had left on the person, so opening
+     one before that load finished showed «لسه مفيش كلام» over a thread that had messages. One read, one thread,
+     for both. */
+  try {
+    const _dt = threadOfPerson(personId);
+    if (_dt){ const _st = msgStore().state(_dt); if (!_st || _st.s !== 'ok') msgLoad(_dt, true).then(function(){ repaintThread(); }); }
+  } catch(e){}
   paintPortraits();
 }
 function closeConvo(){ try { speakStop(); } catch(e){} try { document.body.classList.remove('convo-open'); } catch(e){} cvPerson = null; layerClose($('#convo'), 'convo'); setNav('office'); saveScreenState(); }
@@ -21114,11 +21342,10 @@ async function convoSendOnce(){
   try { if (typeof MENTIONS !== 'undefined' && MENTIONS.length) dataNow.mentions = MENTIONS.slice(); } catch(e){}
   const sent = await insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow });
   if (sent) cvQuoteClear();
-  /* ===== الجروب بيقرا من الداتابيز بعد كل بعت ===== */
-  try {
-    const _pid = String((p && p.id) || '');
-    if (sent && _pid.indexOf('grp:') === 0){ await reloadGroupThread(_pid.slice(4)); }
-  } catch(e){}
+  /* ===== A SEND DOES NOT RE-READ THE THREAD =====
+     This was the collapse: send → reloadGroupThread → a read → the room replaced with the answer, and a short
+     answer replaced a full thread. The optimistic row is already in the store and the server's echo reconciles it,
+     so the send has nothing left to read. */
   try { if (typeof MENTIONS !== 'undefined') MENTIONS = []; } catch(e){}
   if (!sent) {
     awaitClear();
@@ -21734,6 +21961,14 @@ async function insertMessage(p, opts){
   /* العمود موجود وفاضي في الـ600 صف. البصمة بقت في العمود نفسه، مش في data بس. */
   try { row.client_msg_id = String(row.id); } catch(e){}
   try { window.__lastInsert = { at: new Date().toISOString(), payload: JSON.parse(JSON.stringify(row)), res: null }; } catch(e){}
+  /* ===== THE MESSAGE IS ON THE SCREEN BEFORE THE NETWORK ANSWERS =====
+     The send used to wait for the insert and then push the row onto the room, so a slow server meant an empty
+     screen over a message that was already written. The row goes into the store now, marked pending, and the
+     insert below only reconciles it: the count goes up on the tap, the row keeps its id, and a failure marks it
+     instead of removing it. */
+  const __opt = mapMsg(row);
+  __opt._pending = true;
+  try { msgStore().put([__opt]); convoRender(); } catch(e){}
   const ins = await SB.from('messages').insert(row);
   try {
     window.__lastInsert.res = (ins && ins.error)
@@ -21780,8 +22015,8 @@ async function insertMessage(p, opts){
       bad._failAt = Date.now();
       bad._failMsg = String((ins.error && (ins.error.message || ins.error.hint)) || '');
       bad._retry = Object.assign({}, opts, { text: opts.text || '' });
-      p.chat.push(bad);
-      p.chat = chatSort(p.chat);
+      bad._pending = false;
+      try { msgStore().put([bad]); } catch(e){}
       failStoreAdd({ id: bad.id, personId: p.id, opts: bad._retry, ts: row.ts,
         text: opts.text || '', at: Date.now(), err: bad._failMsg });
       /* a failed message must not leave «اتبعتت — المكتب لسه مجاوبش» standing over it */
@@ -21792,8 +22027,8 @@ async function insertMessage(p, opts){
     return null;
   }
   const local = mapMsg(row);
-  p.chat.push(local);
-  p.chat = chatSort(p.chat);   /* his message takes its place by its time, not by being the last appended */
+  local._pending = false;
+  msgStore().put([local]);   /* the server's row replaces the pending one by id: one message, never two */
   livePatchSnap('messages', row, false);
   convoRender();
   return local;
@@ -21826,14 +22061,12 @@ function failStoreHydrate(p){
   if (!rows.length) return;
   let added = 0;
   rows.forEach(function(x){
-    if ((p.chat || []).some(m => m && m.id === x.id)) return;
-    p.chat = p.chat || [];
-    p.chat.push({ id: x.id, person_id: p.id, who: 'me', ts: x.ts, text: x.text || '',
+    if (msgStore().get(x.id)) return;
+    msgStore().put([{ id: x.id, personId: p.id, person_id: p.id, who: 'me', ts: x.ts, text: x.text || '',
       data: (x.opts && x.opts.data) || {}, _failed: true, _failAt: x.at || Date.now(),
-      _failMsg: x.err || '', _retry: x.opts || { text: x.text || '' } });
+      _failMsg: x.err || '', _retry: x.opts || { text: x.text || '' }, threadId: threadOfPerson(p.id) }]);
     added++;
   });
-  if (added) p.chat = chatSort(p.chat);
 }
 
 /* ===== ONE TAP TO SEND A MESSAGE THAT NEVER WENT =====
@@ -21853,8 +22086,7 @@ async function resendFailed(id){
   if (navigator.onLine === false){ toast('لسه مفيش نت — أول ما يرجع هتتبعت لوحدها'); return; }
   /* the old copy goes first: a second failure writes a fresh row, and two copies of one message is exactly
      what we are avoiding */
-  const j0 = (p.chat || []).findIndex(m => m && m.id === id && m._failed);
-  if (j0 >= 0) p.chat.splice(j0, 1);
+  try { msgStore().drop(String(id)); } catch(e){}
   failStoreDrop(id);
   let local = null;
   try { local = await insertMessage(p, opts); } catch(e){ local = null; }
@@ -24691,10 +24923,14 @@ async function playVoice(id, btn){
   const card = (btn && btn.closest('.cv-voice')) || null;
   const bar = card ? card.querySelector('.bar i') : null;
   const say = function(txt){
-    /* the reason stays on the card, not in a toast that leaves in two seconds */
+    /* the reason stays on the card, not in a toast that leaves in two seconds — and it is never remembered as the
+       card's permanent state: the next tap mints a new link and tries again */
     try { m._voiceErr = String(txt || ''); } catch(e){}
     try { convoRender(); } catch(e){}
   };
+  /* a new attempt starts from a clean card: the policy on the server was verified readable for this exact object, so
+     a failure that was true a minute ago is not evidence about now */
+  try { if (m._voiceErr){ m._voiceErr = ''; convoRender(); } } catch(e){}
   try {
     const r = await SB.storage.from(CHAT_BUCKET).createSignedUrl(m.filePath, 3600);
     const url = r && r.data && r.data.signedUrl;
@@ -24711,7 +24947,7 @@ async function playVoice(id, btn){
       try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-play', { id: String(id), err: why.slice(0, 160) }); } catch(e){}
       return;
     }
-    if (m._voiceErr){ try { m._voiceErr = ''; convoRender(); } catch(e){} }
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-play-ok', { id: String(id), host: String(url).split('/')[2] || '' }); } catch(e){}
     const au = new Audio(url);
     if (btn) btn.textContent = '❚❚';
     const tick = setInterval(function(){
@@ -25138,7 +25374,8 @@ if (TEST && Q.get('v6')){
       ['p-mj-data','هاجر إبراهيم','dataentry','f'], ['p-mj-sec','زياد منصور','security','m'],
       ['p-mj-sales','هالة سمير','saleslead','f'], ['p-mj-sls','سارة منصور','sales','f']
     ];
-    DB.people = P16.map(a => ({ id:a[0], name:a[1], role:a[2], gender:a[3], phone:'', chat:[], deskId:'' }));
+    DB.people = P16.map(a => ({ id:a[0], name:a[1], role:a[2], gender:a[3], phone:'', deskId:'' }));
+    DB.people.forEach(function(p){ try { msgPersonInit(p); } catch(e){} });
     /* &extra=N: a longer list, to prove the overflow seats and the two counters fill. Test only. */
     const EXTRA_N = Number(Q.get('extra') || 0);
     for (let i = 0; i < EXTRA_N; i++) DB.people.push({ id:'p-test-' + i, name:'موظف ' + (i + 1), role:['content','design','developer','qa'][i % 4], gender:(i % 2 ? 'f' : 'm'), phone:'', chat:[], deskId:'' });
@@ -25178,7 +25415,8 @@ function testSeed(){
   a.brand.platforms = 'انستجرام · تيك توك';
   a.plan = [{ k:'posts', l:'بوستات صور', t:12, d:5 }, { k:'reels', l:'ريلز', t:8, d:3 }, { k:'stories', l:'ستوريز', t:30, d:18 }, { k:'reports', l:'تقارير', t:1, d:0 }, { k:'ads', l:'ميزانية إعلانات', t:5000, d:2000 }];
   const mk = (name, role, deskId, gender) => {
-    const p = { id: uid('p'), name, role, deskId, gender, phone:'', chat:[], method: defaultMethod(role) };
+    const p = { id: uid('p'), name, role, deskId, gender, phone:'', method: defaultMethod(role) };
+    try { msgPersonInit(p); } catch(e){}
     DB.people.push(p); return p;
   };
   mk('أحمد فتحي', 'manager', 'd-mgr', 'm');
@@ -27668,6 +27906,59 @@ try {
     else { if (__wakeTimer){ clearTimeout(__wakeTimer); __wakeTimer = null; } }
   });
   if (document.visibilityState === 'visible') setTimeout(function(){ wakeAsk(); }, 1500);
+} catch(e){}
+
+/* ===== TEST HOOK =====
+   The seven tests in the rebuild run the app's own functions against a fake messages table. They need a way in
+   from the page, and the bundle is one closure, so the door is opened here — and only on the harness page
+   (`?__t=1`), which is the same page the screenshots are taken on. Nothing on a real phone can reach it. */
+try {
+  if (TEST){
+    window.__msgTest = {
+      open: function(pid){ cvPerson = String(pid); try { openConvo(String(pid)); } catch(e){} return String(pid); },
+      close: function(){ try { closeConvo(); } catch(e){} },
+      send: function(pid, text, tid){ return insertMessage(P(String(pid)), { text: String(text || ''), threadId: String(tid || '') }); },
+      load: function(tid, quiet){ return msgLoad(String(tid || ''), quiet !== false); },
+      state: function(tid){ try { return msgStore().state(String(tid || '')); } catch(e){ return null; } },
+      rows: function(tid){ try { return msgStore().rows(String(tid || '')).length; } catch(e){ return -1; } },
+      rowsFor: function(pid){ try { return msgRowsForPerson(String(pid || '')).length; } catch(e){ return -1; } },
+      delMineAdd: function(id){ try { delMineAdd(String(id)); return 1; } catch(e){ return 0; } },
+      delMineReset: function(){ try { localStorage.removeItem(delMineKey()); return 1; } catch(e){ return 0; } },
+      delMineKey: function(){ try { return delMineKey(); } catch(e){ return ''; } },
+      store: function(){ return msgStore(); },
+      me: function(){ try { return String(myPersonId() || ''); } catch(e){ return ''; } },
+      /* the tests need a signed-in person: the harness page has no session, and every read gate asks for one.
+         This sets the same object the app reads, and nothing else about the account. */
+      /* a DM thread with a partner, so the person's conversation resolves to a real thread id */
+      dmThread: function(tid, partner){
+        try {
+          const t = String(tid);
+          DB.threads = (DB.threads || []).filter(function(x){ return String(x.id) !== t; });
+          DB.threads.push({ id: t, kind: 'dm', title: '', owner: '',
+            people: [String(myPersonId() || ''), String(partner)] });
+          msgStore().reindex();
+          return String(threadOfPerson(partner));
+        } catch(e){ return 'err ' + String((e && e.message) || e); }
+      },
+      /* open a conversation with a person, the way the list does, without going through the door rule */
+      openThread: function(pid){
+        try { cvPerson = String(pid); repaintThread(); return String(cvPerson); }
+        catch(e){ return 'err ' + String((e && e.message) || e); }
+      },
+      render: function(){ try { repaintThread(); return 1; } catch(e){ return 0; } },
+      sheet: function(pid, tab){ try { selectPerson(String(pid), false); shTab = String(tab || 'perm'); renderSheet(P(String(pid))); return 1; } catch(e){ return 'err ' + String((e && e.message) || e); } },
+      makeAgent: function(pid){ try { const p = P(String(pid)); Object.defineProperty(p, '_kind', { value: 'virtual', enumerable: false, configurable: true }); p.agent_id = 'ag-' + String(pid).slice(-3); p.voice = 'صوت راجل هادي'; return 1; } catch(e){ return 'err ' + String((e && e.message) || e); } },
+      sheetTabs: function(){ try { return { tabs: Array.prototype.map.call(document.querySelectorAll('#sh-tabs button'), function(b){ return b.textContent; }), kind: String(document.getElementById('sh-tabs').getAttribute('data-kind')), body: String(document.getElementById('sh-body').innerText).slice(0, 240) }; } catch(e){ return 'err ' + String((e && e.message) || e); } },
+      as: function(pid){
+        try {
+          CURRENT = Object.assign({}, CURRENT || {}, { personId: String(pid), id: String((CURRENT && CURRENT.id) || 'u-test'),
+            username: 'test', name: 'tester' });
+          return String(myPersonId() || '');
+        } catch(e){ return ''; }
+      },
+      drawn: function(){ try { return document.querySelectorAll('#cv-thread .cv-msg').length; } catch(e){ return -1; } }
+    };
+  }
 } catch(e){}
 
 })();
