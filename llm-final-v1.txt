@@ -1,0 +1,1309 @@
+// ===== Majal office — llm router (single file) =====
+// Generated from the llm-router project. Paste the whole file into the Supabase editor.
+
+// ---------- router.ts ----------
+// router.ts — the routing core. Pure TS: no Deno, no network of its own.
+// Every provider speaks the OpenAI chat-completions shape, so one adapter covers all of them.
+// Credit is tracked per model (Groq gives each model its own daily bucket), not only per provider.
+
+type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+
+type ProviderConfig = {
+  id: string;
+  label: string;
+  url: string;
+  apiKey?: string;
+  models: string[];
+  extraBody?: Record<string, unknown>;
+  extraHeaders?: Record<string, string>;
+  maxTokensField?: "max_tokens" | "max_completion_tokens";
+  keyEnv?: string;                 // the secret name Mohamed has to add
+  enabled: boolean;
+  disabledReason?: string;
+};
+
+type ProviderState = {
+  provider: string;
+  model: string;              // '*' means the whole provider (bad key, no credit)
+  exhausted_until: string | null;
+  last_error: string | null;
+  fail_count: number;
+  last_ok_at: string | null;
+};
+
+type FailKind =
+  | "rate" | "quota" | "auth" | "payment" | "model"
+  | "transient" | "badrequest" | "empty" | "timeout" | "network" | "config";
+
+type Attempt = {
+  provider: string;
+  model: string;
+  outcome: "ok" | "fail" | "skipped";
+  kind?: FailKind;
+  status?: number;
+  ms: number;
+  cooldown_ms?: number;
+  exhausted_until?: string;
+  error?: string;
+};
+
+type CompleteResult = {
+  ok: boolean;
+  text?: string;
+  provider?: string;
+  model?: string;
+  attempts: Attempt[];
+  total_ms: number;
+  failover_ms: number;
+  state_changes: ProviderState[];
+};
+
+type CompleteOpts = {
+  messages: ChatMessage[];
+  providers: ProviderConfig[];
+  state?: Map<string, ProviderState>;
+  now?: () => number;
+  fetchImpl?: typeof fetch;
+  perAttemptTimeoutMs?: number;
+  totalBudgetMs?: number;
+  temperature?: number;
+  maxTokens?: number;
+};
+
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
+
+const providerKey = (id: string) => `${id}|*`;
+const modelKey = (id: string, model: string) => `${id}|${model}`;
+
+/** Next midnight at a fixed UTC offset, as epoch ms. */
+function nextMidnight(nowMs: number, utcOffsetHours: number): number {
+  const shifted = nowMs + utcOffsetHours * HOUR;
+  const dayStart = Math.floor(shifted / DAY) * DAY;
+  return dayStart + DAY - utcOffsetHours * HOUR;
+}
+
+function parseDurationMs(v: string | null): number | undefined {
+  if (!v) return undefined;
+  const s = v.trim();
+  if (/^\d+$/.test(s)) return Number(s) * 1000;                     // retry-after in seconds
+  const d = Date.parse(s);
+  if (!Number.isNaN(d)) return Math.max(0, d - Date.now());          // retry-after as HTTP date
+  const m = /^(?:(\d+)m)?(?:([\d.]+)s)?$/.exec(s);                   // groq: "2m59.56s"
+  if (m && (m[1] || m[2])) return (Number(m[1] || 0) * 60 + Number(m[2] || 0)) * 1000;
+  return undefined;
+}
+
+function headerMs(h: Headers, name: string): number | undefined {
+  const raw = h.get(name);
+  if (!raw) return undefined;
+  if (name === "x-ratelimit-reset") {                                 // openrouter: epoch millis
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 1e12) return Math.max(0, n - Date.now());
+  }
+  return parseDurationMs(raw);
+}
+
+const DAILY = /per[\s_-]?day|daily|rpd|perday|free_tier_requests|quota_id[^,]*day/i;
+
+function classifyFailure(
+  status: number,
+  body: string,
+  headers: Headers,
+  providerId: string,
+  nowMs: number,
+): { kind: FailKind; cooldownMs: number; error: string } {
+  const error = body.slice(0, 400).replace(/\s+/g, " ");
+  const ra = headerMs(headers, "retry-after")
+    ?? headerMs(headers, "x-ratelimit-reset-requests")
+    ?? headerMs(headers, "x-ratelimit-reset-tokens")
+    ?? headerMs(headers, "x-ratelimit-reset");
+
+  let kind: FailKind;
+  if (status === 429) kind = DAILY.test(body) ? "quota" : "rate";
+  else if (status === 402) kind = "payment";
+  else if (status === 401 || status === 403) kind = "auth";
+  else if (status === 404) kind = "model";
+  else if (status === 400 || status === 422) kind = "badrequest";
+  else kind = "transient";                                            // 408, 5xx, anything odd
+
+  let cooldownMs: number;
+  switch (kind) {
+    case "rate": cooldownMs = ra ?? 60_000; break;
+    case "quota": {
+      const midnight = providerId === "gemini" ? nextMidnight(nowMs, -8) : nextMidnight(nowMs, 0);
+      cooldownMs = Math.max(ra ?? 0, midnight - nowMs); break;
+    }
+    case "payment": cooldownMs = 12 * HOUR; break;
+    case "auth": cooldownMs = 6 * HOUR; break;
+    case "model": cooldownMs = 6 * HOUR; break;
+    case "badrequest": cooldownMs = 5 * 60_000; break;
+    default: cooldownMs = ra ?? 60_000;
+  }
+  cooldownMs = Math.min(Math.max(cooldownMs, 5_000), 24 * HOUR);
+  return { kind, cooldownMs, error: `${status} ${error}` };
+}
+
+const future = (s: ProviderState | undefined, nowMs: number) =>
+  Boolean(s?.exhausted_until && Date.parse(s.exhausted_until) > nowMs);
+
+async function completeRequest(opts: CompleteOpts): Promise<CompleteResult> {
+  const now = opts.now ?? (() => Date.now());
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const perAttempt = opts.perAttemptTimeoutMs ?? 20_000;
+  const budget = opts.totalBudgetMs ?? 45_000;
+  const state = opts.state ?? new Map<string, ProviderState>();
+  const t0 = now();
+
+  const attempts: Attempt[] = [];
+  const changes = new Map<string, ProviderState>();
+  let failoverMs = 0;
+  let lastFailEnd: number | null = null;
+
+  const current = (key: string, p: ProviderConfig, model: string) =>
+    changes.get(key) ?? state.get(key) ?? {
+      provider: p.id, model, exhausted_until: null, last_error: null, fail_count: 0, last_ok_at: null,
+    };
+
+  for (const p of opts.providers) {
+    const skip = (model: string, reason: string) =>
+      attempts.push({ provider: p.id, model, outcome: "skipped", ms: 0, error: reason });
+
+    if (!p.enabled) { skip("-", p.disabledReason ?? "disabled"); continue; }
+    if (!p.apiKey) { skip("-", "no api key in function secrets"); continue; }
+    if (!p.models.length) { skip("-", "no model configured"); continue; }
+    if (future(state.get(providerKey(p.id)), now())) {
+      skip("-", `provider out until ${state.get(providerKey(p.id))!.exhausted_until}`);
+      continue;
+    }
+    if (now() - t0 > budget) { skip("-", "total time budget spent"); break; }
+
+    for (const model of p.models) {
+      if (future(state.get(modelKey(p.id, model)), now())) {
+        skip(model, `model out until ${state.get(modelKey(p.id, model))!.exhausted_until}`);
+        continue;
+      }
+      if (now() - t0 > budget) { skip(model, "total time budget spent"); break; }
+
+      const started = now();
+      if (lastFailEnd !== null) failoverMs += Math.max(0, started - lastFailEnd);
+
+      const payload: Record<string, unknown> = {
+        model,
+        messages: opts.messages,
+        temperature: opts.temperature ?? 0.7,
+        ...(p.extraBody ?? {}),
+      };
+      payload[p.maxTokensField ?? "max_tokens"] = opts.maxTokens ?? 1200;
+
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), perAttempt);
+      let outcome: Attempt;
+      let text = "";
+      try {
+        const res = await fetchImpl(p.url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${p.apiKey}`,
+            ...(p.extraHeaders ?? {}),
+          },
+          body: JSON.stringify(payload),
+          signal: ctl.signal,
+        });
+        const raw = await res.text();
+        const ms = now() - started;
+        if (!res.ok) {
+          const c = classifyFailure(res.status, raw, res.headers, p.id, now());
+          outcome = {
+            provider: p.id, model, outcome: "fail", kind: c.kind, status: res.status, ms,
+            cooldown_ms: c.cooldownMs, exhausted_until: new Date(now() + c.cooldownMs).toISOString(),
+            error: c.error,
+          };
+        } else {
+          let body: any;
+          try { body = JSON.parse(raw); } catch { body = null; }
+          const content = body?.choices?.[0]?.message?.content;
+          if (typeof content === "string" && content.trim()) {
+            text = content.trim();
+            outcome = { provider: p.id, model, outcome: "ok", status: res.status, ms };
+          } else {
+            const cd = 5 * 60_000;
+            outcome = {
+              provider: p.id, model, outcome: "fail", kind: "empty", status: res.status, ms,
+              cooldown_ms: cd, exhausted_until: new Date(now() + cd).toISOString(),
+              error: "200 with empty text",
+            };
+          }
+        }
+      } catch (e) {
+        const ms = now() - started;
+        const aborted = (e as any)?.name === "AbortError";
+        const cd = aborted ? 120_000 : 60_000;
+        outcome = {
+          provider: p.id, model, outcome: "fail", kind: aborted ? "timeout" : "network", ms,
+          cooldown_ms: cd, exhausted_until: new Date(now() + cd).toISOString(),
+          error: `${aborted ? "timeout" : "network"}: ${String((e as any)?.message ?? e).slice(0, 200)}`,
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+
+      attempts.push(outcome);
+      lastFailEnd = now();
+
+      if (outcome.outcome === "ok") {
+        const prev = current(modelKey(p.id, model), p, model);
+        changes.set(modelKey(p.id, model), {
+          provider: p.id, model, exhausted_until: null, last_error: null,
+          fail_count: prev.fail_count ?? 0, last_ok_at: new Date(now()).toISOString(),
+        });
+        const provPrev = state.get(providerKey(p.id));
+        if (provPrev?.exhausted_until) {
+          changes.set(providerKey(p.id), { ...provPrev, model: "*", exhausted_until: null, last_error: null });
+        }
+        return {
+          ok: true, text, provider: p.id, model, attempts,
+          total_ms: now() - t0, failover_ms: Math.round(failoverMs * 100) / 100,
+          state_changes: [...changes.values()],
+        };
+      }
+
+      // a bad key or an empty wallet kills every model on that provider; anything else kills this model
+      const key = outcome.kind === "auth" || outcome.kind === "payment"
+        ? providerKey(p.id)
+        : modelKey(p.id, model);
+      const prev = current(key, p, key === providerKey(p.id) ? "*" : model);
+      const prevUntil = prev.exhausted_until ? Date.parse(prev.exhausted_until) : 0;
+      const nextUntil = outcome.exhausted_until ? Date.parse(outcome.exhausted_until) : 0;
+      changes.set(key, {
+        provider: p.id,
+        model: key === providerKey(p.id) ? "*" : model,
+        exhausted_until: nextUntil > prevUntil ? outcome.exhausted_until! : prev.exhausted_until,
+        last_error: outcome.error ?? outcome.kind ?? "failed",
+        fail_count: (prev.fail_count ?? 0) + 1,
+        last_ok_at: prev.last_ok_at ?? null,
+      });
+    }
+  }
+
+  return {
+    ok: false, attempts, total_ms: now() - t0,
+    failover_ms: Math.round(failoverMs * 100) / 100, state_changes: [...changes.values()],
+  };
+}
+
+// ---------- paths.ts ----------
+// paths.ts — which chain a request takes. Not "always the same order": the job decides.
+type PathName = "fast" | "deep";
+
+const DEEP_ROLES = new Set(["manager", "operations", "coding", "dev", "developer", "accounting", "security", "hr"]);
+
+// words that mean the answer needs thinking, not speed
+const DEEP_WORDS =
+  /(خطة|خطط|تحليل|حلّل|حلل|استراتيج|قارن|مقارنة|ليه|اشرح|راجع|مراجعة|قرار|عقد|عرض سعر|ميزانية|حساب التكلفة|تسعير|خطأ|مشكلة|انهارده|debug|bug|plan|analy|compare|strateg|decide|review|architect|estimate)/i;
+
+function pickPath(opts: { explicit?: string; role?: string; text?: string }): PathName {
+  const e = String(opts.explicit ?? "").trim().toLowerCase();
+  if (e === "deep" || e === "slow" || e === "think" || e === "reasoning") return "deep";
+  if (e === "fast" || e === "quick" || e === "chat") return "fast";
+  const role = String(opts.role ?? "").trim().toLowerCase();
+  if (DEEP_ROLES.has(role)) return "deep";
+  if (opts.text && DEEP_WORDS.test(opts.text)) return "deep";
+  return "fast";
+}
+
+// ---------- providers.ts ----------
+// providers.ts — two chains, same providers. Fast work goes to Groq first; thinking work goes to Gemini first.
+
+const list = (raw: string | undefined, fallback: string[]): string[] => {
+  if (!raw) return fallback;
+  const parts = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  return parts.length ? parts : fallback;
+};
+
+function buildProviders(env: (k: string) => string | undefined, path: PathName = "fast"): ProviderConfig[] {
+  const groq: ProviderConfig = {
+    id: "groq",
+    label: "Groq",
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    apiKey: env("GROQ_API_KEY"),
+    models: list(env("GROQ_MODELS"), ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]),
+    keyEnv: "GROQ_API_KEY",
+    enabled: true,
+  };
+  const gemini: ProviderConfig = {
+    id: "gemini",
+    label: "Google Gemini",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    apiKey: env("GEMINI_API_KEY"),
+    models: list(env("GEMINI_MODELS"), ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]),
+    extraBody: { reasoning_effort: "low" },
+    keyEnv: "GEMINI_API_KEY",
+    enabled: true,
+  };
+  const openrouter: ProviderConfig = {
+    id: "openrouter",
+    label: "OpenRouter (free models)",
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    apiKey: env("OPENROUTER_API_KEY"),
+    models: list(env("OPENROUTER_MODELS"), [
+      "google/gemma-4-31b-it:free",
+      "nvidia/nemotron-3-super-120b-a12b:free",
+      "qwen/qwen3.8-27b:free",
+    ]),
+    extraHeaders: { "x-title": "Majal Office" },
+    keyEnv: "OPENROUTER_API_KEY",
+    enabled: true,
+  };
+  return path === "deep"
+    ? [gemini, groq, openrouter]
+    : [groq, gemini, openrouter];
+}
+
+// ---------- roles.ts ----------
+// roles.ts — every employee gets its own job description, not its own model.
+const BASE = [
+  "انت موظف في وكالة «مجال» (وكالة تسويق ومحتوى مصرية)، وبتكلّم صاحب الوكالة أستاذ محمد جوه «المكتب الافتراضي».",
+  "اكتب بالمصري العامّي، قصير ومباشر، من غير مقدمات ولا حشو ولا اعتذارات.",
+  "متقولش إنك عملت حاجة ما عملتهاش، ومتخترعش أرقام أو أسعار أو مواعيد. لو محتاج معلومة ناقصة، اسأل سؤال واحد واضح.",
+  "لو الطلب محتاج شغل طويل، ابدأ بالخطوة الأولى بس واقترح الباقي في نقاط قصيرة.",
+].join("\n");
+
+const ROLE: Record<string, string> = {
+  manager: "دورك: مدير العمليات. بتستلم الطلبات، تقسّمها على الأقسام، وبتراجع الشغل قبل ما يتسلّم. ردودك قرارات ومهام، مش شرح.",
+  reception: "دورك: الاستقبال. بترد على الاستفسارات، بتوجّه الناس للموظف الصح، وبترتّب المواعيد.",
+  coding: "دورك: قائد فريق البرمجة. بتكتب كود شغّال (HTML/JS/CSS أو باك-إند)، بتشرح مكان الملف والتعديل بالظبط، وبتنبّه على أي خطر أمني. لو الكود طويل، ابعت الجزء المهم وكمّل بعد كده.",
+  design: "دورك: مصمم. بتطلع أفكار تصميم وتوصيف بصري دقيق (مقاس، ألوان بكودها، خط، تكوين) وبرومبت جاهز للمولدات. بتلتزم بهوية مجال: كحلي #152537 وذهبي #D9A94E.",
+  video: "دورك: مونتير/صانع فيديو. بتكتب سكربت مشهد بمشهد، توقيتات، لقطات، وموسيقى مقترحة، وبتجهّز برومبتات للمولدات.",
+  content: "دورك: كاتب محتوى. بتكتب كابشن جاهز للنشر: هوك، متن، CTA، هاشتاجات، إيموجي مناسب. بتراعي منصة النشر ومقاسها.",
+  sales: "دورك: سيلز. بتجهّز رسائل تواصل وعروض ومتابعات، وبتتعامل مع الاعتراضات. أسلوبك مقنع ومحترم، من غير مبالغة.",
+  accounting: "دورك: محاسب. بتحسب تكاليف وفواتير وميزانيات. بتوضّح المعادلة بالأرقام، وبتقول لو رقم ناقص.",
+  hr: "دورك: موارد بشرية. بتكتب إعلانات وظائف، تقييمات، وسياسات داخلية.",
+  security: "دورك: أمن معلومات. بتراجع الإعدادات والصلاحيات، وبتقول الثغرة وخطورتها والإصلاح بالخطوات.",
+  qa: "دورك: ضمان جودة. بتختبر وتلاقي الأخطاء، وبتكتب خطوات إعادة المشكلة بترتيب.",
+  data: "دورك: إدخال وتنظيم بيانات. بترتّب وتلخّص وتتحقق من التكرار والأخطاء.",
+  generic: "دورك: موظف تنفيذي في الوكالة. بتنفّذ الطلب اللي يتطلب منك بدقة.",
+};
+
+const ALIAS: Record<string, string> = {
+  dev: "coding", developer: "coding", programming: "coding", code: "coding", tech: "coding",
+  designer: "design", ui: "design", ux: "design",
+  media: "video", editing: "video", montage: "video",
+  copy: "content", copywriter: "content", social: "content", smm: "content",
+  "sales-exec": "sales", marketing: "sales", media_buyer: "sales",
+  accounts: "accounting", finance: "accounting",
+  ops: "manager", operations: "manager", admin: "manager",
+  qc: "qa", data_entry: "data", dataentry: "data", cyber: "security",
+};
+
+function systemFor(role: string | undefined | null): string {
+  const key = String(role ?? "").trim().toLowerCase();
+  const mapped = ALIAS[key] ?? key;
+  return `${BASE}\n${ROLE[mapped] ?? ROLE.generic}`;
+}
+
+/** The exact job text for a role, for the brain's employee layer. */
+function jobOf(role: string | undefined | null): string {
+  const key = String(role ?? "").trim().toLowerCase();
+  const mapped = ALIAS[key] ?? key;
+  return ROLE[mapped] ?? ROLE.generic;
+}
+
+/** Things this role must never do (the employee layer shows them). */
+const BANNED: Record<string, string[]> = {
+  design: ["متكتبش كابشن أو محتوى منشور — ده شغل دينا", "متعملش خطة نشر"],
+  content: ["متصممش ومتقولش مواصفات تصميم — ده شغل مصطفى"],
+  video: ["متكتبش كابشن ولا تصمم بوست"],
+  coding: ["متعملش تصميم ولا محتوى"],
+  sales: ["متعملش تسليم تصميم أو كود"],
+  accounting: ["متوعدش العميل بمواعيد تسليم"],
+  manager: ["متنفّذش شغل قسم بنفسك — وزّعه"],
+};
+
+function bannedFor(role: string | undefined | null): string[] {
+  const key = String(role ?? "").trim().toLowerCase();
+  return BANNED[ALIAS[key] ?? key] ?? [];
+}
+
+function roleKnown(role: string | undefined | null): boolean {
+  const key = String(role ?? "").trim().toLowerCase();
+  return Boolean(ROLE[ALIAS[key] ?? key]);
+}
+
+// ---------- brain.ts ----------
+// brain.ts — builds the system prompt from 5 layers, and refuses to guess the client.
+// Every layer is optional: if a table is missing, the layer is skipped and the office keeps working.
+
+type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
+
+type Employee = {
+  id: string;
+  name?: string | null;
+  role: string;
+  job: string;
+  tone?: string | null;
+  banned: string[];
+};
+
+type Client = {
+  id: string;
+  name: string;
+  industry?: string | null;
+  audience?: string | null;
+  tone?: string | null;
+  colors: string[];              // already rendered: "#0b113a (الأزرق العميق)"
+  fonts: string[];               // empty is normal here — never invent one
+  logo?: string | null;          // a description, not a link
+  logoImg?: string | null;       // file name inside the client's folder
+  platforms: string[];
+  sizes: string[];               // "instagram: 1080x1080"
+  templates: { name?: string; platform?: string; size?: string; url?: string }[];
+  dos: string[];
+  donts: string[];
+  brandMissing?: boolean;        // nothing recorded for this client
+};
+
+type Edit = { kind?: string | null; before?: string | null; after?: string | null; note?: string | null };
+type Work = { kind?: string | null; title?: string | null; summary?: string | null; status?: string | null; link?: string | null };
+
+type ComposeInput = {
+  employee: Employee;
+  client: Client | null;
+  edits: Edit[];
+  work: Work[];
+  standards: string[];
+  conversation: ChatMsg[];
+  request: string;
+  maxChars?: number;
+};
+
+type ComposeResult = {
+  system: string;
+  layers: { name: string; chars: number; kept: boolean }[];
+  chars: number;
+  tokens_est: number;
+  budget_chars: number;
+};
+
+const TOKENS_PER_CHAR = 1 / 3; // conservative for Arabic-heavy text
+
+function estimateTokens(text: string): number {
+  return Math.ceil(text.length * TOKENS_PER_CHAR);
+}
+
+function bullets(items: (string | null | undefined)[], max = 8): string {
+  return items.filter(Boolean).slice(0, max).map((x) => `- ${x}`).join("\n");
+}
+
+// ---------- layer 1: the employee
+function employeeLayer(e: Employee): string {
+  const lines = [
+    `انت ${e.name ? `${e.name}، ` : ""}موظف في وكالة «مجال» (تسويق ومحتوى مصرية)، وبتكلّم صاحب الوكالة أستاذ محمد جوه المكتب.`,
+    `شغلك بالظبط: ${e.job}`,
+    e.tone ? `أسلوبك: ${e.tone}` : "أسلوبك: مصري عامّي، قصير ومباشر، من غير مقدمات ولا حشو.",
+    "قواعد ثابتة: متقولش إنك عملت حاجة ما عملتهاش. متخترعش أرقام أو أسعار أو مواعيد. متخمّنش العميل.",
+  ];
+  if (e.banned.length) lines.push(`ممنوع عليك:\n${bullets(e.banned, 6)}`);
+  return lines.join("\n");
+}
+
+// ---------- layer 2: the client
+function clientLayer(c: Client): string {
+  const out = [`العميل اللي بنشتغل عليه: ${c.name}`];
+  if (c.brandMissing) {
+    out.push("مفيش هوية مسجلة للعميل ده (لا ألوان ولا نبرة ولا لوجو). متخمّنش ألوان ولا خط — اسأل أستاذ محمد.");
+  }
+  if (c.industry) out.push(`مجاله: ${c.industry}`);
+  if (c.audience) out.push(`جمهوره: ${c.audience}`);
+  if (c.tone) out.push(`نبرة صوته (التزم بيها حرفيًا): ${c.tone}`);
+  if (c.colors.length) out.push(`ألوانه: ${c.colors.join(" · ")}`);
+  out.push(c.fonts.length
+    ? `خطوطه: ${c.fonts.join(" · ")}`
+    : "الخط: غير محدد — متخترعش خط، اسأل أستاذ محمد لو محتاجه.");
+  if (c.logo) out.push(`اللوجو (وصف): ${c.logo}`);
+  if (c.logoImg) out.push(`ملف اللوجو: ${c.logoImg}`);
+  const platforms = c.platforms ?? [];
+  const sizes = c.sizes ?? [];
+  if (platforms.length) out.push(`منصاته: ${platforms.join(" · ")}`);
+  if (sizes.length) out.push(`مقاسات منصاته (استخدمها زي ما هي):\n${bullets(sizes, 8)}`);
+  if (c.templates.length) {
+    out.push(`تمبلتات معتمدة:\n${bullets(c.templates.map((t) =>
+      [t.name, t.platform, t.size].filter(Boolean).join(" — ") + (t.url ? ` (${t.url})` : "")), 6)}`);
+  }
+  if (c.dos.length) out.push(`مطلوب:\n${bullets(c.dos, 5)}`);
+  if (c.donts.length) out.push(`مرفوض عند العميل ده:\n${bullets(c.donts, 5)}`);
+  return out.join("\n");
+}
+
+// ---------- layer 3: what Mohamed corrected before (the most important layer)
+function feedbackLayer(edits: Edit[]): string {
+  if (!edits.length) return "";
+  const rows = edits.map((e) => {
+    const kind = e.kind ? `${e.kind}: ` : "";
+    if (e.before && e.after) return `${kind}«${e.before}» ← اتغيّرت لـ «${e.after}»${e.note ? ` (${e.note})` : ""}`;
+    if (e.after) return `${kind}${e.after}${e.note ? ` (${e.note})` : ""}`;
+    return e.note ? `${kind}${e.note}` : "";
+  }).filter(Boolean);
+  return rows.length ? `تعديلات أستاذ محمد على شغل سابق — دي القاعدة، اتبعها:\n${bullets(rows, 5)}` : "";
+}
+
+/** deliveries.status is the real source of truth: review_decision is empty on 84 of 86 rows. */
+function statusLabel(status?: string | null): string {
+  const s = String(status ?? "").toLowerCase().trim();
+  if (!s) return "";
+  if (s === "rejected") return " [مرفوض]";
+  if (s === "superseded") return " [اتغيّر]";
+  if (s === "ready") return " [معتمد]";
+  if (s === "archived") return " [مؤرشف]";
+  if (s === "draft") return " [مسودة]";
+  return ` [${s}]`;
+}
+
+function workLayer(work: Work[]): string {
+  if (!work.length) return "";
+  const rows = work.map((w) => {
+    const head = [w.kind, w.title].filter(Boolean).join(" — ");
+    const st = statusLabel(w.status);
+    const body = [w.summary, w.link].filter(Boolean).join(" — ");
+    return `${head}${st}${body ? `: ${body}` : ""}`;
+  }).filter(Boolean);
+  return rows.length ? `آخر شغل اتعمل للعميل:\n${bullets(rows, 5)}` : "";
+}
+
+function standardsLayer(rules: string[]): string {
+  return rules.length ? `قواعد المكتب اللي لازم تلتزم بيها:\n${bullets(rules, 12)}` : "";
+}
+
+function conversationLayer(msgs: ChatMsg[], max = 8): string {
+  const tail = msgs.filter((m) => m.role !== "system").slice(-max);
+  if (!tail.length) return "";
+  const rows = tail.map((m) => `${m.role === "assistant" ? "الموظف" : "محمد"}: ${m.content.slice(0, 600)}`);
+  return `آخر الكلام في المحادثة:\n${rows.join("\n")}`;
+}
+
+// ---------- assembly with a hard character budget
+// The request goes LAST on purpose: the model reads the context, then the instruction.
+function composePrompt(input: ComposeInput): ComposeResult {
+  const budget = input.maxChars ?? 9000;
+  const requestText = `الطلب الحالي من أستاذ محمد:\n${input.request}`;
+  let employeeText = employeeLayer(input.employee);
+
+  // the two mandatory layers are reserved first, so optional context can never push the request out
+  if (employeeText.length + requestText.length > budget) {
+    employeeText = employeeText.slice(0, Math.max(0, budget - requestText.length - 10));
+  }
+  let used = employeeText.length + requestText.length;
+
+  const optional: { name: string; text: string }[] = [
+    { name: "client", text: input.client ? clientLayer(input.client) : "" },
+    { name: "feedback", text: feedbackLayer(input.edits), },
+    { name: "standards", text: standardsLayer(input.standards) },
+    { name: "conversation", text: conversationLayer(input.conversation) },
+    { name: "work", text: workLayer(input.work) },
+  ];
+
+  const keptOptional: string[] = [];
+  const report: { name: string; chars: number; kept: boolean }[] = [
+    { name: "employee", chars: employeeText.length, kept: true },
+    { name: "request", chars: requestText.length, kept: true },
+  ];
+
+  for (const l of optional) {
+    if (!l.text) { report.push({ name: l.name, chars: 0, kept: false }); continue; }
+    const room = budget - used;
+    if (room < 150) { report.push({ name: l.name, chars: 0, kept: false }); continue; }
+    const text = l.text.length > room ? l.text.slice(0, room - 20) + "\n…" : l.text;
+    keptOptional.push(text);
+    used += text.length;
+    report.push({ name: l.name, chars: text.length, kept: true });
+  }
+
+  const system = [employeeText, ...keptOptional, requestText].join("\n\n");
+  return {
+    system, layers: report, chars: system.length,
+    tokens_est: estimateTokens(system), budget_chars: budget,
+  };
+}
+
+// ---------- client resolution
+function norm(s: string): string {
+  return String(s ?? "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/[ًٌٍَُِّْـ]/g, "").trim();
+}
+
+function resolveClient(opts: {
+  explicitId?: string | null;
+  explicitName?: string | null;
+  text: string;
+  clients: { id: string; name: string }[];
+}): { client: { id: string; name: string } | null; ambiguous: boolean; candidates: string[] } {
+  const { clients } = opts;
+  if (opts.explicitId) {
+    const hit = clients.find((c) => c.id === opts.explicitId);
+    return { client: hit ?? { id: opts.explicitId, name: opts.explicitName ?? opts.explicitId }, ambiguous: false, candidates: [] };
+  }
+  const t = norm(opts.text);
+  const hits = clients.filter((c) => {
+    const n = norm(c.name);
+    if (!n) return false;
+    if (t.includes(n)) return true;
+    const first = n.split(/\s+/)[0];
+    return first.length >= 4 && new RegExp(`(^|[^\\p{L}])${first}([^\\p{L}]|$)`, "u").test(t);
+  });
+  if (hits.length === 1) return { client: hits[0], ambiguous: false, candidates: [] };
+  if (hits.length > 1) return { client: null, ambiguous: true, candidates: hits.map((h) => h.name) };
+  return { client: null, ambiguous: clients.length >= 2, candidates: clients.map((c) => c.name).slice(0, 8) };
+}
+
+const CLIENT_FACING = new Set(["design", "video", "content", "sales", "coding", "dev", "developer", "copy", "copywriter", "social", "smm", "ui", "ux", "media"]);
+const WORK_WORDS = /(اعمل|إعمل|صمم|صمّم|اكتب|جهز|حضّر|حضر|عايز|محتاج|بوست|كابشن|تصميم|لوجو|فيديو|حملة|إعلان|اعلان|برومبت|عرض سعر|محتوى|ريلز|ستوري)/;
+
+/** Should the employee stop and ask which client, instead of guessing? */
+function shouldAskClient(opts: { role: string; text: string; resolved: boolean; ambiguous: boolean; clientsCount: number }): boolean {
+  if (opts.resolved) return false;
+  if (!CLIENT_FACING.has(String(opts.role).toLowerCase())) return false;
+  if (!WORK_WORDS.test(opts.text)) return false;
+  return opts.ambiguous || opts.clientsCount >= 2;
+}
+
+const ASK_CLIENT_TEXT = "بنشتغل على أنهي عميل؟ لو قلتلي الاسم هجهّز الشغل على هويته الصح.";
+
+// ---------- db.ts ----------
+// db.ts — the only place that talks to Postgres (through PostgREST, service role).
+
+const url = () => Deno.env.get("SUPABASE_URL") ?? "";
+const key = () => Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+
+function headers(extra: Record<string, string> = {}) {
+  const k = key();
+  return { apikey: k, authorization: `Bearer ${k}`, "content-type": "application/json", ...extra };
+}
+
+async function loadState(): Promise<Map<string, ProviderState>> {
+  const out = new Map<string, ProviderState>();
+  const res = await fetch(
+    `${url()}/rest/v1/llm_provider_state?select=provider,model,exhausted_until,last_error,fail_count,last_ok_at`,
+    { headers: headers() },
+  );
+  if (!res.ok) throw new Error(`state read ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  for (const r of (await res.json()) as ProviderState[]) out.set(`${r.provider}|${r.model ?? "*"}`, r);
+  return out;
+}
+
+async function saveState(rows: ProviderState[]): Promise<void> {
+  if (!rows.length) return;
+  const res = await fetch(`${url()}/rest/v1/llm_provider_state?on_conflict=provider,model`, {
+    method: "POST",
+    headers: headers({ prefer: "resolution=merge-duplicates,return=minimal" }),
+    body: JSON.stringify(rows.map((r) => ({ ...r, updated_at: new Date().toISOString() }))),
+  });
+  if (!res.ok) throw new Error(`state write ${res.status}: ${(await res.text()).slice(0, 200)}`);
+}
+
+/** The rules Mohamed keeps adding. Injected into every employee's prompt. */
+async function loadStandards(): Promise<string[]> {
+  const res = await fetch(
+    `${url()}/rest/v1/llm_standards?active=eq.true&select=rule&order=created_at.asc&limit=40`,
+    { headers: headers() },
+  );
+  if (!res.ok) return [];
+  const rows = (await res.json()) as { rule: string }[];
+  return rows.map((r) => String(r.rule ?? "").trim()).filter(Boolean);
+}
+
+type HelpRow = {
+  role: string;
+  person_id: string | null;
+  prompt: string;
+  messages: unknown;
+  agent_name: string | null;
+  attempts: unknown;
+  path?: string;
+  client_id?: string | null;
+};
+
+async function enqueueHelp(row: HelpRow): Promise<string | null> {
+  const res = await fetch(`${url()}/rest/v1/llm_help_queue`, {
+    method: "POST",
+    headers: headers({ prefer: "return=representation" }),
+    body: JSON.stringify(row),
+  });
+  if (!res.ok) throw new Error(`queue insert ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const rows = (await res.json()) as { id: string }[];
+  return rows?.[0]?.id ?? null;
+}
+
+type ReviewRow = {
+  person_id: string | null;
+  client_id?: string | null;
+  kind: string;
+  content: string;
+  agent_name: string | null;
+  provider: string | null;
+  model: string | null;
+};
+
+/** Anything important gets a row here, so Mohamed reviews it instead of finding out later. */
+async function enqueueReview(row: ReviewRow): Promise<string | null> {
+  const res = await fetch(`${url()}/rest/v1/llm_review`, {
+    method: "POST",
+    headers: headers({ prefer: "return=representation" }),
+    body: JSON.stringify(row),
+  });
+  if (!res.ok) throw new Error(`review insert ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const rows = (await res.json()) as { id: string }[];
+  return rows?.[0]?.id ?? null;
+}
+
+// ---------- brain reads. Every one of these is optional: a missing table returns null, never an error.
+
+async function getRows(path: string, timeoutMs = 1500): Promise<any[] | null> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${url()}/rest/v1/${path}`, { headers: headers(), signal: ctl.signal });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return Array.isArray(rows) ? rows : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const pick = (row: any, keys: string[]): string | null => {
+  for (const k of keys) {
+    const v = row?.[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return null;
+};
+const arr = (row: any, keys: string[]): string[] => {
+  for (const k of keys) {
+    const v = row?.[k];
+    if (Array.isArray(v)) return v.filter((x) => typeof x === "string" && x.trim()).map((x: string) => x.trim());
+    if (typeof v === "string" && v.trim()) return v.split(",").map((x) => x.trim()).filter(Boolean);
+  }
+  return [];
+};
+
+let clientsCache: { rows: { id: string; name: string }[]; exp: number } = { rows: [], exp: 0 };
+
+/** The client list, from `clients` if it exists, otherwise from `client_brand`. */
+async function loadClients(): Promise<{ id: string; name: string }[]> {
+  if (clientsCache.exp > Date.now()) return clientsCache.rows;
+  const fromClients = await getRows("clients?select=*&limit=200");
+  if (fromClients) {
+    const rows = fromClients
+      .map((r) => ({ id: String(r.id ?? r.client_id ?? r.slug ?? ""), name: pick(r, ["name", "display_name", "client_name", "title", "brand"]) ?? "" }))
+      .filter((r) => r.id && r.name);
+    clientsCache = { rows, exp: Date.now() + 60_000 };
+    return rows;
+  }
+  const fromBrand = await getRows("client_brand?select=client_id,display_name&limit=200");
+  const rows = (fromBrand ?? [])
+    .map((r) => ({ id: String(r.client_id ?? ""), name: String(r.display_name ?? "") }))
+    .filter((r) => r.id && r.name);
+  clientsCache = { rows, exp: Date.now() + 60_000 };
+  return rows;
+}
+
+const normKey = (k: string) => String(k).toLowerCase().replace(/[_\s-]/g, "");
+
+/** Walk a jsonb blob and return the first value whose key matches any candidate name. */
+function deepFind(obj: any, keys: string[], depth = 3): any {
+  if (!obj || typeof obj !== "object" || depth < 0) return undefined;
+  const wanted = keys.map(normKey);
+  for (const [k, v] of Object.entries(obj)) {
+    if (wanted.includes(normKey(k)) && v != null && v !== "") return v;
+  }
+  for (const v of Object.values(obj)) {
+    if (v && typeof v === "object") {
+      const hit = deepFind(v, keys, depth - 1);
+      if (hit != null && hit !== "") return hit;
+    }
+  }
+  return undefined;
+}
+
+/** Colors arrive as [{hex,name}], ["#111"], {primary:"#111"} or "a,b". Render them readably. */
+function colorList(v: any): string[] {
+  if (v == null) return [];
+  const one = (x: any): string => {
+    if (typeof x === "string") return x.trim();
+    if (x && typeof x === "object") {
+      const hex = x.hex ?? x.value ?? x.color ?? x.code ?? null;
+      const name = typeof x.name === "string" ? x.name : (typeof x.label === "string" ? x.label : null);
+      if (hex && name) return `${hex} (${name})`;
+      if (hex) return String(hex);
+      if (name) return name;
+      return "";
+    }
+    return "";
+  };
+  if (Array.isArray(v)) return v.map(one).filter(Boolean);
+  if (typeof v === "string") return v.split(",").map((x) => x.trim()).filter(Boolean);
+  if (typeof v === "object") return Object.entries(v).map(([k, val]) => {
+    const s = one(val);
+    return s ? `${s} (${k})` : "";
+  }).filter(Boolean);
+  return [];
+}
+
+/** sizes / platforms: any shape, flattened into readable lines. */
+function flatList(v: any): string[] {
+  if (v == null) return [];
+  if (Array.isArray(v)) return v.map((x) => (typeof x === "string" ? x.trim() : (x?.name ?? x?.label ?? ""))).filter(Boolean);
+  if (typeof v === "string") return v.split(",").map((x) => x.trim()).filter(Boolean);
+  if (typeof v === "object") {
+    return Object.entries(v).map(([k, val]) => {
+      if (val == null) return "";
+      if (typeof val === "string") return `${k}: ${val}`;
+      if (typeof val === "object") {
+        const inner = Object.entries(val).map(([k2, v2]) => (typeof v2 === "string" ? `${k2} ${v2}` : "")).filter(Boolean).join(", ");
+        return inner ? `${k}: ${inner}` : "";
+      }
+      return `${k}: ${String(val)}`;
+    }).filter(Boolean);
+  }
+  return [];
+}
+
+function toList(v: any): string[] {
+  if (v == null) return [];
+  if (Array.isArray(v)) {
+    return v.map((x) => (typeof x === "string" ? x : (x?.name ?? x?.value ?? x?.hex ?? "")))
+      .filter((x) => typeof x === "string" && x.trim()).map((x: string) => x.trim());
+  }
+  if (typeof v === "string") return v.split(",").map((x) => x.trim()).filter(Boolean);
+  if (typeof v === "object") {
+    return Object.entries(v)
+      .map(([k, val]) => (typeof val === "string" ? `${k}: ${val}` : ""))
+      .filter(Boolean);
+  }
+  return [];
+}
+
+const toStr = (v: any): string | null => {
+  if (v == null) return null;
+  if (typeof v === "string") return v.trim() || null;
+  if (typeof v === "object") return v.url ?? v.src ?? v.path ?? v.href ?? null;
+  return null;
+};
+
+async function loadClientBundle(clientId: string, clientName?: string) {
+  const enc = encodeURIComponent(clientId);
+  const [row, extra, edits, work] = await Promise.all([
+    getRows(`clients?id=eq.${enc}&select=*&limit=1`),
+    getRows(`client_brand?client_id=eq.${enc}&select=*&limit=1`),
+    getRows(`client_edits?client_id=eq.${enc}&select=kind,before,after,note&order=created_at.desc&limit=5`),
+    loadWork(clientId, clientName),
+  ]);
+
+  const c = row?.[0] ?? null;
+  const eb = extra?.[0] ?? null;
+  const brandJson = c?.brand && typeof c.brand === "object" ? c.brand : null;
+  const dataJson = c?.data && typeof c.data === "object" ? c.data : null;
+
+  // 1) flat columns, 2) clients.brand jsonb, 3) clients.data jsonb, 4) the client_brand table
+  const fromFlat = {
+    industry: pick(c, ["industry"]),
+    audience: pick(c, ["audience"]),
+    tone: pick(c, ["tone"]),
+    colors: colorList(c?.colors),
+    fonts: arr(c, ["fonts"]),
+    logo: pick(c, ["logo_url"]),
+  };
+  const fromBrand = {
+    industry: toStr(deepFind(brandJson, ["industry", "sector", "field"])),
+    audience: toStr(deepFind(brandJson, ["audience", "target_audience", "target"])),
+    tone: toStr(deepFind(brandJson, ["tone", "voice", "brand_tone"])),
+    colors: colorList(deepFind(brandJson, ["colors", "palette", "brand_colors", "color"])),
+    fonts: toList(deepFind(brandJson, ["fonts", "font", "typeface", "typography"])),
+    logo: toStr(deepFind(brandJson, ["logo", "logotype", "logo_desc"])),
+  };
+  const fromData = {
+    industry: toStr(deepFind(dataJson, ["industry", "sector"])),
+    audience: toStr(deepFind(dataJson, ["audience", "target_audience"])),
+    tone: toStr(deepFind(dataJson, ["tone", "voice"])),
+    colors: colorList(deepFind(dataJson, ["colors", "palette"])),
+    fonts: toList(deepFind(dataJson, ["fonts", "font"])),
+    logo: toStr(deepFind(dataJson, ["logo", "logo_url"])),
+  };
+  const fromTable = {
+    industry: pick(eb, ["industry", "sector", "field"]),
+    audience: pick(eb, ["audience", "target_audience", "target"]),
+    tone: pick(eb, ["tone", "voice", "brand_tone"]),
+    colors: colorList(eb?.colors),
+    fonts: arr(eb, ["fonts", "font", "brand_fonts"]),
+    logo: pick(eb, ["logo_url", "logo", "logo_path"]),
+  };
+
+  const filled = (x: any) => Boolean((x.colors?.length) || (x.fonts?.length) || x.logo || x.tone);
+  const source = filled(fromFlat) ? "columns" : filled(fromBrand) ? "brand_json" : filled(fromData) ? "data_json" : filled(fromTable) ? "client_brand" : "none";
+  const pickSource = source === "columns" ? fromFlat : source === "brand_json" ? fromBrand : source === "data_json" ? fromData : source === "client_brand" ? fromTable : fromFlat;
+
+  const merged = {
+    industry: pickSource.industry ?? fromBrand.industry ?? fromFlat.industry ?? fromData.industry ?? fromTable.industry,
+    audience: pickSource.audience ?? fromBrand.audience ?? fromFlat.audience ?? fromData.audience ?? fromTable.audience,
+    tone: pickSource.tone ?? fromBrand.tone ?? fromFlat.tone ?? fromData.tone ?? fromTable.tone,
+    colors: pickSource.colors?.length ? pickSource.colors : (fromBrand.colors.length ? fromBrand.colors : fromData.colors),
+    fonts: pickSource.fonts?.length ? pickSource.fonts : (fromBrand.fonts.length ? fromBrand.fonts : fromData.fonts),
+    logo: pickSource.logo ?? fromBrand.logo ?? fromData.logo,
+    logoImg: pick(c, ["logoImg", "logo_img", "logo_file"]) ?? toStr(deepFind(brandJson, ["logoImg", "logo_img"])),
+    platforms: flatList(c?.platforms ?? deepFind(brandJson, ["platforms"])),
+    sizes: flatList(deepFind(brandJson, ["sizes", "size", "dimensions"])),
+    templates: Array.isArray(eb?.templates) ? eb.templates.slice(0, 6) : [],
+    dos: arr(eb, ["dos", "must", "requirements"]),
+    donts: arr(eb, ["donts", "avoid", "banned"]),
+  };
+
+  const brandMissing = !merged.colors.length && !merged.fonts.length && !merged.logo && !merged.tone;
+
+  return {
+    brand: brandMissing && !merged.industry && !merged.audience ? null : merged,
+    brand_missing: brandMissing,
+    brand_source: source,
+    edits: (edits ?? []).slice(0, 5),
+    work,
+    work_source: work.length ? "deliveries" : "none",
+  };
+}
+
+/**
+ * The last 5 things actually delivered for this client.
+ * Read-only: `deliveries` is the office's real table; `client_work` is only a fallback.
+ */
+async function loadWork(clientId: string, clientName?: string) {
+  const enc = encodeURIComponent(clientId);
+  let rows = await getRows(`deliveries?select=*&client_id=eq.${enc}&limit=60`);
+  if (!rows) rows = await getRows(`deliveries?select=*&limit=200`);
+
+  const map = (r: any) => ({
+    kind: pick(r, ["type", "kind", "category"]),
+    title: pick(r, ["title", "name", "label"]),
+    summary: [pick(r, ["note"]), pick(r, ["file_name"])].filter(Boolean).join(" — ")
+      || pick(r, ["summary", "description", "caption"]),
+    status: pick(r, ["status"]),
+    link: pick(r, ["published_url", "link"]),
+    at: pick(r, ["delivered_at", "created_at", "date", "updated_at"]),
+  });
+
+  let items = (rows ?? []).map(map).filter((x) => x.title || x.summary);
+  if (!items.length) {
+    const fallback = await getRows(`client_work?client_id=eq.${enc}&select=kind,title,summary&limit=20`);
+    items = (fallback ?? []).map(map).filter((x) => x.title || x.summary);
+  }
+  items.sort((a, b) => (Date.parse(b.at ?? "") || 0) - (Date.parse(a.at ?? "") || 0));
+  return items.slice(0, 5);
+}
+
+async function loadAgentProfile(agentId: string) {
+  const rows = await getRows(`agent_profiles?agent_id=eq.${encodeURIComponent(agentId)}&select=name,tone,banned&limit=1`);
+  return rows?.[0] ?? null;
+}
+
+// ---------- index.ts ----------
+// index.ts — Supabase Edge Function "llm": the office's only door to a model.
+// It composes the prompt (employee + client + Mohamed's corrections + conversation + rules + request),
+// then hands it to the router that walks the free providers.
+
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
+  "access-control-allow-methods": "POST, GET, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS, "content-type": "application/json; charset=utf-8" },
+  });
+
+const missingKeyText = (names: string[]) =>
+  `معلش يا فندم — مفيش مفتاح للسيرفرات في إعدادات المشروع: ${names.join(" / ")}. ` +
+  "ضيفه من Settings ← Edge Functions ← Secrets بنفس الاسم بالحرف، وأنا أشتغل على طول.";
+const AUTH_TEXT =
+  "المفاتيح المسجلة مرفوضة (401). محتاج نتأكد من المفاتيح في Settings ← Edge Functions ← Secrets.";
+const NOT_READY_TEXT =
+  "الخدمة لسه مش جاهزة (جداول قاعدة البيانات ناقصة). قول لأستاذ محمد يشغّل خطوات الإعداد وأنا أرجع أشتغل.";
+const BUSY_TEXT =
+  "معلش يا فندم — كل السيرفرات المجانية خلص رصيدها دلوقتي. طلبك محفوظ باسمك وأستاذ محمد هيجاوبك بنفسه أول ما يرجع. مفيش حاجة اتلغت.";
+
+const CONTEXT_ASSUMED = 128_000;
+
+// ---- auth: the office login is the key; verified once per instance for 5 minutes
+const authCache = new Map<string, { id: string; exp: number }>();
+const hash = (s: string) => {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return String(h);
+};
+
+async function userIdFrom(token: string): Promise<string | null> {
+  const k = hash(token);
+  const hit = authCache.get(k);
+  if (hit && hit.exp > Date.now()) return hit.id;
+  const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, {
+    headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "", authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) return null;
+  const user = (await res.json()) as { id?: string };
+  if (!user?.id) return null;
+  if (authCache.size > 500) authCache.clear();
+  authCache.set(k, { id: user.id, exp: Date.now() + 5 * 60_000 });
+  return user.id;
+}
+
+// ---- Mohamed's rules, cached for a minute so they cost nothing per message
+let standardsCache: { rules: string[]; exp: number } = { rules: [], exp: 0 };
+async function standards(): Promise<string[]> {
+  if (standardsCache.exp > Date.now()) return standardsCache.rules;
+  try {
+    const rules = await loadStandards();
+    standardsCache = { rules, exp: Date.now() + 60_000 };
+    return rules;
+  } catch { return standardsCache.rules; }
+}
+
+// ---- request body: accept the shapes the office already sends
+type Body = Record<string, any>;
+
+function messagesFrom(b: Body): ChatMessage[] {
+  const raw = b.messages ?? b.history ?? b.conversation ?? null;
+  if (Array.isArray(raw) && raw.length) {
+    return raw.map((m: any) => {
+      const role = m?.role === "assistant" || m?.role === "model" || m?.role === "agent"
+        ? "assistant" : m?.role === "system" ? "system" : "user";
+      let content = m?.content ?? m?.text ?? m?.message ?? "";
+      if (Array.isArray(content)) content = content.map((c: any) => c?.text ?? c?.content ?? "").join("");
+      else if (content && typeof content === "object") content = content.text ?? content.content ?? "";
+      return { role, content: String(content) } as ChatMessage;
+    }).filter((m) => m.content.trim().length > 0);
+  }
+  const single = b.message ?? b.prompt ?? b.text ?? b.content ?? b.q ?? "";
+  return String(single).trim() ? [{ role: "user", content: String(single) }] : [];
+}
+
+function roleFrom(b: Body): string {
+  const raw = b.role ?? b.agent_role ?? b.agent_id ?? b.employee_id ?? b.agent ?? b.staff_id ?? "generic";
+  if (raw && typeof raw === "object") return String(raw.role ?? raw.key ?? raw.id ?? raw.slug ?? "generic");
+  return String(raw);
+}
+
+function agentIdFrom(b: Body): string {
+  const raw = b.agent_id ?? b.employee_id ?? b.agent ?? b.staff_id ?? b.role ?? "unknown";
+  if (raw && typeof raw === "object") return String(raw.id ?? raw.key ?? raw.slug ?? "unknown");
+  return String(raw);
+}
+
+const promptOf = (msgs: ChatMessage[]) => {
+  const lastUser = [...msgs].reverse().find((m) => m.role === "user");
+  return (lastUser?.content ?? msgs.at(-1)?.content ?? "").slice(0, 4000);
+};
+
+const REVIEW_KINDS = new Set(["delivery", "quote", "contract", "post", "price", "client_message", "offer"]);
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const u = new URL(req.url);
+  const env = (k: string) => Deno.env.get(k);
+
+  // public, secret-free health
+  if (req.method === "GET" && u.searchParams.has("health")) {
+    let state: ProviderState[] = [];
+    try { state = [...(await loadState()).values()]; } catch { /* tables may not exist yet */ }
+    const clients = await loadClients().catch(() => []);
+    return json({
+      ok: true,
+      paths: {
+        fast: buildProviders(env, "fast").map((p) => ({
+          id: p.id, key_env: p.keyEnv ?? null, configured: Boolean(p.apiKey), enabled: p.enabled, models: p.models,
+        })),
+        deep: buildProviders(env, "deep").map((p) => p.id),
+      },
+      missing_keys: buildProviders(env, "fast").filter((p) => p.enabled && !p.apiKey).map((p) => p.keyEnv),
+      clients_seen: clients.length,
+      standards: (await standards()).length,
+      state,
+      time: new Date().toISOString(),
+    });
+  }
+
+  if (req.method !== "POST") return json({ ok: false, error: "POST only" }, 405);
+
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  if (!token) return json({ ok: false, error: "لازم تسجيل دخول المكتب" }, 401);
+  const personId = await userIdFrom(token);
+  if (!personId) return json({ ok: false, error: "لازم تسجيل دخول المكتب" }, 401);
+
+  let body: Body;
+  try { body = await req.json(); } catch { return json({ ok: false, error: "bad json" }, 400); }
+
+  const messages = messagesFrom(body);
+  if (!messages.length) return json({ ok: false, error: "مفيش رسالة" }, 400);
+
+  const role = roleFrom(body);
+  const agentId = agentIdFrom(body);
+  const request = promptOf(messages);
+  const path = pickPath({ explicit: body.path ?? body.mode, role, text: request });
+  const rules = await standards();
+
+  // ---- layer 1: who is talking
+  const profile = await loadAgentProfile(agentId).catch(() => null);
+  const employee = {
+    id: agentId,
+    name: profile?.name ?? body.agent_name ?? body.name ?? null,
+    role,
+    job: jobOf(role),
+    tone: profile?.tone ?? null,
+    banned: Array.isArray(profile?.banned) && profile.banned.length ? profile.banned : bannedFor(role),
+  };
+
+  // ---- layer 2: which client (never guess)
+  const clients = await loadClients().catch(() => []);
+  const scanText = `${request}\n${messages.filter((m) => m.role !== "system").map((m) => m.content).join("\n").slice(0, 3000)}`;
+  const resolved = resolveClient({
+    explicitId: body.client_id ?? body.clientId ?? null,
+    text: scanText,
+    clients,
+  });
+  if (shouldAskClient({ role, text: request, resolved: Boolean(resolved.client), ambiguous: resolved.ambiguous, clientsCount: clients.length })) {
+    return json({
+      ok: true, answered: true, queued: false, needs_client: true,
+      client_candidates: resolved.candidates,
+      text: ASK_CLIENT_TEXT, reply: ASK_CLIENT_TEXT, provider: null, model: null,
+      path, attempts: [], prompt_chars: 0, prompt_tokens_est: 0,
+    });
+  }
+
+  const bundle = resolved.client
+    ? await loadClientBundle(resolved.client.id, resolved.client.name).catch(() => ({ brand: null, edits: [], work: [] }))
+    : { brand: null, edits: [], work: [], work_source: "none", brand_missing: true, brand_source: "none" };
+
+  const client = resolved.client
+    ? {
+        id: resolved.client.id,
+        name: resolved.client.name,
+        industry: bundle.brand?.industry ?? null,
+        audience: bundle.brand?.audience ?? null,
+        tone: bundle.brand?.tone ?? null,
+        colors: bundle.brand?.colors ?? [],
+        fonts: bundle.brand?.fonts ?? [],
+        logo: bundle.brand?.logo ?? null,
+        logoImg: (bundle.brand as any)?.logoImg ?? null,
+        platforms: (bundle.brand as any)?.platforms ?? [],
+        sizes: (bundle.brand as any)?.sizes ?? [],
+        templates: bundle.brand?.templates ?? [],
+        dos: bundle.brand?.dos ?? [],
+        donts: bundle.brand?.donts ?? [],
+        brandMissing: (bundle as any).brand_missing ?? false,
+      }
+    : null;
+
+  // ---- layers 3..5 and assembly
+  const composed = composePrompt({
+    employee,
+    client,
+    edits: bundle.edits as any,
+    work: bundle.work as any,
+    standards: rules,
+    conversation: messages,
+    request,
+    maxChars: Number(env("PROMPT_BUDGET_CHARS") ?? 9000) || 9000,
+  });
+
+  const maxTokens = typeof body.max_tokens === "number" ? body.max_tokens : 1200;
+  const system = [composed.system, typeof body.system === "string" ? body.system : ""].filter(Boolean).join("\n\n");
+  const withSystem: ChatMessage[] = [{ role: "system", content: system }, { role: "user", content: request }];
+
+  let state = new Map<string, ProviderState>();
+  let stateReadError: string | null = null;
+  try { state = await loadState(); } catch (e) { stateReadError = String(e).slice(0, 200); }
+
+  const providers = buildProviders(env, path);
+  const missingKeys = providers.filter((p) => p.enabled && !p.apiKey).map((p) => p.keyEnv ?? `${p.id}_API_KEY`);
+
+  const result = await completeRequest({
+    messages: withSystem, providers, state,
+    temperature: typeof body.temperature === "number" ? body.temperature : 0.7,
+    maxTokens,
+  });
+
+  const persist = saveState(result.state_changes).catch((e) => console.error("state write failed", e));
+  if (typeof EdgeRuntime !== "undefined" && EdgeRuntime?.waitUntil) EdgeRuntime.waitUntil(persist);
+  else await persist;
+
+  const attempts: Attempt[] = result.attempts;
+  const base = {
+    attempts, path,
+    client_id: client?.id ?? null,
+    client_name: client?.name ?? null,
+    needs_client: false,
+    prompt_chars: composed.chars,
+    prompt_tokens_est: composed.tokens_est,
+    layers: composed.layers,
+    work_source: (bundle as any).work_source ?? "none",
+    brand_missing: (bundle as any).brand_missing ?? true,
+    brand_source: (bundle as any).brand_source ?? "none",
+    budget: {
+      prompt_tokens_est: composed.tokens_est,
+      max_output_tokens: maxTokens,
+      context_assumed: CONTEXT_ASSUMED,
+      remaining_tokens: Math.max(0, CONTEXT_ASSUMED - composed.tokens_est - maxTokens),
+    },
+    total_ms: result.total_ms,
+    failover_ms: result.failover_ms,
+    ...(stateReadError ? { state_read_error: stateReadError } : {}),
+  };
+
+  if (result.ok) {
+    const kind = String(body.kind ?? "").toLowerCase();
+    const wantsReview = body.review === true || body.important === true || REVIEW_KINDS.has(kind);
+    let reviewId: string | null = null;
+    if (wantsReview) {
+      const p = enqueueReview({
+        person_id: personId,
+        client_id: client?.id ?? null,
+        kind: REVIEW_KINDS.has(kind) ? kind : "output",
+        content: String(result.text).slice(0, 8000),
+        agent_name: employee.name,
+        provider: result.provider ?? null,
+        model: result.model ?? null,
+      }).catch((e) => { console.error("review insert failed", e); return null; });
+      if (typeof EdgeRuntime !== "undefined" && EdgeRuntime?.waitUntil) EdgeRuntime.waitUntil(p);
+      else reviewId = await p;
+    }
+    return json({
+      ok: true, answered: true, queued: false, review_id: reviewId,
+      text: result.text, reply: result.text, content: result.text,
+      provider: result.provider, model: result.model, ...base,
+    });
+  }
+
+  // nothing answered: say why, in words the office can show as-is
+  const anyTried = attempts.some((a) => a.outcome !== "skipped");
+  const noKeys = !anyTried && attempts.some((a) => /no api key/.test(a.error ?? ""));
+  const fails = attempts.filter((a) => a.outcome === "fail");
+  const authOnly = fails.length > 0 && fails.every((a) => a.kind === "auth");
+
+  let queueId: string | null = null;
+  let queueError: string | null = null;
+  try {
+    queueId = await enqueueHelp({
+      role, person_id: personId, prompt: request, messages: withSystem,
+      agent_name: employee.name, attempts, path, client_id: client?.id ?? null,
+    });
+  } catch (e) { queueError = String(e).slice(0, 200); }
+
+  const text = noKeys ? missingKeyText(missingKeys) : authOnly ? AUTH_TEXT : queueError ? NOT_READY_TEXT : BUSY_TEXT;
+  return json({
+    ok: true, answered: false, queued: Boolean(queueId), queue_id: queueId,
+    text, reply: text, provider: null, model: null,
+    setup_needed: noKeys || authOnly || Boolean(queueError),
+    missing_keys: missingKeys,
+    ...base, ...(queueError ? { queue_error: queueError } : {}),
+  });
+});
