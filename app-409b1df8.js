@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0230-v1.3.9';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0240-v1.3.11';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.9';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.11';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -10381,15 +10381,13 @@ function restoreScreenState(){
   try { _saved = String(localStorage.getItem('mj_v5_route') || ''); } catch(e){ _saved = ''; }
   /* صفحة محفوظة بتستاهل نستنى: الصلاحيات والبروفايل بيوصلوا بعد الشل، وقبلهم routeOpen بترفض الصفحة */
   /* ===== فتحة جديدة = المكتب. رجوع من الخلفية = نفس الصفحة =====
-     قاعدة محمد (٢:٠٨): «قفل التطبيق وفتحه من الأول» = المشهد دايمًا، و«خرج منه ورجع» = نفس الصفحة
-     اللي كان فيها. قبل كده الاتنين كانوا بيتعاملوا كاسترجاع، فهو كان بيخرج من التطبيق ويرجع يلاقي
-     نفسه في المشهد.
-     التفرقة بينهم بالـsessionStorage: الفتحة الجديدة مابيكونش فيه، والرجوع لنفس الصفحة بيفضل شايله.
-     يعني الاسترجاع بيحصل بس لو ده رجوع فعلي. */
-  var _resumed = false;
-  try { _resumed = sessionStorage.getItem('mj_live') === '1'; } catch(e){ _resumed = false; }
-  try { sessionStorage.setItem('mj_live', '1'); } catch(e){}
-  var _wantRestore = _resumed && !!_saved && _saved !== 'scene' && _saved !== 'leads';
+     قاعدة محمد (٢:١٣): خروج أو ريفريش أو قفل التطبيق → صفحة المكتب التلاتية الأبعاد. خروج للخلفية
+     ورجوع → نفس الصفحة.
+     ومحتاجش أفرّق بينهم: لو الصفحة اتحمّلت، دي فتحة جديدة → المشهد دايمًا. ولو رجع من الخلفية،
+     الصفحة **ما اتحمّلتش** أصلًا، فهي واقفة في نفس المكان من غير أي كود مني.
+     فالاسترجاع اتشال خالص: مفيش sessionStorage، مفيش retry، مفيش صفحة محفوظة. ده بيقتل كمان كل
+     الأعطال اللي كانت جاية من الاسترجاع وهو بيتسابق مع الصلاحيات. */
+  var _wantRestore = false;
   var _tries = 0, _done = false;
   var _toHome = setInterval(function(){
     _tries++;
@@ -10399,10 +10397,8 @@ function restoreScreenState(){
            ده كان بيفرض المشهد على أي راوت محفوظ، فالريلود بيرجّعه المكتب حتى لو كان واقف في الجروبات.
            الترتيب: استرجاع الصفحة المحفوظة، ولو مفيش (أو مش بتفتح) المشهد. ولو فيه صفحة محفوظة بنحاول
            تاني لحد ٣ ثواني — أول محاولة بتحصل قبل ما الصلاحيات توصل، فبترجع false وهي لسه مش جاهزة. */
-        var _back = false;
-        try { if (typeof window.__V5.restoreRoute === 'function') _back = window.__V5.restoreRoute() === true; } catch(e){ _back = false; }
-        if (_back) _done = true;
-        else if (!_wantRestore || _tries > 20){ window.__V5.go('scene'); _done = true; }
+        /* الفتحة الجديدة على المشهد، دايمًا — مفيش استرجاع هنا */
+        window.__V5.go('scene'); _done = true;
         if (!_done) return;
         clearInterval(_toHome);
         /* بعد الدخول فيه شغل بيخلص بعد الشل (بروفايل، حضور، صلاحيات) وبيغيّر الشاشة بعده.

@@ -29,7 +29,7 @@
   'use strict';
   if (window.__mjDbg && window.__mjDbg.__ready) return;
 
-  var BUILD = 'mj-20261220-0230-v1.3.9';   /* rewritten by the build script */
+  var BUILD = 'mj-20261220-0240-v1.3.11';   /* rewritten by the build script */
   var TABLE = 'debug_log';
   var MAX_QUEUE = 120;        /* rows kept in memory; the oldest go first */
   var BATCH = 30;             /* rows per write — fewer requests, same facts */
@@ -445,12 +445,28 @@
             try { if (g.getWorldQuaternion) q = g.getWorldQuaternion(new T.Quaternion()); } catch (e) {}
             upY = Math.round(new T.Vector3(0, 1, 0).applyQuaternion(q).y * 100) / 100;
           }
-          rows.push({ k: str(k, 24), y: y, s: s, up: upY });
+          /* ===== الوضعية، مش التحويل =====
+             كل الـ27 عندهم y=0 وs=1 وup=1 — يعني مفيش موظف متحوّل غلط. اللي مستلقي على الترابيزة
+             يبقى جسمه نفسه في وضعية النوم: الصندوق المحيط بيه بيبان عريض وقصير. القياس ده بيمسك
+             الوضعية من غير ما نلمس الميكسر: ارتفاع الصندوق مقابل عمقه. القاعد/الواقف ارتفاعه أكبر. */
+          var bb = null;
+          if (T && T.Box3){
+            try {
+              var box = new T.Box3().setFromObject(g);
+              if (box && isFinite(box.max.y) && isFinite(box.min.y)){
+                var sz = new T.Vector3(); box.getSize(sz);
+                bb = { dy: Math.round(sz.y * 100) / 100, dz: Math.round(sz.z * 100) / 100, dx: Math.round(sz.x * 100) / 100 };
+              }
+            } catch (e) {}
+          }
+          rows.push({ k: str(k, 24), y: y, s: s, up: upY, bb: bb });
         } catch (e) {}
       });
       if (!rows.length) return;
       var odd = rows.filter(function (r) { return (r.up !== null && Math.abs(r.up) < 0.5) || r.y < -0.05 || r.y > 1.4; });
-      add('scene', { tag: tag, chars: rows.length, odd: odd, all: rows.length <= 24 ? rows : rows.slice(0, 24) });
+      /* اللي نايم: صندوقه أقصر من نص الطول المعتاد، أو عرضه أكبر من ارتفاعه */
+      var lying = rows.filter(function (r) { return r.bb && (r.bb.dy < 1.0 || r.bb.dx > r.bb.dy * 1.4 || r.bb.dz > r.bb.dy * 1.4); });
+      add('scene', { tag: tag, chars: rows.length, odd: odd, lying: lying, all: rows.length <= 27 ? rows : rows.slice(0, 27) });
     } catch (e) {}
   }
   [12000, 22000, 40000].forEach(function (ms) {
