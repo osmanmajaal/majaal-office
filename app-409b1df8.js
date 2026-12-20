@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0232-v1.3.15';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0310-v1.3.16';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.15';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.16';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -1789,7 +1789,7 @@ setInterval(() => {
    second costs one small query and nothing is redrawn.
    It stops when the tab is hidden, and it does not fight the realtime channel: if that is SUBSCRIBED the event
    has already landed and this finds the same fingerprint, so it does nothing. */
-let __fp = '', __fpBusy = false, __fpAt = 0;
+let __fp = '', __fpBusy = false, __fpAt = 0, __fpStill = 0;
 async function lightTick(){
   if (__fpBusy) return;
   try { if (!mjCurrent()) return; } catch(e){ return; }
@@ -1798,22 +1798,29 @@ async function lightTick(){
      or the screen locks, the only path that could deliver a message went silent — and the message looked lost until
      he came back and pulled by hand. The read now keeps going while hidden, at a slower beat to be kind to his data;
      only the repaint is skipped (there is nothing to repaint while hidden). */
+  /* ===== THE POLL IS A FALLBACK, AND IT WAS PAYING FOR A COUNT IT DID NOT NEED =====
+     Two defects lived here. Every tick asked for `count:'exact'` on the messages table — a full count, over the
+     whole table, every 1.2 seconds — which is the shape that put database reads at 37% of the project's usage.
+     And the beat never relaxed: a phone left open polled at full speed for hours, and a hidden one at 5 s.
+     Now the fingerprint is the newest row's id+ts (no count), the beat is 5 s while the app is open and 30 s while
+     it is hidden, and after three reads that found nothing it backs off to 20 s. A change, or the app coming back
+     to the foreground, puts it straight back on the fast beat. */
   const hidden = !!document.hidden;
-  if (Date.now() - __fpAt < (hidden ? 5000 : 1200)) return;
+  const beat = hidden ? 30000 : (__fpStill >= 3 ? 20000 : 5000);
+  if (Date.now() - __fpAt < beat) return;
   __fpBusy = true; __fpAt = Date.now();
   try {
-    const r = await SB.from('messages').select('id,ts', { count:'exact' }).order('ts', { ascending:false }).limit(1);
+    const r = await SB.from('messages').select('id,ts').order('ts', { ascending:false }).limit(1);
     if (r && !r.error){
       const top = (r.data && r.data[0]) ? (String(r.data[0].id) + '|' + String(r.data[0].ts)) : '';
-      const fp = (typeof r.count === 'number' ? r.count : '?') + '#' + top;
-      if (!__fp) __fp = fp;                      /* the first read is the baseline, not a change */
-      else if (fp !== __fp){
-        __fp = fp;
+      if (!__fp){ __fp = top; }                  /* the first read is the baseline, not a change */
+      else if (top !== __fp){
+        __fp = top; __fpStill = 0;
         await pull();
         if (hidden) { __fpBusy = false; return; }   /* the data is in; the screen repaints when it is visible */
         try { if (window.__V5) window.__V5.refresh(); } catch(e){}
         try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
-      }
+      } else { __fpStill++; }
     }
   } catch(e){}
   __fpBusy = false;
@@ -1822,7 +1829,7 @@ async function lightTick(){
    data plan is a battery and data bill for a difference nobody sees. 2000 is still «اتوماتيك»; if he says it
    feels slow, this is the one number to change. */
 setInterval(lightTick, 2000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && CURRENT) { pull(); lightTick(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && CURRENT) { __fpStill = 0; __fpAt = 0; pull(); lightTick(); } });
 function normalize(){
   if (!DB.agency) DB.agency = { name:'مجال أجنسي', tagline:'', phone:'' };
   if (!Array.isArray(DB.people)) DB.people = [];
@@ -14415,16 +14422,27 @@ function mediaOpen(pid, tab, side){
    null means for ever. Written only by the muter, read by anybody in the thread, and the phone's own list stays as
    the fallback for the day the table is not there yet: the feature degrades, it does not break. */
 let MUTE_ROWS = null;                 /* null = not asked · object = { 'threadId|mutedBy|personId': {until} } */
+/* ===== ASKED ONCE PER THREAD, NOT ON EVERY RENDER =====
+   `convoRender()` called `mutesLoad()`, and `mutesLoad()` called `convoRender()` back. Each round was one network
+   read, so an open conversation polled `thread_mutes` for ever: 5,641 requests in one hour on one thread, 1.6 a
+   second, 43% of every API request this project makes and part of why its egress is over the free plan. The read
+   now happens once per thread per session, and again only when a mute is actually set or cleared. */
+let MUTE_ASKED = {};                  /* thread id -> true once the read has come back */
 function muteRowKey(tid, by, pid){ return String(tid) + '|' + String(by) + '|' + String(pid); }
-async function mutesLoad(tid){
+async function mutesLoad(tid, force){
   try {
-    if (!tid) return;
+    if (!tid) return false;
+    if (!force && MUTE_ASKED[tid]) return false;      /* already have it: no request, no repaint */
+    MUTE_ASKED[tid] = true;
+    const before = JSON.stringify(MUTE_ROWS || {});
     const r = await SB.from('thread_mutes').select('thread_id,muted_by,person_id,until').eq('thread_id', String(tid));
-    if (r && r.error){ MUTE_ROWS = null; return; }
+    if (r && r.error){ MUTE_ROWS = null; return false; }
     const map = {};
     (r.data || []).forEach(function(x){ map[muteRowKey(x.thread_id, x.muted_by, x.person_id)] = { until: x.until || null }; });
     MUTE_ROWS = map;
-  } catch(e){ MUTE_ROWS = null; }
+    /* true only when the answer is different — a repaint per render is what made the loop visible */
+    return JSON.stringify(map) !== before;
+  } catch(e){ MUTE_ROWS = null; return false; }
 }
 function muteActiveFor(tid, by, pid){
   try {
@@ -14437,6 +14455,7 @@ function muteActiveFor(tid, by, pid){
   } catch(e){ return null; }
 }
 async function muteSetShared(tid, pid, until){
+  try { delete MUTE_ASKED[String(tid)]; } catch(e){}
   const myPid = String(myPersonId() || '');
   if (!tid || !myPid) return { ok: false, err: 'مفيش ثريد أو حساب' };
   try {
@@ -14449,6 +14468,7 @@ async function muteSetShared(tid, pid, until){
   } catch(e){ return { ok: false, err: String((e && e.message) || e) }; }
 }
 async function muteClearShared(tid, pid){
+  try { delete MUTE_ASKED[String(tid)]; } catch(e){}
   const myPid = String(myPersonId() || '');
   if (!tid || !myPid) return { ok: false };
   try {
@@ -20220,7 +20240,8 @@ function convoRender(){
   try { syncGroupPeople(); } catch(e){}
   try {
     const _tid = String((threadWithPerson(cvPerson) || {}).id || '');
-    if (_tid) mutesLoad(_tid).then(function(){ try { convoRender(); } catch(e){} }, function(){});
+    /* re-render only when the mute state actually changed: this line is the other half of the loop above */
+    if (_tid) mutesLoad(_tid).then(function(changed){ if (changed){ try { convoRender(); } catch(e){} } }, function(){});
   } catch(e){}
   try { rxLoad(convoList(p)); } catch(e){}
   /* anything that failed earlier and was never sent comes back with the thread */

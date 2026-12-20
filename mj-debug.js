@@ -29,7 +29,7 @@
   'use strict';
   if (window.__mjDbg && window.__mjDbg.__ready) return;
 
-  var BUILD = 'mj-20261220-0232-v1.3.15';   /* rewritten by the build script */
+  var BUILD = 'mj-20261220-0310-v1.3.16';   /* rewritten by the build script */
   var TABLE = 'debug_log';
   var MAX_QUEUE = 120;        /* rows kept in memory; the oldest go first */
   var BATCH = 30;             /* rows per write — fewer requests, same facts */
@@ -369,7 +369,15 @@
         } catch (e) { out[k] = 'unreadable'; }
       });
       try { out.route = routeNow(); } catch (e) {}
-      try { out.online = (document.querySelectorAll('#v5 .hm-dot.on, #v5 [data-online="1"]').length); } catch (e) {}
+      /* THE DOT IS `.tm-on`, NOT `.hm-dot`. This counted a selector that no longer exists, so the row said «0
+         online» whatever the screen showed — a diagnostic that lies is worse than none. It now counts the dot the
+         rows actually draw, the pill's own number, and himself. */
+      try { out.online = (document.querySelectorAll('#v5 .tm-on, #v5 [data-online="1"]').length); } catch (e) {}
+      try {
+        var _pill = document.querySelector('#v5 .hm-pill.ok b');
+        out.onlinePill = _pill ? str(_pill.textContent, 12) : null;
+        out.onlineMine = (function(){ try { return window.__app && window.__app.DB ? String(window.__app.DB.people.length) : null; } catch(e){ return null; } })();
+      } catch (e) {}
       add('reads', out);
     } catch (e) {}
   }
