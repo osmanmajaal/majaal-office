@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-2030-v1.6.16';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-2043-v1.6.17';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.16';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.17';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -1130,6 +1130,21 @@ function micTrackStream(caller, stream){
   } catch(e){ return ''; }
 }
 try { window.__micLive = micLive; } catch(e){}
+/* ===== الخروج من التطبيق يقفل الميك =====
+   A page hidden or unloaded while the microphone is open leaves the phone's mic light on with nobody recording. The
+   stream is stopped on both events, and the release is written down with where it came from. */
+try {
+  const __micPanic = function(where){
+    try {
+      if (REC_STREAM){ (REC_STREAM.getTracks() || []).forEach(function(t){ try { t.stop(); } catch(e){} }); REC_STREAM = null; }
+      if (window.__micIdleT){ clearTimeout(window.__micIdleT); window.__micIdleT = null; }
+      if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('mic-release', { where: where, live: (function(){ try { return micLive().live; } catch(e){ return -1; } })() });
+    } catch(e){}
+  };
+  document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'hidden') __micPanic('hidden'); });
+  window.addEventListener('pagehide', function(){ __micPanic('pagehide'); });
+  window.addEventListener('beforeunload', function(){ __micPanic('unload'); });
+} catch(e){}
 try { setInterval(function(){ try { if (!document.hidden) micLive(); } catch(e){} }, 20000); } catch(e){}
 try { window.__MSG = function(){ return msgStore(); }; } catch(e){}
 
@@ -11062,6 +11077,9 @@ async function refreshProfiles(){
 
 const ROLE_LBL = { owner:'المالك', super:'سوبر أدمن', manager:'مدير', sales:'مبيعات', staff:'موظف' };
 function myPersonId(){
+  /* the harness page (?__t=1) has no session, so the reader's identity can be named from outside — the same door
+     `__askEmployee` and `__msgTest` are. Nothing on a real phone sets this. */
+  try { if (TEST && window.__mePid) return String(window.__mePid); } catch(e){}
   const u = ME();
   if (!u) return '';
   if (u.personId) return String(u.personId);
@@ -14323,6 +14341,66 @@ let __workPending = {};
    expires on its own, because a line that says «بيكتب» forever is worse than no line. */
 let __typing = {};
 const TYPING_MS = 90000;
+
+/* ===== «بيكتب» بين جهازين =====
+   The indicator existed and only ever lit from this phone's own state: nothing carried it to the other side, so a
+   person typing in the office was invisible to everybody else. It travels as a Realtime broadcast on the thread's own
+   topic — no row, nothing written, nothing stored: one packet while he types, and it stops on its own. The topic is
+   `call-typ-<thread>` because that is the prefix the office's Realtime policy allows today (`topic LIKE 'call-%'`);
+   the day a `typing-%` policy exists the name changes here and nowhere else. */
+const TYPING_TTL_MS = 3000, TYPING_SEND_MS = 1200;
+let __typCh = null, __typTid = '', __typSentAt = 0;
+function typingNetOpen(tid){
+  const t = String(tid || '');
+  if (!t) return null;
+  if (__typCh && __typTid === t) return __typCh;
+  try { if (__typCh) SB.removeChannel(__typCh); } catch(e){}
+  __typTid = t; __typCh = null;
+  try {
+    __typCh = (window.__callChannelFactory ? window.__callChannelFactory('call-typ-' + t, { config: { private: true } }) : SB.channel('call-typ-' + t, { config: { private: true } }));
+    __typCh.on('broadcast', { event: 'typing' }, function(msg){
+      try {
+        const p = (msg && msg.payload) || {};
+        const from = String(p.from || '');
+        if (!from || from === String(myPersonId() || '')) return;
+        __typing[from] = Date.now();
+        try { window.__typingSeen = { from: from, at: new Date().toISOString() }; } catch(e){}
+        try { convoRender(); } catch(e){}
+      } catch(e){}
+    });
+    __typCh.subscribe(function(st){ try { window.__typingChannel = String(st || ''); } catch(e){} });
+  } catch(e){ __typCh = null; }
+  return __typCh;
+}
+function typingNetSend(){
+  try {
+    const pid = String((typeof cvPerson !== 'undefined' && cvPerson) || '');
+    if (!pid) return;
+    const tid = (pid.indexOf('grp:') === 0) ? pid.slice(4) : String(threadOfPerson(pid) || '');
+    if (!tid) return;
+    const ch = typingNetOpen(tid);
+    if (!ch) return;
+    const now = Date.now();
+    if (now - __typSentAt < TYPING_SEND_MS) return;
+    __typSentAt = now;
+    ch.send({ type: 'broadcast', event: 'typing', payload: { from: String(myPersonId() || ''), to: tid, at: now } });
+  } catch(e){ try { window.__typingErr = String((e && e.message) || e); } catch(_){} }
+}
+try {
+  document.addEventListener('input', function(e){
+    try { if (e.target && e.target.id === 'cv-in') typingNetSend(); } catch(err){}
+  }, true);
+  setInterval(function(){
+    try {
+      const pid = String((typeof cvPerson !== 'undefined' && cvPerson) || '');
+      if (!pid) return;
+      const tid = (pid.indexOf('grp:') === 0) ? pid.slice(4) : String(threadOfPerson(pid) || '');
+      if (tid && tid !== __typTid) typingNetOpen(tid);
+    } catch(e){}
+  }, 8000);
+} catch(e){}
+try { window.__typingNetSend = typingNetSend; window.__typingNetOpen = typingNetOpen; window.__typingLive = typingLive; } catch(e){}
+
 function typingMark(pid){ try { __typing[String(pid)] = Date.now(); } catch(e){} }
 function typingClear(pid){ try { delete __typing[String(pid)]; } catch(e){} }
 function typingLive(pid){ const at = Number(__typing[String(pid)] || 0); if (!at) return false; if (Date.now() - at > TYPING_MS){ typingClear(pid); return false; } return true; }
@@ -22471,12 +22549,23 @@ async function convoSendOnce(){
      write before he is even asked. Two seconds spent waiting on the insert were two seconds of a person watching
      an empty thread. The row is still awaited below for everything that depends on it. */
   let __aiKicked = false;
-  const __sentP = insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow });
+  /* ===== الرقم من تليفونه، مش تخمين =====
+     «الردود اتأخرت جامد قوي» was a feeling nobody could measure. From here the send carries its own clock: when the
+     tap happened, when the row write came back, when the function was called, when the first bubble was drawn and
+     when the last one was — all of it into the debug log, so the next group message from his phone answers the
+     question with numbers instead of an impression. */
+  const __t0 = (function(){ try { return performance.now(); } catch(e){ return Date.now(); } })();
+  try { window.__chatT0 = __t0; window.__chatTiming = { at: new Date().toISOString(), person: String((p && p.id) || ''), t0: Math.round(__t0) }; } catch(e){}
+  const __sentP = insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow }).then(function(r){
+    try { window.__chatTiming.insert_ok_ms = Math.round(performance.now() - __t0); } catch(e){}
+    return r;
+  });
   try {
     if (p && isAiPerson(p)){
       typingMark(p.id);
       try { convoRender(); } catch(e){}
       __aiKicked = true;
+      try { window.__chatTiming.fn_call_ms = Math.round(performance.now() - __t0); } catch(e){}
       Promise.resolve().then(function(){ return askEmployee(p); }).catch(function(e){ try { window.__aiErr = String(e && e.message || e); } catch(_){} });
     }
   } catch(e){ try { window.__aiErr = String(e && e.message || e); } catch(_){} }
@@ -23993,8 +24082,26 @@ async function askEmployee(p){
           return rec;
         })(rec, r, d2, rowId, emp));
       }
+      try {
+        const t0 = Number(window.__chatT0) || 0;
+        if (t0){
+          const firstMs = Math.round(performance.now() - t0);
+          window.__chatTiming.first_bubble_ms = firstMs;
+          window.__chatTiming.replies = __replies.length;
+          if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('chat-render', { first_ms: firstMs, replies: __replies.length });
+        }
+      } catch(e){}
       await Promise.all(__jobs);
       __fan.rows.forEach(function(x){ if (!x.err) __fan.written += 1; });
+      try {
+        const t0 = Number(window.__chatT0) || 0;
+        if (t0){
+          const allMs = Math.round(performance.now() - t0);
+          window.__chatTiming.all_bubbles_ms = allMs;
+          window.__chatTiming.written = __fan.written;
+          if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('chat-render-more', { all_ms: allMs, replies: __replies.length, written: __fan.written });
+        }
+      } catch(e){}
       try { window.__aiReplies = { at: new Date().toISOString(), n: __replies.length, sent: __replySent, written: __fan.written }; } catch(e){}
       if (__fan.written < __replies.length){
         try { toast('وصل ' + __replySent + ' رد — اتكتب ' + __fan.written + ' منهم'); } catch(e){}
@@ -24115,6 +24222,15 @@ async function askEmployee(p){
        answered lives in `data.agent` / `data.agent_name`. The bubble reads him from there (senderNameOf). */
     const __oneEmp = String((__oneReply && __oneReply.agent) || (out && out.employee_id) || '');
     const saved = await insertMessage(p, { who: 'them', senderPersonId: __oneEmp || String(p.id || p.personId || ''), text: text, data: data });
+    try {
+      const t0 = Number(window.__chatT0) || 0;
+      if (t0){
+        const ms = Math.round(performance.now() - t0);
+        window.__chatTiming.first_bubble_ms = ms;
+        window.__chatTiming.replies = 1;
+        if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('chat-render', { first_ms: ms, replies: 1 });
+      }
+    } catch(e){}
     /* the reply is only delivered if the row exists: a 200 from the router is not a message on his screen */
     if (!saved){
       try { console.error('ai reply not saved', { text: text.slice(0, 120), person: String(p.id || '') }); } catch(e){}
@@ -27314,8 +27430,27 @@ async function recStartInner(){
       if (!e0 || e0.name !== 'OverconstrainedError') throw e0;
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
     }
+    /* ===== ميك مفتوح من محاولة فاشلة قبلها =====
+       Two `mic-acquire` rows ten seconds apart with no recording between them is a stream that was taken and never
+       given back: the second tap asks again, and the first stream is still live. A stale one is stopped before the
+       new one is used, so a failed attempt cannot stack. */
+    try { if (REC_STREAM && !REC){ (REC_STREAM.getTracks() || []).forEach(function(t){ try { t.stop(); } catch(e){} }); } } catch(e){}
     try { micTrackStream('recorder', stream); } catch(e){}
     REC_STREAM = stream;
+    /* ===== الميك مش هيفضل مفتوح من غير تسجيل =====
+       If nothing is recording five seconds after the microphone is taken, it is given back and the fact is written
+       down. The microphone on his phone is not something this app gets to hold while it is not using it. */
+    try {
+      if (window.__micIdleT) clearTimeout(window.__micIdleT);
+      window.__micIdleT = setTimeout(function(){
+        try {
+          if (REC || !REC_STREAM) return;
+          (REC_STREAM.getTracks() || []).forEach(function(t){ try { t.stop(); } catch(e){} });
+          REC_STREAM = null;
+          if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('mic-idle-release', { at: new Date().toISOString(), live: micLive().live });
+        } catch(e){}
+      }, 5000);
+    } catch(e){}
     const mime = (window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) ? 'audio/webm;codecs=opus' : '';
     /* ===== الصوت محتاج معدّل بيتحدد، مش الافتراضي =====
        MediaRecorder with no options takes whatever the device defaults to, and on Android that can be 16-24 kbit/s:
@@ -27329,7 +27464,21 @@ async function recStartInner(){
     } catch(e){}
     const recOpts = { audioBitsPerSecond: 128000 };
     if (mime) recOpts.mimeType = mime;
-    REC = new MediaRecorder(stream, recOpts);
+    /* ===== لو المُسجّل رفض الإعدادات، الميك يتقفل مش يفضل مفتوح =====
+       `new MediaRecorder(stream, opts)` throwing left the stream live and drew nothing: the microphone stayed on for
+       four minutes with no recording and no row. It is retried without the options, and if that fails too the
+       stream is stopped here before the error goes up. */
+    try { REC = new MediaRecorder(stream, recOpts); }
+    catch(e1){
+      try { REC = new MediaRecorder(stream); }
+      catch(e2){
+        try { (stream.getTracks() || []).forEach(function(t){ try { t.stop(); } catch(e){} }); } catch(e){}
+        REC_STREAM = null;
+        try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('mic-release', { where: 'recorder-refused', name: String((e2 && e2.name) || '') }); } catch(e){}
+        throw e2;
+      }
+    }
+    try { if (window.__micIdleT){ clearTimeout(window.__micIdleT); window.__micIdleT = null; } } catch(e){}
     REC_CH = []; REC_TX = '';
     waveStart(stream);
     REC.ondataavailable = e => { if (e.data && e.data.size) REC_CH.push(e.data); };
@@ -27346,6 +27495,12 @@ async function recStartInner(){
     /* the reason, in words, and never a spinner: a blocked mic is a setting, a busy mic is another app, a missing
        one is the device */
     const nm = String((e && e.name) || '');
+    /* a failure after the microphone was taken must give it back: this is the leak the log showed */
+    try {
+      if (REC_STREAM){ (REC_STREAM.getTracks() || []).forEach(function(t){ try { t.stop(); } catch(e){} }); REC_STREAM = null; }
+      if (window.__micIdleT){ clearTimeout(window.__micIdleT); window.__micIdleT = null; }
+      if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('mic-release', { where: 'recStart-error', name: nm, live: (function(){ try { return micLive().live; } catch(e){ return -1; } })() });
+    } catch(x){}
     const msg = nm === 'NotAllowedError' ? 'الميكروفون ممنوع للتطبيق — اسمح بيه من إعدادات الموقع'
       : nm === 'NotFoundError' ? 'مفيش ميكروفون في الجهاز ده'
       : nm === 'NotReadableError' ? 'الميكروفون مشغول بتطبيق تاني — اقفله وجرّب'
