@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0240-v1.3.11';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0245-v1.3.12';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.11';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.12';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -881,6 +881,31 @@ async function v5Boot(){
      القراءة خالص. كان بيتنادى بس لما يتعمل جروب جديد أو يتغيّر عنوان ثريد أو تتفتح محادثة. النتيجة:
      الكارت يقول «0 جروب» والجروب يفتح فاضي، والداتا سليمة. النداء هنا بيغطي أول فتح وأي refresh بعده. */
   try { syncGroupPeople(); } catch(e){}
+  /* ===== الجروبات: العدد في كل خطوة، في صف واحد =====
+     أربع بيلدات وهو شايف صفر. السؤال مش «هل الإصلاح صح» — السؤال فين بيتقطع. الصف ده بيقول:
+     كام ثريد في DB.threads، منهم كام جروب، كام صف جروب طلع في DB.people، كام واحد شايفه، وكام
+     الكارت بيعدّه بعد الرسم. أول واحد فيهم بيبقى صفر هو المكان الغلط. */
+  try {
+    var _mjDiag = function(tag){
+      try {
+        var th = (DB.threads || []);
+        var gt = th.filter(function(t){ return t && String(t.kind) === 'group'; }).length;
+        var gp = (DB.people || []).filter(function(p){ return p && String(p._kind) === 'group'; }).length;
+        var vis = -1; try { vis = myVisibleGroups().length; } catch(e){ vis = -2; }
+        var card = -1;
+        try {
+          if (window.__V5 && window.__V5.data && window.__V5.data.chats && window.__V5.data.chats.rows)
+            card = window.__V5.data.chats.rows.filter(function(r){ return String(r && r.kind) === 'group'; }).length;
+        } catch(e){ card = -3; }
+        if (window.__mjDbg && window.__mjDbg.log)
+          window.__mjDbg.log('groups', { tag: tag, threads: th.length, groupThreads: gt, groupPeople: gp, visible: vis, card: card,
+            myPid: String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })()) });
+      } catch(e) {}
+    };
+    _mjDiag('boot-sync');
+    setTimeout(function(){ _mjDiag('after-mount'); }, 2500);
+    setTimeout(function(){ _mjDiag('after-6s'); }, 6000);
+  } catch(e){}
   if (window.__V5){ try { window.__V5.refresh(); } catch(e){} return; }
   /* ===== THE SCREEN DOES NOT WAIT FOR THE CARDS, AND NOT FOR THE 3D ROOM =====
      This used to await the cards and the departments before it mounted anything, and the route it opened on was
