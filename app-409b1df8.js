@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1340-v1.6.2';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1356-v1.6.3';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.2';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.3';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -17056,6 +17056,33 @@ function projCreate(){
   toast('التاسك اتفتح — وهو على النهاردة كمان');
 }
 
+/* ===== الموظفين بيكتبوا ماركداون، والفقاعة كانت بتطبعه =====
+   His bubbles were full of `**` and `##`: the employees write markdown and the bubble printed it as plain text. A
+   small, safe subset is rendered here — bold, a line that starts with # becomes a bold line (not a heading with a
+   size: this is a chat bubble, not a document), bullets, numbered items, and inline code. Everything else is
+   stripped, because a stray marker is worse than no formatting.
+   SAFETY: the input is already escaped by `esc()`, so no `<` or `>` survives in it. This function only ever inserts
+   the tags below, and it inserts them into escaped text — a model's words cannot become HTML through it. */
+function mdInline(t){
+  return String(t || '')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,،؛!؟]|$)/g, '$1<i>$2</i>');
+}
+function mdHTML(t){
+  let out = String(t || '').split('\n').map(function(line){
+    const h = line.match(/^\s{0,3}#{1,6}\s+(.*)$/);
+    if (h) return '<span class="cv-h">' + mdInline(h[1]) + '</span>';
+    const b = line.match(/^\s{0,3}[-*•]\s+(.*)$/);
+    if (b) return '<span class="cv-li">• ' + mdInline(b[1]) + '</span>';
+    const n = line.match(/^\s{0,3}(\d{1,2})[.)]\s+(.*)$/);
+    if (n) return '<span class="cv-li">' + n[1] + '. ' + mdInline(n[2]) + '</span>';
+    return mdInline(line);
+  }).join('\n');
+  /* anything left over is not formatting: a stray ** or a leading # reads as a typo on the glass */
+  out = out.replace(/\*\*/g, '').replace(/^\s*#+\s*/gm, '');
+  return out;
+}
 function senderNameOf(m, p){
   try {
     /* ===== اللي رد بيتقرا من الصف، مش من المرسل =====
@@ -17363,7 +17390,7 @@ function convoThreadHTML(p){
         }
       } catch(e){}
     }
-    let inner = esc(__body);
+    let inner = mdHTML(esc(__body));
     const mpath = chatMediaPath(m, dvFor(m));
     const mkind = chatMediaKind(m, dvFor(m));
     const _wk = pendingMediaOf(m);
@@ -17505,8 +17532,15 @@ function convoThreadHTML(p){
       ((String(m.text || '').trim() && !m.filePath && speechOK() && arVoices().length)
         ? '<button class="cv-spk" data-act="speak" data-msg="' + esc(m.id) + '" aria-label="اقرا الرسالة">🔊</button>' : '') +
       '<button class="cv-rxb" data-act="rx" data-msg="' + esc(m.id) + '" aria-label="تفاعل">♥</button>' +
+      /* ===== «...» IS NOT A BUTTON =====
+         He read the three dots as text in his own message — «هي النقط دي انا ما بكتبهاش… دي في التيمبله نفسها» — and
+         he was right: it was the message-options button, drawn as a bare horizontal ellipsis on the bottom line of
+         every bubble, beside the heart. A button that opens رد · تحويل · نسخ · تفاعل · امسح gets an icon that says
+         «options», not three dots that read as missing words. Same button, same handler, same aria-label. */
       '<button class="cv-marr" data-marr="' + esc(String(m.id)) + '" aria-label="خيارات الرسالة" ' +
-        'type="button">&#8943;</button>' +
+        'type="button"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" ' +
+        'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M6 9.5l6 6 6-6"/></svg></button>' +
       '<span class="when">' + fmtClock(m.ts) + '</span>' +
       apprHTML(m, dv) +
       '</div>';
@@ -22768,6 +22802,7 @@ async function maybeDesign(p, text, taskId, kind){
 }
 try { window.__maybeDesign = maybeDesign; } catch(e){}
 
+
 async function askEmployee(p){
   if (!AI_ROUTER.on || !aiPerson(p)) return null;
   const me = (typeof ME === 'function' ? (ME() || {}) : {});
@@ -22997,6 +23032,11 @@ async function askEmployee(p){
     try {
       const o = out || {};
       if (o.answered === false || o.addressed === false || o.silent === true) return true;
+      /* ===== ردود كتير من غير نص واحد فوق =====
+         A collective answer comes back as `replies[]`, one entry per employee, and the old test asked only for a
+         top-level `text` — so a response carrying eighteen answers and no summary line read as «the function chose
+         not to answer» and the client drew nothing. Answers in the array are answers. */
+      if (Array.isArray(o.replies) && o.replies.some(function(r){ return r && String(r.text || '').trim(); })) return false;
       return !String(o.text || '').trim();
     } catch(e){ return false; }
   })();
@@ -23007,8 +23047,32 @@ async function askEmployee(p){
     try { awaitClear(); } catch(e){}
     return null;
   }
+  /* ===== طلب واحد، وإتنين ردّوا =====
+     A request can be shared — a designer and an editor, a designer and a developer — and then both answer, because
+     the work is both of theirs. The function returns `replies[]`, one entry per employee, capped at three. Each
+     entry becomes its own message, in the order given, drawn under its own employee; an entry with no words writes
+     no row. A single entry, or the old single reply, behaves exactly as before — so the deploy boundary cannot
+     break the client. */
+  /* ===== ONE QUESTION, AS MANY ANSWERS AS THE OFFICE SENT =====
+     This kept three. He asked the whole company a question, eighteen employees answered, zero failed — and the
+     phone drew three, because the reader cut the array. How many employees may answer is the server's decision and
+     it already caps at eighteen; the client draws what it is given. One guard stays, so a runaway array cannot lock
+     the phone, and when it bites the screen says so instead of quietly dropping the rest. */
+  const REPLY_GUARD = 30;
+  let __replySent = 0;
+  const __replies = (function(){
+    try {
+      const rs = Array.isArray(out && out.replies) ? out.replies : null;
+      if (!rs || !rs.length) return null;
+      const all = rs.filter(function(r){ return r && String(r.text || '').trim(); });
+      __replySent = all.length;
+      try { window.__replyCount = { sent: all.length, drawn: Math.min(all.length, REPLY_GUARD),
+                                    at: new Date().toISOString() }; } catch(e){}
+      return all.slice(0, REPLY_GUARD);
+    } catch(e){ return null; }
+  })();
   const text = String((out && out.text) || '').trim();
-  if (!text){
+  if (!text && !(__replies && __replies.length)){
     skipNote('router', 'empty reply from the function', {});
     /* an empty answer is a failure the screen has to say out loud, not a silent nothing */
     try { console.error('ai empty reply', { got: out }); } catch(e){}
@@ -23017,19 +23081,6 @@ async function askEmployee(p){
     return null;
   }
   /* needs_client: the router asked which client — show its question and let him pick, do not invent one */
-  /* ===== طلب واحد، وإتنين ردّوا =====
-     A request can be shared — a designer and an editor, a designer and a developer — and then both answer, because
-     the work is both of theirs. The function returns `replies[]`, one entry per employee, capped at three. Each
-     entry becomes its own message, in the order given, drawn under its own employee; an entry with no words writes
-     no row. A single entry, or the old single reply, behaves exactly as before — so the deploy boundary cannot
-     break the client. */
-  const __replies = (function(){
-    try {
-      const rs = Array.isArray(out && out.replies) ? out.replies : null;
-      if (!rs || !rs.length) return null;
-      return rs.filter(function(r){ return r && String(r.text || '').trim(); }).slice(0, 3);
-    } catch(e){ return null; }
-  })();
   const data = { ai: 1, agent: String(p.id || ''), role: String(body.role || '') };
   if (__replies && __replies.length){
     const r0 = __replies[0];
@@ -23052,7 +23103,10 @@ async function askEmployee(p){
           if (Array.isArray(r.tool_results) && r.tool_results.length) d2.tool_results = r.tool_results;
           try { await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), text: String(r.text || '').trim(), data: d2 }); } catch(e){}
         }
-        window.__aiReplies = { at: new Date().toISOString(), n: __replies.length };
+        window.__aiReplies = { at: new Date().toISOString(), n: __replies.length, sent: __replySent };
+        if (__replySent > __replies.length){
+          try { toast('وصل ' + __replySent + ' رد — عرضت أول ' + __replies.length); } catch(e){}
+        }
       } catch(e){}
       try { awaitClear(); } catch(e){}
       return out;
@@ -29718,7 +29772,7 @@ try {
           return String(myPersonId() || '');
         } catch(e){ return ''; }
       },
-      drawn: function(){ try { return document.querySelectorAll('#cv-thread .cv-msg').length; } catch(e){ return -1; } }
+      drawn: function(){ try { return document.querySelectorAll('#cv-thread .cv-msg').length; } catch(e){ return -1; } },
     };
   }
 } catch(e){}

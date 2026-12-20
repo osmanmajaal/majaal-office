@@ -1481,3 +1481,9 @@ body.bb-on #topbar{background:#0a1420}
 #cv-thread .cv-msg .att b .nm .nmext{flex:0 0 auto;white-space:nowrap}
 #cv-thread .cv-msg .cv-dl small{display:inline-flex;align-items:baseline;min-width:0}
 #cv-thread .cv-msg .cv-dl small .nmbase{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ===== ماركداون في الفقاعة، بأقل قدر ===== */
+#cv-thread .cv-msg .cv-h{display:block;font-weight:800;margin:2px 0}
+#cv-thread .cv-msg .cv-li{display:block;padding-inline-start:10px;margin:1px 0}
+#cv-thread .cv-msg code{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;background:rgba(0,0,0,.18);border-radius:4px;padding:0 3px}
+#cv-thread .cv-msg.me code{background:rgba(26,18,6,.10)}
