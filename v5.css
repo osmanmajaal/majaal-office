@@ -1292,7 +1292,8 @@ html.light #cv-top, html.light #convo.mode-human #cv-top{ gap:4px !important; pa
 #cv-top .who small{ font-size:10.5px !important }
 /* the arrow on every bubble: small, quiet, always there */
 .cv-msg{ position:relative }
-.cv-marr{ display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px;
+/* زرار الخيارات بإصبع مش بسهم: 34×34 = أصغر مساحة لمس مقبولة على الموبايل، والأيقونة تفضل 13px جواه */
+.cv-marr{ display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; min-width:34px;
   margin-inline-end:1px; border:0; padding:0; background:transparent; color:#9AA0A8; font-size:16px;
   line-height:1; opacity:.7; cursor:pointer; vertical-align:middle }
 .cv-marr:active{ opacity:1; transform:scale(.94) }
@@ -2124,6 +2125,8 @@ html.light #cv-thread .cv-msg .cv-work .el{ color:#4A5663 !important; -webkit-te
    الزرارين دول ٢٢ بكسل — أصغر من طرف الإصبع — والرسمة نفسها مش هتتغير ولا تتحرك. الطبقة اللي بتستقبل اللمس
    اتوسّعت لـ٣٢ بكسل بـ::after شفاف، فاللي بيتشاف زي ما هو واللي بيتلمس بقى في متناول الإبهام. */
 .cv-rxb, .cv-marr{ position:relative }
+/* الفويس كمان ليه سهم ظاهر: كان الضغط الطويل هو الطريق الوحيد ليه */
+.cv-vmsg .cv-marr{ margin-inline-start:4px }
 .cv-rxb::after, .cv-marr::after{ content:''; position:absolute; inset:-5px; border-radius:50% }
 
 /* ===== الكارت الأبيض وسط شاشة كحلي =====

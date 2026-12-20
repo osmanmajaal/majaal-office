@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1931-v1.6.15';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-2030-v1.6.16';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.15';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.16';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -14783,6 +14783,45 @@ try {
     try { el.classList.add('cv-flash'); setTimeout(function(){ try { el.classList.remove('cv-flash'); } catch(e){} }, 1600); } catch(e){}
   }, true);
 } catch(e){}
+/* ===== المسح درجة واحدة =====
+   «امسح» opened a second sheet with «عندي / عند الكل» inside it — two steps on a phone, and a second sheet is where
+   people stop. The two choices are drawn in the message menu itself now, and the old sheet stays for the paths that
+   still call it. Same two actions, same permissions, one step fewer. */
+function canDelAllFor(m){
+  try {
+    const mm = (m && m.m) || m || null;
+    if (!mm) return false;
+    const myPid = String((CURRENT && CURRENT.personId) || '');
+    const author = String(mm.senderPersonId || '');
+    const pid = String(myPersonId() || '');
+    const me = P(pid) || null;
+    const role = String((me && (me.role || me.role_key)) || (CURRENT && (CURRENT.role || CURRENT.roleKey)) || '').toLowerCase();
+    const boss = (role === 'owner' || role === 'super' || pid === 'p-mj-anas' || pid === 'p-mj-owner' ||
+                  (typeof isOwnerAccount === 'function' && isOwnerAccount()));
+    return !!((author && author === myPid) || boss);
+  } catch(e){ return false; }
+}
+function delMineNow(id){
+  delMineAdd(String(id));
+  try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
+  try { convoRender(); } catch(e){}
+  toast('اتمسحت عندك');
+}
+async function delAllNow(id){
+  const hit = msgById(String(id));
+  const mm = hit && hit.m; if (!mm) return;
+  if (isDelForAll(mm)){ toast('الرسالة دي ممسوحة عند الكل'); return; }
+  if (!canDelAllFor(hit)){ toast('المسح عند الكل لصاحب الرسالة أو للمالك'); return; }
+  const uid = String((ME() || {}).id || '');
+  const now = new Date().toISOString();
+  let r = null;
+  try { r = await SB.from('messages').update({ deleted_at: now, deleted_by: uid }).eq('id', mm.id); } catch(e){ r = { error: e }; }
+  if (r && r.error){ toast('المسح عند الكل مش متاح دلوقتي — السيرفر رفض'); return; }
+  mm.deletedAt = now; mm.deletedBy = uid;
+  try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
+  try { convoRender(); } catch(e){}
+  toast('اتمسحت عند الكل');
+}
 /* the menu: four things, in the order they are used */
 function cvMenuOpen(anchor, id, x, y){
   try { menusCloseAll(); } catch(e){}
@@ -14798,7 +14837,8 @@ function cvMenuOpen(anchor, id, x, y){
     '<button data-cvm="forward"><i class="cvi">↪</i>تحويل</button>' +
     '<button data-cvm="copy"><i class="cvi">⧉</i>نسخ النص</button>' +
     '<button data-cvm="react"><i class="cvi">♥</i>تفاعل</button>' +
-    '<button data-cvm="del" class="cv-mi-del"><i class="cvi">🗑</i>امسح</button>';
+    '<button data-cvm="delmine" class="cv-mi-del"><i class="cvi">🗑</i>امسح عندي</button>' +
+    (canDelAllFor(m) ? '<button data-cvm="delall" class="cv-mi-del"><i class="cvi">🗑</i>امسح عند الكل</button>' : '');
   document.body.appendChild(box);
   box.addEventListener('click', function(ev){
     const b = ev.target.closest('[data-cvm]'); if (!b) return;
@@ -14809,6 +14849,8 @@ function cvMenuOpen(anchor, id, x, y){
       .then(function(ok){ toast(ok ? 'اتنسخ النص' : 'مش قادر أنسخ — اضغط مطوّل على النص', ok); });
     else if (what === 'react'){ const r0 = anchor.getBoundingClientRect(); rxMenuOpen(anchor, id, r0.left + r0.width / 2, r0.top); }
     else if (what === 'forward') cvForwardOpen(id);
+    else if (what === 'delmine') delMineNow(id);
+    else if (what === 'delall') delAllNow(id);
     else if (what === 'del') cvDeleteAsk(id);
   });
   setTimeout(function(){ document.addEventListener('click', cvMenuOutside, true); }, 0);
@@ -16114,6 +16156,9 @@ function chatSettingsOpen(pid){
   h += '<div style="font-size:11px;color:#7f93ab;margin:0 2px 10px">' + esc(String(d.p.name || '')) +
     (d.ai ? ' · موظف AI' : '') + '</div>';
   h += cpRow('data-csmute="1"', 'كتم الإشعارات', d.muted ? 'مكتوم' : 'شغال');
+  /* ===== المعرض كان مبني ومفيش باب ليه ===== */
+  h += (function(){ try { const it = mediaItemsFor(pid); const n = (it.mine || []).length + (it.theirs || []).length;
+      return cpRow('data-csgallery="1"', 'الصور والملفات', n ? String(n) : 'مفيش'); } catch(e){ return ''; } })();
   h += cpRow('data-cstheme="1"', 'ثيم التطبيق', light ? 'فاتح' : 'غامق');
   h += cpRow('data-csvoice="1"', 'صوت القراية', esc(d.voiceName || 'صوت الجهاز'));
   h += cpRow('data-cspush="1"', 'تنبيهات المحادثة', push ? 'شغالة' : 'متوقفة');
@@ -16125,6 +16170,7 @@ function chatSettingsOpen(pid){
   el.addEventListener('click', function(ev){
     if (ev.target.closest('[data-csback]')){ el.remove(); try { profileOpen(pid); } catch(e){} return; }
     if (ev.target.closest('[data-csmute]')){ el.remove(); try { profileOpen(pid); } catch(e){} return; }
+    if (ev.target.closest('[data-csgallery]')){ el.remove(); try { mediaSheet(pid); } catch(e){} return; }
     if (ev.target.closest('[data-cstheme]')){
       try {
         const on = document.documentElement.classList.toggle('light');
@@ -17395,6 +17441,12 @@ function senderNameOf(m, p){
     const ag = String((m && ((m.data && m.data.agent) || m.agent)) || '');
     /* a room id here means the reply named nobody: a room name over an employee's words is the wrong name, so the
        label is left off and the bubble speaks for itself */
+    /* ===== الاسم اللي جاي مع الصف قبل فحص الغرفة =====
+       A row written before this build carries `data.agent = 'grp:<thread>'` — the room — and the room check below
+       returned an empty name, so a bubble that DID carry its employee's name in `data.agent_name` was drawn without
+       one. The name that travelled with the row wins over an id that cannot be resolved. */
+    const an0 = String(((m.data && m.data.agent_name) || m.agent_name || '') || '').trim();
+    if (an0) return an0;
     if (ag && ag.indexOf('grp:') === 0) return '';
     if (ag){
       const an = String(((m.data && m.data.agent_name) || m.agent_name || '') || '').trim();
@@ -17867,11 +17919,10 @@ function convoThreadHTML(p){
          he was right: it was the message-options button, drawn as a bare horizontal ellipsis on the bottom line of
          every bubble, beside the heart. A button that opens رد · تحويل · نسخ · تفاعل · امسح gets an icon that says
          «options», not three dots that read as missing words. Same button, same handler, same aria-label. */
-      (_isVoice ? '' :
       '<button class="cv-marr" data-marr="' + esc(String(m.id)) + '" aria-label="خيارات الرسالة" ' +
         'type="button"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" ' +
         'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<path d="M6 9.5l6 6 6-6"/></svg></button>') +
+        '<path d="M6 9.5l6 6 6-6"/></svg></button>' +
       '<span class="when">' + fmtClock(m.ts) + '</span>' +
       apprHTML(m, dv) +
       '</div>';
@@ -22415,7 +22466,21 @@ async function convoSendOnce(){
   if (cvReply) dataNow.reply_to = cvReply;
   /* who was called out in this message, by person id — empty means an ordinary message */
   try { if (typeof MENTIONS !== 'undefined' && MENTIONS.length) dataNow.mentions = MENTIONS.slice(); } catch(e){}
-  const sent = await insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow });
+  /* ===== النداء بيبدأ مع الإرسال، مش بعده =====
+     The row reaches the store before the network answers, so the employee does not have to wait for the database
+     write before he is even asked. Two seconds spent waiting on the insert were two seconds of a person watching
+     an empty thread. The row is still awaited below for everything that depends on it. */
+  let __aiKicked = false;
+  const __sentP = insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow });
+  try {
+    if (p && isAiPerson(p)){
+      typingMark(p.id);
+      try { convoRender(); } catch(e){}
+      __aiKicked = true;
+      Promise.resolve().then(function(){ return askEmployee(p); }).catch(function(e){ try { window.__aiErr = String(e && e.message || e); } catch(_){} });
+    }
+  } catch(e){ try { window.__aiErr = String(e && e.message || e); } catch(_){} }
+  const sent = await __sentP;
   /* ===== «لو أنا طلبته يجي لي» =====
      A message to the buffet person that asks for tea, coffee or breakfast is the order: the office hears it and
      sends him over to whoever asked. It is a reading of the message he actually wrote, not a button. */
@@ -22473,7 +22538,7 @@ async function convoSendOnce(){
   /* a document ask is answered with the document, from the same client resolution as the design */
   if (sent) { try { maybeDocument(p, text, fileTask); } catch(e){ try { window.__doc = { ok: false, why: 'throw', err: String(e && e.message || e) }; } catch(_){} } }
   /* an employee answers himself — the answer comes from the router, never from a canned line in the client */
-  if (sent) { try { askEmployee(p); } catch(e){ window.__aiErr = String(e && e.message || e); } }
+  if (sent && !__aiKicked) { try { askEmployee(p); } catch(e){ window.__aiErr = String(e && e.message || e); } }
   /* ===== the work card starts now, not when something else happens to repaint =====
      The order row is written by the server when he asks, so the card has an order to find the moment the message
      is in. It is read here and followed until the file lands or the work stops. */
@@ -23797,6 +23862,26 @@ async function askEmployee(p){
     return { text: txt, agent: emp, name: nm, role: String(r.role || ''),
              route_reason: String(r.route_reason || ''), tool_results: r.tool_results || null };
   }
+  /* ===== فقاعة واحدة فيها لستة أسماء =====
+     «مصطفى: تمام…» و«طارق: تمام…» في رد واحد، فالمستخدم شاف فقاعة واحدة فيها لستة — وقال إن ده غلط. لما الرد نفسه
+     ما بيسمّيش صاحبه (مفيش `employee_id`) وبييجي على شكل سطور «اسم: كلام» بأسماء من الجدول، كل سطر بيبقى فقاعته
+     باسم صاحبه. الشرط ضيّق: سطرين على الأقل، وكل سطر لازم يبدأ باسم موظف معروف — أي نص تاني بيفضل زي ما هو. */
+  function __splitNamed(text, roster){
+    try {
+      const lines = String(text || '').split(/\n+/).map(function(s){ return String(s).trim(); }).filter(Boolean);
+      if (lines.length < 2) return null;
+      const out = [];
+      for (let i = 0; i < lines.length; i++){
+        const m = lines[i].match(/^([^\s:：]{2,24})\s*[:：]\s*(.+)$/);
+        if (!m) return null;
+        const nm = m[1].replace(/[*_]/g, '');
+        const hit = (roster || []).filter(function(x){ return x && x.name && String(x.name).split(' ')[0] === nm; })[0] || null;
+        if (!hit) return null;
+        out.push({ text: String(m[2]).trim(), agent: String(hit.id || ''), name: String(hit.name || '') });
+      }
+      return out.length >= 2 ? out : null;
+    } catch(e){ return null; }
+  }
   const __replyRaw = (function(){
     try {
       const o = out || {};
@@ -23813,6 +23898,19 @@ async function askEmployee(p){
     try {
       if (!__replyRaw || !__replyRaw.length) return null;
       const all = __replyRaw.map(__normReply).filter(function(r){ return r && r.text; });
+      /* رد واحد بيلخّص ناس كتير: يتفكك لفقاعات بأسماء من الجدول */
+      try {
+        const roster = (DB.people || []).filter(function(x){ return x && x.id && String(x.id).indexOf('grp:') !== 0 && aiPerson(x); });
+        const grown = [];
+        all.forEach(function(r){
+          if (r.agent){ grown.push(r); return; }
+          const parts = __splitNamed(r.text, roster);
+          if (parts && parts.length){ parts.forEach(function(x){ grown.push(x); }); }
+          else grown.push(r);
+        });
+        if (grown.length !== all.length){ try { window.__splitReplies = { from: all.length, to: grown.length, at: new Date().toISOString() }; } catch(e){} }
+        return grown.slice(0, REPLY_GUARD);
+      } catch(e){}
       __replySent = all.length;
       try { window.__replyCount = { sent: all.length, drawn: Math.min(all.length, REPLY_GUARD),
                                     at: new Date().toISOString() }; } catch(e){}
@@ -23858,6 +23956,12 @@ async function askEmployee(p){
       try { window.__aiFan = __fan; } catch(e){}
       const __base = String(clientMsgId || '');
       const __used = {};
+      /* ===== الخمسة مع بعض، مش واحد كل ٥ ثواني =====
+         The loop awaited each insert before the next one, so five answers were written at a fixed five-second
+         cadence and the fifth bubble appeared half a minute after the first was ready. Each row is put in the store
+         by `insertMessage` before its network call, so starting them together draws every bubble at once and lets
+         the writes land in parallel. Same rows, same ids, same senders, same order — only without the queue. */
+      const __jobs = [];
       for (let i = 0; i < __replies.length; i++){
         const r = __replies[i];
         const emp = String(r.agent || '');
@@ -23872,26 +23976,25 @@ async function askEmployee(p){
         let rowId = __base + '-' + (emp ? emp.replace(/[^\w-]/g, '_') : 'r' + i);
         if (__used[rowId]){ __used[rowId] += 1; rowId = rowId + '-' + __used[rowId]; } else { __used[rowId] = 1; }
         const rec = { i: i, agent: emp, name: String(r.name || ''), id: rowId, err: '' };
-        try { typingClear(p.id); } catch(e){}
-        try {
-          await insertMessage(p, { who: 'them', senderPersonId: emp || String(p.id || p.personId || ''), rowId: rowId, text: r.text, data: d2 });
-        } catch(e){ rec.err = String((e && e.message) || e); }
-        try {
-          const li = window.__lastInsert && window.__lastInsert.res;
-          if (!rec.err && li && li.code) rec.err = String(li.code) + ' ' + String(li.message || '');
-        } catch(e){}
-        /* the employee is not a person row yet: the answer still gets written, under the room, and the record says so */
-        if (rec.err && /^(23503|23502)\b/.test(rec.err) && emp){
-          try {
-            rec.retry = 'room-sender';
-            await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), rowId: rowId, text: r.text, data: d2 });
-            const li2 = window.__lastInsert && window.__lastInsert.res;
-            if (!(li2 && li2.code)) rec.err = '';
-          } catch(e){}
-        }
-        if (!rec.err) __fan.written += 1;
         __fan.rows.push(rec);
+        __jobs.push((async function(rec, r, d2, rowId, emp){
+          try { typingClear(p.id); } catch(e){}
+          try {
+            await insertMessage(p, { who: 'them', senderPersonId: emp || String(p.id || p.personId || ''), rowId: rowId, text: r.text, data: d2 });
+          } catch(e){ rec.err = String((e && e.message) || e); }
+          /* the employee is not a person row yet: the answer still gets written, under the room, and the record says so */
+          if (rec.err && /^(23503|23502)\b/.test(rec.err) && emp){
+            try {
+              rec.retry = 'room-sender';
+              await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), rowId: rowId, text: r.text, data: d2 });
+              rec.err = '';
+            } catch(e){}
+          }
+          return rec;
+        })(rec, r, d2, rowId, emp));
       }
+      await Promise.all(__jobs);
+      __fan.rows.forEach(function(x){ if (!x.err) __fan.written += 1; });
       try { window.__aiReplies = { at: new Date().toISOString(), n: __replies.length, sent: __replySent, written: __fan.written }; } catch(e){}
       if (__fan.written < __replies.length){
         try { toast('وصل ' + __replySent + ' رد — اتكتب ' + __fan.written + ' منهم'); } catch(e){}
@@ -26821,6 +26924,42 @@ $('#cv-send').addEventListener('click', convoSend);
   }, true);
 })();
 $('#cv-open-list').addEventListener('click', () => listOpen());
+/* ===== «مين قرا» كان عدّاد ومفيش مكان تدوس عليه ===== */
+try {
+  const _thr = document.getElementById('cv-thread');
+  if (_thr) _thr.addEventListener('click', function(ev){
+    const row = ev.target.closest && ev.target.closest('.cv-msg.is-read[data-msg]');
+    if (!row) return;
+    if (ev.target.closest('button, a, [data-act], [data-marr]')) return;
+    readersSheet(row.getAttribute('data-msg'));
+  }, true);
+} catch(e){}
+/* البحث: من قايمة المحادثات بيدوّر في كل حاجة، ومن جوه المحادثة بيدوّر فيها هي */
+(function(){
+  const h = document.querySelector('.cv-list-h');
+  if (h && !document.getElementById('cv-list-search')){
+    const b = document.createElement('button');
+    b.id = 'cv-list-search';
+    b.setAttribute('aria-label', 'دوّر في الرسايل');
+    b.textContent = '🔍';
+    b.style.cssText = 'background:transparent;border:0;color:#9fb2c9;font-size:17px;min-width:34px;min-height:34px';
+    b.addEventListener('click', function(){ searchOpen(''); });
+    h.insertBefore(b, h.querySelector('#cv-list-x') || null);
+  }
+  const t = document.getElementById('cv-top');
+  if (t && !document.getElementById('cv-top-search')){
+    const b = document.createElement('button');
+    b.id = 'cv-top-search';
+    b.className = 'ibtn';
+    b.setAttribute('aria-label', 'دوّر في المحادثة');
+    b.textContent = '🔍';
+    b.style.fontSize = '16px';
+    b.addEventListener('click', function(){ searchOpen(String(cvPerson || '')); });
+    const anchor = document.getElementById('cv-call');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(b, anchor);
+    else t.appendChild(b);
+  }
+})();
 $('#cv-list-x').addEventListener('click', () => listClose());
 
 $('#cv-list').addEventListener('click', e => {
@@ -27480,17 +27619,580 @@ function recStop(cancel){
   b.addEventListener('pointercancel', end);
   b.addEventListener('pointerleave', function(){ if (held && REC){ /* finger left the button: stop and send */ } });
 })();
-/* ===== A BUTTON THAT DOES NOTHING IS A LIE =====
-   The call and video buttons are in the header, dimmed and marked `data-soon`, and nothing listened to them: he
-   pressed both and nothing happened at all. They now say what is true, in one sentence, and say it where he
-   pressed it. */
-(function(){
-  const say = function(which){
-    try { toast(which === 'video' ? 'مكالمة الفيديو مش جاهزة بعد — هنجهزها قريب' : 'المكالمة الصوتية مش جاهزة بعد — هنجهزها قريب'); } catch(e){}
-    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('soon', { btn: which }); } catch(e){}
+
+
+/* ===== البحث في الرسائل =====
+   «مش لاقي اللي كتبته» is the oldest complaint in this file, and the only way to find a message was to scroll. This
+   searches the words AND the voice transcript (`data.transcript`), on the server, inside the threads this person is
+   part of — never a whole-table read — with a minimum of three letters, and a result opens the message where it
+   sits. Scope is a choice: every message, or the conversation that is open. */
+const SEARCH_MIN = 3, SEARCH_MAX = 60;
+let __searchT = null, __searchSeq = 0;
+function searchThreadIds(){
+  const ids = {};
+  try { (DB.threads || []).forEach(function(t){ if (t && t.id) ids[String(t.id)] = 1; }); } catch(e){}
+  try { (visiblePeople() || []).forEach(function(p){ const x = threadOfPerson(p && p.id); if (x) ids[String(x)] = 1; }); } catch(e){}
+  return Object.keys(ids).slice(0, SEARCH_MAX);
+}
+function searchNameOf(tid){
+  try {
+    const t = String(tid || '');
+    const th = (DB.threads || []).filter(function(x){ return x && String(x.id) === t; })[0] || null;
+    const ppl = visiblePeople() || [];
+    const byThread = ppl.filter(function(p){ return String(threadOfPerson(p.id) || '') === t; })[0] || null;
+    const p = byThread || (th && th.kind === 'dm' ? ppl.filter(function(x){ return (th.people || []).indexOf(x.id) >= 0; })[0] : null);
+    if (p && p.name) return String(p.name);
+    if (th && th.title) return String(th.title);
+    if (t.indexOf('grp:') === 0) return 'جروب';
+    return t.replace(/^th-(dm-)?/, '');
+  } catch(e){ return ''; }
+}
+/* the thread a conversation lives in — the same answer the reader uses, with the thread list as a second look:
+   a scope that silently fell back to «every message» would answer a different question than the one asked */
+function searchTidOf(personId){
+  const pid = String(personId || '');
+  if (!pid) return '';
+  if (pid.indexOf('grp:') === 0) return pid.slice(4);
+  let t = '';
+  try { t = String(threadOfPerson(pid) || ''); } catch(e){ t = ''; }
+  if (t) return t;
+  try {
+    const th = (DB.threads || []).filter(function(x){ return x && String(x.kind || '') === 'dm' && (x.people || []).map(String).indexOf(pid) >= 0; })[0];
+    if (th && th.id) return String(th.id);
+  } catch(e){}
+  return '';
+}
+function searchSheet(){
+  let el = document.getElementById('cvsearch');
+  if (el) return el;
+  el = document.createElement('div');
+  el.id = 'cvsearch';
+  el.style.cssText = 'position:fixed;inset:0;z-index:90000;background:#0a1220;display:flex;flex-direction:column;' +
+    'font-family:inherit;color:#eef3f8';
+  el.innerHTML =
+    '<div style="display:flex;align-items:center;gap:8px;padding:12px 12px 8px">' +
+      '<input id="cvs-q" type="search" inputmode="search" placeholder="دوّر في الرسايل…" ' +
+        'style="flex:1;min-height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:#111c30;' +
+        'color:#eef3f8;font-family:inherit;font-size:14px;padding:0 12px" />' +
+      '<button id="cvs-x" aria-label="اقفل" style="min-width:42px;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.14);' +
+        'background:transparent;color:#9fb2c9;font-size:18px;font-family:inherit">✕</button>' +
+    '</div>' +
+    '<div style="display:flex;gap:8px;padding:0 12px 8px">' +
+      '<button id="cvs-all" style="flex:1;min-height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#16233a;color:#eef3f8;font-family:inherit;font-size:12px">كل الرسايل</button>' +
+      '<button id="cvs-here" style="flex:1;min-height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:transparent;color:#9fb2c9;font-family:inherit;font-size:12px">المحادثة دي</button>' +
+    '</div>' +
+    '<div id="cvs-res" style="flex:1;overflow:auto;padding:4px 8px 20px"></div>';
+  document.body.appendChild(el);
+  const q = document.getElementById('cvs-q');
+  q.addEventListener('input', function(){ searchDebounced(); });
+  q.addEventListener('keydown', function(ev){ if (ev.key === 'Enter'){ searchDebounced(true); } });
+  document.getElementById('cvs-x').addEventListener('click', function(){ el.remove(); });
+  document.getElementById('cvs-all').addEventListener('click', function(){ el.dataset.scope = ''; searchPaintScope(el); searchDebounced(true); });
+  document.getElementById('cvs-here').addEventListener('click', function(){ searchPaintScope(el); searchDebounced(true); });
+  return el;
+}
+function searchPaintScope(el){
+  const here = !!el.dataset.scope;
+  const a = document.getElementById('cvs-all'), b = document.getElementById('cvs-here');
+  if (a){ a.style.background = here ? 'transparent' : '#16233a'; a.style.color = here ? '#9fb2c9' : '#eef3f8'; }
+  if (b){ b.style.background = here ? '#16233a' : 'transparent'; b.style.color = here ? '#eef3f8' : '#9fb2c9'; }
+  if (here && !el.dataset.scope) el.dataset.scope = String(cvPerson || '');
+}
+function searchOpen(threadId){
+  const el = searchSheet();
+  el.dataset.scope = String(threadId || '');
+  searchPaintScope(el);
+  const q = document.getElementById('cvs-q');
+  if (q){ q.value = ''; setTimeout(function(){ try { q.focus(); } catch(e){} }, 60); }
+  document.getElementById('cvs-res').innerHTML = '<div style="color:#7f93ab;font-size:12.5px;padding:14px 6px;line-height:1.9">' +
+    'اكتب ٣ حروف على الأقل. البحث بيدوّر في الكلام وفي تفريغ الرسايل الصوتية.</div>';
+}
+function searchDebounced(now){
+  try { if (__searchT) clearTimeout(__searchT); } catch(e){}
+  __searchT = setTimeout(function(){ searchRun(); }, now ? 0 : 380);
+}
+async function searchRun(){
+  const el = document.getElementById('cvsearch'); if (!el) return;
+  const q = String((document.getElementById('cvs-q') || {}).value || '').trim();
+  const box = document.getElementById('cvs-res');
+  if (q.length < SEARCH_MIN){
+    if (box) box.innerHTML = '<div style="color:#7f93ab;font-size:12.5px;padding:14px 6px;line-height:1.9">' +
+      'اكتب ' + SEARCH_MIN + ' حروف على الأقل.</div>';
+    return;
+  }
+  const seq = ++__searchSeq;
+  if (box) box.innerHTML = '<div style="color:#7f93ab;font-size:12.5px;padding:14px 6px">بيدوّر…</div>';
+  const scopePerson = String(el.dataset.scope || '');
+  const scopeTid = scopePerson ? searchTidOf(scopePerson) : '';
+  if (scopePerson && !scopeTid){
+    if (box) box.innerHTML = '<div style="color:#7f93ab;font-size:12.5px;padding:14px 6px;line-height:1.9">المحادثة دي مش معروفة للبحث دلوقتي — جرّب «كل الرسايل».</div>';
+    return;
+  }
+  const tids = scopeTid ? [scopeTid] : searchThreadIds();
+  if (!tids.length){ if (box) box.innerHTML = '<div style="color:#7f93ab;font-size:12.5px;padding:14px 6px">مفيش محادثات تتدوّر فيها</div>'; return; }
+  const like = '%' + q.replace(/[%_]/g, function(c){ return '\\' + c; }) + '%';
+  let rows = [], err = '';
+  try {
+    const sel = 'id,thread_id,body,data,sender_person_id,ts,deleted_at';
+    const a = await SB.from('messages').select(sel).in('thread_id', tids).ilike('body', like).order('ts', { ascending: false }).limit(40);
+    if (a && a.error) err = String(a.error.message || a.error);
+    rows = (a && Array.isArray(a.data)) ? a.data.slice() : [];
+    const b = await SB.from('messages').select(sel).in('thread_id', tids).ilike('data->>transcript', like).order('ts', { ascending: false }).limit(40);
+    if (b && b.error) err = err || String(b.error.message || b.error);
+    if (b && Array.isArray(b.data)){
+      const seen = {}; rows.forEach(function(r){ seen[String(r.id)] = 1; });
+      b.data.forEach(function(r){ if (!seen[String(r.id)]){ seen[String(r.id)] = 1; rows.push(r); } });
+    }
+  } catch(e){ err = String((e && e.message) || e); }
+  if (seq !== __searchSeq) return;
+  try { window.__search = { q: q, scope: scopeTid || 'all', threads: tids.length, rows: rows.length, err: err, at: new Date().toISOString() }; } catch(e){}
+  if (!box) return;
+  if (err){
+    box.innerHTML = '<div style="color:#e6b64c;font-size:12.5px;padding:14px 6px;line-height:1.9">البحث مش راضي يشتغل — ' + esc(err) + '</div>';
+    return;
+  }
+  if (!rows.length){
+    box.innerHTML = '<div style="color:#7f93ab;font-size:12.5px;padding:14px 6px">مفيش نتيجة لـ«' + esc(q) + '»</div>';
+    return;
+  }
+  rows.sort(function(x, y){ return String(y.ts || '').localeCompare(String(x.ts || '')); });
+  box.innerHTML = rows.map(function(r){
+    const tid = String(r.thread_id || '');
+    const body = String(r.body || '');
+    const tr = String((r.data && r.data.transcript) || '');
+    const at = (body && body.toLowerCase().indexOf(q.toLowerCase()) >= 0) ? body.toLowerCase().indexOf(q.toLowerCase()) : String(tr || '').toLowerCase().indexOf(q.toLowerCase());
+    const src = at >= 0 ? ((body && body.toLowerCase().indexOf(q.toLowerCase()) >= 0) ? body : tr) : body || tr;
+    const from = Math.max(0, at - 34);
+    const snip = at < 0 ? String(src || '').slice(0, 90)
+      : (from > 0 ? '…' : '') + String(src).slice(from, at + q.length + 46) + (at + q.length + 46 < String(src).length ? '…' : '');
+    const nm = searchNameOf(tid);
+    const when = (function(){ try { return fmtClock(r.ts) + ' · ' + String(r.ts || '').slice(0, 10); } catch(e){ return String(r.ts || '').slice(0, 10); } })();
+    return '<button data-sres="' + esc(String(r.id)) + '" data-stid="' + esc(tid) + '" ' +
+      'style="display:block;width:100%;text-align:start;padding:10px 12px;margin:0 0 6px;border-radius:12px;' +
+      'border:1px solid rgba(255,255,255,.10);background:#111c30;color:#eef3f8;font-family:inherit">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">' +
+        '<b style="font-size:13px">' + esc(nm) + '</b>' +
+        '<small style="color:#7f93ab;font-size:10.5px">' + esc(when) + '</small></div>' +
+      '<div style="font-size:12px;color:#c6d3e2;margin-top:4px;line-height:1.7">' +
+        (tr && body.toLowerCase().indexOf(q.toLowerCase()) < 0 ? '<span style="color:#8fb7ff">صوت: </span>' : '') + esc(snip) + '</div>' +
+      (r.deleted_at ? '<div style="font-size:10.5px;color:#e6b64c;margin-top:3px">اتمسحت عند الكل</div>' : '') +
+      '</button>';
+  }).join('');
+  box.onclick = function(ev){
+    const b = ev.target.closest('[data-sres]'); if (!b) return;
+    searchJump(b.getAttribute('data-stid'), b.getAttribute('data-sres'));
   };
-  const a = document.getElementById('cv-call'); if (a) a.addEventListener('click', function(){ say('audio'); });
-  const b = document.getElementById('cv-vcall'); if (b) b.addEventListener('click', function(){ say('video'); });
+}
+function searchJump(tid, mid){
+  try { const el = document.getElementById('cvsearch'); if (el) el.remove(); } catch(e){}
+  const person = (visiblePeople() || []).filter(function(p){ return String(threadOfPerson(p.id) || '') === String(tid); })[0] ||
+                 (DB.people || []).filter(function(p){ return String(p.id || '') === 'grp:' + tid; })[0] || null;
+  if (!person){ toast('المحادثة دي مش متاحة دلوقتي'); return; }
+  try { cvPerson = String(person.id); openConvo(String(person.id)); } catch(e){}
+  setTimeout(function(){
+    try {
+      const th = document.getElementById('cv-thread');
+      const safe = (window.CSS && CSS.escape) ? CSS.escape(String(mid)) : String(mid).replace(/["\\]/g, '');
+      const row = th ? th.querySelector('.cv-msg[data-msg="' + safe + '"]') : null;
+      if (!row){ toast('الرسالة مش في الصفحة اللي اتحمّلت — افتح المحادثة وجرّب تاني'); return; }
+      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      row.classList.add('cv-flash');
+      setTimeout(function(){ try { row.classList.remove('cv-flash'); } catch(e){} }, 1800);
+    } catch(e){}
+  }, 700);
+}
+try { window.__searchOpen = searchOpen; window.__searchRun = searchRun; window.__searchIds = searchThreadIds; } catch(e){}
+
+
+/* ===== ثلاث حاجات كانت مبنية ومش موصولة =====
+   `mediaItemsFor` builds the gallery, `readCountOf` counts the readers and the unread total adds the unread — three
+   finished pieces with no way in. They have a way in now: a row in the conversation profile opens the gallery, the
+   read tick opens the list of who read, and the unread total sits on the button that opens the conversations. */
+function mediaSheet(pid){
+  const p = P(String(pid || '')); if (!p) return;
+  let el = document.getElementById('cvmedia'); if (el) el.remove();
+  const all = mediaItemsFor(String(pid));
+  const items = (all.mine || []).concat(all.theirs || []).sort(function(a, b){ return b.ts - a.ts; });
+  el = document.createElement('div');
+  el.id = 'cvmedia';
+  el.style.cssText = 'position:fixed;inset:0;z-index:95000;background:#0a1220;display:flex;flex-direction:column;font-family:inherit;color:#eef3f8';
+  const head = '<div style="display:flex;align-items:center;gap:10px;padding:12px">' +
+    '<button id="cvm-x" aria-label="اقفل" style="min-width:38px;height:38px;border-radius:10px;border:1px solid rgba(255,255,255,.14);' +
+    'background:transparent;color:#9fb2c9;font-size:17px;font-family:inherit">✕</button>' +
+    '<b style="font-size:14px">الصور والملفات</b><span style="flex:1"></span>' +
+    '<small style="color:#7f93ab;font-size:11px">' + items.length + ' عنصر</small></div>';
+  const imgs = items.filter(function(x){ return x.kind === 'image'; }).slice(0, 30);
+  const others = items.filter(function(x){ return x.kind !== 'image'; }).slice(0, 80);
+  el.innerHTML = head +
+    '<div id="cvm-body" style="flex:1;overflow:auto;padding:0 12px 24px">' +
+      (imgs.length ? '<div id="cvm-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px">' +
+        imgs.map(function(x, i){ return '<div data-mimg="' + i + '" style="aspect-ratio:1;border-radius:10px;background:#16233a;' +
+          'background-size:cover;background-position:center;border:1px solid rgba(255,255,255,.08)"></div>'; }).join('') + '</div>' : '') +
+      (others.length ? others.map(function(x){
+        const ic = x.kind === 'voice' ? '🎙' : x.kind === 'video' ? '🎬' : x.kind === 'link' ? '🔗' : '📄';
+        const nm = x.kind === 'link' ? String(x.url || '') : String(x.name || x.kind);
+        return '<button data-mmsg="' + esc(String(x.id || '')) + '" style="display:block;width:100%;text-align:start;padding:10px 12px;' +
+          'margin:0 0 6px;border-radius:12px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.045);' +
+          'color:#eef3f8;font-family:inherit;font-size:12px">' + ic + ' ' + esc(nm) + '</button>';
+      }).join('') : '') +
+      (!items.length ? '<div style="color:#7f93ab;font-size:12.5px;padding:16px 4px;line-height:1.9">مفيش صور ولا ملفات في المحادثة دي لسه.</div>' : '') +
+    '</div>';
+  document.body.appendChild(el);
+  document.getElementById('cvm-x').addEventListener('click', function(){ el.remove(); });
+  el.addEventListener('click', function(ev){
+    const b = ev.target.closest('[data-mmsg]');
+    if (b){ const mid = b.getAttribute('data-mmsg'); el.remove();
+      const tid = String(threadOfPerson(String(pid)) || '');
+      searchJump(tid.indexOf('grp:') === 0 ? tid.slice(4) : tid, mid); return; }
+  });
+  imgs.forEach(function(x, i){
+    try {
+      SB.storage.from(CHAT_BUCKET).createSignedUrl(String(x.preview || x.path), 3600).then(function(r){
+        const u = (r && r.data && r.data.signedUrl) || '';
+        const cell = el.querySelector('[data-mimg="' + i + '"]');
+        if (u && cell) cell.style.backgroundImage = 'url("' + u + '")';
+      }).catch(function(){});
+    } catch(e){}
+  });
+}
+async function readersSheet(mid){
+  const id = String(mid || '');
+  let el = document.getElementById('cvreaders'); if (el) el.remove();
+  el = document.createElement('div');
+  el.id = 'cvreaders';
+  el.style.cssText = 'position:fixed;inset:0;z-index:96000;background:rgba(4,10,18,.86);display:flex;align-items:flex-end;font-family:inherit';
+  el.innerHTML = '<div style="width:100%;max-height:70vh;overflow:auto;background:#0b1f3a;border-radius:20px 20px 0 0;' +
+    'padding:14px 14px 24px;color:#eef3f8;box-sizing:border-box">' +
+    '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><b style="font-size:14px">اللي قرا الرسالة</b>' +
+    '<span style="flex:1"></span><button id="cvr-x" aria-label="اقفل" style="background:none;border:0;color:#9fb2c9;font-size:18px;font-family:inherit">✕</button></div>' +
+    '<div id="cvr-body" style="font-size:12.5px;color:#9fb2c9;line-height:1.9">بيدوّر…</div></div>';
+  document.body.appendChild(el);
+  document.getElementById('cvr-x').addEventListener('click', function(){ el.remove(); });
+  el.addEventListener('click', function(ev){ if (ev.target === el) el.remove(); });
+  const box = document.getElementById('cvr-body');
+  let names = [], err = '';
+  try {
+    const r = await SB.from('message_reads').select('person_id,read_at').eq('message_id', id);
+    if (r && r.error) err = String(r.error.message || r.error);
+    else if (r && Array.isArray(r.data)){
+      names = r.data.map(function(row){
+        const pp = (DB.people || []).filter(function(x){ return x && String(x.id) === String(row.person_id); })[0] || null;
+        return pp && pp.name ? String(pp.name) : String(row.person_id || '');
+      }).filter(Boolean);
+    }
+  } catch(e){ err = String((e && e.message) || e); }
+  if (!box) return;
+  if (err){ box.innerHTML = 'مش قادر أقرا الأسماء دلوقتي — ' + esc(err); return; }
+  box.innerHTML = names.length
+    ? names.map(function(n){ return '<div style="padding:7px 2px;border-bottom:1px solid rgba(255,255,255,.07)">' + esc(n) + '</div>'; }).join('')
+    : 'مفيش أسماء متسجلة للرسالة دي — العدّاد بيقرا من حالة القراءة في الثريد، والأسماء من جدول القراءات.';
+  try { window.__readers = { id: id, names: names, err: err, at: new Date().toISOString() }; } catch(e){}
+}
+function unreadAll(){
+  try {
+    return (visiblePeople() || []).reduce(function(n, p){
+      try { return n + (isMuted(p.id) ? 0 : unreadOf(p.chat || [])); } catch(e){ return n; }
+    }, 0);
+  } catch(e){ return 0; }
+}
+function unreadPaint(){
+  try {
+    const n = unreadAll();
+    let b = document.getElementById('cv-unread-all');
+    const host = document.getElementById('cv-open-list');
+    if (!host) return;
+    if (!b){
+      b = document.createElement('span');
+      b.id = 'cv-unread-all';
+      b.style.cssText = 'position:absolute;top:-2px;inset-inline-end:-2px;min-width:17px;height:17px;border-radius:9px;' +
+        'background:#d2354a;color:#fff;font-size:10.5px;font-weight:800;display:none;align-items:center;justify-content:center;padding:0 4px';
+      try { host.style.position = 'relative'; } catch(e){}
+      host.appendChild(b);
+    }
+    if (n > 0){ b.textContent = n > 99 ? '99+' : String(n); b.style.display = 'inline-flex'; }
+    else { b.style.display = 'none'; }
+    try { window.__unreadAllN = n; } catch(e){}
+  } catch(e){}
+}
+try {
+  window.__mediaSheet = mediaSheet; window.__readersSheet = readersSheet; window.__unreadAll = unreadAll;
+  setTimeout(function(){ try { unreadPaint(); } catch(e){} }, 3000);
+  setInterval(function(){ try { unreadPaint(); } catch(e){} }, 15000);
+} catch(e){}
+
+/* ===== مكالمة صوتية حقيقية بين اتنين بشر =====
+   He pressed the call button and nothing happened, twice, and the two buttons had been dimmed placeholders since the
+   header was built. This is the call itself: a WebRTC audio session signalled on the private Realtime channel
+   `call-<the pair, sorted>` — the policy on `realtime.messages` allows `topic LIKE 'call-%'` for any active profile,
+   so nothing new is needed on the server. STUN only, so a network that needs a relay fails with a sentence instead
+   of a black screen. Every state that can go wrong says what happened in Arabic, and the technical facts
+   (iceConnectionState, candidate counts, relay) go to mj-debug, not to his eyes. */
+const CALL = { on:false, role:'', peer:'', pc:null, ch:null, stream:null, t0:0, timer:null, ring:null, muted:false, answered:false, diag:{} };
+/* the identity this call runs as, and the channel it talks on: both overridable from the harness page only, the
+   same door `__askEmployee` and `__msgTest` are — nothing on a real phone sets either of them */
+function callMe(){ try { return String(window.__callMe || myPersonId() || ''); } catch(e){ return ''; } }
+function callChannel(name, cfg){ try { if (window.__callChannelFactory) return window.__callChannelFactory(name, cfg); } catch(e){} return SB.channel(name, cfg); }
+function callDiag(k, v){ try { CALL.diag[k] = v; CALL.diag.at = new Date().toISOString(); window.__callDiag = CALL.diag;
+  if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('call', { k: k, v: v }); } catch(e){} }
+function callHuman(pid){
+  try {
+    const p = P(String(pid || ''));
+    if (!p) return false;
+    const k = String(p._kind || p.kind || '').toLowerCase();
+    if (k === 'human') return true;
+    if (k === 'virtual' || k === 'ai' || p.isAi) return false;
+    /* an office room is not a person to ring */
+    if (String(p.id || '').indexOf('grp:') === 0) return false;
+    /* nothing says virtual and nothing says AI: a row with an auth user behind it is a person */
+    return !!(p.authId || p.auth_id || p.uid);
+  } catch(e){ return false; }
+}
+function callTopic(peer){
+  const a = callMe(), b = String(peer || '');
+  const s = [a, b].sort();
+  return 'call-' + s[0] + '--' + s[1];
+}
+function callBox(){
+  let el = document.getElementById('callscr');
+  if (el) return el;
+  el = document.createElement('div');
+  el.id = 'callscr';
+  el.style.cssText = 'position:fixed;inset:0;z-index:100000;display:none;flex-direction:column;align-items:center;' +
+    'justify-content:space-between;padding:38px 20px 34px;box-sizing:border-box;font-family:inherit;' +
+    'background:radial-gradient(120% 90% at 50% 0%,#1b2a4a 0%,#0a1220 62%,#070c15 100%);color:#eef3f8';
+  el.innerHTML =
+    '<div style="text-align:center">' +
+      '<div id="call-av" style="width:104px;height:104px;border-radius:50%;margin:6px auto 16px;' +
+        'display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:800;' +
+        'background-size:cover;background-position:center 28%;background-color:#22314d"></div>' +
+      '<div id="call-name" style="font-size:21px;font-weight:800"></div>' +
+      '<div id="call-role" style="font-size:13px;opacity:.62;margin-top:4px"></div>' +
+      '<div id="call-st" style="font-size:15px;margin-top:18px;opacity:.9"></div>' +
+    '</div>' +
+    '<div id="call-btns" style="display:flex;gap:18px;align-items:center;justify-content:center"></div>';
+  document.body.appendChild(el);
+  return el;
+}
+function callBtn(label, color, onClick, id){
+  const b = document.createElement('button');
+  b.id = id || '';
+  b.type = 'button';
+  b.style.cssText = 'min-width:64px;height:64px;border-radius:50%;border:0;font-family:inherit;font-size:13px;' +
+    'font-weight:800;color:#fff;background:' + color + ';display:inline-flex;align-items:center;justify-content:center;padding:0 6px';
+  b.textContent = label;
+  b.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); onClick(); });
+  return b;
+}
+function callDraw(state){
+  const el = callBox();
+  el.style.display = 'flex';
+  const p = P(String(CALL.peer || '')) || {};
+  const nm = document.getElementById('call-name'), rl = document.getElementById('call-role');
+  const av = document.getElementById('call-av'), st = document.getElementById('call-st'), bt = document.getElementById('call-btns');
+  if (nm) nm.textContent = String(p.name || '');
+  if (rl) rl.textContent = String((function(){ try { return roleOf(p).label || ''; } catch(e){ return p.role_ar || p.role || ''; } })() || '');
+  if (av){
+    let u = ''; try { u = portraitOf(p) || ''; } catch(e){ u = ''; }
+    av.textContent = u ? '' : String(p.name || 'م').trim().charAt(0);
+    av.style.backgroundImage = u ? 'url("' + u + '")' : '';
+  }
+  if (st) st.textContent = state.text || '';
+  bt.innerHTML = '';
+  (state.buttons || []).forEach(function(b){ bt.appendChild(callBtn(b.label, b.color, b.on, b.id)); });
+}
+function callHide(){ try { const el = document.getElementById('callscr'); if (el){ el.style.display = 'none'; el.remove(); } } catch(e){} }
+function callCleanup(){
+  try { if (CALL.timer){ clearTimeout(CALL.timer); clearInterval(CALL.timer); CALL.timer = null; } } catch(e){}
+  try { if (CALL.ring){ clearInterval(CALL.ring); CALL.ring = null; } } catch(e){}
+  try { if (CALL.pc){ CALL.pc.oniceconnectionstatechange = null; CALL.pc.close(); } } catch(e){}
+  try { if (CALL.ch){ SB.removeChannel(CALL.ch); } } catch(e){}
+  try { if (CALL.stream){ CALL.stream.getTracks().forEach(function(tr){ try { tr.stop(); } catch(e){} }); } } catch(e){}
+  CALL.pc = null; CALL.ch = null; CALL.stream = null; CALL.on = false; CALL.answered = false; CALL.muted = false;
+}
+async function callMic(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no-media');
+  return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+}
+function callIce(){
+  return { iceServers: [ { urls: ['stun:stun.cloudflare.com:3478'] }, { urls: ['stun:stun.l.google.com:19302'] } ] };
+}
+function callPeer(){
+  const pc = new RTCPeerConnection(callIce());
+  let cands = 0, relay = 0;
+  pc.onicecandidate = function(ev){
+    if (ev.candidate){
+      cands += 1;
+      if (String(ev.candidate.candidate || '').indexOf(' typ relay ') >= 0) relay += 1;
+      callDiag('candidates', cands);
+      callSend({ kind: 'ice', candidate: ev.candidate });
+    }
+  };
+  pc.oniceconnectionstatechange = function(){
+    callDiag('ice', pc.iceConnectionState);
+    if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed'){
+      if (CALL.ring){ clearInterval(CALL.ring); CALL.ring = null; }
+      if (!CALL.answered) callAnswered();
+    }
+    if (pc.iceConnectionState === 'failed') callFail('network');
+  };
+  return pc;
+}
+function callSend(payload){
+  try {
+    if (!CALL.ch) return;
+    CALL.ch.send({ type: 'broadcast', event: 'signal', payload: Object.assign({ from: callMe(), to: String(CALL.peer || ''), at: Date.now() }, payload) });
+  } catch(e){ callDiag('sendErr', String((e && e.message) || e)); }
+}
+function callWatch(){
+  try {
+    CALL.ch = callChannel(callTopic(CALL.peer), { config: { private: true } });
+    CALL.ch.on('broadcast', { event: 'signal' }, function(msg){
+      const p = (msg && msg.payload) || {};
+      if (String(p.from || '') === callMe()) return;
+      if (p.to && String(p.to) !== callMe()) return;
+      callOnSignal(p);
+    });
+    CALL.ch.subscribe(function(status){ callDiag('channel', status); });
+  } catch(e){ callDiag('channelErr', String((e && e.message) || e)); }
+}
+function callTick(){
+  const secs = Math.floor((Date.now() - CALL.t0) / 1000);
+  const mm = Math.floor(secs / 60), ss = secs % 60;
+  const txt = mm + ':' + (ss < 10 ? '0' : '') + ss;
+  const st = document.getElementById('call-st');
+  if (st) st.textContent = txt;
+  CALL.dur = secs;
+}
+function callAnswered(){
+  CALL.answered = true;
+  CALL.t0 = Date.now(); CALL.dur = 0;
+  if (CALL.ring){ clearInterval(CALL.ring); CALL.ring = null; }
+  if (CALL.timer){ clearTimeout(CALL.timer); CALL.timer = null; }
+  if (CALL.timer) clearTimeout(CALL.timer);
+  CALL.timer = setInterval(callTick, 500);
+  callDraw({ text: '0:00', buttons: [
+    { label: 'كتم', color: '#2b3d5c', id: 'call-mute', on: function(){
+        CALL.muted = !CALL.muted;
+        try { CALL.stream.getAudioTracks().forEach(function(tr){ tr.enabled = !CALL.muted; }); } catch(e){}
+        const b = document.getElementById('call-mute'); if (b){ b.textContent = CALL.muted ? 'تشغيل' : 'كتم'; b.style.background = CALL.muted ? '#5a4a1f' : '#2b3d5c'; }
+      } },
+    { label: 'إنهاء', color: '#d2354a', id: 'call-end', on: function(){ callEnd('ended'); } }
+  ] });
+  callDiag('answered', true);
+}
+function callFail(why){
+  const msg = why === 'network' ? 'الشبكة منعت الاتصال — جرّب على شبكة تانية'
+            : why === 'mic' ? 'لازم تسمح بالميكروفون من إعدادات المتصفح'
+            : why === 'no-media' ? 'المتصفح مش بيدعم المكالمات'
+            : 'المكالمة وقفت';
+  callEnd('failed', msg);
+}
+async function callStart(pid){
+  if (CALL.on){ toast('فيه مكالمة شغالة'); return; }
+  if (!callHuman(pid)){ toast('المكالمات للبشر بس'); return; }
+  CALL.on = true; CALL.role = 'out'; CALL.peer = String(pid); CALL.answered = false;
+  callDraw({ text: 'بيترن…', buttons: [ { label: 'إلغاء', color: '#d2354a', id: 'call-end', on: function(){ callEnd('cancelled'); } } ] });
+  try { CALL.stream = await callMic(); }
+  catch(e){ callFail(String((e && e.name) === 'NotAllowedError') ? 'mic' : 'no-media'); return; }
+  try {
+    CALL.pc = callPeer();
+    CALL.stream.getTracks().forEach(function(tr){ CALL.pc.addTrack(tr, CALL.stream); });
+    callWatch();
+    const offer = await CALL.pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: false });
+    await CALL.pc.setLocalDescription(offer);
+    callSend({ kind: 'offer', sdp: offer.sdp });
+    callDiag('offer', 'sent');
+  } catch(e){ callFail('network'); return; }
+  /* 45 seconds of ringing is a call, not a wait: after that it is «not available» and the screen closes itself */
+  CALL.timer = setTimeout(function(){ callEnd('no-answer'); }, 45000);
+}
+async function callIncoming(p){
+  if (CALL.on){ callSend({ kind: 'reject' }); return; }
+  if (!callHuman(p.from)) { callSend({ kind: 'reject' }); return; }
+  CALL.on = true; CALL.role = 'in'; CALL.peer = String(p.from); CALL.answered = false; CALL.pendingOffer = p.sdp;
+  callDraw({ text: 'مكالمة صوتية واردة', buttons: [
+    { label: 'رد', color: '#1f9d55', id: 'call-yes', on: function(){ callAccept(); } },
+    { label: 'رفض', color: '#d2354a', id: 'call-no', on: function(){ callSend({ kind: 'reject' }); callEnd('rejected'); } }
+  ] });
+  callDiag('incoming', String(p.from || ''));
+  /* an unanswered incoming call does not ring for ever either */
+  CALL.timer = setTimeout(function(){ if (CALL.on && !CALL.answered){ callSend({ kind: 'reject' }); callEnd('missed'); } }, 45000);
+}
+async function callAccept(){
+  try { CALL.stream = await callMic(); }
+  catch(e){ callFail(String((e && e.name) === 'NotAllowedError') ? 'mic' : 'no-media'); try { callSend({ kind: 'reject' }); } catch(_){} return; }
+  try {
+    CALL.pc = callPeer();
+    CALL.stream.getTracks().forEach(function(tr){ CALL.pc.addTrack(tr, CALL.stream); });
+    await CALL.pc.setRemoteDescription({ type: 'offer', sdp: CALL.pendingOffer });
+    const ans = await CALL.pc.createAnswer();
+    await CALL.pc.setLocalDescription(ans);
+    callSend({ kind: 'answer', sdp: ans.sdp });
+    callAnswered();
+  } catch(e){ callFail('network'); }
+}
+async function callOnSignal(p){
+  const kind = String(p.kind || '');
+  if (kind === 'offer'){ await callIncoming(p); return; }
+  if (kind === 'answer'){
+    try { if (CALL.pc) await CALL.pc.setRemoteDescription({ type: 'answer', sdp: p.sdp }); callDiag('answer', 'set'); }
+    catch(e){ callDiag('answerErr', String((e && e.message) || e)); }
+    return;
+  }
+  if (kind === 'ice'){
+    try { if (CALL.pc && p.candidate) await CALL.pc.addIceCandidate(p.candidate); } catch(e){ callDiag('iceErr', String((e && e.message) || e)); }
+    return;
+  }
+  if (kind === 'reject'){ callEnd('rejected'); return; }
+  if (kind === 'bye'){ callEnd('bye'); return; }
+}
+function callEnd(why, note){
+  const wasAnswered = CALL.answered, dur = CALL.dur || 0, peer = CALL.peer;
+  try { callSend({ kind: 'bye' }); } catch(e){}
+  const msg = note || (why === 'no-answer' || why === 'missed' ? 'مش متاح دلوقتي'
+            : why === 'rejected' ? 'المكالمة اترفضت'
+            : why === 'cancelled' ? 'المكالمة اتلغت' : '');
+  callCleanup();
+  callDraw({ text: wasAnswered ? ('انتهت المكالمة · ' + Math.floor(dur / 60) + ':' + String(dur % 60).padStart(2, '0'))
+                                : (msg || 'انتهت المكالمة'),
+             buttons: [] });
+  setTimeout(callHide, wasAnswered ? 1400 : 1600);
+  /* a call leaves a line in the thread, so the history says what happened */
+  try {
+    const p = P(String(peer || ''));
+    if (p){
+      const mm = Math.floor(dur / 60), ss = dur % 60;
+      const line = wasAnswered ? ('مكالمة صوتية · ' + mm + ':' + (ss < 10 ? '0' : '') + ss) : 'مكالمة فائتة';
+      insertMessage(p, { text: line, data: { kind: 'call', call: { dur: dur, missed: !wasAnswered, why: String(why || '') } } });
+    }
+  } catch(e){}
+  callDiag('end', String(why || ''));
+}
+try {
+  window.__call = { start: callStart, end: callEnd, diag: function(){ return CALL.diag; }, human: callHuman, state: function(){ return { on: CALL.on, role: CALL.role, peer: CALL.peer, answered: CALL.answered, dur: CALL.dur }; } };
+} catch(e){}
+
+/* ===== A BUTTON THAT DOES NOTHING IS A LIE =====
+   The call and video buttons were dimmed placeholders with nothing behind them: he pressed both and nothing
+   happened at all. The audio button is a call now. The video one still says the truth in one sentence, and it is
+   not drawn as available until audio has worked between two real people. */
+(function(){
+  const a = document.getElementById('cv-call');
+  if (a){
+    a.removeAttribute('data-soon');
+    a.style.opacity = '';
+    a.addEventListener('click', function(){
+      const pid = String(cvPerson || '');
+      if (!pid){ toast('افتح محادثة الأول'); return; }
+      if (!callHuman(pid)){ toast('المكالمات للبشر بس — الموظفين بيكلموك في الشات'); return; }
+      callStart(pid);
+    });
+  }
+  const b = document.getElementById('cv-vcall');
+  if (b) b.addEventListener('click', function(){
+    try { toast('مكالمة الفيديو بعد ما الصوت يشتغل بين اتنين'); } catch(e){}
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('soon', { btn: 'video' }); } catch(e){}
+  });
 })();
 
 $('#cv-mic').addEventListener('click', () => {
