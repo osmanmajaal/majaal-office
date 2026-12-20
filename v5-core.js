@@ -472,14 +472,18 @@
            كان بيسأل سؤال واحد: آخر رسالة منهم؟ فالاسم يفضل في العدّاد بعد ما يفتح المحادثة ويقراها —
            وهو ده اللي شافه: «فتحت الرسالة، مردّيتش، المفروض مايقولش مستني ردك». بقى نفس الـpredicate
            بتاع unread تحت بالحرف، عشان الرقمين مايختلفوش على نفس الشاشة. */
-        waiting: last ? (!c.isMine(last) && !(c.isRead ? c.isRead(last) : last.readAt)) : false,
+        /* ===== ONE SOURCE FOR «مقروء» =====
+           `messages.read_at` is a second truth: it is written by some paths and not others, so a row could be read
+           and still count. The reads table (message_reads, through `isRead`) is the answer, and a missing answer
+           means «not read» — never «read, because some other column had a date in it». */
+        waiting: last ? (!c.isMine(last) && !(c.isRead ? c.isRead(last) : false)) : false,
         count: list.length,
         /* WHAT HE HAS NOT READ. Same predicate the badges use in the office: inbound, and no read_at on
            the row. read_at is written when a conversation is OPENED, so this falls the moment he reads,
            and it is per conversation, both kinds, no separation. */
         /* UNREAD IS PER PERSON. messages.read_at is one shared timestamp, so it said «read» for a message the
            viewer had never opened. The app hands in isRead(), which asks message_reads for this person. */
-        unread: list.filter(m => m && !c.isMine(m) && !(c.isRead ? c.isRead(m) : m.readAt)).length
+        unread: list.filter(m => m && !c.isMine(m) && !(c.isRead ? c.isRead(m) : false)).length
       };
     });
     /* THE ORDER HE ASKED FOR, in his words: the ones waiting on him at the top with a mark, the newest of

@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1030-v1.3.41';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1045-v1.3.44';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.41';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.44';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -15001,6 +15001,92 @@ async function reloadGroupThread(tid){
   finally { try { if (__t0) delete __grpLoading[__t0]; } catch(e){} }
 }
 
+/* ===== A THREAD IS READ THE WAY A CHAT APP READS ONE =====
+   Not all 238 rows at once, and not a blocking full load: the newest page first, then one page older each time he
+   reaches the top, until the thread's first message. `th-dsg` is 238 rows and it is the worst case in his office,
+   so that is the shape this is built for. */
+const THREAD_PAGE = 30;
+const THREAD_PG = {};            /* room id -> { tid, oldest, done, busy, loaded } */
+async function threadPage(tid, before){
+  try {
+    let q = SB.from('messages').select('*').eq('thread_id', String(tid))
+      .order('ts', { ascending: false }).limit(THREAD_PAGE);
+    if (before) q = q.lt('ts', String(before));
+    const r = await q;
+    if (!r || r.error) return { rows: [], err: (r && r.error) ? String(r.error.message || r.error.code || 'error') : 'read failed' };
+    return { rows: (r.data || []).slice().reverse(), err: '' };   /* oldest first, the way the thread draws */
+  } catch(e){ return { rows: [], err: String((e && e.message) || e) }; }
+}
+/* one page older, drawn ABOVE what is on the screen, with the message he was looking at kept in place */
+async function threadOlder(roomId){
+  const st = THREAD_PG[String(roomId)];
+  if (!st || st.busy || st.done) return false;
+  const room = P(String(roomId));
+  if (!room) return false;
+  st.busy = true;
+  try {
+    const th = document.getElementById('cv-thread');
+    const firstEl = th ? th.querySelector('.cv-msg') : null;
+    const anchorId = firstEl ? String(firstEl.getAttribute('data-msg') || '') : '';
+    const beforeTop = firstEl ? firstEl.getBoundingClientRect().top : 0;
+    const r = await threadPage(st.tid, st.oldest);
+    /* ===== A FAILED PAGE IS NOT THE BEGINNING OF THE THREAD =====
+       `done` is a promise to him that there is nothing older. A read that failed, or a network that dropped,
+       answers zero rows too — and setting `done` there would hide the rest of his history for the life of the
+       screen. Only an answer that came back clean and short means «this is the first message». A failure is
+       recorded and the next scroll asks again. */
+    if (r.err){
+      try { window.__threadPg = { room: String(roomId), loaded: st.loaded || 0, oldest: st.oldest, done: false, err: String(r.err), at: new Date().toISOString() }; } catch(e){}
+      return false;
+    }
+    if (!r.rows.length){ st.done = true; return false; }
+    const seen = {};
+    (room.chat || []).forEach(function(m){ if (m && m.id) seen[String(m.id)] = 1; });
+    const add = r.rows.filter(function(m){ return m && m.id && !seen[String(m.id)]; }).map(mapMsg);
+    if (!add.length){ st.done = true; return false; }
+    room.chat = chatSort(add.concat(room.chat || []));
+    st.loaded = (st.loaded || 0) + add.length;
+    st.oldest = String((r.rows[0] && r.rows[0].ts) || st.oldest);
+    if (r.rows.length < THREAD_PAGE) st.done = true;
+    /* ===== A PAGE ARRIVING IS NOT A REASON TO TAKE HIS CURSOR =====
+       He can be typing when an older page lands. The composer's text, its height and the focus are read here and
+       put back after the redraw, so the message he was writing is the same message when the screen comes back. */
+    let typed = '', hadFocus = false, caret = null;
+    try {
+      const inp0 = document.getElementById('cv-in');
+      if (inp0){ typed = String(inp0.value || ''); hadFocus = (document.activeElement === inp0); try { caret = inp0.selectionStart; } catch(e){} }
+    } catch(e){}
+    try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
+    convoRender();
+    try {
+      const inp1 = document.getElementById('cv-in');
+      if (inp1 && typed){
+        if (String(inp1.value || '') !== typed){ inp1.value = typed; }
+        try { inp1.style.height = 'auto'; inp1.style.height = Math.min(96, inp1.scrollHeight) + 'px'; } catch(e){}
+        if (hadFocus){
+          try { inp1.focus({ preventScroll: true }); } catch(e){ try { inp1.focus(); } catch(_){} }
+          try { if (caret != null) inp1.setSelectionRange(caret, caret); } catch(e){}
+        }
+        try { cvSyncSend(); } catch(e){}
+      }
+    } catch(e){}
+    /* ===== THE PAGE HE WAS READING DOES NOT JUMP =====
+       Older messages arrive above the fold, so the thread would scroll under his thumb. The message that was at
+       the top before the load is measured again after it and the difference is added to the scroll, which is the
+       only way the line he was looking at stays where it was. */
+    try {
+      const th2 = document.getElementById('cv-thread');
+      if (th2){
+        const again = anchorId ? th2.querySelector('[data-msg="' + anchorId + '"]') : th2.querySelector('.cv-msg');
+        if (again){ const afterTop = again.getBoundingClientRect().top; th2.scrollTop += (afterTop - beforeTop); }
+      }
+    } catch(e){}
+    try { window.__threadPg = { room: String(roomId), loaded: st.loaded || 0, oldest: st.oldest, done: !!st.done, at: new Date().toISOString() }; } catch(e){}
+    return true;
+  } finally { st.busy = false; }
+}
+try { window.__threadOlder = threadOlder; } catch(e){}
+
 async function openGroup(tid){
   try {
     const t = (DB.threads || []).filter(function(x){ return x && String(x.id) === String(tid); })[0];
@@ -15040,27 +15126,35 @@ async function openGroup(tid){
     /* then the messages of the thread, painted when they arrive */
     (async function(){
       try {
-        const r = await SB.from('messages').select('*').eq('thread_id', String(tid)).order('ts');
+        const r = await threadPage(tid, '');
         /* ===== قراية فاشلة ≠ جروب فاضي =====
            كان أي خطأ أو صف صفر بيرسم «لسه مفيش كلام» — يعني الشاشة بتقول «مفيش رسايل» وهي مش عارفة.
            دلوقتي الفشل بيتقال، والحالة بتتسجّل في window.__grpRead عشان تتقرا من الموبايل. */
         try { window.__grpRead = { tid: String(tid), rows: (r && Array.isArray(r.data)) ? r.data.length : -1,
           err: r && r.error ? String(r.error.message || r.error.code || 'error') : '' , at: new Date().toISOString() }; } catch(e){}
-        if (r && r.error){
-          try { toast('مش قادر أقرا رسايل الجروب: ' + String(r.error.message || r.error.code || '').slice(0, 60)); } catch(e){}
-          gp._readError = String(r.error.message || r.error.code || 'error').slice(0, 120);
+        if (r && r.err){
+          try { toast('مش قادر أقرا رسايل الجروب: ' + String(r.err).slice(0, 60)); } catch(e){}
+          gp._readError = String(r.err).slice(0, 120);
         }
         /* ===== A SHORT READ ADDS, IT NEVER TAKES AWAY =====
            The same rule as everywhere else on this screen: the answer may add rows and update them, and it may not
            remove one that is already drawn. A zero-row or short answer keeps what the room had and records itself. */
-        const got = (r && !r.error && Array.isArray(r.data)) ? r.data.map(mapMsg) : [];
+        const got = (r && !r.error && Array.isArray(r.rows)) ? r.rows.map(mapMsg) : [];
+        /* where the pager stands: the oldest row it has, and whether that was the first page of the thread */
+        try {
+          THREAD_PG[String(gp.id)] = { tid: String(tid), oldest: String(((r.rows || [])[0] || {}).ts || ''),
+            /* a failed first page leaves the pager OPEN: the thread is not finished, it is unread */
+            done: !r.err && (r.rows || []).length < THREAD_PAGE, busy: false, loaded: got.length };
+          window.__threadPg = { room: String(gp.id), loaded: got.length, oldest: THREAD_PG[String(gp.id)].oldest,
+            done: THREAD_PG[String(gp.id)].done, at: new Date().toISOString() };
+        } catch(e){}
         const before = Array.isArray(gp.chat) ? gp.chat.slice() : [];
         const seen = {};
         got.forEach(function(m){ if (m && m.id) seen[String(m.id)] = 1; });
         const merged = got.slice();
         before.forEach(function(m){ if (m && m.id && !seen[String(m.id)]) merged.push(m); });
         if (!got.length && before.length){
-          try { window.__grpRead = { tid: String(tid), rows: 0, kept: before.length, err: (r && r.error) ? String(r.error.message || r.error.code || 'error') : 'empty read — kept what was on screen', at: new Date().toISOString() }; } catch(e){}
+          try { window.__grpRead = { tid: String(tid), rows: 0, kept: before.length, err: (r && r.err) ? String(r.err) : 'empty read — kept what was on screen', at: new Date().toISOString() }; } catch(e){}
         } else if (got.length){
           gp.chat = chatSort(merged);
           try { window.__grpRead = { tid: String(tid), rows: gp.chat.length, read: got.length, err: '', at: new Date().toISOString() }; } catch(e){}
@@ -16194,12 +16288,27 @@ const CONVO_KEEP = {};
 function convoDrawList(p, list){
   try {
     const k = String((p && p.id) || '');
-    if (list && list.length) return list;
+    const live = list || [];
     /* a project filter that hides everything is a filter, and it says so — it does not fall back to the whole
        thread, because the chip above would then be lying about what is on the screen */
-    if (typeof cvProj !== 'undefined' && cvProj) return list || [];
-    if (k && CONVO_KEEP[k] && CONVO_KEEP[k].list.length) return CONVO_KEEP[k].list;
-    return list || [];
+    if (typeof cvProj !== 'undefined' && cvProj) return live;
+    const keep = (k && CONVO_KEEP[k] && CONVO_KEEP[k].list) ? CONVO_KEEP[k].list : [];
+    /* ===== A THREAD CANNOT SHRINK =====
+       «انس اول لما ابعت حاجه الرسائل القديمه اختفت وفضلت الرساله الجديده بس.» The send path — the optimistic row,
+       the read that follows it, the room being rebuilt — can answer with fewer rows than are on the screen, and
+       whichever of those did it, the screen obeyed. It does not obey any more: what is drawn is the UNION of the
+       live answer and everything this conversation has already shown, so a send can add the new message and a read
+       can update one, and nothing on that path can take a message off the screen. The union is what the next
+       render is measured against, so the thread only ever grows while he is in it. */
+    if (!keep.length){ if (live.length && k) CONVO_KEEP[k] = { list: live.slice(), at: Date.now() }; return live; }
+    if (!live.length) return keep;
+    const seen = {};
+    live.forEach(function(m){ if (m && m.id) seen[String(m.id)] = 1; });
+    const merged = live.slice();
+    keep.forEach(function(m){ if (m && m.id && !seen[String(m.id)]) merged.push(m); });
+    const out = chatSort(merged);
+    if (k) CONVO_KEEP[k] = { list: out.slice(), at: Date.now() };
+    return out;
   } catch(e){ return list || []; }
 }
 function convoLoading(p){
@@ -16219,6 +16328,7 @@ function convoThreadHTML(p){
      messages, and `convoMsgList` answers it. A thread with messages and an empty filter says so in one quiet line
      and offers the way back; the start screen is never drawn over a conversation. */
   let total = convoMsgList(p).length;
+  try { const _d = convoDrawList(p, convoMsgList(p)); if (_d && _d.length > total) total = _d.length; } catch(e){}
   /* ===== A THREAD NEVER LOSES A MESSAGE IT HAS ALREADY DRAWN =====
      His two screenshots twenty seconds apart: two messages, then the suggestions panel, then the messages again,
      with nobody touching the phone. A read that comes back short is a failed read, not a deleted conversation —
@@ -22132,12 +22242,21 @@ async function shareChatFile(id){
        that phone inherited the same number — a badge reading 3 while «ما اتقرتش» read 0 is worse than no badge.
        It now counts unread MESSAGES per person (message_reads, the same source the rows use) plus notifications
        that are not about a message and were created by this account. */
+    /* ===== ONE WORD, ONE NUMBER =====
+       The bell counted unread MESSAGES while «مستنيين ردك» counted conversations, so the same idea wore two numbers on
+       one screen. The bell now reads the conversation count, by the same rule the list uses: the last message is
+       theirs and this person has not read it. Alerts that are not messages keep their own badge on the «النهاردة»
+       tab (`__ntNavBadge`), because that is a different idea and it is allowed to have its own number. */
     let n = 0;
-    try { n = visiblePeople().reduce(function(k, p){ return k + unreadOf(p.chat || []); }, 0); } catch(e){ n = 0; }
     try {
-      const me = ME() || {};
-      n += list.filter(function(x){ return x && !x.read && x.kind !== 'ack' && x.kind !== 'message' && String(x.acct || '') === String(me.id || ''); }).length;
-    } catch(e){}
+      n = visiblePeople().filter(function(p){
+        try {
+          const chat = (p.chat || []).filter(function(m){ return m && m.who !== 'sys'; });
+          const last = chat[chat.length - 1];
+          return !!(last && !convoIsMine(last) && !isReadByMe(last));
+        } catch(e){ return false; }
+      }).length;
+    } catch(e){ n = 0; }
     const b = $('#bell-n'); if (!b) return;
     b.textContent = n > 99 ? '99+' : String(n); b.style.display = n ? 'grid' : 'none';
     try { if (navigator.setAppBadge){ n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch(e){}
@@ -24069,6 +24188,10 @@ async function recStart(){
       : nm === 'SecurityError' ? 'التسجيل محتاج اتصال آمن (https)'
       : 'مش قادر أفتح الميكروفون' + (nm ? ' (' + nm + ')' : '');
     toast(msg);
+    /* ===== A REFUSAL THAT LEAVES HIM NOWHERE IS NOT AN EXPLANATION =====
+       The sentence named the reason and then vanished. The mic row of the permissions sheet is opened with it, so
+       the next thing he sees is where the switch is — that is the only route back in Chrome. */
+    try { if (nm === 'NotAllowedError' && window.__mjPerms) setTimeout(function(){ try { window.__mjPerms(); } catch(e){} }, 900); } catch(x){}
     try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('mic-denied', { name: nm, msg: String((e && e.message) || ''), where: 'recStart' }); } catch(x){}
     try { recShow(false); } catch(x){}
   }
@@ -24340,8 +24463,18 @@ document.addEventListener('click', function(e){
 
 $('#rec-x').addEventListener('click', () => recStop(true));
 $('#rec-ok').addEventListener('click', () => recStop(false));
+/* scrolling to the top of a thread asks for the page before it; nothing else about scrolling changes */
+try {
+  $('#cv-thread').addEventListener('scroll', function(){
+    try {
+      const th = document.getElementById('cv-thread');
+      if (!th || th.scrollTop > 120) return;
+      const pid = String(cvPerson || '');
+      if (pid.indexOf('grp:') === 0) threadOlder(pid);
+    } catch(e){}
+  }, { passive: true });
+} catch(e){}
 $('#cv-thread').addEventListener('click', e => {
-  /* the one line that says a filter is hiding the thread, and the tap that shows it all again */
   const clr = e.target.closest('[data-act="cvproj"]');
   if (clr){ try { projSwitch(''); } catch(_){} try { convoRender(); } catch(_){} return; }
   const a = e.target.closest('[data-act="cvask"]');
@@ -27071,6 +27204,105 @@ function capsClick(e){
    للحساب ده» to everybody — including the owner, whose caps row says money: true. It reads the live caps on every
    call, so a permission change shows up without a reload. */
 try { window.capOn = capOn; window.capsOf = capsOf; } catch(e){}
+/* ===== الأذونات: تطلب مرة، وتقول الحقيقة بعدها =====
+   Anas tapped the mic and got «مفيش إذن» and nothing else: no prompt, no explanation, no way back. Chrome never
+   asks twice for the same origin after a refusal — the app cannot force it — so the app does the two things it
+   CAN do: ask properly the first time, from a real tap, with a plain Arabic line about what each one is for; and
+   after that, say which permission is refused and where it is fixed instead of failing in silence. */
+const PERM_SPEC = [
+  { k: 'microphone',  l: 'الميكروفون', why: 'عشان تسجّل رسالة صوتية بدل ما تكتب.' },
+  { k: 'camera',      l: 'الكاميرا',   why: 'عشان تصوّر حاجة وتبعتها في الشات على طول.' },
+  { k: 'notifications', l: 'الإشعارات', why: 'عشان تعرف إن حد رد عليك وانت برّه التطبيق.' }
+];
+function permState(kind){
+  /* the honest three: granted, denied, prompt. Anything the browser will not answer is «prompt» — which is what
+     the next tap will find out for real. */
+  return new Promise(function(res){
+    try {
+      if (!navigator.permissions || !navigator.permissions.query) return res('unknown');
+      navigator.permissions.query({ name: kind }).then(function(st){ res(String(st && st.state || 'unknown')); },
+        function(){ res('unknown'); });
+    } catch(e){ res('unknown'); }
+  });
+}
+async function permAsk(kind){
+  try {
+    if (kind === 'notifications'){
+      if (!('Notification' in window)) return 'unsupported';
+      const r = await Notification.requestPermission();
+      return String(r || '');
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return 'unsupported';
+    const st = await navigator.mediaDevices.getUserMedia(kind === 'camera' ? { video: true } : { audio: true });
+    try { (st.getTracks() || []).forEach(function(t){ try { t.stop(); } catch(e){} }); } catch(e){}
+    return 'granted';
+  } catch(e){
+    const nm = String((e && e.name) || '');
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('perm-ask', { kind: kind, name: nm, msg: String((e && e.message) || '') }); } catch(x){}
+    return nm || 'failed';
+  }
+}
+try { window.__mjPermState = permState; window.__mjPermAsk = permAsk; } catch(e){}
+
+async function openPermSheet(){
+  try {
+    const had = document.getElementById('mj-perm'); if (had) had.remove();
+    const box = document.createElement('div');
+    box.id = 'mj-perm';
+    box.setAttribute('style', 'position:fixed;inset:0;z-index:99997;background:rgba(6,14,26,.72);display:flex;' +
+      'align-items:flex-end;justify-content:center;direction:rtl');
+    const states = {};
+    for (const sp of PERM_SPEC){ states[sp.k] = await permState(sp.k); }
+    const row = function(sp){
+      const st = states[sp.k];
+      const line = st === 'granted' ? '<i style="color:#2fbf71">مسموح</i>'
+        : st === 'denied' ? '<i style="color:#ffb4ad">مرفوض — من إعدادات الموقع في كروم (القفل جنب العنوان ← أذونات الموقع)</i>'
+        : '<i style="color:#9fb3cc">لسه مسألناش</i>';
+      return '<div style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
+        '<b style="font:700 13px system-ui;color:#eaf1fb">' + sp.l + '</b>' +
+        (st === 'granted' ? '' : '<button data-perm="' + sp.k + '" style="background:#1c3f6e;color:#dbe9ff;border:0;' +
+          'border-radius:10px;padding:8px 14px;font:600 12px system-ui;min-height:36px">اسمح</button>') +
+        '</div><div style="font:400 11.5px/1.7 system-ui;color:#9fb3cc;margin-top:4px">' + sp.why + '</div>' +
+        '<div style="font:400 11px/1.6 system-ui;margin-top:4px">' + line + '</div></div>';
+    };
+    box.innerHTML = '<div style="background:#0e1d33;border-radius:18px 18px 0 0;padding:16px 16px 22px;' +
+      'max-width:520px;width:100%;max-height:82vh;overflow:auto;box-shadow:0 -8px 30px rgba(0,0,0,.45)">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between">' +
+      '<b style="font:700 15px system-ui;color:#fff">أذونات التطبيق</b>' +
+      '<button data-permclose="1" style="background:none;border:0;color:#9fb3cc;font:600 13px system-ui;min-height:36px">بعدين</button></div>' +
+      '<div style="font:400 11.5px/1.7 system-ui;color:#9fb3cc;margin:6px 0 8px">كروم بيسأل مرة واحدة بس. لو رفضت، ' +
+      'الرجوع من إعدادات الموقع في المتصفح — إحنا بنقولك فين بالظبط.</div>' +
+      PERM_SPEC.map(row).join('') + '</div>';
+    document.body.appendChild(box);
+    box.addEventListener('click', async function(ev){
+      const b = ev.target.closest('[data-perm]');
+      if (b){
+        b.disabled = true; b.textContent = '…';
+        const kind = b.getAttribute('data-perm');
+        const r = await permAsk(kind);
+        try { b.textContent = (r === 'granted') ? 'تم' : 'اترفض'; } catch(e){}
+        setTimeout(function(){ try { openPermSheet(); } catch(e){} }, 400);
+        return;
+      }
+      if (ev.target.closest('[data-permclose]') || ev.target === box){ try { box.remove(); } catch(e){} }
+    });
+    return true;
+  } catch(e){ return false; }
+}
+try { window.__mjPerms = openPermSheet; } catch(e){}
+/* once, on the first open — and never again by itself: a sheet that keeps asking is the same as no prompt at all */
+try {
+  setTimeout(function(){
+    try {
+      if (!CURRENT) return;
+      if (localStorage.getItem('mj_perm_asked') === '1') return;
+      localStorage.setItem('mj_perm_asked', '1');
+      openPermSheet();
+    } catch(e){}
+  }, 7000);
+} catch(e){}
+
 window.__app = {
   deleteRow, zones: deptZones,
   ROLES, ROLE_KEYS, DEPT_AR,
