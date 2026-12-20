@@ -199,6 +199,7 @@ function newPc() {
 }
 async function mic() {
   if (localStream) return localStream;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('المتصفح مابيدعمش الميكروفون');
   localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   return localStream;
 }
@@ -251,6 +252,18 @@ function startTimer() {
 function stopTimer() { if (timer) clearInterval(timer); timer = null; }
 
 async function startCall() {
+  try { await startCallInner(); }
+  catch (e) {
+    const msg = String(e && e.name === 'NotAllowedError' ? 'الميكروفون مرفوض — لازم تسمح للمتصفح يستخدم الميك.' : (e && e.name === 'NotFoundError' ? 'مفيش ميكروفون في الجهاز ده.' : String(e && e.message || e)));
+    log('start failed: ' + msg);
+    $('reason').innerHTML = `<b>المكالمة مبدأتش.</b> ${msg}<br><span class="hint">start failed: ${msg}</span>`;
+    await finishAttempt('error', msg.slice(0, 200));
+    $('callBtn').disabled = false; $('hangBtn').disabled = true;
+    if (pc) { try { pc.close(); } catch (e2) {} pc = null; }
+    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  }
+}
+async function startCallInner() {
   peerId = $('peer').value;
   peerName = $('peer').selectedOptions[0]?.textContent || '';
   if (!peerId) return;
@@ -300,6 +313,10 @@ async function hangup(notify = true) {
   peerId = roster[0]?.id || '';
   await joinChannel();
   log('ready as ' + meName);
+  /* صفحة اتقفلت في نص محاولة: الصف مايفضلش مفتوح للأبد */
+  const bail = () => { if (attemptId) { try { finishAttempt('closed', 'page_closed'); } catch (e) {} } };
+  window.addEventListener('pagehide', bail);
+  window.addEventListener('beforeunload', bail);
 })();
 </script>
 <audio id="remoteAudio" autoplay playsinline></audio>
