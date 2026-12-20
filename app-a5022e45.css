@@ -919,6 +919,10 @@ body.convo-open #assist-btn{display:none}
 .cv-msg.me{border-bottom-left-radius:6px}
 .cv-msg.them{border-bottom-right-radius:6px}
 .cv-msg .when{display:flex;align-items:center;gap:4px;justify-content:flex-end}
+.cv-loading{padding:18px 4px;text-align:center;font-size:12px;color:var(--mut);opacity:.85}
+.cv-filtered{display:flex;flex-direction:column;gap:8px;align-items:center;padding:18px 4px;text-align:center;font-size:12px;color:var(--mut)}
+.cv-filtered b{color:#fff;font-size:13px}
+.cv-filtered button{background:rgba(255,255,255,.08);border:0;color:#cfe0f4;border-radius:10px;padding:8px 14px;font:600 12px system-ui;min-height:36px}
 .cv-empty{display:flex;flex-direction:column;gap:10px;padding:18px 4px 6px;text-align:center}
 .cv-empty h4{margin:0;font-size:15px;color:#fff}
 .cv-empty p{margin:0;font-size:11.5px;color:var(--mut);line-height:1.7}
@@ -1290,7 +1294,12 @@ body.pv-on .topbar, body.pv-on #top { top: 44px; }
 #convo.mode-human .cv-msg.them{background:#202c33;color:#e9edef;align-self:flex-start;border-top-left-radius:2px}
 #convo.mode-human .cv-msg.me{background:#005c4b;color:#e9edef;align-self:flex-end;border-top-right-radius:2px}
 #convo.mode-human .cv-msg .who{display:block;font-size:11.5px;font-weight:800;color:#e6b64c;margin-bottom:3px}
-#convo.mode-human .cv-msg .when{float:inline-end;font-size:10px;color:rgba(233,237,239,.6);margin:6px 0 0 8px}
+/* ===== THE TIME NEVER SITS ON THE DOWNLOAD ROW =====
+   A floated «when» and an inline download button shared one line, so «⤓ تحميل الصورة» was drawn through the
+   timestamp in the bubbles that carry a picture. The time is its own line now, under whatever the bubble holds. */
+#convo.mode-human .cv-msg .when{float:none;display:block;clear:both;font-size:10px;color:rgba(233,237,239,.6);margin:6px 0 0;text-align:left}
+#convo.mode-human .cv-msg .cv-mwrap{overflow:hidden}
+#convo.mode-human .cv-msg .cv-dl{display:flex;width:max-content;max-width:100%}
 #convo.mode-human #cv-composer{padding:6px 8px calc(env(safe-area-inset-bottom,0px) + 8px);background:#111b21;
   border-top:1px solid rgba(255,255,255,.06);align-items:center}
 #convo.mode-human #cv-in{min-height:40px;border-radius:22px;padding:9px 14px;font-size:13.5px;background:#2a3942}

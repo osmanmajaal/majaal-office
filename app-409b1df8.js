@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0935-v1.3.32';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0945-v1.3.34';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.32';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.34';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -12698,13 +12698,40 @@ async function hydrateChat(){
        resolved, so neither `onload` nor `onerror` ever fired and nothing replaced the line. Two and a half seconds
        is enough for a phone on a normal connection; after that the block becomes the file card it always could be:
        the name, the kind, the size and a download button. Nothing that can hang forever is left on his screen. */
+    /* ===== A BOX THAT SAYS «بتفتح…» FOR EVER IS THE SAME SILENT FAILURE, ONE MORE TIME =====
+       He photographed exactly that in a delivery card: the bordered box still reading «بتفتح…» with the download
+       button under it. The fallback below existed, but it went through `toCard()`, and `toCard()` builds a file
+       card out of the message row — when that row could not be found the builder threw, the catch swallowed it,
+       and the placeholder stayed on screen with nothing behind it. The box now has a last line that cannot throw:
+       one sentence saying the link did not come back, and a button that mints again and re-draws the picture. */
+    const failBox = function(why){
+      try {
+        if (!el.isConnected) return;
+        if (el.querySelector('img, video, [data-vtile]')) return;
+        el.removeAttribute('data-act');
+        el.innerHTML = '<div class="cv-mfail"><b>الصورة مش بتحميل</b><span>' +
+          esc(String(why || 'اللينك مش راضي يفتح — الملف نفسه موجود.')) + '</span>' +
+          '<button type="button" data-mretry2="1">جرّب تاني</button></div>';
+        const rb = el.querySelector('[data-mretry2]');
+        if (rb) rb.onclick = function(){
+          try { delete MEDIA_CACHE[path]; } catch(e){}
+          try { MEDIA_CACHE[String(path)] = null; } catch(e){}
+          try { el.removeAttribute('data-mdone'); } catch(e){}
+          el.innerHTML = '<span class="ph">بتفتح…</span>';
+          try { hydrateChat(); } catch(e){}
+        };
+      } catch(e){}
+    };
     if (ph){
       setTimeout(function(){
         try {
           if (!el.isConnected) return;
-          if (!el.querySelector('.ph')) return;             /* it loaded: nothing to do */
+          if (!el.querySelector('.ph')) return;
           if (el.querySelector('img, video, [data-vtile]')) return;
-          toCard();
+          /* the file card first — it carries the name, the size and a download — and the plain sentence only if
+             that card could not be built, so the box is never left saying «بتفتح…» */
+          try { toCard(); } catch(e){}
+          if (el.isConnected && el.querySelector('.ph')) failBox('الصورة مش بتوصل — اللينك مش راضي يفتح.');
         } catch(e){}
       }, 2500);
     }
@@ -12774,7 +12801,17 @@ async function hydrateChat(){
       if (thumbUrl) break;
     }
     if (!thumbUrl){
-      try { url = await chatMediaUrl(path); } catch(e){ toCard(); return; }
+      /* ===== ONE FAILED MINT IS NOT A BROKEN PICTURE =====
+         A signed URL that did not come back once is a blip on a phone; the same request a moment later is usually
+         fine. The cached miss is dropped and the original is asked for again before anything is drawn as failed. */
+      for (let attempt = 0; attempt < 2 && !url; attempt++){
+        try { url = await chatMediaUrl(path); } catch(e){
+          try { delete MEDIA_CACHE[path]; } catch(_){}
+          url = '';
+          if (attempt === 0) await new Promise(function(r){ setTimeout(r, 400); });
+        }
+      }
+      if (!url){ try { toCard(); } catch(e){} if (el.isConnected && el.querySelector('.ph')) failBox('الصورة مش بتوصل — مفيش لينك موقّع للملف.'); return; }
     }
     if (thumbUrl){ img.__thumb = 1; img.src = thumbUrl; }
     else img.src = url;
@@ -14882,6 +14919,8 @@ async function groupCreate(title, pids){
 }
 /* ===== ثريد الجروب من الجدول، مش من نسخة في الرام ===== */
 async function reloadGroupThread(tid){
+  const __t0 = String(tid || '');
+  try { if (__t0) __grpLoading[__t0] = 1; } catch(e){}
   try {
     const t = String(tid || '');
     if (!t) return false;
@@ -14893,14 +14932,34 @@ async function reloadGroupThread(tid){
     }
     const gp = groupAsPerson((DB.threads || []).filter(function(x){ return x && String(x.id) === t; })[0] || { id: t, title: '' });
     if (!gp) return false;
-    gp.chat = chatSort((r && Array.isArray(r.data) ? r.data : []).map(mapMsg));
+    /* ===== A READ THAT COMES BACK EMPTY DOES NOT EMPTY HIS SCREEN =====
+       This is the defect he reproduced on both accounts: he sends a message, it appears as sent, and a moment
+       later the thread is empty and the suggestions panel is back — «الكلام بيكون اتشال، بيختفي». The sequence was
+       the send, then this read, then `gp.chat = <the read>`: one zero-row answer (or a slow one) and the screen
+       was replaced with nothing while the row was safe in the table all along.
+       The read may ADD rows and UPDATE rows. It may not delete one that is already on screen: the local row for a
+       message that just went out stays, and a zero-row answer on a thread that has rows is recorded as the failed
+       read it is, not painted as an empty conversation. */
+    const prevRow = (DB.people || []).filter(function(x){ return x && String(x.id) === gp.id; })[0] || null;
+    const had = (prevRow && Array.isArray(prevRow.chat)) ? prevRow.chat.slice() : [];
+    const rows = (r && Array.isArray(r.data) ? r.data : []).map(mapMsg);
+    if (!rows.length && had.length){
+      try { window.__grpRead = { tid: t, rows: 0, kept: had.length, err: 'empty read — kept what was on screen', at: new Date().toISOString() }; } catch(e){}
+      return false;                       /* nothing to repaint: what he had is still on the screen */
+    }
+    const __seen = {};
+    rows.forEach(function(m){ if (m && m.id) __seen[String(m.id)] = 1; });
+    const merged = rows.slice();
+    had.forEach(function(m){ if (m && m.id && !__seen[String(m.id)]) merged.push(m); });
+    gp.chat = chatSort(merged);
     const at = (DB.people || []).map(function(x){ return String(x.id); }).indexOf(gp.id);
     if (at >= 0) DB.people[at] = Object.assign({}, DB.people[at], { chat: gp.chat }); else DB.people.push(gp);
     try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
     try { convoRender(); } catch(e){}
-    try { window.__grpRead = { tid: t, rows: gp.chat.length, err: '', at: new Date().toISOString() }; } catch(e){}
+    try { window.__grpRead = { tid: t, rows: gp.chat.length, read: rows.length, err: '', at: new Date().toISOString() }; } catch(e){}
     return true;
   } catch(e){ return false; }
+  finally { try { if (__t0) delete __grpLoading[__t0]; } catch(e){} }
 }
 
 async function openGroup(tid){
@@ -16055,10 +16114,34 @@ function readCountOf(m){
     return Number(map[String(m.id)] || 0);
   } catch(e){ return 0; }
 }
+/* ===== A THREAD THAT IS LOADING IS NOT A THREAD THAT IS EMPTY =====
+   The two look identical to a renderer and they are opposites to him: one means «nobody has written yet», the
+   other means «the answer is still coming». While a group's rows are being read, the start screen is not drawn at
+   all — a quiet line takes its place, and it goes away by itself when the read lands. */
+const __grpLoading = {};
+function convoLoading(p){
+  try {
+    const pid = String((p && p.id) || '');
+    if (pid.indexOf('grp:') === 0 && __grpLoading[pid.slice(4)]) return true;
+    return false;
+  } catch(e){ return false; }
+}
 function convoThreadHTML(p){
   const list = convoList(p);
+  /* ===== THE START SCREEN IS FOR A THREAD WITH NOTHING IN IT, NOT FOR A FILTER WITH NOTHING IN IT =====
+     He saw the three suggestion cards sitting ON TOP of a group thread that already had messages in it: the
+     thread drew, then the panel replaced it, and the group looked empty while the messages were still there.
+     The guard used to ask the FILTERED list (`convoList`), and that list is empty whenever the project chip hides
+     everything — so the panel was answering a question nobody asked. The question is whether the THREAD has
+     messages, and `convoMsgList` answers it. A thread with messages and an empty filter says so in one quiet line
+     and offers the way back; the start screen is never drawn over a conversation. */
+  const total = convoMsgList(p).length;
+  if (!total && convoLoading(p)) return '<div class="cv-loading">بيحمّل الرسايل…</div>';
   /* a request in a brand-new thread still has to show that it is being worked on */
-  if (!list.length) return convoEmptyHTML(p) + ((p && isAiPerson(p)) ? workLoaderHTML(p, null) : '');
+  if (!total) return convoEmptyHTML(p) + ((p && isAiPerson(p)) ? workLoaderHTML(p, null) : '');
+  if (!list.length) return '<div class="cv-filtered"><b>الفلتر مخبّي الرسايل</b>' +
+    '<span>الرسايل موجودة (' + total + ') بس مش من المشروع المختار.</span>' +
+    '<button type="button" data-act="cvproj" data-proj="">وريهم كلهم</button></div>';
   let h = '', day = '';
   const _lastForLoader = list[list.length - 1];
   list.forEach(m => {
@@ -16256,7 +16339,10 @@ function convoEmptyHTML(p){
   else if (t[0]) asks.push('إيه اللي ناقصك عشان تخلّص «' + t[0].title + '»؟');
   asks.push(p ? ('محتاج تحديث منك كـ' + (role || 'موظف') + ' قبل آخر اليوم') : 'محتاج تحديث قبل آخر اليوم');
   if (asks.length < 3) asks.push('إيه آخر حاجة خلصتها؟');
-  if (asks.length < 3) asks.push('عايز أعرف رأيك في حاجة — رد عليّ لما تفضى');
+  /* ===== NOTHING IS PUT IN HIS MOUTH =====
+     «عايز أعرف رأيك في حاجة — رد عليّ لما تفضى» was the third card here and he read it as text already sitting in
+     the composer, waiting to be sent for him. He types what he means; the room suggests work, not greetings, and
+     never fills the box. */
   return '<div class="cv-empty"><h4>لسه مفيش كلام بينك وبين ' + esc(p ? p.name.split(' ')[0] : 'المدير') + '</h4>' +
     '<p>ابدأ من واحدة من دول، أو اكتب اللي انت عايزه تحت.</p>' +
     asks.slice(0, 3).map(a => '<button class="cv-ask" data-act="cvask" data-text="' + esc(a) + '">' + esc(a) + '</button>').join('') +
@@ -24147,6 +24233,9 @@ document.addEventListener('click', function(e){
 $('#rec-x').addEventListener('click', () => recStop(true));
 $('#rec-ok').addEventListener('click', () => recStop(false));
 $('#cv-thread').addEventListener('click', e => {
+  /* the one line that says a filter is hiding the thread, and the tap that shows it all again */
+  const clr = e.target.closest('[data-act="cvproj"]');
+  if (clr){ try { projSwitch(''); } catch(_){} try { convoRender(); } catch(_){} return; }
   const a = e.target.closest('[data-act="cvask"]');
   if (a){ const inp = $('#cv-in'); if (inp){ inp.value = a.getAttribute('data-text') || ''; inp.focus(); cvSyncSend(); } return; }
   const sp = e.target.closest('[data-act="speak"]');
@@ -25650,7 +25739,11 @@ async function ppLoad(){
     const next = {};
     (r.data || []).forEach(function(x){
       const t = Date.parse(String((x && x.last_seen_at) || ''));
-      if (x && x.person_id && !isNaN(t)) next[String(x.person_id)] = t;
+      /* ===== A DATE THAT CANNOT BE A BEAT IS NOT ONE =====
+         1970 in this column is a value somebody wrote by accident, not a man who left in 1970. Anything before
+         2020 is dropped here, so it can never be read as «online» and can never be read as «last seen years ago»:
+         it is simply unknown, and the next real beat fills it. */
+      if (x && x.person_id && !isNaN(t) && t >= PRESENCE_MIN_MS) next[String(x.person_id)] = t;
     });
     /* ===== A WRITE THAT LANDED OUTRANKS A COPY OF THE TABLE =====
        The read is a copy taken at some instant; my own beat is a fact I just produced. When the read came back
@@ -25723,18 +25816,43 @@ async function ppLoad(){
         arm(); ppTick('visible');
         return;
       }
-      /* ===== A HIDDEN TAB IS NOT A PERSON IN THE ROOM =====
+      /* ===== LEAVING IS A DELETE, NOT A ZERO =====
+   The away marker used to be written as 1970-01-01 into a timestamptz column. His own row read exactly that —
+   twenty thousand eight hundred days old — so the account was offline for ever no matter what it did, and no age
+   calculation could tell that corruption from a real absence. A row that is gone says «not here» honestly and
+   leaves nothing poisoned behind. If the delete is refused, the fallback is a REAL time taken now and set just
+   outside the window — never a date that never happened. Nothing in this file writes a timestamp that is not a
+   time, and the read side treats anything before 2020 as unknown rather than as ancient. */
+function ppAwayTime(){ return new Date(Date.now() - (PP_WINDOW_MS + 2000)).toISOString(); }
+async function ppAway(why){
+  const pid = String(myPersonId() || '');
+  if (!pid){ ppTrace('away', { origin: String(why || ''), msg: 'myPersonId() فاضي' }); ppLog(); return false; }
+  __ppOkAt = 0;
+  try { PP[pid] = 0; } catch(e){}
+  let ok = false, code = '', msg = '';
+  try {
+    const r = await SB.from('person_presence').delete().eq('person_id', pid);
+    ok = !(r && r.error); code = ppErrCode(r); msg = ppErrMsg(r);
+  } catch(e){ msg = String((e && e.message) || e); }
+  if (!ok){
+    const delMsg = msg;
+    try {
+      const r2 = await SB.from('person_presence').upsert({ person_id: pid, last_seen_at: ppAwayTime() }, { onConflict: 'person_id' });
+      ok = !(r2 && r2.error);
+      if (ok){ code = ''; msg = 'delete refused (' + (delMsg || '?') + ') → backdated real time'; }
+      else { code = ppErrCode(r2); msg = ppErrMsg(r2); }
+    } catch(e){ msg = String((e && e.message) || e); }
+  }
+  ppTrace('away', { origin: String(why || ''), ok: ok, code: code, msg: msg }); ppLog();
+  return ok;
+}
+try { window.__ppAway = ppAway; } catch(e){}
+/* ===== A HIDDEN TAB IS NOT A PERSON IN THE ROOM =====
          The beat stops while hidden, but the last beat stayed inside the window and the account read «online» for
          two more minutes after the phone went in a pocket. Leaving is written, once, the moment the page is hidden:
          the same «gone» marker every reader already treats as out. */
-      try {
-        const pid = String(myPersonId() || '');
-        __ppOkAt = 0;   /* nothing may resurrect me from a beat that is now stale */
-        if (pid) SB.from('person_presence').upsert({ person_id: pid, last_seen_at: PRESENCE_AWAY_AT }, { onConflict: 'person_id' })
-          .then(function(r){
-            ppTrace('away', { origin: 'hidden', ok: !(r && r.error), code: ppErrCode(r), msg: ppErrMsg(r) }); ppLog();
-          }, function(e){ ppTrace('away', { origin: 'hidden', ok: false, msg: String((e && e.message) || e) }); ppLog(); });
-      } catch(e){}
+      /* the row goes, it is never stamped with a date that never happened */
+      try { Promise.resolve(ppAway('hidden')).catch(function(){}); } catch(e){}
     });
   } catch(e){}
   /* the three ways a phone comes back without a visibilitychange */
@@ -25882,11 +26000,12 @@ function presenceAway(){
           method: 'PATCH', keepalive: true,
           headers: { apikey: SB_KEY, Authorization: 'Bearer ' + __presenceToken,
                      'Content-Type': 'application/json', Prefer: 'return=minimal' },
-          body: JSON.stringify({ at: PRESENCE_AWAY_AT })
+          body: JSON.stringify({ at: new Date(Date.now() - 200000).toISOString() })
         }).catch(function(){});
       }
     } catch(e){}
-    try { SB.from('presence').update({ at: PRESENCE_AWAY_AT }).eq('user_id', uid).then(function(){}, function(){}); } catch(e){}
+    /* a REAL time, two hundred seconds ago: outside the window, and still a time that exists */
+    try { SB.from('presence').update({ at: new Date(Date.now() - 200000).toISOString() }).eq('user_id', uid).then(function(){}, function(){}); } catch(e){}
     return true;
   } catch(e){ return false; }
 }

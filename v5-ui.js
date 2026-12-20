@@ -2471,6 +2471,12 @@
          list he had scrolled jumped back to the top under his finger. The scroll position is read before the draw
          and put back after it, on the same screen only. */
       let _sy = 0, _route = route;
+      /* ===== A NEW PAGE OPENS AT THE TOP, AND ONLY «رجوع» GOES BACK TO WHERE HE WAS =====
+         The restore below is right for a redraw of the SAME page (a timer repaint must not move his list), and
+         wrong for a page change — it ran in a rAF, after the navigation had already set the new page to the top,
+         and put the old page's offset back on the new one. That is the Groups page opening half way down with its
+         header cut off. `__freshNav` is set by the navigation for exactly one render. */
+      const _noRestore = !!__freshNav;
       try { const _s = document.querySelector('#v5 .v5-scr'); if (_s) _sy = _s.scrollTop || 0; } catch(e){}
       /* ===== سجل بسيط: مين بيرسم وامتى، والتمرير قبل وبعد ===== */
       const __slog = function(phase, extra){
@@ -2557,7 +2563,7 @@
          الكتابة المتزامنة كانت بتتحصل والحاوية لسه قصيرة (innerHTML اتستبدل والارتفاع مالحقش)،
          فالبراوزر بيقصّها لصفر — وده «بينط لفوق لوحده» بالظبط. بنرجّع في rAF ونعيد المحاولة. */
       try {
-        if (_sy && _route === route){
+        if (_sy && _route === route && !_noRestore){
           let tries = 0;
           const restore = function(){
             try {
@@ -3035,6 +3041,8 @@
     try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch(e){}
 
     const tabMem = {};
+    const scrollMem = {};      /* route -> where he was on it, so «رجوع» restores and forward navigation does not */
+    let __freshNav = false;    /* true for the one render that belongs to a page change */
     /* ===== تاب بيفتكر صفحاته هو بس =====
        محمد: «المكتب ساعات يفتح المحادثات، والليدز بيهنّج». السبب واحد: الذاكرة كانت بترجّع أي صفحة
        اتخزنت تحت التاب، حتى لو مش بتاعته، أو صفحة مش موجودة — فالشاشة تقعد على الفاضي (هنّج) أو تفتح
@@ -3096,9 +3104,27 @@
         try { history.pushState({ mj: 'v5', route: next }, ''); } catch(e){}
       }
       if (o.onRoute) o.onRoute(route);
+      /* where he was on the page he is leaving, so «رجوع» can put him back there */
+      try { const sc0 = el.querySelector('.v5-scr'); if (sc0 && prev) scrollMem[String(prev)] = sc0.scrollTop || 0; } catch(e){}
+      try { __freshNav = true; } catch(e){}
       render();
-      const sc = el.querySelector('.v5-scr');
-      if (sc) sc.scrollTop = 0;
+      try { __freshNav = false; } catch(e){}
+      /* ===== EVERY PAGE OPENS AT ITS TOP — ONE RULE, AT THE NAVIGATION LAYER =====
+         «أي صفحة بنفتحها في الموقع بتفتح من أولها، ما بتفتحش من تحت.» The offset was carried on a container that
+         never unmounts, and the restore above put it back after the reset. Forward navigation resets; «رجوع»
+         restores the page he came from; a thread is the one exception and still lands at its newest message. */
+      const want = fromHistory ? (scrollMem[String(next)] || 0) : 0;
+      const applyScroll = function(){
+        try {
+          const s2 = el.querySelector('#v5 .v5-scr') || el.querySelector('.v5-scr');
+          if (s2) s2.scrollTop = want;
+          try { window.scrollTo(0, 0); } catch(e){}
+          try { const ds = document.scrollingElement; if (ds) ds.scrollTop = 0; } catch(e){}
+        } catch(e){}
+      };
+      applyScroll();
+      /* the content may still be growing when this runs, so the same answer is given once more on the next frame */
+      try { requestAnimationFrame(applyScroll); } catch(e){}
     }
     /* the parent of a route: where «رجوع» goes when nothing else is open */
     function parentOf(r){
