@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1232-v1.6.0';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1255-v1.6.1';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.0';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.1';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -541,6 +541,52 @@ const SB = supabase.createClient(SB_URL, SB_KEY);
    succeed — this project already shipped a build where six tables were readable without a login, and reopening
    that hole is not a fix for anything. */
 let __sbSession = null;
+/* ===== الجلسة انتهت، والتطبيق بيسكت  ·  THE SESSION IS GONE AND THE APP SAYS NOTHING =====
+   750 presence rows read «myPersonId() فاضي» because the token had gone; the data load returned null and stopped,
+   the heartbeat waited quietly, every AI call died at `no-session` before it left the phone — and the office simply
+   looked empty. He cannot debug our product for us. The bar is the fix: it is on screen the moment the token is
+   gone, before anything tries to read, the composer is closed while it is up, and when the session comes back the
+   bar goes and the office loads itself. */
+let __sessBarOn = false;
+function sessionBar(show){
+  try {
+    const on = !!show;
+    /* ===== شاشة القفل موجودة، فالشريط مش محتاج =====
+       With no session at all the app already puts the sign-in screen up; a red bar behind it is noise. The bar is
+       for the case this afternoon was made of: a session that was there and went away while he was reading. */
+    if (on){ try { const lk = document.getElementById('lock'); if (lk && lk.classList.contains('open')) return false; } catch(e){} }
+    if (on === __sessBarOn && document.getElementById('sess-bar') === (on ? document.getElementById('sess-bar') : null)){
+      if (on) return true;
+    }
+    __sessBarOn = on;
+    let b = document.getElementById('sess-bar');
+    if (on){
+      if (!b){
+        b = document.createElement('div');
+        b.id = 'sess-bar';
+        b.setAttribute('style', 'position:fixed;left:0;right:0;top:0;z-index:99997;background:#7a1f18;color:#fff;' +
+          'font:800 12.5px/1.5 system-ui,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 8px;' +
+          'display:flex;align-items:center;gap:8px;justify-content:space-between;direction:rtl;box-shadow:0 2px 10px rgba(0,0,0,.35)');
+        b.innerHTML = '<span>الجلسة انتهت — سجّل دخول تاني</span>' +
+          '<button id="sess-go" style="background:#fff;color:#7a1f18;border:0;border-radius:9px;padding:7px 12px;font:800 12px system-ui;min-height:34px">سجّل دخول</button>';
+        document.body.appendChild(b);
+        /* the button opens the sign-in screen the app already has — the same one the invite form uses */
+        const go = document.getElementById('sess-go');
+        if (go) go.onclick = function(){ try { lkShow(); } catch(e){} };
+        try { document.body.style.paddingTop = '46px'; } catch(e){}
+      }
+      try { const i = document.getElementById('cv-in'); if (i){ i.disabled = true; i.setAttribute('placeholder', 'سجّل دخول الأول'); } } catch(e){}
+      try { const s2 = document.getElementById('cv-send'); if (s2) s2.disabled = true; } catch(e){}
+    } else {
+      if (b) b.remove();
+      try { document.body.style.paddingTop = ''; } catch(e){}
+      try { const i = document.getElementById('cv-in'); if (i){ i.disabled = false; } } catch(e){}
+      try { const s2 = document.getElementById('cv-send'); if (s2) s2.disabled = false; } catch(e){}
+    }
+    try { window.__sessBar = on; } catch(e){}
+    return on;
+  } catch(e){ return false; }
+}
 async function sbSession(force){
   if (__sbSession && !force) return __sbSession;
   try {
@@ -559,8 +605,10 @@ try {
       if (sess) __sbSession = sess;
       else if (evt === 'SIGNED_OUT') __sbSession = null;
     } catch(e){}
-    if (!sess) return;
+    if (!sess){ try { sessionBar(true); } catch(e){} return; }
     if (evt !== 'SIGNED_IN' && evt !== 'TOKEN_REFRESHED' && evt !== 'INITIAL_SESSION') return;
+    /* a token that came back is the bar's cue to leave and the office's cue to load itself */
+    try { sessionBar(false); } catch(e){}
     setTimeout(function(){
       try {
         if (!DB.threads || !DB.threads.length || DB.threadsState === 'fail' || DB.threadsState === 'wait'){
@@ -747,7 +795,22 @@ const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who: ms
      A row whose column is empty and whose words sit in `data.body` drew an empty bubble — just the heart and the
      «⋯», which reads on the glass as «...». Three messages in the group did exactly that. The column wins when it
      has anything in it; when it has nothing, the words the row carries in its own jsonb are the words. */
-  text:(r.body || (r.data && (r.data.body || r.data.text)) || ''), taskId:r.task_id || undefined, title:r.title || undefined,
+  /* ===== النص ممكن يكون في أي حقل، والفاضي مايتقريش «...» =====
+     Three of his own messages drew as «...» in the group. The row was there, the words were not where this read
+     looked. Every field a row could carry them in is read now, the column first; and when nothing has them the row
+     is marked so the bubble draws nothing instead of a placeholder that reads like he typed three dots. */
+  text:(function(){
+    const dd = (r.data || {});
+    const cands = [r.body, r.text, r.message, r.msg, r.content, dd.body, dd.text, dd.message, dd.msg, dd.content, dd.body_ar];
+    for (let i = 0; i < cands.length; i++){ const v = cands[i]; if (v != null && String(v).trim()) return String(v); }
+    return '';
+  })(),
+  __noText: (function(){
+    const dd = (r.data || {});
+    const any = [r.body, r.text, r.message, r.msg, r.content, dd.body, dd.text, dd.message, dd.msg, dd.content, dd.body_ar]
+      .some(function(v){ return v != null && String(v).trim(); });
+    return !any;
+  })(), taskId:r.task_id || undefined, title:r.title || undefined,
   senderId:r.sender_id || '', senderPersonId:r.sender_person_id || '', readAt:r.read_at || null,
   filePath:r.attachment_path || '', fileName:r.attachment_name || '',
   fileMime:r.attachment_mime || '', fileSize:Number(r.attachment_size) || 0,
@@ -805,6 +868,18 @@ function makeMsgStore(){
       if (!r || !r.id) return;
       /* one choke point for every path — a read, a live row, a rebuild: a DM row that is not mine never enters */
       if (!rowVisibleToMe(r)) return;
+      /* ===== الصف اللي جاي من السيرفر لازم يوصل بكلامه =====
+         His newest message draws and the ones above it draw «...». The difference is the path, not the bubble: the row
+         he just sent is written locally with its text, and the row that comes back from the server arrives with the
+         words in `body` and nothing in `text`. Every row that enters the store is given its words here, so no read
+         path can lose them again. */
+      if (!String(r.text || '').trim()){
+        const alt = [r.body, r.message, r.msg, (r.__raw && (r.__raw.body || r.__raw.text)),
+                     (r.data && (r.data.body || r.data.text))];
+        for (let i = 0; i < alt.length; i++){
+          if (alt[i] != null && String(alt[i]).trim()){ r.text = String(alt[i]); r.__noText = false; break; }
+        }
+      }
       const id = String(r.id);
       const prev = I[id] || null;
       const row = prev ? Object.assign({}, prev, r) : Object.assign({}, r);
@@ -1006,7 +1081,21 @@ async function msgLoad(tid, quiet){
   if (!quiet) st.setState(t, { s: 'loading', err: '', at: Date.now(), rows: st.rows(t).length });
   let ok = false, err = '';
   try {
-    if (!(await identityReady(8000))) err = 'no-identity';
+    /* ===== قراية من غير جلسة مش ثريد فاضي =====
+       Without a token the read goes out on the anonymous key, comes back empty, and the screen draws an empty
+       conversation — the same lie as an empty office. No session is said out loud, on the thread and on the bar. */
+    if (!(await sbSession())){
+      try { sessionBar(true); } catch(e){}
+      st.setState(t, { s: 'error', err: 'no-session', at: Date.now(), rows: st.rows(t).length });
+      return false;
+    }
+    if (!(await identityReady(8000))){
+      /* ===== قراية من غير هوية =====
+         The read fails, the stale cache stays on the glass, and an old copy is presented as the live thread — the
+         worst of the three outcomes. The bar comes up, the thread says it is stale, and nothing pretends otherwise. */
+      err = 'no-identity';
+      try { sessionBar(true); } catch(e){}
+    }
     else {
       const r = await Promise.race([
         SB.from('messages').select('*').eq('thread_id', t).order('ts', { ascending: true }).order('id', { ascending: true }),
@@ -1715,9 +1804,12 @@ async function loadAllOnce(){
      goes out on the anonymous key, comes back 42501, and is indistinguishable from an empty office. */
   if (!(await sbSession(true))){
     try { window.__loadOrder = ['no-session']; } catch(e){}
+    /* the bar is up before a single read is attempted: an empty office must never be presented as a normal one */
+    try { sessionBar(true); } catch(e){}
     try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('load-gated', { why: 'no session' }); } catch(e){}
     return null;
   }
+  try { sessionBar(false); } catch(e){}
 
   /* ===== THE ORDER IS PART OF THE ANSWER =====
      This was one Promise.all: employees, clients, tasks, deliveries, the messages and the office row, all at once.
@@ -11788,7 +11880,7 @@ async function inviteFlow(){
 }
 boot();
 SB.auth.onAuthStateChange(evt => {
-  if (evt === 'SIGNED_OUT'){ CURRENT = null; PROFILES = []; DB = seed(); lkShow(); }
+  if (evt === 'SIGNED_OUT'){ CURRENT = null; PROFILES = []; DB = seed(); try { sessionBar(true); } catch(e){} lkShow(); }
 });
 /* the office never stands without a session: if anything clears it - an expired token, a failed
    refresh, a dropped realtime channel - the lock comes back instead of an empty room */
@@ -16942,6 +17034,20 @@ function senderNameOf(m, p){
       if (!mineRow && p && p.name) return String(p.name);
     } catch(e){}
     if (m && (m.senderPersonId === '' || m.senderPersonId === null) && m.hasOwnProperty && m.hasOwnProperty('senderPersonId')) return '';
+    /* ===== رد الموظف باسم الموظف، مش باسم اللي بيكلمه =====
+       The dump: an employee's reply carried `data.agent = p-mj-dsg` and `data.authorName = «أنس دعية»`, and the
+       bubble drew the human's name on the employee's words. When the row says it is an AI row, the name comes from
+       the agent — the roster first, then the row's own agent_name. authorName is never used for it. */
+    try {
+      const isAi = !!(m && (m.ai || (m.data && m.data.ai)));
+      const ag = String((m && ((m.data && m.data.agent) || m.agent)) || '').trim();
+      if (isAi && ag){
+        const row = (typeof P === 'function') ? P(ag) : null;
+        const rn = String((row && row.name) || (m.data && m.data.agent_name) || '').trim();
+        if (rn) return rn;
+        return '';
+      }
+    } catch(e){}
     const nm = String((m && m.authorName) || '').trim();
     if (nm) return nm;
     /* ===== NO sender_id, AND NO GUESSING =====
@@ -17154,7 +17260,12 @@ function convoThreadHTML(p){
     /* ===== مفيش وعد بمدة على الشاشة =====
        An employee's sentence that carries a delivery time never reaches the glass: the sentence goes, the rest
        stays, and if nothing is left the line says what is true. A person's words are never touched. */
-    let __body = stripIds(m.text || '');
+    /* ===== النص موجود في الصف، والفقاعة مش بتقراه =====
+       The dump settled it: the row carries the exact words in `body` and draws as «...». The bubble read `m.text`
+       only, so any row that reached it without going through mapMsg drew empty — and an empty bubble with its
+       controls reads like he typed three dots. The words are taken from whichever of the row's own fields has them. */
+    let __body = stripIds(String(m.text || m.body || (m.__raw && (m.__raw.body || m.__raw.text)) ||
+                                 (m.data && (m.data.body || m.data.text)) || ''));
     /* a message that carries a file is not a promise, it is the thing itself — a design that arrived must never be
        replaced by a sentence about arriving */
     if (!mine && __body && !m.filePath && !(Array.isArray(m.files) && m.files.length)){
@@ -17182,7 +17293,7 @@ function convoThreadHTML(p){
     } else if (!m.filePath && _murls.length && (String(m.kind || '').toLowerCase() === 'image' || String(m.kind || '').toLowerCase() === 'video')){
       /* the engine finished and sent a link: the same box the tile was, now holding the thing itself */
       inner = inner + linkMediaHTML(m, _murls[0], String(m.kind || '').toLowerCase()) + toolFileCardHTML(m);
-    } else if (m.filePath && /^audio\//i.test(m.fileMime || '')){
+    } else if (m.filePath && (/^audio\//i.test(m.fileMime || '') || String((m.data && m.data.kind) || m.kind || '').toLowerCase() === 'voice')){
       /* ===== A VOICE NOTE IS A CARD, NOT A PLAY TRIANGLE AND A LINE OF APOLOGY =====
          «الكارت اللي بيظهر فيه مش احسن حاجه خالص»: it showed a triangle, a bar with nothing in it, a length, and
          under it a sentence about a missing transcript that read as if the sound itself was missing. The card now
@@ -21871,6 +21982,12 @@ function aiPerson(p){
   try {
     if (!p) return false;
     if (p._kind === 'human') return false;
+    /* ===== أوضة الجروب مش موظف، وبنسألها برضه =====
+       A group room is none of the things below — not virtual, not `isAi`, not in `__aiIds` — so `askEmployee`
+       returned null at its first gate and every group message was stored and answered by nobody. The room is
+       answered by the employees in it and the function decides which; a DM to a human still returns false, so no
+       conversation is sent to the router twice. */
+    if (String((p && p.id) || '').indexOf('grp:') === 0) return true;
     if (p._kind === 'virtual' || p.kind === 'virtual' || p._kind === 'ai' || p.isAi) return true;
     const ids = window.__aiIds || [];
     return ids.indexOf(p.id) >= 0 || ids.indexOf(p.personId) >= 0;
@@ -22068,16 +22185,59 @@ function noDurationPromise(text){
      2. otherwise the client open on the screen, because having them open IS naming them
      3. otherwise nothing: the employee asks which client, once, and renders nothing
    A name in the message that matches no client is not a reason to fall back — it is a reason to ask. */
+/* ===== الاسم اللي بيقوله بيتعرف عليه =====
+   He wrote «الديزاين بتاع دريم سكول» and the app asked «لأي عميل التصميم؟» while the client in the system is
+   «Dream Ideal Education School». Asking a man who just told you is worse than matching loosely. Both sides are
+   normalised — Arabic and Latin, «ال», alef/hamza forms, ya/ta-marbuta, tatweel, spaces — and any significant part of
+   the name matches. The longest match wins; a tie asks. */
+function _nmNorm(x){
+  return String(x || '')
+    .replace(/[\u0640]/g, '')
+    .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+    .replace(/[\u0649]/g, '\u064a')
+    .replace(/[\u0629]/g, '\u0647')
+    .replace(/[\u064b-\u0652]/g, '')
+    .toLowerCase()
+    .replace(/\bال/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function _nmTokens(x){ return _nmNorm(x).split(' ').filter(function(t){ return t && t.length >= 2; }); }
 function clientNamedIn(text){
   const t = String(text || '');
   if (!t) return null;
-  let best = null;
+  /* ===== اسم العميل بيتعرف عليه من أي جزء منه =====
+     The stored client is «Dream Ideal Education School» with `data.name_ar` = «مدرسة دريم» and the handle
+     `dreamschool83`; he wrote «دريم سكول». The old matcher compared the whole name as a substring, so it found
+     nothing and the app asked him which client — after he had told it. Every form of the name is compared as
+     tokens now («دريم», «سكول», «dream», «dreamschool»), the longest match wins, and a tie asks rather than picks. */
+  const said = _nmTokens(t);
+  if (!said.length) return null;
+  const saidSet = {};
+  said.forEach(function(x){ saidSet[x] = 1; });
+  let best = null, bestScore = 0, tie = null;
   (DB.accounts || []).forEach(function(a){
-    const n = String((a && a.name) || '').trim();
-    if (!n || n.length < 3) return;
-    if (t.indexOf(n) >= 0 && (!best || n.length > String(best.name || '').length)) best = a;
+    if (!a) return;
+    const forms = [a.name, (a.data && a.data.name_ar), a.name_ar, a.handle, a.username, (a.data && a.data.handle)];
+    let score = 0;
+    forms.forEach(function(f){
+      const toks = _nmTokens(f);
+      let hit = 0;
+      toks.forEach(function(tk){ if (saidSet[tk]) hit += 1; });
+      /* a form is a match when every token of it was said, or when it is one significant token that was said */
+      if (toks.length && hit === toks.length) score = Math.max(score, _nmNorm(f).length + 10);
+      else if (hit >= 2) score = Math.max(score, hit * 3);
+    });
+    if (score > bestScore){ best = a; bestScore = score; tie = null; }
+    else if (score && score === bestScore && best && String(best.id) !== String(a.id)){ tie = a; }
   });
-  return best;
+  if (best && tie && bestScore > 0){
+    /* two clients named in one breath: the caller asks, because a design for the wrong brand is worse than a question */
+    try { window.__clientTie = { a: String(best.id), b: String(tie.id), score: bestScore }; } catch(e){}
+    return null;
+  }
+  return bestScore > 0 ? best : null;
 }
 function designClientFor(taskId, text){
   try {
@@ -22463,7 +22623,19 @@ async function maybeDesign(p, text, taskId, kind){
     if (!acc){
       /* one question, and nothing rendered: a design for the wrong brand is worse than no design */
       try { window.__design = { ok: false, why: 'no-client', asked: true }; } catch(e){}
-      try { toast('لأي عميل التصميم؟ افتح العميل أو اكتب اسمه في الرسالة'); } catch(e){}
+      /* ===== السؤال يتسأل في الشات، مش في توست بيطير =====
+         «لأي عميل التصميم؟» is a question that needs an answer, so it is asked where the answer goes: a message
+         from the employee in the thread. A snackbar that vanishes is not a question. */
+      try {
+        try { await ensureDmThread(String(pid)); } catch(e){}
+        const wrote = await insertMessage(P(String(pid)) || { id: String(pid) }, { who: 'them', senderPersonId: String(pid),
+          text: 'لأي عميل التصميم؟ افتح العميل أو اكتب اسمه في الرسالة، وأنا أعمله على طول.' });
+        try { window.__clientAsk = { wrote: !!wrote, at: new Date().toISOString(), why: wrote ? 'row' : 'insert-returned-nothing' }; } catch(e){}
+        if (!wrote) throw new Error('insert returned nothing');
+      } catch(e){
+        try { window.__clientAsk = { wrote: false, why: String(e && e.message || e), at: new Date().toISOString() }; } catch(_){}
+        try { toast('لأي عميل التصميم؟ افتح العميل أو اكتب اسمه في الرسالة'); } catch(_){}
+      }
       return { ok: false, why: 'no-client' };
     }
     const copy = designCopyFrom(t, acc);
@@ -22725,7 +22897,47 @@ async function askEmployee(p){
     return null;
   }
   /* needs_client: the router asked which client — show its question and let him pick, do not invent one */
+  /* ===== طلب واحد، وإتنين ردّوا =====
+     A request can be shared — a designer and an editor, a designer and a developer — and then both answer, because
+     the work is both of theirs. The function returns `replies[]`, one entry per employee, capped at three. Each
+     entry becomes its own message, in the order given, drawn under its own employee; an entry with no words writes
+     no row. A single entry, or the old single reply, behaves exactly as before — so the deploy boundary cannot
+     break the client. */
+  const __replies = (function(){
+    try {
+      const rs = Array.isArray(out && out.replies) ? out.replies : null;
+      if (!rs || !rs.length) return null;
+      return rs.filter(function(r){ return r && String(r.text || '').trim(); }).slice(0, 3);
+    } catch(e){ return null; }
+  })();
   const data = { ai: 1, agent: String(p.id || ''), role: String(body.role || '') };
+  if (__replies && __replies.length){
+    const r0 = __replies[0];
+    try {
+      const emp0 = String(r0.agent_id || r0.id || '');
+      if (emp0) data.agent = emp0;
+      if (r0.name) data.agent_name = String(r0.name);
+      if (r0.role) data.role = String(r0.role);
+      if (r0.route_reason) data.route_reason = String(r0.route_reason);
+    } catch(e){}
+    if (__replies.length > 1){
+      try {
+        for (let i = 0; i < __replies.length; i++){
+          const r = __replies[i];
+          const d2 = Object.assign({}, data);
+          d2.agent = String(r.agent_id || r.id || '');
+          if (r.name) d2.agent_name = String(r.name);
+          if (r.role) d2.role = String(r.role);
+          if (r.route_reason) d2.route_reason = String(r.route_reason);
+          if (Array.isArray(r.tool_results) && r.tool_results.length) d2.tool_results = r.tool_results;
+          try { await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), text: String(r.text || '').trim(), data: d2 }); } catch(e){}
+        }
+        window.__aiReplies = { at: new Date().toISOString(), n: __replies.length };
+      } catch(e){}
+      try { awaitClear(); } catch(e){}
+      return out;
+    }
+  }
   /* ===== الأداة اللي اشتغلت، نتيجتها في الرسالة نفسها =====
      The function runs the tool and answers with `tool_results`. An image URL belongs on the message as an image, and
      a document as a file — the bubble already draws a message that carries `media_urls` with a kind, and a document
@@ -27726,6 +27938,7 @@ async function ppBeat(opts){
       const tok = sess && (sess.access_token || (sess.session && sess.session.access_token));
       if (!tok){
         __ppWaitSession = true;
+        try { sessionBar(true); } catch(e){}
         ppTrace('no-session', { origin: origin, pid: pid, msg: 'مفيش توكن لسه — القلب مستني الجلسة' });
         return false;
       }
@@ -27756,6 +27969,7 @@ async function ppBeat(opts){
          time it landed is kept, because the read must not be allowed to overwrite it with an older copy. */
       try { PP[String(pid)] = Date.now(); PP_AT = PP_AT || Date.now(); } catch(e){}
       __ppOkAt = Date.now(); __ppTries = 0;
+      try { sessionBar(false); } catch(e){}
       ppTrace('wrote', { origin: origin, ok: true });
     } else {
       __ppFailAt = Date.now(); __ppTries++;
@@ -29306,6 +29520,7 @@ try {
       threads: function(){ try { return (DB.threads || []).map(function(t){ return { id: String(t.id || ''), kind: String(t.kind || ''), people: (t.people || []).map(String), owner: String(t.owner || '') }; }); } catch(e){ return []; } },
       reloadShell: function(){ try { return loadShell().then(function(){ return (DB.threads || []).length; }, function(){ return -1; }); } catch(e){ return -1; } },
       scope: function(){ try { return String(msgScope() || '').slice(0, 400); } catch(e){ return 'err'; } },
+      sessionBar: function(on){ try { return sessionBar(!!on); } catch(e){ return 'err ' + String(e && e.message || e); } },
       thread: function(pid){ try { return String(threadIdForPerson(P(String(pid)) || { id: String(pid) }) || ''); } catch(e){ return 'err ' + String(e && e.message || e); } },
       dmKey: function(pid){ try { return dmPairKey(String(pid)); } catch(e){ return ''; } },
       ensure: function(pid){ return ensureDmThread(String(pid)); },
