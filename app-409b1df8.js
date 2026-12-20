@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0930-v1.3.27';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0940-v1.3.29';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.27';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.29';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -16184,7 +16184,16 @@ function convoThreadHTML(p){
          An office of twenty-five named people does not have a sender called «unknown». When nothing can name the
          row the line is simply not drawn — no placeholder, no invented name — and the bubble still shows what it
          says, when, and the work card under it. */
-      (mine ? '' : (_avm + (nm ? '<span class="who">' + esc(nm) + '</span>' : ''))) +
+      (mine ? '' : (_avm + (nm ? '<span class="who">' + esc(nm) + '</span>' +
+        /* ===== A REPLY FROM AN EMPLOYEE IS A CARD FROM A PERSON =====
+           The name alone read as a floating line. The role under it is the same line the office uses everywhere
+           else, read from the person row — never written by hand. */
+        (function(){ try {
+            const _p = P(m.personId) || P(m.sender_person_id) || null;
+            const _r = _p ? String(_p.role_ar || (_p.data && _p.data.role_ar) || _p.role || '') : '';
+            return _r ? '<span class="who-role">' + esc(_r) + '</span>' : '';
+          } catch(e){ return ''; } })()
+        : ''))) +
       (m && m.reply_to ? quoteHTML(m.reply_to) : '') +
       (m && m.forwarded_from ? '<div class="cv-fwd">محوّلة' + (m.forwarded_from.name ? ' من ' + esc(String(m.forwarded_from.name)) : '') + '</div>' : '') +
       (needsWork ? '<div class="cv-nw">محتاج مراجعة — الرد مش نهائي</div>' : '') +
@@ -21294,6 +21303,24 @@ async function insertMessage(p, opts){
       : { ok: true, rows: Array.isArray(ins && ins.data) ? ins.data.length : (ins && ins.data ? 1 : 0) };
     window.__lastInsert.done = new Date().toISOString();
     try { console.log('[insert]', JSON.stringify(window.__lastInsert)); } catch(e){}
+    /* ===== THE SEND IS ON THE RECORD =====
+       «رسايل الجروب مش بتتبعت» is the one group complaint he still has, and the only place the answer lived was
+       a console on his phone. Every insert now writes one row: whether it was a group, the thread id, the person
+       the row was addressed to, the sender the app resolved, the HTTP code PostgREST returned, and its message.
+       With that, «مش بتبعت» becomes a code (23503 is a thread that does not exist, 42501 is a policy, 23502 is a
+       missing person) instead of a guess. */
+    try {
+      if (window.__mjDbg && window.__mjDbg.log){
+        window.__mjDbg.log('msg-insert', {
+          group: String(p && p.id || '').indexOf('grp:') === 0,
+          thread: String(row.thread_id || ''), person: String(row.person_id || ''),
+          sender: String(row.sender_person_id || row.sender_id || ''), myPid: String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })()),
+          code: window.__lastInsert.res ? String(window.__lastInsert.res.code || (window.__lastInsert.res.ok ? 'ok' : '')) : '',
+          msg: window.__lastInsert.res ? String(window.__lastInsert.res.message || '') : '',
+          rows: window.__lastInsert.res && window.__lastInsert.res.rows != null ? window.__lastInsert.res.rows : null
+        });
+      }
+    } catch(e){}
   } catch(e){}
   /* ===== وصلت خلاص؟ مش غلطة =====
      إعادة الإرسال بتحمل نفس الـid. لو الصف موجود في الداتابيز (المحاولة الأولى وصلت والسيرفر ردّ
