@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1650-v1.6.8';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1756-v1.6.10';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.8';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.10';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -578,12 +578,18 @@ let __sbSession = null;
    gone, before anything tries to read, the composer is closed while it is up, and when the session comes back the
    bar goes and the office loads itself. */
 let __sessBarOn = false;
+/* ===== الشريط مش بيظهر قبل ما نسأل عن الجلسة =====
+   The bar is right when a session was there and went away. It is wrong while the app is still finding out whether
+   there is one: on a cold open with a valid session that is a red «session ended» flash on every launch, which is
+   worse than the flash it replaced. Nothing may raise it until the first session read has answered. */
+let __sessResolved = false;
 function sessionBar(show){
   try {
     const on = !!show;
     /* ===== شاشة القفل موجودة، فالشريط مش محتاج =====
        With no session at all the app already puts the sign-in screen up; a red bar behind it is noise. The bar is
        for the case this afternoon was made of: a session that was there and went away while he was reading. */
+    if (on && !__sessResolved) return false;   /* still finding out: not evidence of a lost session */
     if (on){ try { const lk = document.getElementById('lock'); if (lk && lk.classList.contains('open')) return false; } catch(e){} }
     if (on === __sessBarOn && document.getElementById('sess-bar') === (on ? document.getElementById('sess-bar') : null)){
       if (on) return true;
@@ -617,8 +623,56 @@ function sessionBar(show){
     return on;
   } catch(e){ return false; }
 }
+/* ===== الجلسة بتخلص في نص الشغل، والسبب مش معروف — فالتطبيق بقى يراقبها ويسجّل =====
+   He is signed out while looking at the app. supabase-js refreshes on its own, and every failure in this file was
+   being swallowed by an empty catch, so the app could not say why. Three things now: a trace of every auth event
+   and every refresh attempt with its error (window.__authTrace, last 40, also on the debug log), a refresh that
+   goes out BEFORE the token expires instead of after a 401, and a retry that only raises the red bar once it has
+   failed twice — a single failed refresh is a bad minute, not a sign-out. */
+function authTrace(kind, extra){
+  try {
+    const row = Object.assign({ at: new Date().toISOString(), kind: String(kind) }, extra || {});
+    (window.__authTrace = window.__authTrace || []).push(row);
+    if (window.__authTrace.length > 40) window.__authTrace.shift();
+    if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('auth', row);
+  } catch(e){}
+}
+let __authWatchT = null, __authFails = 0, __authLastTry = 0;
+async function authTick(){
+    try {
+      if (document.hidden) return;                 /* a backgrounded tab cannot refresh usefully */
+      const s = __sbSession || (await sbSession());
+      if (!s) return;
+      const exp = Number(s.expires_at || 0) * 1000;
+      if (!exp) return;
+      const left = exp - Date.now();
+      if (left > 120000) return;
+      if (Date.now() - __authLastTry < 30000) return;
+      __authLastTry = Date.now();
+      authTrace('refresh-due', { left: Math.round(left / 1000) });
+      let r = null, err = '';
+      try { r = await SB.auth.refreshSession(); }
+      catch(e){ err = String((e && e.message) || e); }
+      const ns = r && r.data && r.data.session;
+      if (ns){
+        __sbSession = ns; __authFails = 0;
+        authTrace('refreshed', { inSec: Math.round((Number(ns.expires_at || 0) * 1000 - Date.now()) / 1000) });
+        try { sessionBar(false); } catch(e){}
+      } else {
+        __authFails++;
+        const why = err || String((r && r.error && (r.error.message || r.error.error || r.error.code)) || 'no session returned');
+        authTrace('refresh-failed', { err: why.slice(0, 160), fails: __authFails });
+        if (__authFails >= 2){ try { __sessResolved = true; sessionBar(true); } catch(e){} }
+      }
+    } catch(e){ authTrace('watch-err', { err: String((e && e.message) || e).slice(0, 160) }); }
+}
+function authWatch(){
+  if (__authWatchT) return;
+  __authWatchT = setInterval(function(){ try { authTick(); } catch(e){} }, 60000);
+}
+try { window.__authTick = authTick; window.__sbSet = function(s){ try { __sbSession = s || null; __sessResolved = true; __authLastTry = 0; } catch(e){} }; } catch(e){}   /* the same tick the timer runs, callable by a proof */
 async function sbSession(force){
-  if (__sbSession && !force) return __sbSession;
+  if (__sbSession && !force){ __sessResolved = true; return __sbSession; }
   try {
     const s = await SB.auth.getSession();
     __sbSession = (s && s.data && s.data.session) ? s.data.session : null;
@@ -637,6 +691,8 @@ async function sbSession(force){
       try { window.__sessRetry = { at: new Date().toISOString(), got: !!s2 }; } catch(e){}
     } catch(e){ try { window.__sessRetry = { at: new Date().toISOString(), got: false, err: String(e && e.message || e) }; } catch(_){} }
   }
+  __sessResolved = true;   /* answered, whatever the answer was: the bar may speak from here on */
+  if (__sbSession) { try { authWatch(); } catch(e){} }
   return __sbSession;
 }
 /* ===== THE SESSION ARRIVES, THE READS FOLLOW IT =====
@@ -648,6 +704,8 @@ try {
     try {
       if (sess) __sbSession = sess;
       else if (evt === 'SIGNED_OUT') __sbSession = null;
+      authTrace('event', { evt: String(evt || ''), hasSession: !!sess,
+        expInSec: sess && sess.expires_at ? Math.round((Number(sess.expires_at) * 1000 - Date.now()) / 1000) : null });
     } catch(e){}
     if (!sess){ try { sessionBar(true); } catch(e){} return; }
     if (evt !== 'SIGNED_IN' && evt !== 'TOKEN_REFRESHED' && evt !== 'INITIAL_SESSION') return;
@@ -869,7 +927,13 @@ const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who: ms
      The recorder writes its length into data.dur, and mapMsg had no field for it: the card's own length line was
      built from a value that never existed, so it showed nothing and the player had no total to count against until
      the file's metadata arrived. Read from the row, and from the column if one is ever added. */
-  dur:Number((r.data && r.data.dur) || r.dur || 0) || 0,
+  dur:Number((r.data && (r.data.duration || r.data.dur)) || r.dur || 0) || 0,
+  wave:(r.data && Array.isArray(r.data.wave) && r.data.wave.length) ? r.data.wave : null,
+  /* ===== الشكل اللي اختاره هو =====
+     employees.look is a nullable jsonb: whatever keys it holds win over the derived body, and the keys it does not
+     hold keep the hash exactly as they are tonight. All rows are NULL, so nothing in the office changes until a
+     look is actually written. */
+  look:(r.look && typeof r.look === 'object') ? r.look : null,
   /* THE FIRST-PAGE IMAGE HAS ITS OWN COLUMN and mapMsg never read it: the query was select('*') so the row had
      it, and the card still got nothing because this object is what the card sees. */
   previewPath:r.preview_path || (r.data && r.data.preview_path) || '',
@@ -2056,7 +2120,13 @@ function mergeRow(t, row){
   else if (t === 'clients'){ const r = mapClient(row); const i = DB.accounts.findIndex(x => x.id === r.id); if (i >= 0) DB.accounts[i] = r; else DB.accounts.push(r); }
   else if (t === 'tasks'){ const r = mapTask(row); const i = DB.tasks.findIndex(x => x.id === r.id); if (i >= 0) DB.tasks[i] = r; else DB.tasks.unshift(r); }
   else if (t === 'deliveries'){ const r = mapDeliv(row); const i = DB.deliveries.findIndex(x => x.id === r.id); if (i >= 0) DB.deliveries[i] = r; else DB.deliveries.unshift(r); }
-  else if (t === 'messages'){ const m = mapMsg(row); const p = P(msgHomePersonId(row)); if (!p) return; const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m); p.chat = chatSort(p.chat); }
+  else if (t === 'messages'){
+    const m = mapMsg(row); const p = P(msgHomePersonId(row)); if (!p) return;
+    const i = p.chat.findIndex(x => x.id === m.id); if (i >= 0) p.chat[i] = m; else p.chat.push(m);
+    p.chat = chatSort(p.chat);
+    /* a design request that arrives while the app is open is rendered here, by this app */
+    try { designRequestScan([m]); } catch(e){}
+  }
 }
 
 async function pull(){
@@ -3337,6 +3407,11 @@ const slotHit = [];          /* the tap targets over each workstation */
 const deskObjects = {};      /* desk id -> its group, chair and ring */
 const charObjects = {};      /* person id -> the built character */
 window.__scene = scene; window.__chars = charObjects;   /* TEMP: cast integration probe */
+/* the look and the rebuild are the two things a proof of «a chosen look wins» has to call: the same functions the
+   app uses, not a copy of them */
+window.__deriveLook = deriveLook; window.__refreshPerson = refreshPerson;
+window.__P = P;   /* the room's own person lookup: a proof has to set a look on the row the body was built from */
+window.__DB = DB; /* the live data object, so a proof can seed a client without a database */
 const delivHit = [];         /* the delivery screen's tap target (v6: none in the scene yet) */
 const GARAGE = { bays: [] }; /* the two bays the errand state drives; filled by the garage block */
 /* the delivery room screen is a v6 placeholder: finished work now waits on the reception shelf */
@@ -4610,6 +4685,32 @@ function deriveLook(p){
   }
   L.tie = L.tie || 0; L.jacket = L.jacket || 0; L.cardigan = L.cardigan || 0; L.skirt = L.skirt || 0;
   L.scale = 0.96 + (h % 6) * 0.012;
+  /* ===== الشكل المختار بيفوز على المحسوب، مفتاح مفتاح =====
+     `employees.look` is nullable and, tonight, NULL on every row — so this block does nothing at all until a look is
+     written. When one is, each key inside it replaces that one thing and only that thing: hair alone changes hair,
+     and the skin, the shirt, the trousers and the scale stay exactly what the hash gave them. A body that changes
+     shape because one field was set would be worse than no look field at all. */
+  try {
+    const lk = (p && p.look && typeof p.look === 'object') ? p.look : null;
+    if (lk){
+      const col = function(v){
+        if (v == null) return null;
+        if (typeof v === 'number' && isFinite(v)) return v;
+        const s = String(v).trim();
+        if (/^#[0-9a-f]{6}$/i.test(s)) return parseInt(s.slice(1), 16);
+        if (/^#[0-9a-f]{3}$/i.test(s)) return parseInt(s[1]+s[1]+s[2]+s[2]+s[3]+s[3], 16);
+        if (/^[0-9]+$/.test(s)) return Number(s);
+        return null;
+      };
+      const c1 = col(lk.skin);      if (c1 != null) L.skin = c1;
+      const c2 = col(lk.hair_color); if (c2 != null) L.hair = c2;
+      if (lk.hair_style != null && String(lk.hair_style)) L.hairStyle = String(lk.hair_style);
+      const c3 = col(lk.shirt);     if (c3 != null) L.shirt = c3;
+      const c4 = col(lk.trousers);  if (c4 != null) L.trouser = c4;
+      const s1 = Number(lk.scale);  if (isFinite(s1) && s1 > 0.5 && s1 < 2) L.scale = s1;
+      try { window.__lookUsed = { id: String(p.id || ''), keys: Object.keys(lk) }; } catch(e){}
+    }
+  } catch(e){}
   return L;
 }
 /* ============================================================
@@ -5220,7 +5321,8 @@ function buildCharacter(person, desk){
   scene.add(g);
 
   charObjects[person.id] = {
-    group: g, core: coreMesh, sit: sitMesh, stand: standMesh, walkA: walkMeshA, walkB: walkMeshB,
+    group: g, baseScale: L.scale * CHAR_K,
+    core: coreMesh, sit: sitMesh, stand: standMesh, walkA: walkMeshA, walkB: walkMeshB,
     armL: armL, armR: armR, headMount: headMount, baseYaw: desk.rot,
     label: label, label2: label2, ring: deskObjects[desk.id].ring, deskId: desk.id,
     phase: Math.random() * 6.28, state: 'desk', path: null, pi: 0, t: 0,
@@ -11951,7 +12053,7 @@ async function inviteFlow(){
 }
 boot();
 SB.auth.onAuthStateChange(evt => {
-  if (evt === 'SIGNED_OUT'){ CURRENT = null; PROFILES = []; DB = seed(); try { sessionBar(true); } catch(e){} lkShow(); }
+  if (evt === 'SIGNED_OUT'){ CURRENT = null; PROFILES = []; DB = seed(); try { __sessResolved = true; sessionBar(true); } catch(e){} lkShow(); }
 });
 /* the office never stands without a session: if anything clears it - an expired token, a failed
    refresh, a dropped realtime channel - the lock comes back instead of an empty room */
@@ -17556,14 +17658,26 @@ function convoThreadHTML(p){
          bar, where it can count up while the clip plays. */
       inner = '<div class="cv-voice' + (m._voiceErr ? ' bad' : '') + '" data-vmsg="' + esc(String(m.id)) + '"' +
           ' data-act="playv" data-msg="' + m.id + '" data-dur="' + (Number(m.dur) || 0) + '" role="button" tabindex="0">' +
+        /* ===== المدة جنب زرار التشغيل، والوقت تحت =====
+           Two times on two opposite corners of one bubble read as a mistake: «0:06» on the left and «5:47 م» on the
+           right. The clip's length belongs to the button that plays it, so it sits under it; the message's own time
+           stays alone on the bottom line. */
+        '<div class="cv-vend">' +
         '<button class="cv-vplay" data-act="playv" data-msg="' + m.id + '" aria-label="شغّل التسجيل">' +
           (m._voiceErr ? '↻' : '▶') + '</button>' +
+        '<span class="dur">' + durLabel(m.dur) + '</span></div>' +
         '<div class="cv-vmid">' +
-          '<span class="cv-vfrom">' + esc(_from || 'تسجيل صوتي') + '</span>' +
-          '<div class="bar"><i></i></div>' +
+          /* the name is the bubble header's job — printing it again inside the card read as a repeated name */
+          /* ===== الموجة بدل الخط =====
+             A flat grey line in a wide card is what «شكله وحش» meant. The shape of the recording is stored with the
+             message, so the card draws the sound: one bar per sample, the played part in gold. A note recorded
+             before the wave existed keeps the thin line, so nothing that already plays stops playing. */
+          (Array.isArray(m.wave) && m.wave.length
+            ? '<div class="wf" aria-hidden="true">' + m.wave.map(function(v){ return '<i style="height:' + Math.max(6, Math.min(100, Number(v) || 6)) + '%"></i>'; }).join('') + '</div>'
+            : '<div class="bar"><i></i></div>') +
           (m._voiceErr ? '<span class="cv-verr">' + esc(String(m._voiceErr)) + ' — دوس تشغّل تاني</span>' : '') +
         '</div>' +
-        '<span class="dur">' + durLabel(m.dur) + '</span></div>' +
+        '</div>' +
         (m.transcript ? '<span class="cv-tr">' + esc(m.transcript) + '</span>' : '');
     } else if (!m.filePath && ((m.data && m.data.file_url) || m.file_url)){
       /* ===== مستند من الأداة: كارت بيفتح الملف، مش لينك في وسط الكلام =====
@@ -17639,7 +17753,13 @@ function convoThreadHTML(p){
                   : ('<span class="cv-avm">' + esc(String(nm || '?').slice(0, 1)) + '</span>');
       }
     } catch(e3){ _avm = ''; }
-    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (isDeliv ? ' cv-deliv' : '') + (_read > 0 ? ' is-read' : '') +
+    /* ===== فقاعة الصوت على قد المحتوى =====
+       A voice note needs a play control, its shape and its length. The heart and the options arrow sat inside the
+       bubble, floating in the middle with no label, and the pencil beside the clock pushed the clock into the
+       middle of the line. Both actions already live in the long-press menu, which is the same menu every other
+       message uses, so the voice bubble carries none of them and the time sits in its own corner. */
+    const _isVoice = !!(m.filePath && (/^audio\//i.test(m.fileMime || '') || String((m.data && m.data.kind) || '').toLowerCase() === 'voice'));
+    h += '<div class="cv-msg ' + (mine ? 'me' : 'them') + (_isVoice ? ' cv-vmsg' : '') + (isDeliv ? ' cv-deliv' : '') + (_read > 0 ? ' is-read' : '') +
       ((_dlv && !(_read > 0)) ? ' is-deliv' : '') + '" data-msg="' + esc(m.id) + '">' +
       /* ===== THE ARROW IS ON THE MESSAGE, NOT BEHIND A GESTURE =====
          Every action on a message (رد · تحويل · نسخ · تفاعل · امسح) existed only behind a long press, so it was
@@ -17672,16 +17792,17 @@ function convoThreadHTML(p){
          voice — a button that answers «مفيش صوت» on every tap is worse than no button. */
       ((String(m.text || '').trim() && !m.filePath && speechOK() && arVoices().length)
         ? '<button class="cv-spk" data-act="speak" data-msg="' + esc(m.id) + '" aria-label="اقرا الرسالة">🔊</button>' : '') +
-      '<button class="cv-rxb" data-act="rx" data-msg="' + esc(m.id) + '" aria-label="تفاعل">♥</button>' +
+      (_isVoice ? '' : '<button class="cv-rxb" data-act="rx" data-msg="' + esc(m.id) + '" aria-label="تفاعل">♥</button>') +
       /* ===== «...» IS NOT A BUTTON =====
          He read the three dots as text in his own message — «هي النقط دي انا ما بكتبهاش… دي في التيمبله نفسها» — and
          he was right: it was the message-options button, drawn as a bare horizontal ellipsis on the bottom line of
          every bubble, beside the heart. A button that opens رد · تحويل · نسخ · تفاعل · امسح gets an icon that says
          «options», not three dots that read as missing words. Same button, same handler, same aria-label. */
+      (_isVoice ? '' :
       '<button class="cv-marr" data-marr="' + esc(String(m.id)) + '" aria-label="خيارات الرسالة" ' +
         'type="button"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" ' +
         'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<path d="M6 9.5l6 6 6-6"/></svg></button>' +
+        '<path d="M6 9.5l6 6 6-6"/></svg></button>') +
       '<span class="when">' + fmtClock(m.ts) + '</span>' +
       apprHTML(m, dv) +
       '</div>';
@@ -17711,7 +17832,13 @@ function dayLabel(ts){
   const y = new Date(now.getTime() - 86400000); if (same(d, y)) return 'امبارح';
   return d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear();
 }
-function durLabel(s){ s = Math.round(Number(s) || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function durLabel(s){
+  /* an unknown length is «—», not 0:00: a note recorded before the length was measured has no number, and a card
+     that says 0:00 claims the clip is empty when it is not. */
+  const n = Number(s) || 0;
+  if (!(n > 0.2)) return '—';
+  s = Math.round(n); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
 /* a person he has never messaged must still be able to start: three things he can tap, drawn from that
    employee's own role and open work, never a generic greeting. */
 function convoEmptyHTML(p){
@@ -22605,6 +22732,50 @@ async function renderDesign(acc, copy, photoIn){
   const g = cv.getContext('2d');
   if (!g) return null;
   const col = designColors(acc);
+  /* ===== المنطقة الآمنة =====
+     Every word on this frame lives inside one rectangle, defined as a fraction of the frame and never moved by a
+     picture, a shape or a logo. 7% of every edge is the margin; the text block is the bottom of the frame, on ink,
+     so no photograph can ever sit under a letter. */
+  const M = Math.round(W * 0.07);
+  const SAFE = { x0: M, x1: W - M, y0: M, y1: H - M };
+  /* ===== المسافات ثابتة، والمقاسات بتتحسب مش بالتقدير =====
+     A minimum gap is a constant, not something the fitting is allowed to eat: the picture ends, then GAP of air,
+     then the first line of the headline; the last line, then GAP, then the number. The fitting shrinks the words to
+     make room for the gaps — it never spends the gaps to keep the words big. Every box that gets drawn is recorded
+     in window.__designBoxes so a test can compare the drawn frame with the margins instead of trusting an eye. */
+  const GAP = Math.round(H * 0.030);             /* 32px of air wherever one element meets another */
+  const FOOT = 176;                              /* phone line, bar, name and handle live under the headline */
+  const blockBottom = (SAFE.y1 - FOOT) - GAP;    /* the last line keeps GAP of air above the number */
+  g.direction = 'rtl'; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
+  const maxW = SAFE.x1 - SAFE.x0;
+  const MIN_SIZE = 40, MAX_SIZE = 88;
+  const PHOTO_MAX = Math.round(H * 0.62), PHOTO_MIN = Math.round(H * 0.40);
+  const words = String(copy || '').split(/\s+/).filter(Boolean);
+  const wrap = function(sz){
+    g.font = '800 ' + sz + 'px Cairo, Tahoma, Arial, sans-serif';
+    const out = []; let line = '';
+    words.forEach(function(wd){
+      const test = line ? line + ' ' + wd : wd;
+      if (g.measureText(test).width > maxW && line){ out.push(line); line = wd; } else line = test;
+    });
+    if (line) out.push(line);
+    return out;
+  };
+  const stackOf = function(n, sz){ return (n - 1) * sz * 1.24 + sz * 1.06; };   /* visual height, ascender to descender */
+  const widestOf = function(ls){ return ls.length ? Math.max.apply(null, ls.map(function(l){ return g.measureText(l).width; })) : 0; };
+  /* ===== الصورة بتوسّع للكلام، والمسافات ما بتتحركش =====
+     The picture is sized by what the words leave: photo height = the room above the headline, after both gaps.
+     A long headline does not get squeezed into a fixed band and it does not push into the photograph — the picture
+     gets shorter. Only when the picture is already at its floor does the type step down. */
+  let size = MAX_SIZE;
+  let lines = wrap(size);
+  while (size > MIN_SIZE && (widestOf(lines) > maxW || lines.length > 4)){ size -= 4; lines = wrap(size); }
+  const roomFor = function(n, sz){ return blockBottom - GAP - stackOf(n, sz) - GAP; };
+  while (size > MIN_SIZE && roomFor(lines.length, size) < PHOTO_MIN){ size -= 4; lines = wrap(size); }
+  const PHOTO_H = Math.max(PHOTO_MIN, Math.min(PHOTO_MAX, roomFor(lines.length, size)));
+  const TEXT = { x0: SAFE.x0, x1: SAFE.x1, y0: PHOTO_H + GAP, y1: SAFE.y1 };
+  const blockTop = TEXT.y0;
+  g.font = '800 ' + size + 'px Cairo, Tahoma, Arial, sans-serif';
   g.fillStyle = col.ink; g.fillRect(0, 0, W, H);
   /* a soft second field, so the frame is a design and not a coloured square */
   const grad = g.createLinearGradient(0, 0, W, H);
@@ -22620,15 +22791,24 @@ async function renderDesign(acc, copy, photoIn){
   const photo = photoIn || null;
   /* the picture is the design: it takes the top two thirds, and the copy sits on a scrim under it */
   if (photo && photo.width){
-    const pr = Math.max(W / photo.width, (H * 0.66) / photo.height);
+    const pr = Math.max(W / photo.width, PHOTO_H / photo.height);
     const pw = photo.width * pr, ph = photo.height * pr;
     g.drawImage(photo, (W - pw) / 2, 0, pw, ph);
-    const sc = g.createLinearGradient(0, H * 0.34, 0, H * 0.72);
+    /* ===== الصورة بتسيب مكان الكلام =====
+       The scrim runs from the middle of the picture to the top of the text block and reaches full ink there, so the
+       last pixel of photograph is above the first pixel of a letter. A gradient that stops at 82% is a photograph
+       behind a headline, which is what he rejected. */
+    const sc = g.createLinearGradient(0, Math.round(H * 0.40), 0, TEXT.y0);
     sc.addColorStop(0, 'rgba(0,0,0,0)');
-    sc.addColorStop(1, 'rgba(0,0,0,.82)');
-    g.fillStyle = sc; g.fillRect(0, H * 0.34, W, H * 0.40);
+    sc.addColorStop(0.72, 'rgba(0,0,0,.72)');
+    sc.addColorStop(1, 'rgba(0,0,0,1)');
+    g.fillStyle = sc; g.fillRect(0, Math.round(H * 0.40), W, TEXT.y0 - Math.round(H * 0.40));
+    g.fillStyle = col.ink; g.fillRect(0, TEXT.y0, W, H - TEXT.y0);
   }
-  const cx = W - 150, cy = 160, r = 74;
+  /* The circle is placed by its OUTER edge, stroke included: the 4px stroke sits half outside the arc, so the
+     drawn radius is 2px more than r. Placing by r and measuring the box at r is how the disc ended up 2px past
+     the margin. OUT is the number that matters; r is what the arc is drawn with. */
+  const OUT = 62, r = OUT - 2, cx = SAFE.x1 - OUT, cy = SAFE.y0 + OUT;
   if (logo){
     const side = r * 2, ratio = Math.min(side / logo.width, side / logo.height);
     const w = logo.width * ratio, h = logo.height * ratio;
@@ -22645,43 +22825,68 @@ async function renderDesign(acc, copy, photoIn){
     g.font = '800 74px Cairo, Tahoma, Arial, sans-serif';
     g.fillText(initial, cx, cy + 4);
   }
-  /* the headline */
+  /* ===== العنوان بيدخل المنطقة الآمنة، مش بيطلع براها =====
+     The size and the picture were settled above, before anything was drawn. Here the lines are placed, bottom
+     aligned in their block, and their box is measured so the test can compare it with the margin. */
   g.direction = 'rtl'; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
   g.fillStyle = '#ffffff';
-  const maxW = W - 220;
-  let size = 96;
-  const lines = [];
-  const words = String(copy || '').split(/\s+/).filter(Boolean);
-  const wrap = function(sz){
-    g.font = '800 ' + sz + 'px Cairo, Tahoma, Arial, sans-serif';
-    const out = []; let line = '';
-    words.forEach(function(wd){
-      const test = line ? line + ' ' + wd : wd;
-      if (g.measureText(test).width > maxW && line){ out.push(line); line = wd; } else line = test;
-    });
-    if (line) out.push(line);
-    return out;
-  };
-  /* ===== LESS COPY, BIGGER AIR =====
-     «الكلام كله محطوط على الصورة وحش جدا»: three lines of headline filled the frame. Two lines, and the size only
-     drops when two will not fit — the picture is the design, the words are its caption. */
-  let out = wrap(size);
-  while (out.length > 2 && size > 62){ size -= 8; out = wrap(size); }
-  out.slice(0, 2).forEach(function(l, i){ lines.push(l); });
-  const baseY = H / 2 - (lines.length - 1) * (size * 0.62) + size * 0.35;
-  g.font = '800 ' + size + 'px Cairo, Tahoma, Arial, sans-serif';
-  lines.forEach(function(l, i){ g.fillText(l, W - 96, baseY + i * size * 1.24); });
+  const step = size * 1.24;
+  const stackH = stackOf(lines.length, size);
+  const baseY = blockBottom - ((lines.length - 1) * step + size * 0.28);   /* bottom-aligned in the block */
+  lines.forEach(function(l, i){ g.fillText(l, TEXT.x1, baseY + i * step); });
+  const headBox = { x0: TEXT.x1 - widestOf(lines),
+                    y0: baseY - size * 0.78, x1: TEXT.x1, y1: baseY + (lines.length - 1) * step + size * 0.28,
+                    size: size, lines: lines.length, gapAbove: (baseY - size * 0.78) - PHOTO_H };
+  /* ===== الرقم على التصميم، ومن سجل العميل =====
+     «حط عليه الكابشن وأرقام التليفونات». The number is read from the client record — one source, the same one the
+     office already holds — and drawn as one calm line with the digits isolated left-to-right so an Arabic canvas
+     cannot reorder them. */
+  const phoneRaw = (function(){
+    try {
+      const d = (acc && acc.data) || {};
+      return String(d.phone || d.phone_e164 || d.phone_local || (acc && acc.phone) || '').trim();
+    } catch(e){ return ''; }
+  })();
+  const phoneFmt = (function(){
+    let s = phoneRaw.replace(/[^\d+]/g, '');
+    if (/^\+?20\d{10}$/.test(s)) s = '0' + s.replace(/^\+?20/, '');
+    if (/^01\d{9}$/.test(s)) return s.slice(0, 4) + ' ' + s.slice(4, 7) + ' ' + s.slice(7);
+    return s;
+  })();
+  if (phoneFmt){
+    g.direction = 'rtl'; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
+    g.font = '700 40px Cairo, Tahoma, Arial, sans-serif';
+    g.fillStyle = 'rgba(255,255,255,.94)';
+    g.fillText('للحجز والاستفسار \u2066' + phoneFmt + '\u2069', TEXT.x1, TEXT.y1 - 132);
+  }
   /* the client line at the foot */
   g.fillStyle = col.accent;
-  g.fillRect(W - 470, H - 168, 374, 4);
+  g.fillRect(TEXT.x1 - 374, TEXT.y1 - 112, 374, 4);
   g.textAlign = 'right';
   g.font = '700 44px Cairo, Tahoma, Arial, sans-serif';
   g.fillStyle = '#ffffff';
-  g.fillText(String((acc && acc.name) || ''), W - 96, H - 100);
+  g.fillText(String((acc && acc.name) || ''), TEXT.x1, TEXT.y1 - 58);
   g.font = '600 30px Cairo, Tahoma, Arial, sans-serif';
   g.fillStyle = 'rgba(255,255,255,.72)';
   const handle = (function(){ try { const so = (acc && acc.social) || {}; return String(so.instagram || so.facebook || ''); } catch(e){ return ''; } })();
-  if (handle) g.fillText(handle, W - 96, H - 58);
+  /* ===== الهاندل بيتقري صح =====
+     Drawn straight into an RTL canvas the @ moved to the wrong end: «dreamschool83@» instead of «@dreamschool83».
+     The handle is a Latin run, so it is isolated left-to-right and the canvas cannot reorder it. */
+  if (handle) g.fillText('\u2066' + handle + '\u2069', TEXT.x1, TEXT.y1 - 14);
+  /* ===== قياس الإطار قبل ما يخرج =====
+     The boxes are the numbers the pixels were drawn from. A test compares them with the margin and the gaps, so
+     «the logo is inside the margin» is a measurement, not a look. */
+  try {
+    window.__designBoxes = {
+      safe: SAFE, photo: { x0: 0, y0: 0, x1: W, y1: PHOTO_H },
+      logo: { x0: cx - OUT, y0: cy - OUT, x1: cx + OUT, y1: cy + OUT },
+      headline: headBox,
+      phone: phoneFmt ? { x0: TEXT.x1 - (function(){ g.font = '700 40px Cairo, Tahoma, Arial, sans-serif'; return g.measureText('للحجز والاستفسار \u2066' + phoneFmt + '\u2069').width; })(), y0: TEXT.y1 - 132 - 34, x1: TEXT.x1, y1: TEXT.y1 - 132 + 8 } : null,
+      name: { x0: TEXT.x1 - (function(){ g.font = '700 44px Cairo, Tahoma, Arial, sans-serif'; return g.measureText(String((acc && acc.name) || '')).width; })(), y0: TEXT.y1 - 58 - 36, x1: TEXT.x1, y1: TEXT.y1 - 58 + 10 },
+      handle: handle ? { x0: TEXT.x1 - (function(){ g.font = '600 30px Cairo, Tahoma, Arial, sans-serif'; return g.measureText('\u2066' + handle + '\u2069').width; })(), y0: TEXT.y1 - 14 - 26, x1: TEXT.x1, y1: TEXT.y1 - 14 + 6 } : null,
+      gaps: { photoToHeadline: headBox.y0 - PHOTO_H, headlineToPhone: (phoneFmt ? (TEXT.y1 - 132 - 34) : TEXT.y1) - headBox.y1, min: GAP }
+    };
+  } catch(e){}
   const blob = await new Promise(function(res){ try { cv.toBlob(function(b){ res(b); }, 'image/png'); } catch(e){ res(null); } });
   if (!blob) return null;
   const name = 'design-' + String(Date.now()).slice(-6) + '.png';
@@ -22983,6 +23188,71 @@ async function maybeDesign(p, text, taskId, kind){
   }
 }
 try { window.__maybeDesign = maybeDesign; } catch(e){}
+
+/* ===== طلب التصميم بيوصل كرسالة، والتطبيق هو اللي بيرسمه =====
+   The worker used to draw the design itself and post a PNG; it draws with an image model, which is why every design
+   carried a wrong phone number and broken Arabic. The routing is now: the employee writes a message with
+   data.kind = 'design_request' and the specs in data.spec, and this app — the one already on his phone with the real
+   client record, the real logo and the Cairo font — renders it and posts the design bubble. The message is the
+   trigger, so nothing polls and nothing subscribes to work_orders. */
+const __designReqDone = {};
+async function designFromRequest(m){
+  try {
+    if (!m) return null;
+    const d = (m.data && typeof m.data === 'object') ? m.data : {};
+    if (String(d.kind || '') !== 'design_request') return null;
+    const mid = String(m.id || '');
+    if (mid && __designReqDone[mid]) return null;
+    if (mid) __designReqDone[mid] = 1;
+    const spec = (d.spec && typeof d.spec === 'object') ? d.spec : {};
+    const accId = String(spec.client_id || spec.clientId || d.client_id || d.clientId || '');
+    let acc = (DB.accounts || []).filter(function(a){ return a && String(a.id) === accId; })[0] || null;
+    if (!acc) acc = designClientFor(String(m.taskId || ''), String(spec.client_name || ''));
+    if (!acc){
+      try { window.__designReq = { ok: false, why: 'no-client', spec: spec, mid: mid }; } catch(e){}
+      return null;
+    }
+    /* the words come from the spec; the phone, the logo and the colours come from the client record — one source,
+       and it is the one the office already holds */
+    const copy = String(spec.headline || spec.copy || spec.title || d.headline || d.copy || '');
+    const photo = await designPhotoFor(acc);
+    const made = await renderDesign(acc, copy, photo);
+    if (!made){
+      try { window.__designReq = { ok: false, why: 'render-failed', mid: mid }; } catch(e){}
+      return null;
+    }
+    const pid = String(m.senderPersonId || m.sender_person_id || m.personId || m.person_id || '');
+    const p = P(pid) || { id: pid };
+    const path = String(pid || 'p') + '/' + Date.now() + '-design.png';
+    let file = null;
+    try { file = new File([made.blob], made.name, { type: 'image/png' }); } catch(e){ file = made.blob; }
+    try { await uploadWithThumb(CHAT_BUCKET, path, file); }
+    catch(e){
+      try { window.__designReq = { ok: false, why: 'upload', err: String((e && (e.message || e)) || ''), path: path, mid: mid }; } catch(_){}
+      return null;
+    }
+    const caption = 'التصميم جاهز — «' + copy + '».';
+    const sent = await insertMessage(p, { text: caption, taskId: m.taskId || null,
+      file: { path: path, name: 'design.png', mime: 'image/png', size: made.blob.size },
+      data: { kind: 'design', design: { copy: copy, client: String(acc.id || ''), from_request: mid, at: new Date().toISOString() } } });
+    try { window.__designReq = { ok: !!sent, path: path, copy: copy, client: String(acc.id || ''), mid: mid, at: new Date().toISOString() }; } catch(e){}
+    return sent ? path : null;
+  } catch(e){
+    try { window.__designReq = { ok: false, why: 'error', err: String((e && e.message) || e) }; } catch(_){}
+    return null;
+  }
+}
+function designRequestScan(rows){
+  try {
+    (rows || []).forEach(function(m){
+      if (!m) return;
+      const d = m.data || {};
+      if (String(d.kind || '') !== 'design_request') return;
+      Promise.resolve().then(function(){ return designFromRequest(m); }).catch(function(){});
+    });
+  } catch(e){}
+}
+try { window.__designFromRequest = designFromRequest; window.__designRequestScan = designRequestScan; } catch(e){}
 
 
 async function askEmployee(p){
@@ -26450,18 +26720,94 @@ let REC = null, REC_CH = [], REC_T0 = 0, REC_TIMER = 0, REC_SR = null, REC_TX = 
    the tracks stayed live: the mic light on, the keyboard dead, other apps unable to record. The stream is kept here,
    and every track is stopped by hand, with its readyState logged so «ended» is a fact and not a hope. */
 let REC_STREAM = null;
+/* ===== الموجة بتتقاس وقت التسجيل =====
+   A voice note with a flat line and an empty card is what he called «شكله وحش». The shape of the sound is measured
+   while it is being recorded: an analyser on the same stream, one reading every 100 ms, averaged to a single level,
+   then reduced to 48 numbers and normalised. Forty-eight small integers ride with the message, and the card draws
+   them as bars. No library, no decoding on the phone, no work at render time beyond 48 divs. */
+let REC_AC = null, REC_AN = null, REC_WT = 0, REC_WAVE = [];
+function waveStart(stream){
+  waveStop();
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    REC_AC = new AC();
+    const src = REC_AC.createMediaStreamSource(stream);
+    const an = REC_AC.createAnalyser();
+    an.fftSize = 512; an.smoothingTimeConstant = 0.5;
+    src.connect(an);
+    REC_AN = an; REC_WAVE = [];
+    const buf = new Uint8Array(an.frequencyBinCount);
+    REC_WT = setInterval(function(){
+      try {
+        an.getByteFrequencyData(buf);
+        /* speech lives in the lower half of the spectrum; the average of it is the level that draws as a bar */
+        let sum = 0; const n = Math.max(1, Math.floor(buf.length * 0.6));
+        for (let i = 0; i < n; i++) sum += buf[i];
+        REC_WAVE.push(sum / n);
+      } catch(e){}
+    }, 100);
+  } catch(e){ try { window.__mjDbg && window.__mjDbg.log('wave-fail', { msg: String((e && e.message) || e) }); } catch(x){} }
+}
+function waveStop(){
+  clearInterval(REC_WT); REC_WT = 0;
+  try { if (REC_AC && REC_AC.close) REC_AC.close(); } catch(e){}
+  REC_AC = null; REC_AN = null;
+}
+/* 48 bars, scaled to the loudest moment of this clip, so a quiet recording still draws a shape */
+function wavePack(){
+  const raw = REC_WAVE.slice();
+  if (!raw.length) return [];
+  const out = []; const N = 48;
+  for (let i = 0; i < N; i++){
+    const a = Math.floor(i * raw.length / N), b = Math.max(a + 1, Math.floor((i + 1) * raw.length / N));
+    let s = 0; for (let k = a; k < b && k < raw.length; k++) s += raw[k];
+    out.push(s / Math.max(1, b - a));
+  }
+  const max = Math.max.apply(null, out) || 1;
+  return out.map(function(v){ return Math.max(6, Math.round(v / max * 100)); });
+}
 function recShow(on){ const bar = $('#cv-rec'), cp = $('#cv-composer'); if (bar) bar.classList.toggle('hide', !on); if (cp) cp.style.display = on ? 'none' : ''; }
 function recTick(){ const t = Math.floor((Date.now() - REC_T0) / 1000); const el = $('#rec-t'); if (el) el.textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
 async function recStart(){
   if (REC_BUSY) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){ toast('التسجيل مش متاح في المتصفح ده'); return; }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    /* ===== ميكروفون للتسجيل، مش ميكروفون لمكالمة =====
+       `getUserMedia({ audio: true })` turns on the three processors the browser ships for video calls:
+       echoCancellation (dips the level whenever it thinks it hears the speaker), noiseSuppression (cuts anything
+       that looks like noise, and takes the starts and ends of syllables with it), autoGainControl (rides the level up
+       and down). Together they are exactly his words: «متقطع وبايظ ومش حقيقي». A voice note is a recording, not a
+       call, so all three are off and the microphone is asked for one channel. */
+    /* one channel is asked for as `exact`: a plain number is read as a wish, and Chrome answered the wish with a
+       stereo track (measured: channelCount 2), which doubles every voice note for no gain. If a device truly cannot
+       do mono the request is retried without that one constraint rather than failing the recording. */
+    const wantAudio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { exact: 1 } };
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: wantAudio });
+    } catch(e0){
+      if (!e0 || e0.name !== 'OverconstrainedError') throw e0;
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    }
     try { micTrackStream('recorder', stream); } catch(e){}
     REC_STREAM = stream;
     const mime = (window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) ? 'audio/webm;codecs=opus' : '';
-    REC = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    /* ===== الصوت محتاج معدّل بيتحدد، مش الافتراضي =====
+       MediaRecorder with no options takes whatever the device defaults to, and on Android that can be 16-24 kbit/s:
+       speech at that rate is thin and metallic whatever the player does with it. A voice note is speech, so 128
+       kbit/s mono opus, which is transparent for speech and still about a megabyte a minute. The track's own
+       settings are written down at the same moment, so sample rate and channel count are a reading, not a guess. */
+    try {
+      const tr = (stream.getAudioTracks && stream.getAudioTracks()[0]) || null;
+      window.__micSettings = (tr && tr.getSettings) ? tr.getSettings() : {};
+      window.__micConstraints = (tr && tr.getConstraints) ? tr.getConstraints() : {};
+    } catch(e){}
+    const recOpts = { audioBitsPerSecond: 128000 };
+    if (mime) recOpts.mimeType = mime;
+    REC = new MediaRecorder(stream, recOpts);
     REC_CH = []; REC_TX = '';
+    waveStart(stream);
     REC.ondataavailable = e => { if (e.data && e.data.size) REC_CH.push(e.data); };
     REC.start(1000); REC_T0 = Date.now(); recShow(true); recTick(); REC_TIMER = setInterval(recTick, 500);
     /* five minutes is the ceiling: past it the recorder stops itself and sends what it has */
@@ -26529,9 +26875,31 @@ async function recRetry(file, dur){
     if (!info){ showUpFail(upReason(window.__lastUpErr, contentTypeOf(file), file.size), function(){ recRetry(file, dur); }); return; }
     const p = convoPeer() || opsManager();
     const ftv = (cvProj && cvProj !== '__general') ? cvProj : null;
-    if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { dur: dur, transcript: '', kind: 'voice' } });
+    if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { duration: durReal, dur: durReal, transcript: '', kind: 'voice', wave: wave } });
   } catch(e){
     showUpFail(upReason(e, contentTypeOf(file), file.size), function(){ recRetry(file, dur); });
+  }
+}
+/* ===== الطول بيتقاس من الصوت، مش بيتقري من الملف =====
+   «كل الفويس duration = NULL». A MediaRecorder WebM has no duration in its container header: the header is written
+   before the recorder knows when it will stop. `audio.duration` then reads as Infinity or NaN, the bar sits at zero,
+   a tap in the middle reloads the clip from the start, and it looks broken. The length is inside the audio, so it is
+   decoded out of it: one decodeAudioData, one number, stored with the message. */
+async function measureAudioSeconds(blob){
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || !blob || !blob.arrayBuffer) return 0;
+    const buf = await blob.arrayBuffer();
+    const ctx = new AC();
+    const dec = await new Promise(function(res, rej){
+      try { ctx.decodeAudioData(buf.slice(0), res, function(e){ rej(e || new Error('decode')); }); } catch(e){ rej(e); }
+    });
+    const secs = Number(dec && dec.duration) || 0;
+    try { ctx.close(); } catch(e){}
+    return secs;
+  } catch(e){
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-decode-fail', { msg: String((e && e.message) || e) }); } catch(x){}
+    return 0;
   }
 }
 /* ===== ONE PLACE THAT PUTS THE RECORDER DOWN =====
@@ -26583,6 +26951,7 @@ function recStop(cancel){
     if (done) return; done = true;
     try { rec.stream.getTracks().forEach(t => t.stop()); } catch(e){}
     try { if (REC_SR){ REC_SR.stop(); REC_SR = null; } } catch(e){}
+    waveStop();
     if (cancel) return;
     const REC_CH_local = REC_CH;
     const type = (REC_CH_local[0] && REC_CH_local[0].type) || 'audio/webm';
@@ -26595,8 +26964,12 @@ function recStop(cancel){
       return;
     }
     /* the recording's own numbers, readable from the page: size and duration are the proof that a note has audio */
-    try { window.__lastVoice = { size: blob.size, type: type, dur: dur, at: Date.now() }; } catch(e){}
-    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice', { size: blob.size, type: type, dur: dur }); } catch(e){}
+    /* the length comes from the audio; the wall clock is only the fallback for a decode that failed */
+    const realSecs = await measureAudioSeconds(blob);
+    const wave = wavePack();
+    const durReal = realSecs > 0.05 ? Math.round(realSecs * 10) / 10 : dur;
+    try { window.__lastVoice = { size: blob.size, type: type, dur: durReal, decoded: realSecs, clock: dur, at: Date.now(), mic: window.__micSettings || null, wave: wave }; } catch(e){}
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice', { size: blob.size, type: type, dur: durReal, decoded: realSecs, clock: dur }); } catch(e){}
     REC_BUSY = true;
     try {
       const ext = /mp4|m4a/.test(type) ? 'm4a' : 'webm';
@@ -26608,7 +26981,7 @@ function recStop(cancel){
       }
       const p = convoPeer() || opsManager();
       const ftv = (cvProj && cvProj !== '__general') ? cvProj : null;
-      if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { dur: dur, transcript: REC_TX || '', kind: 'voice' } });
+      if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { duration: durReal, dur: durReal, transcript: REC_TX || '', kind: 'voice', wave: wave } });
     } catch(e){ toast('التسجيل مابعتش' + errNote(e, 'app')); }
     finally { REC_BUSY = false; REC_CH = []; releaseRecorder(); }
   };
@@ -26654,7 +27027,7 @@ function recStop(cancel){
       }
       const p = convoPeer() || opsManager();
       const ftv = (cvProj && cvProj !== '__general') ? cvProj : null;
-      if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { dur: dur, transcript: REC_TX || '', kind: 'voice' } });
+      if (p) await insertMessage(p, { file: info, text: '', taskId: ftv, data: { duration: durReal, dur: durReal, transcript: REC_TX || '', kind: 'voice', wave: wave } });
     } catch(e){ toast('التسجيل مابعتش' + errNote(e, 'app')); }
     finally { REC_BUSY = false; REC_CH = []; }
   };
@@ -26857,7 +27230,7 @@ $('#cv-thread').addEventListener('click', e => {
    acting on the one already playing. There is one audio element for the thread now and one card owns it. A tap on
    the card toggles play and pause in place, a tap on another card stops the first before it starts, and the card
    shows which of the two it will do next and where it is in the clip. */
-const VP = { seq: 0, id: '', au: null, tick: null, playing: false };
+const VP = { seq: 0, id: '', au: null, tick: null, playing: false, loading: false };
 function vpFmt(s){ s = Math.max(0, Math.round(Number(s) || 0)); const mm = Math.floor(s / 60), ss = s % 60; return mm + ':' + (ss < 10 ? '0' + ss : ss); }
 function vpCards(){ try { return document.querySelectorAll('#cv-thread .cv-voice'); } catch(e){ return []; } }
 function vpPaint(){
@@ -26867,17 +27240,34 @@ function vpPaint(){
     const c = cards[i];
     const on = String(c.getAttribute('data-vmsg') || '') === id;
     const playing = !!on && !!VP.playing;
-    const paused = !!on && !VP.playing && !!(VP.au && VP.au.currentTime > 0);
+    const loading = !!on && !!VP.loading;
+    const paused = !!on && !VP.playing && !loading && !!(VP.au && VP.au.currentTime > 0);
+    c.classList.toggle('loading', loading);
     c.classList.toggle('playing', playing);
     c.classList.toggle('paused', paused);
     const b = c.querySelector('.cv-vplay');
-    if (b && !c.classList.contains('bad')) b.textContent = playing ? '❚❚' : '▶';
+    if (b && !c.classList.contains('bad')) b.textContent = loading ? '…' : (playing ? '❚❚' : '▶');
+    if (b) b.setAttribute('aria-busy', loading ? 'true' : 'false');
     const bar = c.querySelector('.bar i');
     const d = c.querySelector('.dur');
-    const total = (on && VP.au && VP.au.duration) ? VP.au.duration : Number(c.getAttribute('data-dur') || 0);
+    /* ===== الطول من الصف، مش من الملف =====
+       The length is the number stored with the message. `audio.duration` on a MediaRecorder WebM is Infinity or NaN
+       because the container has no duration, and a bar divided by NaN is a bar at zero forever. The file's own
+       duration is only used for the notes that predate the measurement, and when neither exists the card says «—»
+       instead of claiming 0:00. */
+    const stored = Number(c.getAttribute('data-dur') || 0);
+    const fileDur = (on && VP.au && isFinite(VP.au.duration) && VP.au.duration > 0) ? VP.au.duration : 0;
+    const total = stored > 0.2 ? stored : fileDur;
     const at = (on && VP.au) ? Number(VP.au.currentTime || 0) : 0;
-    if (bar) bar.style.width = (on && VP.au && VP.au.duration ? Math.min(100, Math.round(at / VP.au.duration * 100)) : 0) + '%';
-    if (d) d.textContent = (at > 0 ? vpFmt(at) + ' / ' : '') + vpFmt(total);
+    if (bar) bar.style.width = (total > 0 && at > 0 ? Math.min(100, Math.round(at / total * 100)) : 0) + '%';
+    /* the waveform fills bar by bar as the clip plays */
+    const wf = on ? c.querySelector('.wf') : null;
+    if (wf){
+      const bars = wf.children, frac = (total > 0 && at > 0) ? Math.min(1, at / total) : 0;
+      const upTo = Math.round(frac * bars.length);
+      for (let k = 0; k < bars.length; k++) bars[k].classList.toggle('on', k < upTo);
+    }
+    if (d) d.textContent = total > 0 ? ((at > 0 ? vpFmt(at) + ' / ' : '') + vpFmt(total)) : (at > 0 ? vpFmt(at) + ' / —' : '—');
   }
 }
 function vpTick(){ clearInterval(VP.tick); VP.tick = setInterval(vpPaint, 200); }
@@ -26906,9 +27296,11 @@ async function playVoice(id, btn){
       return;
     } catch(e){ /* the element lost its source: mint a fresh link below */ }
   }
-  /* a different card stops whatever is playing before anything new starts */
+  /* a different card stops whatever is playing before anything new starts — and so does the message reader:
+     two sounds at once was one of the ways «متقطع» sounded like a broken file */
   const seq = ++VP.seq;
   vpStop(true);
+  try { if (window.TTS && typeof TTS.stop === 'function') TTS.stop(); } catch(e){}
   const say = function(txt){
     /* the reason stays on the card, not in a toast that leaves in two seconds — and it is never remembered as the
        card's permanent state: the next tap mints a new link and tries again */
@@ -26936,16 +27328,44 @@ async function playVoice(id, btn){
       return;
     }
     try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('voice-play-ok', { id: String(id), host: String(url).split('/')[2] || '' }); } catch(e){}
-    if (!VP.au){ VP.au = new Audio(); VP.au.preload = 'auto'; }
+    if (!VP.au){ VP.au = new Audio(); VP.au.preload = 'auto'; try { VP.au.setAttribute('playsinline', ''); } catch(e){} }
     const au = VP.au;
     au.onended = function(){ vpStop(true); };
     au.onerror = function(){ vpStop(true); say('التسجيل مش راضي يتشغل'); };
-    try { au.src = url; } catch(e){}
+    /* ===== مش بنشغّل رابط لسه بيحمّل =====
+       `play()` on a source that is still arriving is where «متقطع» comes from: the element starts, runs dry, stalls,
+       and on a signed URL that has to fetch again it restarts from the beginning. The card shows that it is loading,
+       the element is asked to buffer the whole clip, and playback starts on canplaythrough — or reports the failure
+       instead of playing three stuttering seconds. */
     VP.id = String(id);
+    VP.loading = true; VP.playing = false; vpPaint();
+    try { au.pause(); } catch(e){}
+    au.src = url;
+    try { au.load(); } catch(e){}
+    /* the wait only exists where the element can be asked: an element with no readyState and no events (a stub, or a
+       browser too old to expose them) is played straight away rather than held for eight seconds */
+    /* an element that already reports a finite length has its metadata and needs no wait */
+    const hasMeta = (Number.isFinite(au.duration) && au.duration > 0);
+    const canWait = !hasMeta && (typeof au.addEventListener === 'function' && typeof au.readyState === 'number');
+    const ready = canWait ? await new Promise(function(res){
+      let done = false;
+      const yes = function(){ if (!done){ done = true; res(true); } };
+      const no = function(){ if (!done){ done = true; res(false); } };
+      if (au.readyState >= 3) return yes();
+      try { au.addEventListener('canplaythrough', yes); } catch(e){}
+      try { au.addEventListener('canplay', yes); } catch(e){}
+      try { au.addEventListener('error', no); } catch(e){}
+      setTimeout(function(){ if (!done){ done = true; res(au.readyState >= 2 || (Number.isFinite(au.duration) && au.duration > 0)); } }, 5000);
+    }) : true;
+    VP.loading = false;
+    if (seq !== VP.seq) return;
+    if (!ready){ vpPaint(); say('التسجيل مش راضي يوصل كامل — دوس تشغّل تاني'); return; }
     VP.playing = true; vpTick(); vpPaint();
     au.play().catch(function(){ VP.playing = false; clearInterval(VP.tick); VP.tick = null; vpPaint(); say('دوس تاني عشان يشغل'); });
   } catch(e){ say('مش قادر أوصل للتسجيل'); }
 }
+/* the recorder and the player are reachable from the page, so a test can drive them without a thumb */
+try { window.__vpStop = vpStop; window.__playVoice = playVoice; window.__recStart = recStart; window.__recStop = recStop; window.__measureAudio = measureAudioSeconds; } catch(e){}
 $('#cv-close').addEventListener('click', function(){ try { vpStop(true); } catch(e){} closeConvo(); });
 /* a tap on a group's name opens its members; on a person it stays what it was */
 try {
@@ -29105,17 +29525,22 @@ function fadeBody(c, to, done){
     if (!c || !c.group) return;
     const g = c.group;
     if (c._fadeT) { clearInterval(c._fadeT); c._fadeT = null; }
-    const from = (typeof g.scale.x === 'number') ? g.scale.x : 1;
-    if (Math.abs(from - to) < 0.01){ g.scale.setScalar(to); if (done) done(); return; }
+    /* ===== مقاس الجسم مش ١ =====
+       buildCharacter بيحط مقاس الشخصية مضروب في CHAR_K (حوالي ١.٣)، والفيد ده كان بينتهي عند ١ — فأول مرة الحضور
+       بيلف على الأوضة كل الأجسام بتصغر للـ٧٦٪ من مقاسها وتفضل صغيرة. محمد شافها مرتين وقال «بيصغّروا». الفيد بقى
+       بيتحرك بين صفر ومقاس الجسم نفسه، فالظهور بيرجّع المقاس اللي اتبنى بيه. */
+    const base = (c.baseScale && c.baseScale > 0) ? c.baseScale : 1;
+    const from = (typeof g.scale.x === 'number') ? (g.scale.x / base) : 1;
+    if (Math.abs(from - to) < 0.01){ g.scale.setScalar(to * base); if (done) done(); return; }
     let t = 0;
     const steps = 8;
     c._fadeT = setInterval(function(){
       t++;
       const v = from + (to - from) * (t / steps);
-      try { g.scale.setScalar(Math.max(0.001, v)); } catch(e){}
+      try { g.scale.setScalar(Math.max(0.001, v) * base); } catch(e){}
       if (t >= steps){
         clearInterval(c._fadeT); c._fadeT = null;
-        try { g.scale.setScalar(to); } catch(e){}
+        try { g.scale.setScalar(to * base); } catch(e){}
         if (done) done();
       }
     }, 55);
@@ -29203,11 +29628,11 @@ function applyPresence(instant){
       } else if (c.group.visible){
         /* a body that was built a moment ago and is not supposed to be on the floor is hidden at once: there is
            nothing to fade from, and a fade here is five seconds of a person who already left */
-        if (instant){ try { c.group.visible = false; c.group.scale.setScalar(1); } catch(e){} return; }
+        if (instant){ try { c.group.visible = false; c.group.scale.setScalar(0.001); } catch(e){} return; }
         /* ONLY A CONFIRMED «not here» TAKES THE BODY AWAY. `null` is «the app does not know yet» — a read that has
            not happened or has failed — and «مش عارف» is not «مش هنا»: the body stays, the dot beside the name is grey,
            so the room never empties because a read was slow. */
-        fadeBody(c, 0.001, function(){ try { c.group.visible = false; c.group.scale.setScalar(1); } catch(e){} });
+        fadeBody(c, 0.001, function(){ try { c.group.visible = false; c.group.scale.setScalar(0.001); } catch(e){} });
       }
     });
     try { applyAwayPlates(); } catch(e){}

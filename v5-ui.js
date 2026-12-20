@@ -87,14 +87,19 @@
   function scrToday(c, h) {
     const p = h.posts, w = h.waiting, l = h.late;
     let out = '';
+    const ready = EXT.chatsReady ? !!EXT.chatsReady() : true;
+    const n = function(v){ return ready ? v : '—'; };
+    const f = function(v){ return ready ? v : 'بيقرأ…'; };
 
     out += '<div class="v5-kpis">' +
-      kpi('عناصر خطة النهاردة', p.today, p.total ? 'من ' + p.total + ' في الشهر' : 'مفيش خطة منشورة') +
-      kpi('تمام النهاردة', p.todayItems.filter(x => U.cardReady(x)).length, p.today ? 'من ' + p.today + ' عنصر' : '—') +
-      kpi('مستني منك', w.count, w.scope) +
+      /* «عناصر خطة النهاردة» كان بيلف على تلات سطور في خلية واحدة؛ «عناصر الخطة» بيقعد في سطرين زي اللي جنبه.
+         و«تمام النهاردة» كان تحته «—» لما مفيش خطة، وده بيتقري كرقم ناقص مش كجملة. */
+      kpi('عناصر الخطة', n(p.today), f(p.total ? 'من ' + p.total + ' في الشهر' : 'مفيش خطة منشورة')) +
+      kpi('تمام النهاردة', n(p.todayItems.filter(x => U.cardReady(x)).length), f(p.today ? 'من ' + p.today + ' عنصر' : 'مفيش عناصر النهاردة')) +
+      kpi('مستني منك', n(w.count), f(w.scope)) +
       /* «متأخر» is gone from the daily figures: it counted work that is not finished, and a number about rows he
          cannot open is not a number he can act on. What is late and unfinished is listed in «ناقص», by name. */
-      kpi('ناقص', h.home.missingN || 0, h.home.missingN ? 'في قسم ناقص' : 'مفيش حاجة ناقصة') +
+      kpi('ناقص', n(h.home.missingN || 0), f(h.home.missingN ? 'في قسم ناقص' : 'مفيش حاجة ناقصة')) +
       '</div>';
 
     /* today's plan */
@@ -2181,6 +2186,11 @@
     EXT.openPerson = typeof o.openPerson === 'function' ? o.openPerson : null;
     EXT.startConversation = typeof o.startConversation === 'function' ? o.startConversation : null;
     EXT.askWork = typeof o.askWork === 'function' ? o.askWork : null;
+    /* ===== الصفر قبل القراءة كذبة =====
+       The app has handed `chatsReady` in since the counters were added and nothing in here ever read it: before the
+       first read the four numbers were a confident 0, which says «مفيش حاجة ناقصة» about a list nobody had looked
+       at. It is read now, and until it answers the counters say «—». */
+    EXT.chatsReady = typeof o.chatsReady === 'function' ? o.chatsReady : null;
     EXT.roleOf = typeof o.roleOf === 'function' ? o.roleOf : null;
     EXT.profiles = typeof o.profiles === 'function' ? o.profiles : null;
     EXT.saveMedia = typeof o.saveMedia === 'function' ? o.saveMedia : null;

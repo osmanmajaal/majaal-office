@@ -235,6 +235,11 @@
   async function play(msgId, text, personId) {
     var myToken = ++queueToken;
     stop();
+    /* ===== صوت واحد في الوقت الواحد =====
+       The message reader and the voice-note player are two separate players. Starting the reader while a recording
+       was playing left both running, which sounds like a broken file, not like two clips. The reader stops the
+       recording first, and the recording stops the reader. */
+    try { if (window.__vpStop) window.__vpStop(true); } catch (e) {}
     queueToken = myToken;
 
     var parts = chunk(text);

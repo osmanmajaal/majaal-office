@@ -1239,16 +1239,20 @@ html.light #cv-top .ibtn, html.light #cv-top button{ background:rgba(255,255,255
   border-color:rgba(255,255,255,.16) !important; color:#FFFFFF !important }
 html.light #cv-top .av{ background:#D9A94E !important; color:#152537 !important }
 /* ===== THE FIRST PAINT IS THE OFFICE, NOT AN EMPTY PAGE ===== */
-#boot-sk{ position:fixed; inset:0; z-index:35; background:#F4F5F7; display:flex; flex-direction:column;
-  font-family:inherit }
-#boot-sk .sk-top{ height:calc(env(safe-area-inset-top,0px) + 60px); background:#152537; flex:0 0 auto }
-#boot-sk .sk-body{ flex:1 1 auto; padding:16px; display:flex; flex-direction:column; gap:12px; overflow:hidden }
-#boot-sk .sk-line{ height:12px; border-radius:6px; background:#E4E7EB; animation:skPulse 1.4s ease-in-out infinite }
-#boot-sk .sk-line.w40{ width:40% } #boot-sk .sk-line.w60{ width:60% }
-#boot-sk .sk-card{ height:86px; border-radius:16px; background:#FFFFFF; border:1px solid #E6E3DC;
-  box-shadow:0 1px 3px rgba(21,37,55,.06); animation:skPulse 1.4s ease-in-out infinite }
-#boot-sk .sk-nav{ height:calc(env(safe-area-inset-bottom,0px) + 62px); background:#152537; flex:0 0 auto }
-@keyframes skPulse{ 0%,100%{ opacity:1 } 50%{ opacity:.55 } }
+#boot-sk{ position:fixed; inset:0; z-index:35; background:#08182c; display:flex; align-items:center;
+  justify-content:center; font-family:inherit; color:#eaf1f9 }
+#boot-sk .sk-wrap{ display:flex; flex-direction:column; align-items:center; gap:14px }
+#boot-sk .sk-logo{ width:76px; height:76px; border-radius:20px; background:rgba(230,182,76,.14);
+  border:1px solid rgba(230,182,76,.34); display:grid; place-items:center; animation:skPulse 1.6s ease-in-out infinite }
+#boot-sk .sk-logo img{ width:52px; height:52px; object-fit:contain }
+#boot-sk .sk-name{ font-size:13.5px; font-weight:800; letter-spacing:.3px; color:#E6B64C }
+#boot-sk .sk-dots{ display:flex; gap:5px; margin-top:2px }
+#boot-sk .sk-dots i{ width:6px; height:6px; border-radius:50%; background:#93a8c2; opacity:.35;
+  animation:skDot 1.2s ease-in-out infinite }
+#boot-sk .sk-dots i:nth-child(2){ animation-delay:.16s }
+#boot-sk .sk-dots i:nth-child(3){ animation-delay:.32s }
+@keyframes skPulse{ 0%,100%{ opacity:1 } 50%{ opacity:.6 } }
+@keyframes skDot{ 0%,100%{ opacity:.25; transform:translateY(0) } 50%{ opacity:.9; transform:translateY(-2px) } }
 #boot-sk.gone{ display:none }
 /* ===== ONE HEADER, NOT TWO =====
    Two stacked headers cost ~110px of a 780px phone before the first message. Inside a conversation the app's own
@@ -2115,3 +2119,51 @@ html.light #cv-thread .cv-msg .cv-work .el{ color:#4A5663 !important; -webkit-te
 #cv-thread .cv-msg.me .cv-voice{ background:rgba(26,18,6,.10); border-color:rgba(26,18,6,.20) }
 #cv-thread .cv-msg.me .cv-voice.playing{ background:rgba(26,18,6,.20); border-color:rgba(26,18,6,.40) }
 #cv-thread .cv-msg.me .cv-voice .dur{ color:#5A4410 }
+
+/* ===== المساحة اللي بتستجيب للإصبع أكبر من الرسمة =====
+   الزرارين دول ٢٢ بكسل — أصغر من طرف الإصبع — والرسمة نفسها مش هتتغير ولا تتحرك. الطبقة اللي بتستقبل اللمس
+   اتوسّعت لـ٣٢ بكسل بـ::after شفاف، فاللي بيتشاف زي ما هو واللي بيتلمس بقى في متناول الإبهام. */
+.cv-rxb, .cv-marr{ position:relative }
+.cv-rxb::after, .cv-marr::after{ content:''; position:absolute; inset:-5px; border-radius:50% }
+
+/* ===== الكارت الأبيض وسط شاشة كحلي =====
+   html.light كان بيصبغ كل .v5-card أبيض، فبلوك واحد في «النهاردة» طلع مستطيل ناصع وسط شاشة كحلي — «الهوية
+   مختلفة» في كارت واحد. التطبيق كحلي في الثيمين (الثريد بقى كده من قبل)، فالكروت بقت كده: الخلفية والحدود
+   كحلي، والنص فاتح بدرجاته. */
+html.light #v5 .v5-card, html.light #v5 .v5-seat, html.light #v5 .v5-rows > *{
+  background:#101c2b !important; border:1px solid rgba(147,168,194,.22) !important; color:#eaf1f9 !important }
+html.light #v5 .v5-card h3{ color:#eaf1f9 !important }
+html.light #v5 .v5-card .why, html.light #v5 .v5-seat .s, html.light #v5 .v5-seat .why{ color:#9fb3cc !important }
+
+/* ===== فقاعة الصوت: على قد المحتوى =====
+   The voice bubble was a wide gold box with a 60px line in it, a heart and an arrow floating in the middle, and the
+   clock pushed off its corner by a pencil. The sound now draws itself as bars, the bubble hugs them, and the time
+   sits in its own line at the bottom right — where a time belongs in Arabic. */
+#cv-thread .cv-msg.cv-vmsg{ padding: 8px 10px 6px; }
+#cv-thread .cv-msg.cv-vmsg .cv-voice{ margin-top: 0; min-height: 44px; }
+#cv-thread .cv-voice .wf{ display:flex; align-items:flex-end; gap:2px; flex:1 1 auto; min-width:80px; height:26px; }
+#cv-thread .cv-voice .wf i{ flex:1 1 0; min-width:1px; max-width:3px; border-radius:2px;
+  background: rgba(255,255,255,.30); transition: background .12s linear; }
+#cv-thread .cv-voice .wf i.on{ background: var(--gold); }
+#cv-thread .cv-msg.me .cv-voice .wf i{ background: rgba(26,18,6,.30); }
+#cv-thread .cv-msg.me .cv-voice .wf i.on{ background: #1A1206; }
+html.light #cv-thread .cv-voice .wf i{ background: rgba(21,37,55,.22); }
+html.light #cv-thread .cv-voice .wf i.on{ background: #8A6A1F; }
+#cv-thread .cv-msg.cv-vmsg .when{ display:block; text-align:right; margin: 2px 2px 0 0; font-size:9.5px; line-height:1; }
+#cv-thread .cv-msg.cv-vmsg .cv-rxs{ margin-top:2px; }
+/* one surface, not a box inside a box: the voice bubble is the card, the row inside it carries no frame */
+#cv-thread .cv-msg.cv-vmsg .cv-voice{ background: transparent !important; border: 0 !important; padding: 0 !important; box-shadow: none !important; }
+#cv-thread .cv-msg.cv-vmsg{ border-radius: 14px; }
+/* المدة تحت زرار التشغيل، وأعمدة الموجة أوضح */
+#cv-thread .cv-voice .cv-vend{ display:flex; flex-direction:column; align-items:center; gap:2px; flex:0 0 auto; }
+#cv-thread .cv-voice .cv-vend .dur{ font-size:9.5px; line-height:1; margin:0; }
+#cv-thread .cv-voice .wf{ height:30px; }
+#cv-thread .cv-voice .wf i{ max-width:4px; min-width:2px; }
+#cv-thread .cv-msg.me .cv-voice .wf i{ background: rgba(26,18,6,.42); }
+#cv-thread .cv-msg.me .cv-voice .wf i.on{ background:#1A1206; }
+#cv-thread .cv-msg.them .cv-voice .wf i{ background: rgba(255,255,255,.45); }
+#cv-thread .cv-msg.them .cv-voice .wf i.on{ background: var(--gold); }
+html.light #cv-thread .cv-msg.me .cv-voice .wf i{ background: rgba(26,18,6,.40); }
+html.light #cv-thread .cv-msg.me .cv-voice .wf i.on{ background:#1A1206; }
+html.light #cv-thread .cv-msg.them .cv-voice .wf i{ background: rgba(21,37,55,.28); }
+html.light #cv-thread .cv-msg.them .cv-voice .wf i.on{ background:#8A6A1F; }
