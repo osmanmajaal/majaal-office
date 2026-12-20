@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1050-v1.3.45';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1055-v1.3.46';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.45';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.46';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -14959,7 +14959,7 @@ async function groupCreate(title, pids){
 /* ===== ثريد الجروب من الجدول، مش من نسخة في الرام ===== */
 async function reloadGroupThread(tid){
   const __t0 = String(tid || '');
-  try { if (__t0) __grpLoading[__t0] = 1; } catch(e){}
+  try { if (__t0) __grpLoading[__t0] = Date.now(); } catch(e){}
   try {
     const t = String(tid || '');
     if (!t) return false;
@@ -15005,85 +15005,15 @@ async function reloadGroupThread(tid){
    Not all 238 rows at once, and not a blocking full load: the newest page first, then one page older each time he
    reaches the top, until the thread's first message. `th-dsg` is 238 rows and it is the worst case in his office,
    so that is the shape this is built for. */
-const THREAD_PAGE = 30;
 const THREAD_PG = {};            /* room id -> { tid, oldest, done, busy, loaded } */
-async function threadPage(tid, before){
-  try {
-    let q = SB.from('messages').select('*').eq('thread_id', String(tid))
-      .order('ts', { ascending: false }).limit(THREAD_PAGE);
-    if (before) q = q.lt('ts', String(before));
-    const r = await q;
-    if (!r || r.error) return { rows: [], err: (r && r.error) ? String(r.error.message || r.error.code || 'error') : 'read failed' };
-    return { rows: (r.data || []).slice().reverse(), err: '' };   /* oldest first, the way the thread draws */
-  } catch(e){ return { rows: [], err: String((e && e.message) || e) }; }
-}
 /* one page older, drawn ABOVE what is on the screen, with the message he was looking at kept in place */
 async function threadOlder(roomId){
-  const st = THREAD_PG[String(roomId)];
-  if (!st || st.busy || st.done) return false;
-  const room = P(String(roomId));
-  if (!room) return false;
-  st.busy = true;
-  try {
-    const th = document.getElementById('cv-thread');
-    const firstEl = th ? th.querySelector('.cv-msg') : null;
-    const anchorId = firstEl ? String(firstEl.getAttribute('data-msg') || '') : '';
-    const beforeTop = firstEl ? firstEl.getBoundingClientRect().top : 0;
-    const r = await threadPage(st.tid, st.oldest);
-    /* ===== A FAILED PAGE IS NOT THE BEGINNING OF THE THREAD =====
-       `done` is a promise to him that there is nothing older. A read that failed, or a network that dropped,
-       answers zero rows too — and setting `done` there would hide the rest of his history for the life of the
-       screen. Only an answer that came back clean and short means «this is the first message». A failure is
-       recorded and the next scroll asks again. */
-    if (r.err){
-      try { window.__threadPg = { room: String(roomId), loaded: st.loaded || 0, oldest: st.oldest, done: false, err: String(r.err), at: new Date().toISOString() }; } catch(e){}
-      return false;
-    }
-    if (!r.rows.length){ st.done = true; return false; }
-    const seen = {};
-    (room.chat || []).forEach(function(m){ if (m && m.id) seen[String(m.id)] = 1; });
-    const add = r.rows.filter(function(m){ return m && m.id && !seen[String(m.id)]; }).map(mapMsg);
-    if (!add.length){ st.done = true; return false; }
-    room.chat = chatSort(add.concat(room.chat || []));
-    st.loaded = (st.loaded || 0) + add.length;
-    st.oldest = String((r.rows[0] && r.rows[0].ts) || st.oldest);
-    if (r.rows.length < THREAD_PAGE) st.done = true;
-    /* ===== A PAGE ARRIVING IS NOT A REASON TO TAKE HIS CURSOR =====
-       He can be typing when an older page lands. The composer's text, its height and the focus are read here and
-       put back after the redraw, so the message he was writing is the same message when the screen comes back. */
-    let typed = '', hadFocus = false, caret = null;
-    try {
-      const inp0 = document.getElementById('cv-in');
-      if (inp0){ typed = String(inp0.value || ''); hadFocus = (document.activeElement === inp0); try { caret = inp0.selectionStart; } catch(e){} }
-    } catch(e){}
-    try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
-    convoRender();
-    try {
-      const inp1 = document.getElementById('cv-in');
-      if (inp1 && typed){
-        if (String(inp1.value || '') !== typed){ inp1.value = typed; }
-        try { inp1.style.height = 'auto'; inp1.style.height = Math.min(96, inp1.scrollHeight) + 'px'; } catch(e){}
-        if (hadFocus){
-          try { inp1.focus({ preventScroll: true }); } catch(e){ try { inp1.focus(); } catch(_){} }
-          try { if (caret != null) inp1.setSelectionRange(caret, caret); } catch(e){}
-        }
-        try { cvSyncSend(); } catch(e){}
-      }
-    } catch(e){}
-    /* ===== THE PAGE HE WAS READING DOES NOT JUMP =====
-       Older messages arrive above the fold, so the thread would scroll under his thumb. The message that was at
-       the top before the load is measured again after it and the difference is added to the scroll, which is the
-       only way the line he was looking at stays where it was. */
-    try {
-      const th2 = document.getElementById('cv-thread');
-      if (th2){
-        const again = anchorId ? th2.querySelector('[data-msg="' + anchorId + '"]') : th2.querySelector('.cv-msg');
-        if (again){ const afterTop = again.getBoundingClientRect().top; th2.scrollTop += (afterTop - beforeTop); }
-      }
-    } catch(e){}
-    try { window.__threadPg = { room: String(roomId), loaded: st.loaded || 0, oldest: st.oldest, done: !!st.done, at: new Date().toISOString() }; } catch(e){}
-    return true;
-  } finally { st.busy = false; }
+  /* ===== PAGINATION IS OFF, NOT HIDDEN BEHIND A SWITCH =====
+     It went in with 1.3.42 and the group stopped loading for him: «بيحمل الرسايل...» for ever. The reader that
+     pages is deleted, not disabled — a switch that can be flipped back on is a trap for the next build. A thread
+     is read whole, the way 1.3.41 read it, with an eight-second timeout and a retry. When it comes back it will be
+     against a 238-row thread I can open myself. */
+  return false;
 }
 try { window.__threadOlder = threadOlder; } catch(e){}
 
@@ -15103,7 +15033,7 @@ async function openGroup(tid){
       const prev = P(gp.id);
       if (prev && Array.isArray(prev.chat) && prev.chat.length && !(gp.chat || []).length) gp.chat = prev.chat.slice();
     } catch(e){}
-    try { __grpLoading[String(t.id)] = 1; } catch(e){}
+    try { __grpLoading[String(t.id)] = Date.now(); } catch(e){}
     try {
       DB.people = (DB.people || []).filter(function(x){ return String(x.id) !== String(gp.id); });
       DB.people.push(gp);
@@ -15126,35 +15056,40 @@ async function openGroup(tid){
     /* then the messages of the thread, painted when they arrive */
     (async function(){
       try {
-        const r = await threadPage(tid, '');
+        /* ===== PAGINATION IS OFF. =====
+           It went in with 1.3.42 and the group has not loaded for him since: «بيحمل الرسايل...» for ever. The whole
+           thread is read in one go again, exactly as it was in 1.3.41, which Anas's own session proved with
+           `__grpRead {rows:14, read:14, err:""}`. A hard timeout is wrapped around it, because the one thing a
+           screen must never do is wait for ever: eight seconds and it says so, with a retry. */
+        const r = await Promise.race([
+          SB.from('messages').select('*').eq('thread_id', String(tid)).order('ts'),
+          new Promise(function(res){ setTimeout(function(){ res({ __timeout: true }); }, 8000); })
+        ]);
         /* ===== قراية فاشلة ≠ جروب فاضي =====
            كان أي خطأ أو صف صفر بيرسم «لسه مفيش كلام» — يعني الشاشة بتقول «مفيش رسايل» وهي مش عارفة.
            دلوقتي الفشل بيتقال، والحالة بتتسجّل في window.__grpRead عشان تتقرا من الموبايل. */
         try { window.__grpRead = { tid: String(tid), rows: (r && Array.isArray(r.data)) ? r.data.length : -1,
           err: r && r.error ? String(r.error.message || r.error.code || 'error') : '' , at: new Date().toISOString() }; } catch(e){}
-        if (r && r.err){
-          try { toast('مش قادر أقرا رسايل الجروب: ' + String(r.err).slice(0, 60)); } catch(e){}
-          gp._readError = String(r.err).slice(0, 120);
+        if (r && r.error){
+          try { toast('مش قادر أقرا رسايل الجروب: ' + String(r.error.message || r.error.code || '').slice(0, 60)); } catch(e){}
+          gp._readError = String(r.error.message || r.error.code || 'error').slice(0, 120);
+          try { gp._loadErr = 'مش قادر أجيب الرسايل دلوقتي — دوس جرّب تاني'; } catch(e){}
         }
         /* ===== A SHORT READ ADDS, IT NEVER TAKES AWAY =====
            The same rule as everywhere else on this screen: the answer may add rows and update them, and it may not
            remove one that is already drawn. A zero-row or short answer keeps what the room had and records itself. */
-        const got = (r && !r.error && Array.isArray(r.rows)) ? r.rows.map(mapMsg) : [];
-        /* where the pager stands: the oldest row it has, and whether that was the first page of the thread */
-        try {
-          THREAD_PG[String(gp.id)] = { tid: String(tid), oldest: String(((r.rows || [])[0] || {}).ts || ''),
-            /* a failed first page leaves the pager OPEN: the thread is not finished, it is unread */
-            done: !r.err && (r.rows || []).length < THREAD_PAGE, busy: false, loaded: got.length };
-          window.__threadPg = { room: String(gp.id), loaded: got.length, oldest: THREAD_PG[String(gp.id)].oldest,
-            done: THREAD_PG[String(gp.id)].done, at: new Date().toISOString() };
-        } catch(e){}
+        if (r && r.__timeout){
+          try { window.__grpRead = { tid: String(tid), rows: -1, err: 'timeout after 8s', at: new Date().toISOString() }; } catch(e){}
+          try { gp._loadErr = 'القراية اتأخرت — الرسايل موجودة، دوس جرّب تاني'; } catch(e){}
+        }
+        const got = (r && !r.error && !r.__timeout && Array.isArray(r.data)) ? r.data.map(mapMsg) : [];
         const before = Array.isArray(gp.chat) ? gp.chat.slice() : [];
         const seen = {};
         got.forEach(function(m){ if (m && m.id) seen[String(m.id)] = 1; });
         const merged = got.slice();
         before.forEach(function(m){ if (m && m.id && !seen[String(m.id)]) merged.push(m); });
         if (!got.length && before.length){
-          try { window.__grpRead = { tid: String(tid), rows: 0, kept: before.length, err: (r && r.err) ? String(r.err) : 'empty read — kept what was on screen', at: new Date().toISOString() }; } catch(e){}
+          try { window.__grpRead = { tid: String(tid), rows: 0, kept: before.length, err: (r && r.__timeout) ? 'timeout' : ((r && r.error) ? String(r.error.message || r.error.code || 'error') : 'empty read — kept what was on screen'), at: new Date().toISOString() }; } catch(e){}
         } else if (got.length){
           gp.chat = chatSort(merged);
           try { window.__grpRead = { tid: String(tid), rows: gp.chat.length, read: got.length, err: '', at: new Date().toISOString() }; } catch(e){}
@@ -16281,7 +16216,7 @@ function readCountOf(m){
    The two look identical to a renderer and they are opposites to him: one means «nobody has written yet», the
    other means «the answer is still coming». While a group's rows are being read, the start screen is not drawn at
    all — a quiet line takes its place, and it goes away by itself when the read lands. */
-const __grpLoading = {};
+const __grpLoading = {};   /* tid -> when the read started. A timestamp, not a flag: a flag that is never cleared is a screen that never loads. */
 /* person id -> the last answer that had messages in it, so a shorter one cannot take the thread away */
 const CONVO_KEEP = {};
 /* the list actually drawn: the live one when it has rows, the kept one when the live one came back short */
@@ -16314,8 +16249,15 @@ function convoDrawList(p, list){
 function convoLoading(p){
   try {
     const pid = String((p && p.id) || '');
-    if (pid.indexOf('grp:') === 0 && __grpLoading[pid.slice(4)]) return true;
-    return false;
+    if (pid.indexOf('grp:') !== 0) return false;
+    const at = Number(__grpLoading[pid.slice(4)] || 0);
+    if (!at) return false;
+    /* ===== A SPINNER THAT CANNOT END IS A BROKEN SCREEN =====
+       «بيحمل الرسايل...» stayed for ever because the loading mark was a flag cleared in a `finally`, and a `finally`
+       never runs while an await is still waiting. It is a timestamp now: after ten seconds the spinner stops being
+       a spinner, whether or not the read ever answered, and the thread says what happened and offers a retry. */
+    if (Date.now() - at > 10000){ delete __grpLoading[pid.slice(4)]; return false; }
+    return true;
   } catch(e){ return false; }
 }
 function convoThreadHTML(p){
@@ -16344,6 +16286,13 @@ function convoThreadHTML(p){
     }
   } catch(e){}
   if (!total && convoLoading(p)) return '<div class="cv-loading">بيحمّل الرسايل…</div>';
+  /* a read that failed or timed out says so, with the one action that can help */
+  try {
+    if (!total && p && p._loadErr){
+      return '<div class="cv-filtered"><b>الرسايل مش وصلت</b><span>' + esc(String(p._loadErr)) + '</span>' +
+        '<button type="button" data-act="grpreload" data-grp="' + esc(String(p.id)) + '">جرّب تاني</button></div>';
+    }
+  } catch(e){}
   /* a request in a brand-new thread still has to show that it is being worked on */
   if (!total) return convoEmptyHTML(p) + ((p && isAiPerson(p)) ? workLoaderHTML(p, null) : '');
   if (!list.length) return '<div class="cv-filtered"><b>الفلتر مخبّي الرسايل</b>' +
@@ -24513,12 +24462,24 @@ try {
     try {
       const th = document.getElementById('cv-thread');
       if (!th || th.scrollTop > 120) return;
-      const pid = String(cvPerson || '');
-      if (pid.indexOf('grp:') === 0) threadOlder(pid);
+      /* pagination is off; this listener stays so the wiring is in one place when it comes back */
+      return;
     } catch(e){}
   }, { passive: true });
 } catch(e){}
 $('#cv-thread').addEventListener('click', e => {
+  const gpr = e.target.closest('[data-act="grpreload"]');
+  if (gpr){
+    try {
+      const rid = String(gpr.getAttribute('data-grp') || '');
+      const tid2 = rid.indexOf('grp:') === 0 ? rid.slice(4) : '';
+      const room = P(rid);
+      if (room){ room._loadErr = ''; room._readError = ''; }
+      try { delete __grpLoading[tid2]; } catch(e){}
+      if (tid2){ try { openGroup(tid2); } catch(e){} }
+    } catch(e){}
+    return;
+  }
   const clr = e.target.closest('[data-act="cvproj"]');
   if (clr){ try { projSwitch(''); } catch(_){} try { convoRender(); } catch(_){} return; }
   const a = e.target.closest('[data-act="cvask"]');
