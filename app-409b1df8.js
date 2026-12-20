@@ -1,4 +1,25 @@
 
+/* ===== THE ONE CLOCK, DECLARED WHERE EVERY SECTION CAN REACH IT =====
+   This bundle is a stack of separately-written files, each closed over its own scope. `tsOrNow` was declared inside
+   the presence section, six braces deep, so the callers in the other sections could not see it: three real
+   `presence-beat` calls on his phone answered «tsOrNow is not defined», the write never happened, and his
+   `last_seen_at` froze — he showed offline in his own office for half an hour. A function declaration at the top
+   level of the script is a global, so every section resolves the same one and no load order can hide it.
+   Anything that writes a timestamp to presence, person_presence or attendance goes through here: a value that is
+   not a real, finite date becomes the current time, because a heartbeat that lies about when it happened is worse
+   than one that is late. */
+function tsOrNow(v){
+  try {
+    if (v === undefined || v === null || v === '') return new Date().toISOString();
+    if (typeof v === 'number'){
+      return (isFinite(v) && v > 1000000000) ? new Date(v).toISOString() : new Date().toISOString();
+    }
+    const n = Date.parse(String(v));
+    if (!isFinite(n) || n === 0 || n < 1000000000000) return new Date().toISOString();
+    return new Date(n).toISOString();
+  } catch(e){ return new Date().toISOString(); }
+}
+
 /* ===== f1.js ===== */
 /* ============================================================
    مجال أجنسي · v4
@@ -512,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1356-v1.6.3';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1418-v1.6.4';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.3';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.4';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -13702,7 +13723,7 @@ const WSTAGE_TEXT = ['بستلم الطلب', 'بفهم الطلب', 'بجهّز
    `work_orders` has a real `progress` column now, written by the worker at real points. The card reads the
    newest row for that employee. A null progress, a missing row, or a query that fails all end in the same
    place: the grey status line stays and no percentage is drawn — a made-up number is worse than a gap. */
-const WO_STATUS_TEXT = { queued:'في الطابور', started:'بيشتغل', done:'خلص', blocked:'متوقف', canceled:'ملغي', cancelled:'ملغي' };
+const WO_STATUS_TEXT = { queued:'في الطابور', started:'بيشتغل', running:'بيشتغل', in_progress:'بيشتغل', done:'خلص', blocked:'متوقف', canceled:'ملغي', cancelled:'ملغي' };
 function woOf(c){
   try {
     const v = (c && c.wo) || window.__workProgress;
@@ -13740,7 +13761,12 @@ function workOrderLoad(p){
     c.woTried = true;
     if (typeof SB === 'undefined' || !SB || !SB.from) return;
     SB.from('work_orders').select('id,status,progress,error,params,created_at')
-      .eq('person_id', pid).in('status', ['queued', 'started'])
+      /* ===== what counts as open =====
+         The server writes `running` when a worker takes the job, so a card filtered on `started` alone appeared
+         when the order was written and vanished the second the work began — the one moment it should say
+         «بيشتغل». `running` is accepted here, and the vocabulary below knows what it means, so a status the
+         server invents later cannot silently empty the card again. */
+      .eq('person_id', pid).in('status', ['queued', 'started', 'running'])
       .order('created_at', { ascending: false }).limit(1)
       .then(function(r){
         const row = (r && r.data && r.data[0]) || null;
@@ -28286,17 +28312,7 @@ async function ppLoad(){
    `Date.parse(undefined)`, which all resolve to 0 and still produce a valid-looking ISO string. Every timestamp
    this client writes to presence, person_presence or attendance goes through here now: anything that is not a real,
    finite date becomes the current time. A heartbeat that lies about when it happened is worse than one that is late. */
-function tsOrNow(v){
-  try {
-    if (v === undefined || v === null || v === '') return new Date().toISOString();
-    if (typeof v === 'number'){
-      return (isFinite(v) && v > 1000000000) ? new Date(v).toISOString() : new Date().toISOString();
-    }
-    const n = Date.parse(String(v));
-    if (!isFinite(n) || n === 0 || n < 1000000000000) return new Date().toISOString();
-    return new Date(n).toISOString();
-  } catch(e){ return new Date().toISOString(); }
-}
+/* tsOrNow is declared once, at the top of this bundle — see the note there. */
 function ppAwayTime(){ return new Date(Date.now() - (PP_WINDOW_MS + 2000)).toISOString(); }
 async function ppAway(why){
   const pid = String(myPersonId() || '');
