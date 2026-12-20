@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1120-v1.3.51';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1125-v1.3.52';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.51';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.52';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -15140,6 +15140,20 @@ async function openGroup(tid){
           try { gp._loadErr = 'القراية اتأخرت — الرسايل موجودة، دوس جرّب تاني'; } catch(e){}
         }
         const got = (r && !r.error && !r.__timeout && Array.isArray(r.data)) ? r.data.map(mapMsg) : [];
+        /* ===== THE NUMBER THAT MATTERS, RECORDED WHERE IT IS KNOWN =====
+           `received` used to be a sentinel (-1) because it was read off the room, and the room had not been given
+           anything yet. It is the read's own count now: the rows the server returned, 0 when it returned none, and
+           the error when it failed. */
+        const __readRec = {
+          at: new Date().toISOString(), tid: String(tid),
+          pid: String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })()),
+          rows: (r && Array.isArray(r.data)) ? r.data.length : 0,
+          err: (r && r.__timeout) ? 'timeout after 8s' : ((r && r.error) ? String(r.error.message || r.error.code || 'error') : ''),
+          hidden: !!document.hidden, cv: String(cvPerson || '')
+        };
+        try { gp._lastRead = __readRec; } catch(e){}
+        try { ROOM_ROWS[String(gp.id)] = Object.assign({}, ROOM_ROWS[String(gp.id)] || {}, { read: __readRec }); } catch(e){}
+        try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('thread-read', __readRec); } catch(e){}
         const before = Array.isArray(gp.chat) ? gp.chat.slice() : [];
         const seen = {};
         got.forEach(function(m){ if (m && m.id) seen[String(m.id)] = 1; });
@@ -16256,6 +16270,9 @@ function readCountOf(m){
 const __grpLoading = {};   /* tid -> when the read started. A timestamp, not a flag: a flag that is never cleared is a screen that never loads. */
 /* person id -> the last answer that had messages in it, so a shorter one cannot take the thread away */
 const CONVO_KEEP = {};
+/* room id -> the rows that room has been shown. Kept OUTSIDE DB.people on purpose: the roster is rebuilt by
+   loadShell, and a rebuild used to take the room's messages with it — which is why a second open drew 0/0. */
+const ROOM_ROWS = {};
 /* the list actually drawn: the live one when it has rows, the kept one when the live one came back short */
 function convoDrawList(p, list){
   try {
@@ -16313,6 +16330,14 @@ function convoThreadHTML(p){
   try {
     if (!list.length && p && Array.isArray(p._rows) && p._rows.length) list = p._rows;
   } catch(e){}
+  try {
+    const rk = String((p && p.id) || '');
+    if (list.length && rk) ROOM_ROWS[rk] = Object.assign({}, ROOM_ROWS[rk] || {}, { rows: list.slice(), at: Date.now() });
+    else if (!list.length && rk && ROOM_ROWS[rk] && Array.isArray(ROOM_ROWS[rk].rows) && ROOM_ROWS[rk].rows.length){
+      /* the room lost its messages to a roster rebuild: the rows this screen already drew are still the answer */
+      list = ROOM_ROWS[rk].rows;
+    }
+  } catch(e){}
   /* ===== THE START SCREEN IS FOR A THREAD WITH NOTHING IN IT, NOT FOR A FILTER WITH NOTHING IN IT =====
      He saw the three suggestion cards sitting ON TOP of a group thread that already had messages in it: the
      thread drew, then the panel replaced it, and the group looked empty while the messages were still there.
@@ -16327,7 +16352,9 @@ function convoThreadHTML(p){
   try {
     if (window.__mjDbg && window.__mjDbg.log){
       window.__mjDbg.log('thread-render', { room: String((p && p.id) || ''), cvPerson: String(cvPerson || ''),
-        received: (p && Array.isArray(p._rows)) ? p._rows.length : -1,
+        received: (p && p._lastRead) ? p._lastRead.rows : ((p && Array.isArray(p._rows)) ? p._rows.length : 0),
+        readErr: (p && p._lastRead) ? String(p._lastRead.err || '') : '',
+        readPid: (p && p._lastRead) ? String(p._lastRead.pid || '') : '',
         inRoom: (p && Array.isArray(p.chat)) ? p.chat.length : -1,
         passed: convoMsgList(p).length, drawn: (list || []).length, total: total });
     }
