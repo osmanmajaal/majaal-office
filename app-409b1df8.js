@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0200-v1.3.3';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0205-v1.3.4';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.3';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.4';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -1089,6 +1089,18 @@ function msgScope(){
     const parts = [];
     if (pid) parts.push('person_id.eq.' + pid);
     if (uid) parts.push('sender_id.eq.' + uid);
+    /* ===== الجروب مش رسايلي أنا =====
+       الشرط ده كان: الرسالة ليّا (person_id) أو أنا اللي بعتها (sender_id). في محادثة فردية ده صح.
+       في جروب، رسالة أنس لنفسه شخصها p-mj-anas ومش أنا اللي بعتها — فالمقيّد ماكانش بيجيبها خالص،
+       والجروب يفتح فاضي على حساب مش مالك (أنس على التليفون التاني). المالك كان بيسقط على القراءة
+       غير المقيّدة فيشوفها، وده اللي كان بيغطي العيب. الخصوصية هنا هي العضوية: الثريد اللي أنا فيه. */
+    const tids = (function(){
+      try {
+        const mine = myThreads().map(function(t){ return String(t.id || ''); }).filter(Boolean);
+        return mine.slice(0, 40);
+      } catch(e){ return []; }
+    })();
+    if (tids.length) parts.push('thread_id.in.(' + tids.join(',') + ')');
     parts.push('person_id.is.null');                              /* a row with no thread behind it belongs to nobody's privacy */
     return parts.join(',');
   } catch(e){ return null; }
@@ -1137,7 +1149,13 @@ async function loadMessages(){
     const boss = (function(){ try { return isOwnerAccount(); } catch(e){ return false; } })();
     if (boss){
       allRows = await readMessages(null);
-      if (!allRows.error && (allRows.data || []).length > (scoped.data || []).length) used = allRows;
+      if (!allRows.error && (allRows.data || []).length > (scoped.data || []).length){
+        used = allRows;
+        /* ===== البديل بيقول إنه اشتغل =====
+           ده كان بيحصل في صمت: القراءة المقيّدة ترجع أقل، فالبديل غير المقيّد يكسب، والشاشة تبان سليمة.
+           تلات ليالي راحت على أعطال مخفية بالطريقة دي. دلوقتي هو مسجّل بصوته. */
+        try { console.warn('[mj] scoped messages read returned ' + (scoped.data || []).length + ' rows, unscoped ' + (allRows.data || []).length + ' — using unscoped (owner view)'); } catch(e){}
+      }
     }
     try {
       MSG_READ_INFO = { scope: scope, boss: boss, scopedRows: (scoped.data || []).length, allRows: allRows ? (allRows.data || []).length : null,

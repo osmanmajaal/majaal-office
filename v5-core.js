@@ -449,7 +449,12 @@
         working: !!(function(){ try { return c.statusOf ? !!c.statusOf(p.id).working : false; } catch(e){ return false; } })(),
         text: last ? previewText(last.text) : '',
         hasFile: !!(last && last.filePath), minutes: ts ? mins(ts, c.now) : null,
-        mine: last ? !!c.isMine(last) : null, waiting: last ? !c.isMine(last) : false,
+        mine: last ? !!c.isMine(last) : null,
+        /* ===== «مستني ردك» معناها لسه مفتوحة، مش «آخر رسالة منهم» =====
+           كان بيسأل سؤال واحد: آخر رسالة منهم؟ فالاسم يفضل في العدّاد بعد ما يفتح المحادثة ويقراها —
+           وهو ده اللي شافه: «فتحت الرسالة، مردّيتش، المفروض مايقولش مستني ردك». بقى نفس الـpredicate
+           بتاع unread تحت بالحرف، عشان الرقمين مايختلفوش على نفس الشاشة. */
+        waiting: last ? (!c.isMine(last) && !(c.isRead ? c.isRead(last) : last.readAt)) : false,
         count: list.length,
         /* WHAT HE HAS NOT READ. Same predicate the badges use in the office: inbound, and no read_at on
            the row. read_at is written when a conversation is OPENED, so this falls the moment he reads,
