@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1130-v1.3.53';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1140-v1.3.55';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.53';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.55';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -15157,7 +15157,18 @@ async function openGroup(tid){
           hidden: !!document.hidden, cv: String(cvPerson || '')
         };
         try { gp._lastRead = __readRec; } catch(e){}
-        try { ROOM_ROWS[String(gp.id)] = Object.assign({}, ROOM_ROWS[String(gp.id)] || {}, { read: __readRec }); } catch(e){}
+        /* ===== THE ROWS ARE STORED WHERE THE RENDER LOOKS, AT THE MOMENT THEY ARRIVE =====
+           His session read 17 rows with no error and the room drew 0, while Anas's session read 17 and drew 17 —
+           the difference is that between the read and the render the roster is rebuilt, and the room object the
+           read wrote to is not the object the render reads. Storing the rows by ROOM ID at the moment they arrive
+           removes that gap: whatever object the render ends up with, the rows for that room are there. */
+        try {
+          const __rk1 = String(gp.id), __rk2 = 'grp:' + String(tid);
+          const __rec = Object.assign({}, ROOM_ROWS[__rk1] || {}, { read: __readRec });
+          if (got.length) __rec.rows = got.slice();
+          ROOM_ROWS[__rk1] = __rec;
+          ROOM_ROWS[__rk2] = Object.assign({}, __rec);
+        } catch(e){}
         try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('thread-read', __readRec); } catch(e){}
         const before = Array.isArray(gp.chat) ? gp.chat.slice() : [];
         const seen = {};
@@ -16339,8 +16350,10 @@ function convoThreadHTML(p){
     const rk = String((p && p.id) || '');
     if (list.length && rk) ROOM_ROWS[rk] = Object.assign({}, ROOM_ROWS[rk] || {}, { rows: list.slice(), at: Date.now() });
     else if (!list.length && rk && ROOM_ROWS[rk] && Array.isArray(ROOM_ROWS[rk].rows) && ROOM_ROWS[rk].rows.length){
-      /* the room lost its messages to a roster rebuild: the rows this screen already drew are still the answer */
+      /* the room lost its messages to a roster rebuild: the rows this screen already drew are still the answer,
+         and they are put back on the room so the next render does not have to find them again */
       list = ROOM_ROWS[rk].rows;
+      try { if (p && Array.isArray(p.chat) && !p.chat.length) p.chat = list.slice(); } catch(e){}
     }
   } catch(e){}
   /* ===== THE START SCREEN IS FOR A THREAD WITH NOTHING IN IT, NOT FOR A FILTER WITH NOTHING IN IT =====
@@ -16356,10 +16369,19 @@ function convoThreadHTML(p){
   /* one line per open, so «the read worked and the screen is empty» is a number and not a mystery */
   try {
     if (window.__mjDbg && window.__mjDbg.log){
-      window.__mjDbg.log('thread-render', { room: String((p && p.id) || ''), cvPerson: String(cvPerson || ''),
-        received: (p && p._lastRead) ? p._lastRead.rows : ((p && Array.isArray(p._rows)) ? p._rows.length : 0),
-        readErr: (p && p._lastRead) ? String(p._lastRead.err || '') : '',
-        readPid: (p && p._lastRead) ? String(p._lastRead.pid || '') : '',
+      /* ===== THE TWO ROWS MUST AGREE =====
+         The read row had `rows:17, pid:p-mj-anas` and the render row right next to it said `received:0, readPid:""` —
+         because the record was hung on one object and read off another. It is read from the same place the read
+         wrote it, by room id, with the room's own object as the fallback. And the DOM count is logged with it, so
+         «the room emptied but the screen kept them» is a fact instead of a guess. */
+      const __rk = String((p && p.id) || cvPerson || '');
+      const __rr = (ROOM_ROWS[__rk] && ROOM_ROWS[__rk].read) || (p && p._lastRead) || null;
+      let __dom = -1; try { __dom = document.querySelectorAll('#cv-thread .cv-msg').length; } catch(e){}
+      window.__mjDbg.log('thread-render', { room: __rk, cvPerson: String(cvPerson || ''),
+        received: __rr ? __rr.rows : ((p && Array.isArray(p._rows)) ? p._rows.length : 0),
+        readErr: __rr ? String(__rr.err || '') : '',
+        readPid: __rr ? String(__rr.pid || '') : '',
+        dom: __dom,
         inRoom: (p && Array.isArray(p.chat)) ? p.chat.length : -1,
         passed: convoMsgList(p).length, drawn: (list || []).length, total: total });
     }
