@@ -282,7 +282,7 @@ async function hangup(notify = true) {
 // ---------- boot ----------
 (async () => {
   me = await whoAmI();
-  if (!me) return;
+  if (!me) { say($('meName'), 'مش قادر أعرّف حسابك'); say($('meHint'), 'الجلسة موجودة بس مفيش موظف مربوط بيها — سجّل دخول من المكتب تاني.'); return; }
   const roster = await loadRoster();
   const { data: emp } = await SB.from('employees').select('name').eq('id', me).maybeSingle();
   meName = emp?.name || me;
