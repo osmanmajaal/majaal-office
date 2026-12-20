@@ -2,704 +2,306 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f172a">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>اختبار مكالمة صوت — مجال</title>
 <style>
-  :root{--bg:#0b1220;--card:#141d2e;--line:#22304a;--txt:#e8eefc;--dim:#8fa2c4;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--accent:#3b82f6}
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;padding:16px;max-width:620px;margin:0 auto}
+  :root{ --bg:#0b1622; --card:#121f2e; --ink:#eaf1f8; --dim:#8fa3bc; --ok:#3ecf8e; --bad:#ff6b6b; --warn:#ffc857; --line:#22374d; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;padding:16px 14px 40px}
   h1{font-size:19px;margin:0 0 4px}
-  .sub{color:var(--dim);font-size:13px;margin:0 0 16px;line-height:1.5}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
   label{display:block;font-size:13px;color:var(--dim);margin-bottom:6px}
-  input{width:100%;background:#0b1220;border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:11px 12px;font-size:16px;font-family:inherit;margin-bottom:10px}
-  .pill{display:inline-block;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;background:#1e293b;color:var(--dim)}
-  .pill.connecting{background:#3b2f0b;color:#fbbf24}
-  .pill.connected{background:#0b3320;color:#4ade80}
-  .pill.closed{background:#1e293b;color:var(--dim)}
-  .pill.error{background:#3b1010;color:#f87171}
-  .pill.gate{background:#3b1010;color:#fca5a5}
-  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
-  button{flex:1 1 120px;min-height:46px;border:0;border-radius:12px;font-size:15px;font-weight:600;font-family:inherit;color:#fff;background:var(--accent);cursor:pointer}
-  button.sec{background:#243049;color:var(--txt)}
-  button.danger{background:#b91c1c}
-  button:disabled{opacity:.45;cursor:default}
-  .meter{margin-top:12px}
-  .meter .lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-bottom:5px}
-  .track{height:10px;background:#0b1220;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-  .fill{height:100%;width:0%;background:linear-gradient(90deg,#22c55e,#84cc16);transition:width .08s linear}
-  .fill.rem{background:linear-gradient(90deg,#3b82f6,#22d3ee)}
-  .diag{font-size:12px;color:var(--dim);line-height:1.7;margin-top:10px;font-variant-numeric:tabular-nums}
-  .diag b{color:var(--txt);font-weight:600}
-  pre#log{margin:0;height:190px;overflow:auto;font-size:11.5px;line-height:1.55;color:#9fb3d4;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace;direction:ltr;text-align:left}
-  .hint{font-size:12px;color:var(--dim);line-height:1.6;margin-top:8px}
-  .err{color:#f87171;font-size:13px;line-height:1.6;margin-top:10px;display:none}
-  .banner{font-size:12.5px;line-height:1.6;border-radius:10px;padding:9px 11px;margin-top:10px;display:none}
-  .banner.warn{display:block;background:#3b2f0b;color:#fcd34d}
-  .banner.ok{display:block;background:#0b3320;color:#86efac}
-  .banner.info{display:block;background:#0b2447;color:#93c5fd}
-  .who{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--dim)}
-  .who b{color:var(--txt)}
-  .who button{flex:0 0 auto;min-height:34px;font-size:12px;padding:0 12px;border-radius:9px}
-  .hidden{display:none !important}
-  a{color:#7dd3fc}
+  select,button{width:100%;font:inherit;font-size:16px;padding:13px;border-radius:12px;border:1px solid var(--line);background:#0e1a27;color:var(--ink)}
+  button.primary{background:#1f6feb;border-color:#1f6feb;font-weight:700}
+  button.danger{background:#3a1620;border-color:#5c2333;color:#ffb3c1}
+  button:disabled{opacity:.45}
+  .row{display:flex;gap:8px}
+  .row>*{flex:1}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:13.5px;line-height:1.5}
+  .kv b{color:var(--dim);font-weight:500}
+  .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700}
+  .p-ok{background:rgba(62,207,142,.15);color:var(--ok)}
+  .p-bad{background:rgba(255,107,107,.15);color:var(--bad)}
+  .p-warn{background:rgba(255,200,87,.15);color:var(--warn)}
+  .p-idle{background:rgba(143,163,188,.15);color:var(--dim)}
+  #log{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.55;color:#b9c9db;max-height:240px;overflow:auto;white-space:pre-wrap;direction:ltr;text-align:left}
+  #reason{font-size:14.5px;line-height:1.65}
+  .hint{color:var(--dim);font-size:12.5px;line-height:1.6}
+  .big{font-size:15px;font-weight:700;margin:2px 0 8px}
 </style>
 </head>
 <body>
+<h1>اختبار مكالمة صوت</h1>
+<div class="sub">صوت فقط بين شخصين حقيقيين · بدون TURN (STUN بس) · الصفحة دي مش بتلمس المكتب</div>
 
-<h1>اختبار مكالمة صوت — مجال</h1>
-<p class="sub">صفحة تجريبية لوحدها، مش جزء من المكتب. صوت بس. الدخول بجلسة المكتب، والإشارات على Supabase Realtime وSTUN من جوجل.</p>
-
-<!-- ===== الحساب ===== -->
 <div class="card" id="authCard">
-  <div id="authChecking" class="hint">بنتأكد من جلسة المكتب…</div>
-
-  <div id="loginBox" class="hidden">
-    <div class="pill gate" style="margin-bottom:10px">مقفول — لازم تسجل دخول المكتب</div>
-    <label for="un">اسم المستخدم (نفس اللي بتدخل بيه المكتب)</label>
-    <input id="un" autocomplete="username" spellcheck="false" autocapitalize="none">
-    <label for="pw">كلمة السر</label>
-    <input id="pw" type="password" autocomplete="current-password">
-    <div class="row"><button id="btnLogin">تسجيل الدخول</button></div>
-    <div class="err" id="loginErr"></div>
-    <div class="hint">المكالمة مقفولة ومفيش مايك خالص لحد ما تسجل دخول بحساب عضو في المكتب. <a href="https://osmanmajaal.github.io/majaal-office/" target="_blank" rel="noopener">افتح المكتب</a></div>
-  </div>
-
-  <div id="whoBox" class="hidden">
-    <div class="who">
-      <span>داخل كـ <b id="whoName">—</b> <span id="whoRole"></span></span>
-      <button class="sec" id="btnSignOut">خروج</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== الغرفة ===== -->
-<div class="card hidden" id="roomCard">
-  <label for="room">كود الغرفة</label>
-  <input id="room" readonly autocomplete="off" spellcheck="false" style="font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.5px">
-  <div class="row">
-    <button class="sec" id="btnNewCode">كود جديد</button>
-    <button class="sec" id="btnCopy">انسخ رابط الغرفة</button>
-  </div>
-  <div class="hint" id="copyHint"></div>
-</div>
-
-<!-- ===== المكالمة ===== -->
-<div class="card hidden" id="callCard">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
-    <span class="pill closed" id="status">مقفول</span>
-    <span style="font-size:12px;color:var(--dim)" id="roleLine">—</span>
-  </div>
-
-  <div class="row">
-    <button id="btnCall">اتصل</button>
-    <button class="danger" id="btnHang" disabled>اقفل</button>
-  </div>
-  <div class="row">
-    <button class="sec" id="btnMic" disabled>المايك: شغال</button>
-  </div>
-  <div class="hint">ابعت «رابط الغرفة» للطرف التاني، واضغطوا «اتصل» على الجهازين. الأفضل جهازين مختلفين (موبايل + كمبيوتر).</div>
-
-  <div class="banner" id="waitBanner"></div>
-  <div class="banner" id="privacyBanner"></div>
-  <div class="err" id="errBox"></div>
-
-  <div class="meter">
-    <div class="lbl"><span>صوتك (المايك)</span><span id="micNum">0.000</span></div>
-    <div class="track"><div class="fill" id="micBar"></div></div>
-  </div>
-  <div class="meter">
-    <div class="lbl"><span>الصوت الواصل من الطرف التاني</span><span id="remNum">0.000</span></div>
-    <div class="track"><div class="fill rem" id="remBar"></div></div>
-  </div>
-
-  <div class="diag" id="diag">
-    <div>الاتصال: <b id="dConn">—</b> · ICE: <b id="dIce">—</b></div>
-    <div>المرشّحات: <b id="dCand">—</b></div>
-    <div>واصل: <b id="dIn">—</b> · مرسل: <b id="dOut">—</b></div>
-  </div>
-
-  <audio id="remoteAudio" autoplay playsinline></audio>
+  <div class="big" id="meName">بجيب حسابك…</div>
+  <div class="hint" id="meHint">لازم تكون مسجّل دخول من المكتب على نفس المتصفح.</div>
 </div>
 
 <div class="card">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-    <label style="margin:0">السجل</label>
-    <button class="sec" id="btnClearLog" style="flex:0 0 auto;min-height:32px;font-size:12px;padding:0 12px">مسح</button>
+  <label for="peer">تكلم مين؟</label>
+  <select id="peer"></select>
+  <div class="row" style="margin-top:10px">
+    <button class="primary" id="callBtn">ابدأ مكالمة</button>
+    <button class="danger" id="hangBtn" disabled>اقفل</button>
   </div>
-  <pre id="log"></pre>
+  <div class="hint" style="margin-top:10px">الطرف التاني يفتح نفس الرابط، يختار اسمك، ويستنى. أول واحد يدوس «ابدأ» هو اللي بيبعت العرض.</div>
 </div>
 
-<script>
-/* ------------------------------------------------------------------
-   call-test.html — صفحة اختبار صوت لوحدها (WebRTC + Supabase Realtime)
-   ملف واحد، مفيش build، مفيش framework.
+<div class="card">
+  <div class="big">حالة الاتصال</div>
+  <div class="kv">
+    <b>الاتصال</b><span id="sConn">—</span>
+    <b>جمع المرشحين</b><span id="sGath">—</span>
+    <b>مرشحين</b><span id="sCand">host 0 · srflx 0 · relay 0</span>
+    <b>relay مستخدم؟</b><span id="sRelay">—</span>
+    <b>المسار</b><span id="sPair" style="direction:ltr;text-align:left">—</span>
+    <b>المدة</b><span id="sDur">—</span>
+  </div>
+  <div id="reason" style="margin-top:12px"></div>
+</div>
 
-   الدخول: نفس جلسة المكتب (نفس الأصل github.io + نفس مفتاح التخزين
-   الافتراضي بتاع supabase-js)، وبعدها تحقق سيرفر بـauth.getUser()
-   وقراءة صف العضو من جدول profiles. مفيش جلسة أو العضو مش نشط =
-   الشاشة تقفل ومفيش getUserMedia خالص.
+<div class="card">
+  <div class="big">السجل</div>
+  <div id="log"></div>
+</div>
 
-   الإعدادات الوحيدة: عنوان Supabase والمفتاح العام + STUN.
-   مفيش أي سر تاني في الملف.
-   ------------------------------------------------------------------ */
-(function () {
-  var SUPABASE_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
-  var SUPABASE_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS'; // المفتاح العام بس
-  var OFFICE_URL = 'https://osmanmajaal.github.io/majaal-office/';
-  var STAFF_DOMAIN = 'majaalagency.com'; // نفس اللي المكتب بيبني بيه إيميل الحساب من اسم المستخدم
+<script type="module">
+const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
+const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
+const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+const SB = createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
-  var ICE_SERVERS = [
-    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }
-    // TURN (لو احتجناه): {urls:'turn:...', username:'...', credential:'...'}
-  ];
+const $ = (id) => document.getElementById(id);
+const logEl = $('log');
+const log = (m) => { logEl.textContent += `${new Date().toLocaleTimeString('en-GB')} ${m}\n`; logEl.scrollTop = logEl.scrollHeight; };
+const say = (el, txt) => { el.textContent = txt; };
+const pill = (cls, txt) => `<span class="pill ${cls}">${txt}</span>`;
 
-  var $ = function (id) { return document.getElementById(id); };
-  var logEl = $('log');
-  var logLines = [];
-  function log(msg) {
-    var t = new Date().toLocaleTimeString('en-GB', { hour12: false });
-    logLines.push('[' + t + '] ' + msg);
-    if (logLines.length > 400) logLines.shift();
-    logEl.textContent = logLines.join('\n');
-    logEl.scrollTop = logEl.scrollHeight;
+let me = null, meName = '', peerId = '', peerName = '';
+let pc = null, ch = null, localStream = null;
+let attemptId = null, startedAt = 0, timer = null;
+const cand = { host: 0, srflx: 0, relay: 0, prflx: 0 };
+let remoteSet = false, pendingIce = [];
+
+// ---------- identity ----------
+async function whoAmI() {
+  const { data: sess } = await SB.auth.getSession();
+  if (!sess?.session?.user) { say($('meName'), 'مش مسجّل دخول'); say($('meHint'), 'افتح المكتب وسجّل دخول الأول، وبعدين ارجع للصفحة دي.'); return null; }
+  const uid = sess.session.user.id;
+  let emp = null;
+  try { const r = await SB.rpc('my_employee'); if (r?.data) emp = String(r.data); } catch (e) {}
+  if (!emp) {
+    const { data } = await SB.from('profiles').select('employee_id').eq('id', uid).maybeSingle();
+    if (data?.employee_id) emp = String(data.employee_id);
   }
+  return emp;
+}
+async function loadRoster() {
+  const { data, error } = await SB.from('employees').select('id,name,kind,active').eq('active', true).order('name');
+  if (error) { log('roster error: ' + error.message); return []; }
+  return (data || []).filter(p => p.kind === 'human' && String(p.id) !== String(me));
+}
 
-  // ---------- حالة الصفحة ----------
-  var state = 'closed';       // closed | connecting | connected | error
-  var authState = 'checking'; // checking | gate | no-profile | ready | error
-  var micCalls = 0;
-  var privacy = 'unknown';    // private | public
-  var me = null;
-
-  function setStatus(s, label) {
-    state = s;
-    var el = $('status');
-    el.className = 'pill ' + s;
-    el.textContent = label;
-  }
-  function showErr(msg) { var e = $('errBox'); e.style.display = 'block'; e.textContent = msg; }
-  function clearErr() { var e = $('errBox'); e.style.display = 'none'; e.textContent = ''; }
-  function setAuthState(s) {
-    authState = s;
-    $('authChecking').classList.toggle('hidden', s !== 'checking');
-    $('loginBox').classList.toggle('hidden', s !== 'gate');
-    $('whoBox').classList.toggle('hidden', s !== 'ready');
-    var ready = (s === 'ready');
-    $('roomCard').classList.toggle('hidden', !ready);
-    $('callCard').classList.toggle('hidden', !ready);
-    if (!ready) { $('btnCall').disabled = true; }
-  }
-  function waitBanner(kind, text) {
-    var b = $('waitBanner');
-    if (!kind) { b.className = 'banner'; b.textContent = ''; return; }
-    b.className = 'banner ' + kind;
-    b.textContent = text;
-  }
-  function privacyBanner(kind, text) {
-    var b = $('privacyBanner');
-    if (!kind) { b.className = 'banner'; b.textContent = ''; return; }
-    b.className = 'banner ' + kind;
-    b.textContent = text;
-  }
-
-  // ---------- عميل Supabase ----------
-  var sb = null, session = null;
-  function makeClient() {
-    if (sb) return sb;
-    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+// ---------- diagnostics ----------
+function renderStates() {
+  if (!pc) return;
+  const cs = pc.iceConnectionState, gs = pc.iceGatheringState;
+  const cls = cs === 'connected' || cs === 'completed' ? 'p-ok' : (cs === 'failed' || cs === 'disconnected') ? 'p-bad' : cs === 'checking' ? 'p-warn' : 'p-idle';
+  $('sConn').innerHTML = pill(cls, cs);
+  $('sGath').innerHTML = pill(gs === 'complete' ? 'p-ok' : 'p-idle', gs);
+  $('sCand').textContent = `host ${cand.host} · srflx ${cand.srflx} · relay ${cand.relay}`;
+  $('sRelay').innerHTML = cand.relay > 0 ? pill('p-warn', 'أيوة — الشبكة دي محتاجة TURN') : pill('p-ok', 'لأ');
+}
+async function selectedPair() {
+  try {
+    const stats = await pc.getStats();
+    let pair = null, local = null, remote = null;
+    stats.forEach(r => {
+      if (r.type === 'transport' && r.selectedCandidatePairId) pair = stats.get(r.selectedCandidatePairId);
     });
-    return sb;
-  }
+    if (!pair) stats.forEach(r => { if (r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated) pair = r; });
+    if (!pair) return { text: '—', relay: false };
+    local = stats.get(pair.localCandidateId); remote = stats.get(pair.remoteCandidateId);
+    const lt = local?.candidateType || '?', rt = remote?.candidateType || '?';
+    return { text: `${lt} → ${rt}`, relay: lt === 'relay' || rt === 'relay' };
+  } catch (e) { return { text: '—', relay: false }; }
+}
+function reasonFor(state) {
+  if (state === 'connected' || state === 'completed') return `<b>وصلت.</b> الصوت شغال بينكم مباشرة.<br><span class="hint">connected — the two browsers found a direct path.</span>`;
+  if (state === 'failed') return `<b>الاتصال فشل.</b> غالبًا الشبكة بتمنع الاتصال المباشر (شبكة شركة أو NAT متماثل) — الحل TURN.<br><span class="hint">failed — no working candidate pair; a relay (TURN) is required on this network.</span>`;
+  if (state === 'disconnected') return `<b>الاتصال اتقطع.</b> جرّب تقفل وتفتح تاني.<br><span class="hint">disconnected — the media path stopped.</span>`;
+  return '';
+}
 
-  function emailFor(un) {
-    var s = String(un || '').trim().toLowerCase();
-    return s.indexOf('@') >= 0 ? s : s + '@' + STAFF_DOMAIN;
-  }
-
-  function checkAuth() {
-    return makeClient().auth.getSession().then(function (r) {
-      session = r && r.data ? r.data.session : null;
-      if (!session) { setAuthState('gate'); log('مفيش جلسة مكتب — الصفحة مقفولة'); return; }
-      // تحقق سيرفر حقيقي (مش مجرد وجود توكن في المتصفح)
-      return sb.auth.getUser().then(function (u) {
-        var user = u && u.data ? u.data.user : null;
-        if (!user) {
-          log('الجلسة مش صالحة على السيرفر — الصفحة مقفولة');
-          setAuthState('gate');
-          $('loginErr').style.display = 'block';
-          $('loginErr').textContent = 'الجلسة القديمة مش صالحة. سجل دخول تاني.';
-          return;
-        }
-        return sb.from('profiles').select('*').eq('id', user.id).maybeSingle().then(function (p) {
-          if (p.error) {
-            log('profiles read error: ' + p.error.message);
-            setAuthState('gate');
-            $('loginErr').style.display = 'block';
-            $('loginErr').textContent = 'مش قادر أتأكد من عضويتك في المكتب (' + p.error.message + ')';
-            return;
-          }
-          var prof = p.data;
-          if (!prof || prof.active === false) {
-            log('الحساب مش عضو نشط في المكتب — الصفحة مقفولة');
-            setAuthState('gate');
-            $('loginErr').style.display = 'block';
-            $('loginErr').textContent = 'الحساب ده مش عضو نشط في المكتب.';
-            return;
-          }
-          me = { id: user.id, email: user.email, name: prof.name || prof.username || user.email, role: prof.role || '' };
-          $('whoName').textContent = me.name;
-          $('whoRole').textContent = me.role ? '· ' + me.role : '';
-          setAuthState('ready');
-          $('btnCall').disabled = false;
-          log('داخل كـ ' + me.name + ' (' + me.email + ')');
-        });
-      });
-    }).catch(function (e) {
-      log('auth error: ' + (e && e.message));
-      setAuthState('gate');
-      $('loginErr').style.display = 'block';
-      $('loginErr').textContent = 'مشكلة في الاتصال بالسيرفر: ' + (e && e.message);
-    });
-  }
-
-  function doLogin() {
-    var un = $('un').value.trim(), pw = $('pw').value;
-    var err = $('loginErr');
-    err.style.display = 'none';
-    if (!un || !pw) { err.style.display = 'block'; err.textContent = 'اكتب اسم المستخدم وكلمة السر.'; return; }
-    var btn = $('btnLogin');
-    btn.disabled = true; btn.textContent = 'بيدخل…';
-    makeClient().auth.signInWithPassword({ email: emailFor(un), password: pw }).then(function (r) {
-      btn.disabled = false; btn.textContent = 'تسجيل الدخول';
-      if (r.error) {
-        var m = r.error.message || '';
-        err.style.display = 'block';
-        if (/invalid|credentials/i.test(m)) err.textContent = 'اسم المستخدم أو كلمة السر مش مظبوطين.';
-        else if (r.error.status === 429) err.textContent = 'محاولات كتير — استنى دقيقة وجرب تاني.';
-        else err.textContent = 'مشكلة في السيرفر: ' + m;
-        return;
-      }
-      $('pw').value = '';
-      checkAuth();
-    }).catch(function (e) {
-      btn.disabled = false; btn.textContent = 'تسجيل الدخول';
-      err.style.display = 'block';
-      err.textContent = 'مشكلة في الاتصال: ' + (e && e.message);
-    });
-  }
-
-  // ---------- القياسات ----------
-  var pc = null, localStream = null, remoteStream = null, channel = null;
-  var audioCtx = null, micAnalyser = null, remAnalyser = null, micBuf = null, remBuf = null;
-  var myId = 'p-' + Math.random().toString(36).slice(2, 10);
-  var peerId = null, isCaller = false;
-  var micOn = true;
-  var maxRemoteRms = 0, lastRemoteRms = 0, lastMicRms = 0;
-  var lastStats = {}, candTypes = {}, inboundBytesSeen = 0;
-  var statsTimer = null, silenceTimer = null;
-
-  function ensureAudioCtx() {
-    if (!audioCtx) { var Ctx = window.AudioContext || window.webkitAudioContext; audioCtx = new Ctx(); }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-  }
-  function attachMeter(stream, which) {
-    try {
-      ensureAudioCtx();
-      var src = audioCtx.createMediaStreamSource(stream);
-      var an = audioCtx.createAnalyser();
-      an.fftSize = 1024; an.smoothingTimeConstant = 0.5;
-      src.connect(an);
-      if (which === 'mic') { micAnalyser = an; micBuf = new Float32Array(an.fftSize); }
-      else { remAnalyser = an; remBuf = new Float32Array(an.fftSize); }
-    } catch (e) { log('meter error (' + which + '): ' + e.message); }
-  }
-  function rms(an, buf) {
-    if (!an || !buf) return 0;
-    an.getFloatTimeDomainData(buf);
-    var s = 0;
-    for (var i = 0; i < buf.length; i++) s += buf[i] * buf[i];
-    return Math.sqrt(s / buf.length);
-  }
-  function meterLoop() {
-    var m = rms(micAnalyser, micBuf), r = rms(remAnalyser, remBuf);
-    lastMicRms = m; lastRemoteRms = r;
-    if (r > maxRemoteRms) maxRemoteRms = r;
-    $('micBar').style.width = Math.min(100, m * 320) + '%';
-    $('remBar').style.width = Math.min(100, r * 320) + '%';
-    $('micNum').textContent = m.toFixed(3);
-    $('remNum').textContent = r.toFixed(3);
-    requestAnimationFrame(meterLoop);
-  }
-
-  // ---------- الإشارات ----------
-  function randCode() {
-    var abc = 'abcdefghijkmnpqrstuvwxyz23456789'; // بدون l/o/0/1 عشان مايتلخبطوش
-    var s = '';
-    for (var i = 0; i < 8; i++) s += abc.charAt(Math.floor(Math.random() * abc.length));
-    return 'mjl-' + s;
-  }
-  function setCode(c) {
-    $('room').value = c;
-    try { history.replaceState(null, '', '?room=' + encodeURIComponent(c)); } catch (e) {}
-  }
-  function roomName() {
-    var r = ($('room').value || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
-    return r;
-  }
-  function sendSig(type, data) {
-    if (!channel) return;
-    var payload = { type: type, from: myId, ack: !!(data && data.ack), sdp: data && data.sdp, candidate: data && data.candidate };
-    channel.send({ type: 'broadcast', event: 'sig', payload: payload })
-      .then(function () { log('→ ' + type); })
-      .catch(function (e) { log('send ' + type + ' failed: ' + e.message); });
-  }
-
-  function waitLib() {
-    return new Promise(function (resolve, reject) {
-      var n = 0;
-      (function tick() {
-        if (window.supabase && window.supabase.createClient) return resolve();
-        if (window.__supabaseLoadFailed) return reject(new Error('مكتبة Supabase مش راضية تتحمل — اتأكد من النت'));
-        if (++n > 100) return reject(new Error('مكتبة Supabase مبنتحمّلتش (timeout)'));
-        setTimeout(tick, 150);
-      })();
-    });
-  }
-
-  function joinChannel(isPrivate) {
-    return new Promise(function (resolve, reject) {
-      var topic = 'call-' + roomName();
-      channel = sb.channel(topic, { config: { private: !!isPrivate, broadcast: { self: false, ack: false } } });
-      channel.on('broadcast', { event: 'sig' }, function (msg) { onSig(msg.payload || {}); });
-      var done = false;
-      channel.subscribe(function (st) {
-        log('channel(' + (isPrivate ? 'private' : 'public') + '): ' + st);
-        if (st === 'SUBSCRIBED') {
-          if (!done) { done = true; privacy = isPrivate ? 'private' : 'public'; resolve(); }
-          sendSig('hello');
-        } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') {
-          if (!done) { done = true; reject(new Error('قناة الإشارات: ' + st)); }
-        }
-      });
-      setTimeout(function () { if (!done) { done = true; reject(new Error('قناة الإشارات مبتردّش (timeout)')); } }, 10000);
-    });
-  }
-
-  function join() {
-    return waitLib().then(function () {
-      makeClient();
-      if (!session) return Promise.reject(new Error('مفيش جلسة — لازم تسجل دخول الأول'));
-      try { if (sb.realtime && sb.realtime.setAuth) sb.realtime.setAuth(session.access_token); } catch (e) {}
-      return joinChannel(true).then(function () {
-        privacyBanner('warn', 'قناة خاصة ✓ والصلاحيات اتحققت. لسه ناقص إن «Allow public access to channels» يتقفل في إعدادات Supabase — وإلا أي حد معاه المفتاح العام يقدر يدخل نفس الغرفة كقناة عامة.');
-      }).catch(function (e) {
-        log('القناة الخاصة فشلت (' + e.message + ') — بنجرب المفتوحة مؤقتًا');
-        try { if (channel) channel.unsubscribe(); } catch (e2) {}
-        channel = null;
-        return joinChannel(false).then(function () {
-          privacyBanner('warn', 'تنبيه: القناة مفتوحة دلوقتي (اسم الغرفة بس). لازم صلاحيات على السيرفر قبل أي مكالمة حقيقية.');
-        }).catch(function (e2) {
-          throw new Error('السيرفر رافض الغرفة الخاصة والمفتوحة مع بعض. لو الصلاحيات اتظبطت إن الغرف تبقى خاصة بس، لازم الصلاحيات تكون متضافه قبل كده. (' + e2.message + ')');
-        });
-      });
-    });
-  }
-
-  function onSig(p) {
-    if (!p || !p.from || p.from === myId) return;
-    if (peerId && p.from !== peerId) { log('رسالة من طرف تالت — تم تجاهلها'); return; }
-    if (!peerId) {
-      peerId = p.from;
-      isCaller = myId < peerId;
-      $('roleLine').textContent = isCaller ? 'انت اللي بتبدأ الاتصال' : 'مستني الطرف التاني يبدأ';
-      waitBanner('info', 'الطرف التاني موجود — بنبدأ الاتصال…');
-      log('peer = ' + peerId + (isCaller ? ' (أنا البادئ)' : ' (أنا المستقبل)'));
-    }
-    if (p.type === 'hello') {
-      if (!p.ack) sendSig('hello', { ack: true });
-      if (isCaller && state !== 'connected') offerNow();
-      return;
-    }
-    if (p.type === 'bye') { log('الطرف التاني قفل'); teardown(false); return; }
-    if (p.type === 'offer') { handleOffer(p).catch(function (e) { log('offer error: ' + e.message); }); return; }
-    if (p.type === 'answer') {
-      if (!pc) return;
-      pc.setRemoteDescription(p.sdp).then(function () { log('remote answer set'); })
-        .catch(function (e) { log('answer error: ' + e.message); });
-      return;
-    }
-    if (p.type === 'ice' && p.candidate) {
-      if (!pc) return;
-      pc.addIceCandidate(p.candidate).catch(function (e) { log('ice add error: ' + e.message); });
-    }
-  }
-
-  // ---------- WebRTC ----------
-  function newPeer() {
-    if (pc) { try { pc.close(); } catch (e) {} }
-    pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    localStream.getTracks().forEach(function (t) { pc.addTrack(t, localStream); });
-
-    pc.ontrack = function (ev) {
-      log('ontrack: ' + ev.track.kind);
-      remoteStream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
-      var a = $('remoteAudio');
-      a.srcObject = remoteStream;
-      a.play().catch(function (e) { log('audio play blocked: ' + e.message); });
-      attachMeter(remoteStream, 'remote');
-    };
-    pc.onicecandidate = function (ev) {
-      if (ev.candidate) {
-        var t = ev.candidate.type || 'host';
-        candTypes[t] = (candTypes[t] || 0) + 1;
-        $('dCand').textContent = Object.keys(candTypes).map(function (k) { return k + '×' + candTypes[k]; }).join(' · ');
-        sendSig('ice', { candidate: ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate });
-      }
-    };
-    pc.onconnectionstatechange = function () {
-      log('connection: ' + pc.connectionState);
-      $('dConn').textContent = pc.connectionState;
-      if (pc.connectionState === 'connected') {
-        waitBanner(null);
-        setStatus('connected', 'متصل');
-        $('btnMic').disabled = false;
-        startStats(); startSilenceWatch();
-      } else if (pc.connectionState === 'failed') {
-        setStatus('error', 'فشل الاتصال');
-        showErr('الاتصال فشل. غالبًا الشبكة محتاجة TURN (سيرفر وسيط).');
-      } else if (pc.connectionState === 'disconnected') {
-        setStatus('connecting', 'بيتصل…');
-      }
-    };
-    pc.oniceconnectionstatechange = function () {
-      log('ice: ' + pc.iceConnectionState);
-      $('dIce').textContent = pc.iceConnectionState;
-    };
-  }
-
-  function offerNow() {
-    if (!pc) newPeer();
-    setStatus('connecting', 'بيتصل…');
-    pc.createOffer().then(function (o) { return pc.setLocalDescription(o); })
-      .then(function () { sendSig('offer', { sdp: pc.localDescription }); log('offer sent'); })
-      .catch(function (e) { log('offer failed: ' + e.message); });
-  }
-
-  function handleOffer(p) {
-    return Promise.resolve().then(function () {
-      if (!pc) newPeer();
-      return pc.setRemoteDescription(p.sdp);
-    }).then(function () { log('remote offer set'); return pc.createAnswer(); })
-      .then(function (a) { return pc.setLocalDescription(a); })
-      .then(function () { sendSig('answer', { sdp: pc.localDescription }); log('answer sent'); setStatus('connecting', 'بيتصل…'); });
-  }
-
-  function startStats() {
-    if (statsTimer) clearInterval(statsTimer);
-    statsTimer = setInterval(function () {
-      if (!pc) return;
-      pc.getStats(null).then(function (rep) {
-        var s = {};
-        rep.forEach(function (r) {
-          if (r.type === 'inbound-rtp' && r.kind === 'audio') {
-            s.inBytes = r.bytesReceived || 0; s.inPackets = r.packetsReceived || 0;
-            s.jitter = r.jitter; s.inLost = r.packetsLost || 0;
-          }
-          if (r.type === 'outbound-rtp' && r.kind === 'audio') {
-            s.outBytes = r.bytesSent || 0; s.outPackets = r.packetsSent || 0;
-          }
-          if (r.type === 'candidate-pair' && (r.selected || r.state === 'succeeded')) {
-            s.rtt = r.currentRoundTripTime; s.pairState = r.state;
-          }
-        });
-        lastStats = s;
-        if (s.inBytes) inboundBytesSeen = s.inBytes;
-        $('dIn').textContent = s.inBytes ? (Math.round(s.inBytes / 1024) + ' KB · ' + (s.inPackets || 0) + ' باكيت') : 'صفر';
-        $('dOut').textContent = s.outBytes ? (Math.round(s.outBytes / 1024) + ' KB · ' + (s.outPackets || 0) + ' باكيت') : 'صفر';
-      }).catch(function () {});
-    }, 1500);
-  }
-
-  function startSilenceWatch() {
-    if (silenceTimer) clearTimeout(silenceTimer);
-    silenceTimer = setTimeout(function () {
-      if (state === 'connected' && !inboundBytesSeen) {
-        showErr('متصل بالإشارات لكن مفيش بايتات صوت واصلة. المسار المباشر بين الجهازين مش شغال — محتاجين TURN.');
-        log('WARN: no inbound audio bytes after 10s');
-      }
-    }, 10000);
-  }
-
-  // ---------- المايك ----------
-  function friendlyError(e) {
-    var n = (e && e.name) || '';
-    if (n === 'NotAllowedError' || n === 'PermissionDeniedError') return 'المتصفح رفض المايك. اضغط على علامة القفل (أو ⓘ) جنب عنوان الصفحة، اختار «سماح» للمايك، وبعدين اضغط «اتصل» تاني.';
-    if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return 'الجهاز ده مفيهوش ميكروفون، أو المتصفح مش شايفه.';
-    if (n === 'NotReadableError' || n === 'TrackStartError') return 'المايك مشغول في برنامج أو تاب تاني. اقفل التاني وجرب تاني.';
-    if (n === 'OverconstrainedError') return 'المايك مش بيدعم الإعدادات المطلوبة. جرب متصفح تاني.';
-    if (n === 'SecurityError') return 'الصفحة لازم تفتح على https عشان المايك يشتغل.';
-    return (e && e.message) ? e.message : 'حصل خطأ غير متوقع.';
-  }
-
-  function ensureMic() {
-    if (authState !== 'ready') return Promise.reject(new Error('الصفحة مقفولة — لازم تسجل دخول بحساب عضو في المكتب.'));
-    if (localStream) return Promise.resolve();
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      return Promise.reject(new Error('المتصفح مش بيدعم المايك هنا. لازم الصفحة تفتح على https.'));
-    }
-    micCalls++;
-    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
-      .then(function (st) {
-        localStream = st;
-        attachMeter(localStream, 'mic');
-        log('مايك شغال: ' + st.getAudioTracks().map(function (t) { return t.label; }).join(', '));
-      });
-  }
-
-  // ---------- قفل ----------
-  function teardown(sendBye) {
-    if (sendBye && peerId && channel) sendSig('bye');
-    if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
-    if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
-    if (pc) { try { pc.close(); } catch (e) {} pc = null; }
-    if (localStream) { localStream.getTracks().forEach(function (t) { t.stop(); }); localStream = null; }
-    micAnalyser = null; remAnalyser = null; remoteStream = null;
-    var a = $('remoteAudio'); a.srcObject = null;
-    peerId = null; isCaller = false;
-    candTypes = {}; inboundBytesSeen = 0; lastStats = {}; privacy = 'unknown';
-    if (channel) { try { channel.unsubscribe(); } catch (e) {} channel = null; }
-    privacyBanner(null); waitBanner(null);
-    $('dConn').textContent = '—'; $('dIce').textContent = '—'; $('dCand').textContent = '—';
-    $('dIn').textContent = '—'; $('dOut').textContent = '—';
-    $('btnMic').disabled = true; $('btnHang').disabled = true;
-    $('btnCall').disabled = (authState !== 'ready');
-    $('roleLine').textContent = '—';
-    setStatus('closed', 'مقفول');
-  }
-
-  // ---------- الأزرار ----------
-  $('btnCall').addEventListener('click', function () {
-    if (authState !== 'ready') { log('محاولة اتصال من غير جلسة — مرفوضة'); return; }
-    clearErr();
-    setStatus('connecting', 'بيتصل…');
-    $('btnHang').disabled = false;
-    $('btnCall').disabled = true;
-    log('--- بدء محاولة اتصال في غرفة: ' + roomName() + ' ---');
-    ensureMic().then(join).then(function () {
-      if (!peerId) {
-        log('مستني الطرف التاني يدخل نفس الغرفة…');
-        waitBanner('info', 'مستني الطرف التاني… ابعتله «رابط الغرفة» (فيه الكود ' + roomName() + ') واطلب منه يفتحه ويضغط «اتصل».');
-      }
-      else if (isCaller) { offerNow(); }
-      else { log('مستني عرض الاتصال من الطرف التاني…'); }
-    }).catch(function (e) {
-      var msg = friendlyError(e);
-      log('ERROR: ' + ((e && e.name) ? e.name + ': ' : '') + msg);
-      setStatus('error', 'مشكلة');
-      showErr(msg);
-      $('btnCall').disabled = false;
-      $('btnHang').disabled = true;
-    });
+// ---------- logging to call_attempts ----------
+async function startAttempt() {
+  attemptId = 'call-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+  startedAt = Date.now();
+  const { error } = await SB.from('call_attempts').insert({
+    id: attemptId, caller: me, callee: peerId, topic: topic(), role: 'caller',
+    ua: navigator.userAgent.slice(0, 200)
   });
+  if (error) log('attempt insert error: ' + error.message);
+}
+async function finishAttempt(result, error) {
+  if (!attemptId) return;
+  const pair = pc ? await selectedPair() : { text: '', relay: false };
+  const { error: e2 } = await SB.from('call_attempts').update({
+    ended_at: new Date().toISOString(),
+    ice_state: pc?.iceConnectionState || null,
+    gather_state: pc?.iceGatheringState || null,
+    cand_host: cand.host, cand_srflx: cand.srflx, cand_relay: cand.relay,
+    relay_used: pair.relay, selected_pair: pair.text,
+    result, error: error || null, duration_s: Math.round((Date.now() - startedAt) / 1000)
+  }).eq('id', attemptId);
+  if (e2) log('attempt update error: ' + e2.message);
+  attemptId = null;
+}
 
-  $('btnHang').addEventListener('click', function () { log('--- قفل ---'); teardown(true); });
+// ---------- webrtc ----------
+const topic = () => 'call-' + [me, peerId].sort().join('-');
+const ICE = { iceServers: [
+  { urls: ['stun:stun.cloudflare.com:3478'] },
+  { urls: ['stun:stun.l.google.com:19302'] }
+]};
 
-  $('btnMic').addEventListener('click', function () {
-    if (!localStream) return;
-    micOn = !micOn;
-    localStream.getAudioTracks().forEach(function (t) { t.enabled = micOn; });
-    this.textContent = 'المايك: ' + (micOn ? 'شغال' : 'مقفول');
-    log('mic ' + (micOn ? 'unmuted' : 'muted'));
-  });
-
-  $('btnClearLog').addEventListener('click', function () { logLines = []; logEl.textContent = ''; });
-
-  $('btnCopy').addEventListener('click', function () {
-    var url = location.origin + location.pathname + '?room=' + encodeURIComponent(roomName());
-    var done = function () { $('copyHint').textContent = 'اتنسخ: ' + url; };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(done, function () { $('copyHint').textContent = url; });
-    } else { $('copyHint').textContent = url; }
-  });
-
-  $('btnLogin').addEventListener('click', doLogin);
-  $('pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
-  $('btnSignOut').addEventListener('click', function () {
-    teardown(false);
-    makeClient().auth.signOut().then(function () { setAuthState('gate'); log('خروج'); });
-  });
-
-  (function initCode() {
-    var q = '';
-    try { q = new URLSearchParams(location.search).get('room') || ''; } catch (e) {}
-    var c = q.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
-    setCode(c.length >= 6 ? c : randCode());
-  })();
-
-  $('btnNewCode').addEventListener('click', function () {
-    if (state === 'connecting' || state === 'connected') {
-      showErr('اقفل المكالمة الأول، وبعدها اعمل كود جديد.');
-      return;
-    }
-    clearErr();
-    setCode(randCode());
-    $('copyHint').textContent = '';
-    log('كود غرفة جديد: ' + roomName());
-  });
-
-  // ---------- خطافات الاختبار ----------
-  window.__ct = {
-    get status() { return state; },
-    get authState() { return authState; },
-    get micCalls() { return micCalls; },
-    get privacy() { return privacy; },
-    get me() { return me; },
-    get peerId() { return peerId; },
-    get remoteRms() { return lastRemoteRms; },
-    get maxRemoteRms() { return maxRemoteRms; },
-    get micRms() { return lastMicRms; },
-    get stats() { return lastStats; },
-    get candTypes() { return candTypes; },
-    get log() { return logLines.join('\n'); },
-    get myId() { return myId; },
-    get visibleText() { return document.body.innerText.slice(0, 800); }
+function newPc() {
+  pc = new RTCPeerConnection(ICE);
+  cand.host = cand.srflx = cand.relay = cand.prflx = 0;
+  remoteSet = false; pendingIce = [];
+  pc.onicecandidate = (ev) => {
+    if (!ev.candidate) { log('gathering complete'); renderStates(); return; }
+    const c = ev.candidate;
+    const t = c.type || 'host';
+    cand[t] = (cand[t] || 0) + 1;
+    renderStates();
+    send('ice', { candidate: c.toJSON ? c.toJSON() : c });
   };
+  pc.onicegatheringstatechange = () => { log('gather: ' + pc.iceGatheringState); renderStates(); };
+  pc.oniceconnectionstatechange = () => {
+    log('ice: ' + pc.iceConnectionState);
+    renderStates();
+    const r = reasonFor(pc.iceConnectionState);
+    if (r) $('reason').innerHTML = r;
+    if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') { finishAttempt('connected'); startTimer(); }
+    if (pc.iceConnectionState === 'failed') { finishAttempt('failed', 'ice_failed'); stopTimer(); }
+  };
+  pc.ontrack = (ev) => {
+    const a = $('remoteAudio');
+    a.srcObject = ev.streams[0];
+    a.play().catch(() => log('autoplay blocked — دوس على أي حاجة في الصفحة'));
+    log('remote track');
+  };
+  return pc;
+}
+async function mic() {
+  if (localStream) return localStream;
+  localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  return localStream;
+}
+function send(kind, data) {
+  if (!ch) return;
+  ch.send({ type: 'broadcast', event: 'signal', payload: { from: me, to: peerId, kind, ...data } });
+}
+async function joinChannel() {
+  if (ch) { try { await SB.removeChannel(ch); } catch (e) {} }
+  ch = SB.channel(topic(), { config: { private: true } });
+  ch.on('broadcast', { event: 'signal' }, async ({ payload }) => {
+    if (!payload || String(payload.from) === String(me)) return;
+    if (payload.to && String(payload.to) !== String(me)) return;
+    log('recv ' + payload.kind);
+    try {
+      if (payload.kind === 'offer') {
+        if (!attemptId) { peerId = String(payload.from); attemptId = 'call-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6); startedAt = Date.now();
+          await SB.from('call_attempts').insert({ id: attemptId, caller: peerId, callee: me, topic: topic(), role: 'callee', ua: navigator.userAgent.slice(0, 200) }); }
+        newPc();
+        await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+        remoteSet = true; await flushIce();
+        await mic(); localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+        const ans = await pc.createAnswer();
+        await pc.setLocalDescription(ans);
+        send('answer', { sdp: pc.localDescription });
+      } else if (payload.kind === 'answer') {
+        if (!pc) return;
+        await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+        remoteSet = true; await flushIce();
+      } else if (payload.kind === 'ice') {
+        if (!pc) return;
+        if (!remoteSet) { pendingIce.push(payload.candidate); return; }
+        await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(e => log('ice add err: ' + e.message));
+      } else if (payload.kind === 'bye') {
+        log('peer hung up');
+        hangup(false);
+      }
+    } catch (e) { log('signal err: ' + e.message); }
+  });
+  ch.subscribe((st) => log('channel: ' + st));
+}
+async function flushIce() {
+  for (const c of pendingIce) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
+  pendingIce = [];
+}
+function startTimer() {
+  stopTimer();
+  timer = setInterval(() => { $('sDur').textContent = Math.round((Date.now() - startedAt) / 1000) + ' ث'; }, 1000);
+}
+function stopTimer() { if (timer) clearInterval(timer); timer = null; }
 
-  requestAnimationFrame(meterLoop);
-  setAuthState('checking');
-  $('btnCall').disabled = true;
-  log('الصفحة جاهزة. myId=' + myId);
-  window.__callTestReady = true;
+async function startCall() {
+  peerId = $('peer').value;
+  peerName = $('peer').selectedOptions[0]?.textContent || '';
+  if (!peerId) return;
+  $('callBtn').disabled = true; $('hangBtn').disabled = false;
+  $('reason').innerHTML = '';
+  log('calling ' + peerName);
+  await startAttempt();
+  await joinChannel();
+  await new Promise(r => setTimeout(r, 600));
+  newPc();
+  await mic();
+  localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+  const offer = await pc.createOffer({ offerToReceiveAudio: true });
+  await pc.setLocalDescription(offer);
+  send('offer', { sdp: pc.localDescription });
+  log('offer sent');
+  // no answer in 30s → record it
+  setTimeout(() => { if (pc && (pc.iceConnectionState === 'new' || pc.iceConnectionState === 'checking')) { $('reason').innerHTML = '<b>مفيش رد لسه.</b> اتأكد إن الطرف التاني فاتح الصفحة وضغط على اسمك.<br><span class="hint">no answer — the other side must open the page and select you.</span>'; finishAttempt('no_answer', 'timeout_30s'); } }, 30000);
+}
+async function hangup(notify = true) {
+  if (notify && ch) send('bye', {});
+  if (pc) { pc.getSenders().forEach(s => { try { s.track?.stop(); } catch (e) {} }); pc.close(); pc = null; }
+  if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  stopTimer();
+  $('callBtn').disabled = false; $('hangBtn').disabled = true;
+  log('hung up');
+}
 
-  // ابدأ التحقق أول ما المكتبة توصل
-  waitLib().then(function () { return checkAuth(); })
-    .catch(function (e) {
-      log('مكتبة Supabase فشلت: ' + e.message);
-      setAuthState('gate');
-      $('loginErr').style.display = 'block';
-      $('loginErr').textContent = e.message;
-    });
+// ---------- boot ----------
+(async () => {
+  me = await whoAmI();
+  if (!me) return;
+  const roster = await loadRoster();
+  const { data: emp } = await SB.from('employees').select('name').eq('id', me).maybeSingle();
+  meName = emp?.name || me;
+  say($('meName'), 'انت: ' + meName);
+  say($('meHint'), roster.length ? 'اختار الطرف التاني وابدأ. الطرف التاني يفتح نفس الرابط ويختار اسمك.' : 'مفيش بشر تاني في الروستر.');
+  $('peer').innerHTML = roster.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+  /* القناة مربوطة بالزوج: لما يختار الطرف التاني، القناة تتبدّل على طول عشان يسمع العرض الجاي */
+  $('peer').addEventListener('change', async () => {
+    peerId = $('peer').value;
+    if (!attemptId) { await joinChannel(); log('listening for ' + (($('peer').selectedOptions[0]||{}).textContent || peerId)); }
+  });
+  $('callBtn').addEventListener('click', startCall);
+  $('hangBtn').addEventListener('click', () => hangup(true));
+  // listen even before pressing call, so an incoming offer is heard
+  peerId = roster[0]?.id || '';
+  await joinChannel();
+  log('ready as ' + meName);
 })();
 </script>
-<script>
-/* تحميل supabase-js من CDN مع بديل لو الأول فشل */
-(function () {
-  function load(src) {
-    return new Promise(function (res, rej) {
-      var s = document.createElement('script');
-      s.src = src; s.async = true;
-      s.onload = res; s.onerror = function () { rej(new Error('failed ' + src)); };
-      document.head.appendChild(s);
-    });
-  }
-  load('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js')
-    .catch(function () { return load('https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'); })
-    .then(function () { window.__supabaseLoaded = true; })
-    .catch(function () { window.__supabaseLoadFailed = true; });
-})();
-</script>
+<audio id="remoteAudio" autoplay playsinline></audio>
 </body>
 </html>
