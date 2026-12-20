@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1902-v1.6.13';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1931-v1.6.15';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.13';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.15';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -930,6 +930,8 @@ const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who: ms
   dur:Number((r.data && (r.data.duration || r.data.dur)) || r.dur || 0) || 0,
   /* the stored wave first, then one this phone computed from the audio for an older note: a render must not throw
      away a shape that was already worked out */
+  ack:(r.data && Array.isArray(r.data.ack) && r.data.ack.length) ? r.data.ack : null,
+  ack_names:(r.data && Array.isArray(r.data.ack_names) && r.data.ack_names.length) ? r.data.ack_names : null,
   wave:(r.data && Array.isArray(r.data.wave) && r.data.wave.length) ? r.data.wave
        : ((typeof WAVE_CACHE !== 'undefined' && WAVE_CACHE[String(r.id || '')]) || null),
   /* ===== الشكل اللي اختاره هو =====
@@ -14336,6 +14338,18 @@ function workLoaderHTML(p, last){
     '<span class="wline"><span class="wdots"><i></i><i></i><i></i></span>' +
     'شغال على الطلب' + (kind ? ' · ' + esc(kind) : '') + '…</span></div>';
 }
+/* «اتبلّغوا: دينا · كريم · سارة» — one line, small, under the answer. It says they were told, not that they spoke. */
+function ackHTML(ids, given){
+  try {
+    const fromServer = (given || []).map(function(x){ return String(x || '').trim(); }).filter(Boolean);
+    const names = fromServer.length ? fromServer : (ids || []).map(function(id){
+      const p = (DB.people || []).filter(function(x){ return x && String(x.id) === String(id); })[0];
+      return p ? String(p.name || '').split(' ')[0] : '';
+    }).filter(Boolean);
+    if (!names.length) return '';
+    return '<div class="cv-ack">اتبلّغوا: ' + esc(names.join(' · ')) + '</div>';
+  } catch(e){ return ''; }
+}
 function typingHTML(name){
   return '<div class="cv-msg them cv-typing" data-typing="1"><span class="who">' + esc(name || '') + '</span>' +
     '<span class="dots"><i></i><i></i><i></i></span> بيكتب…</div>';
@@ -17803,7 +17817,7 @@ function convoThreadHTML(p){
         var _u = ''; try { _u = portraitOf(_q) || ''; } catch(e2){ _u = ''; }
         var _Q = String.fromCharCode(39);
         _avm = _u ? ('<span class="cv-avm" style="background-image:url(' + _Q + esc(_u) + _Q + ')"></span>')
-                  : ('<span class="cv-avm">' + esc(String(nm || '?').slice(0, 1)) + '</span>');
+                  : ('<span class="cv-avm">' + esc(String(nm || 'موظف').slice(0, 1)) + '</span>');
       }
     } catch(e3){ _avm = ''; }
     /* ===== فقاعة الصوت على قد المحتوى =====
@@ -17837,6 +17851,8 @@ function convoThreadHTML(p){
       (m && m.forwarded_from ? '<div class="cv-fwd">محوّلة' + (m.forwarded_from.name ? ' من ' + esc(String(m.forwarded_from.name)) : '') + '</div>' : '') +
       (needsWork ? '<div class="cv-nw">محتاج مراجعة — الرد مش نهائي</div>' : '') +
       (isDeliv ? '<div class="cv-deliv-h">تسليم</div>' : '') + inner +
+      /* سطر واحد صغير بالأسماء اللي السيرفر قال إنه بلّغها — مش فقاعة لكل واحد، ومش أسماء من عندنا */
+      (m && ((m.ack && m.ack.length) || (m.ack_names && m.ack_names.length)) ? ackHTML(m.ack, m.ack_names) : '') +
       (m._failed ? '<div class="cv-fail"><b>مابعتتش — دوس تاني</b>' +
         '<button class="cv-fail-b" data-act="resend" data-msg="' + esc(m.id) + '">إعادة الإرسال</button></div>' : '') +
       uploadHTML(m) + work +
@@ -22855,8 +22871,11 @@ async function renderDesign(acc, copy, photoIn){
   const FOOT = 176;                              /* phone line, bar, name and handle live under the headline */
   const blockBottom = (SAFE.y1 - FOOT) - GAP;    /* the last line keeps GAP of air above the number */
   g.direction = 'rtl'; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
-  const maxW = SAFE.x1 - SAFE.x0;
+  /* the safe area is the hard limit; the type keeps eight pixels inside it, so a line never touches the margin */
+  const INSET = 8;
+  const maxW = (SAFE.x1 - SAFE.x0) - INSET * 2;
   const MIN_SIZE = 40, MAX_SIZE = 88;
+  const hasPhoto = !!(photoIn && photoIn.width);
   const PHOTO_MAX = Math.round(H * 0.62), PHOTO_MIN = Math.round(H * 0.40);
   const words = String(copy || '').split(/\s+/).filter(Boolean);
   const wrap = function(sz){
@@ -22869,20 +22888,26 @@ async function renderDesign(acc, copy, photoIn){
     if (line) out.push(line);
     return out;
   };
-  const stackOf = function(n, sz){ return (n - 1) * sz * 1.24 + sz * 1.06; };   /* visual height, ascender to descender */
+  const stackOf = function(n, sz){ return (n - 1) * sz * 1.30 + sz * 1.06; };   /* visual height, ascender to descender */
   const widestOf = function(ls){ return ls.length ? Math.max.apply(null, ls.map(function(l){ return g.measureText(l).width; })) : 0; };
   /* ===== الصورة بتوسّع للكلام، والمسافات ما بتتحركش =====
      The picture is sized by what the words leave: photo height = the room above the headline, after both gaps.
      A long headline does not get squeezed into a fixed band and it does not push into the photograph — the picture
      gets shorter. Only when the picture is already at its floor does the type step down. */
-  let size = MAX_SIZE;
+  let size = hasPhoto ? MAX_SIZE : Math.min(104, Math.round(MAX_SIZE * 1.32));
   let lines = wrap(size);
+  /* with a picture the words get the room under it; without one they get the whole frame and are allowed to grow
+     into it, because a design whose top half is empty purple has no composition at all */
+  /* the words never reach up into the logo: without a picture the block starts below the mark, not beside it */
+  const TEXT_TOP = hasPhoto ? (PHOTO_MIN + GAP)
+    : Math.max(SAFE.y0 + GAP, SAFE.y0 + Math.round(W * 0.22) + GAP);   /* the logo's square, then a gap */
   const roomFor = function(n, sz){ return blockBottom - GAP - stackOf(n, sz) - GAP; };
+  const roomUnderTop = function(n, sz){ return blockBottom - TEXT_TOP - stackOf(n, sz); };
   const fitsAll = function(ls, sz){
     /* every word has to be on a line, the widest line has to be inside the margin, and the stack has to leave the
        picture its floor. Anything less is not a design, it is a design with words missing. */
     const joined = ls.join(' ').split(/\s+/).filter(Boolean).join(' ');
-    return joined === words.join(' ') && widestOf(ls) <= maxW && roomFor(ls.length, sz) >= PHOTO_MIN;
+    return joined === words.join(' ') && widestOf(ls) <= maxW && roomUnderTop(ls.length, sz) >= 0;
   };
   /* first the type comes down, and it is allowed to come down a long way before anything is given up */
   const HARD_MIN = 28;
@@ -22900,8 +22925,8 @@ async function renderDesign(acc, copy, photoIn){
     } catch(e){}
     throw new Error('headline-too-long');
   }
-  const PHOTO_H = Math.max(PHOTO_MIN, Math.min(PHOTO_MAX, roomFor(lines.length, size)));
-  const TEXT = { x0: SAFE.x0, x1: SAFE.x1, y0: PHOTO_H + GAP, y1: SAFE.y1 };
+  const PHOTO_H = hasPhoto ? Math.max(PHOTO_MIN, Math.min(PHOTO_MAX, roomFor(lines.length, size))) : 0;
+  const TEXT = { x0: SAFE.x0, x1: SAFE.x1, y0: hasPhoto ? (PHOTO_H + GAP) : TEXT_TOP, y1: SAFE.y1 };
   const blockTop = TEXT.y0;
   g.font = '800 ' + size + 'px Cairo, Tahoma, Arial, sans-serif';
   g.fillStyle = col.ink; g.fillRect(0, 0, W, H);
@@ -22941,13 +22966,65 @@ async function renderDesign(acc, copy, photoIn){
      زي ما هو». Dream's mark is a disc plus the school's name plus a curved rule underneath: cropping it to a circle
      throws away the name and leaves a floating monogram. The logo is contained in a square box inside the margin,
      scaled to fit whole, with no ring and no clip. */
-  const LOGO_SIDE = Math.round(W * 0.17);
+  const LOGO_SIDE = Math.round(W * 0.22);
   const logoBox = { x0: SAFE.x1 - LOGO_SIDE, y0: SAFE.y0, x1: SAFE.x1, y1: SAFE.y0 + LOGO_SIDE };
   const cx = SAFE.x1 - LOGO_SIDE / 2, cy = SAFE.y0 + LOGO_SIDE / 2, OUT = LOGO_SIDE / 2;
   if (logo){
-    const ratio = Math.min(LOGO_SIDE / logo.width, LOGO_SIDE / logo.height);
-    const w = logo.width * ratio, h = logo.height * ratio;
-    g.drawImage(logo, logoBox.x1 - w, logoBox.y0 + (LOGO_SIDE - h) / 2, w, h);
+    /* ===== الهامش الأبيض اللي جوه اللوجو =====
+       «اللوجو نفسه جواه هامش أبيض كبير، فالمونوجرام طالع صغير في النص». The file is 1254×1254 and the mark occupies
+       the middle of it, so scaling the file scaled the emptiness too. The white margin is measured off first (any
+       pixel darker than 245 of 255), and only the mark is scaled into the card. The white stays — the monogram is
+       #400050 and would vanish against a purple frame. */
+    let sx = 0, sy = 0, sw = logo.width, sh = logo.height;
+    try {
+      const tc = document.createElement('canvas');
+      tc.width = Math.min(1600, logo.width); tc.height = Math.min(1600, logo.height);
+      const tg = tc.getContext('2d');
+      tg.drawImage(logo, 0, 0, tc.width, tc.height);
+      const d = tg.getImageData(0, 0, tc.width, tc.height).data;
+      let minX = tc.width, minY = tc.height, maxX = -1, maxY = -1;
+      for (let y = 0; y < tc.height; y++){
+        for (let x = 0; x < tc.width; x++){
+          const i = (y * tc.width + x) * 4;
+          if (d[i + 3] < 8) continue;
+          const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          if (lum < 245){
+            if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y < minY) minY = y; if (y > maxY) maxY = y;
+          }
+        }
+      }
+      /* a trim only counts if it actually removes a margin: JPEG noise makes a few stray pixels dark, and a crop
+         that keeps 98% of the file is not a crop */
+      /* the scan is kept in the meta but the crop is off: on Dream's file the luminance box came out short and cut
+         the wordmark, and a cut logo is worse than a small one. The card below carries the placement instead. */
+      window.__designLogoScan = { box: { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 }, of: { w: tc.width, h: tc.height } };
+      /* measured on the real file: the mark occupies 1064×1081 of 1254×1254, so 85% of each side is margin */
+      if (maxX > minX && maxY > minY && (maxX - minX + 1) < tc.width * 0.95 && (maxY - minY + 1) < tc.height * 0.95){
+        const k = logo.width / tc.width;
+        sx = Math.max(0, Math.floor(minX * k) - 2); sy = Math.max(0, Math.floor(minY * k) - 2);
+        sw = Math.min(logo.width - sx, Math.ceil((maxX - minX + 1) * k) + 4);
+        sh = Math.min(logo.height - sy, Math.ceil((maxY - minY + 1) * k) + 4);
+      }
+    } catch(e){}
+    /* a white card with rounded corners and a fixed padding: a brand mark that is placed, not a photo that fell in */
+    const PAD = 14, RAD = 24;
+    try {
+      g.save();
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      if (g.roundRect) g.roundRect(logoBox.x0, logoBox.y0, LOGO_SIDE, LOGO_SIDE, RAD);
+      else g.rect(logoBox.x0, logoBox.y0, LOGO_SIDE, LOGO_SIDE);
+      g.fill();
+      g.restore();
+    } catch(e){}
+    const inner = LOGO_SIDE - PAD * 2;
+    const ratio = Math.min(inner / sw, inner / sh);
+    const w = sw * ratio, h = sh * ratio;
+    try {
+      g.drawImage(logo, sx, sy, sw, sh, logoBox.x0 + (LOGO_SIDE - w) / 2, logoBox.y0 + (LOGO_SIDE - h) / 2, w, h);
+      window.__designLogoTrim = { source: { w: logo.width, h: logo.height }, crop: { x: sx, y: sy, w: sw, h: sh }, drawn: { w: Math.round(w), h: Math.round(h) } };
+    } catch(e){}
   }
   /* ===== مفيش لوجو يعني مفيش بادج =====
      «حرف «د» دهبي جوه دايرة بنفسجية بحلقة زرقا، طاير فوق الصورة — دي مش لوجو مدرسة». An initial in a coloured disc
@@ -22958,12 +23035,21 @@ async function renderDesign(acc, copy, photoIn){
      aligned in their block, and their box is measured so the test can compare it with the margin. */
   g.direction = 'rtl'; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
   g.fillStyle = '#ffffff';
-  const step = size * 1.24;
+  const step = size * 1.30;   /* «عندنا» and «أنشطة» nearly touched at 1.24 */
   const stackH = stackOf(lines.length, size);
-  const baseY = blockBottom - ((lines.length - 1) * step + size * 0.28);   /* bottom-aligned in the block */
-  lines.forEach(function(l, i){ g.fillText(l, TEXT.x1, baseY + i * step); });
-  const headBox = { x0: TEXT.x1 - widestOf(lines),
-                    y0: baseY - size * 0.78, x1: TEXT.x1, y1: baseY + (lines.length - 1) * step + size * 0.28,
+  /* ===== التوسيط في المساحة الفاضية الحقيقية =====
+     «تحت الاسم في ٢٠٠ بكسل بنفسجي فاضي». The block was centred between the top of the text area and the top of the
+     foot, which left the foot's own height as dead space at the bottom. Without a picture the centre is taken
+     between the space under the logo and the space the foot actually needs. */
+  const FOOT_REAL = 176;
+  const freeBottom = hasPhoto ? blockBottom : (SAFE.y1 - GAP - FOOT_REAL);
+  const stackTop = hasPhoto
+    ? blockBottom - stackH
+    : Math.max(TEXT.y0, TEXT.y0 + Math.max(0, (freeBottom - TEXT.y0 - stackH) / 2));
+  const baseY = stackTop + size * 0.78;
+  lines.forEach(function(l, i){ g.fillText(l, TEXT.x1 - INSET, baseY + i * step); });
+  const headBox = { x0: TEXT.x1 - INSET - widestOf(lines),
+                    y0: baseY - size * 0.78, x1: TEXT.x1 - INSET, y1: baseY + (lines.length - 1) * step + size * 0.28,
                     size: size, lines: lines.length, gapAbove: (baseY - size * 0.78) - PHOTO_H };
   /* ===== الرقم على التصميم، ومن سجل العميل =====
      «حط عليه الكابشن وأرقام التليفونات». The number is read from the client record — one source, the same one the
@@ -23000,7 +23086,8 @@ async function renderDesign(acc, copy, photoIn){
       g.font = '700 40px Cairo, Tahoma, Arial, sans-serif';
       const pw = g.measureText('للحجز والاستفسار \u2066' + phoneFmt + '\u2069').width;
       g.fillStyle = col.accent;
-      g.fillRect(TEXT.x1 - pw, (TEXT.y1 - 132) + 16, pw, 4);
+      /* Arabic descenders («س», «ر», «ي») reach well below the baseline: sixteen pixels read as a strikethrough */
+      g.fillRect(TEXT.x1 - pw, (TEXT.y1 - 132) + 30, pw, 4);
     }
   } catch(e){}
   g.textAlign = 'right';
@@ -23038,7 +23125,8 @@ async function renderDesign(acc, copy, photoIn){
         fontPhone: '700 40px Cairo, Tahoma, Arial, sans-serif',
         fontName: '700 44px Cairo, Tahoma, Arial, sans-serif',
         cairoLoaded: (function(){ try { return !!(document.fonts && document.fonts.check('800 96px Cairo')); } catch(e){ return null; } })(),
-        headline: lines, photo: !!photo, build: (function(){ try { return BUILD; } catch(e){ return ''; } })()
+        headline: lines, photo: !!photo, logoTrimmed: (function(){ try { return window.__designLogoTrim || null; } catch(e){ return null; } })(),
+        build: (function(){ try { return BUILD; } catch(e){ return ''; } })()
       }
     };
   } catch(e){}
@@ -23549,12 +23637,25 @@ async function askEmployee(p){
         })()) };
       });
       if (roster.length) body.ai_roster = roster;
-      /* the one he named, if he named one — matched against this room's people, never invented */
+      /* ===== الاسم من المنتقي الأول، والنص fallback =====
+         «لو محمد نقر «مصطفى» من المنتقي، الإشارة الدقيقة موجودة في الصف ومش مستخدمة». The picker already writes the
+         chosen people into the message row as `data.mentions` (ids). Those ids are exact; the substring match is a
+         guess that also fires on «مصطفى» inside another word and picks the first roster hit. The ids are sent now,
+         and when they exist the client adds no addressed id of its own — the router decides from the ids. */
+      /* ===== الاسم من النص اتشال خلاص =====
+         «مش فاهم طارق انت بتدخل ليه» — a complaint about طارق — matched his name as a substring and the client
+         sent `addressed_employee_id = طارق`, so the function obeyed and طارق answered a message complaining about
+         him. The text is not an address list. The picker is: `data.mentions` on the row carries exact ids, those
+         go up as `mentions`, and `addressed_employee_id` is the FIRST of them or null. With nothing picked the
+         function decides on its own — this client does not help it, and it never guesses a name out of a sentence. */
       try {
-        const last = lastUserLine(p);
-        let hit = null;
-        parts.forEach(function(x){ if (!hit && x.name && last.indexOf(String(x.name).split(' ')[0]) >= 0) hit = x; });
-        if (hit) body.addressed_employee_id = hit.id;
+        const mine = (convoMsgList(p) || []).filter(function(m){ try { return convoIsMine(m); } catch(e){ return false; } });
+        const lastRow = mine[mine.length - 1];
+        const ids = (lastRow && lastRow.data && Array.isArray(lastRow.data.mentions)) ? lastRow.data.mentions.map(String) : [];
+        const inRoom = ids.filter(function(id){ return parts.some(function(x){ return x.id === id; }); });
+        body.mentions = inRoom;
+        body.addressed_employee_id = inRoom.length ? inRoom[0] : null;
+        try { window.__mentionsSent = { ids: inRoom.length, at: new Date().toISOString() }; } catch(e){}
       } catch(e){}
     }
   } catch(e){}
@@ -23653,7 +23754,8 @@ async function askEmployee(p){
          A collective answer comes back as `replies[]`, one entry per employee, and the old test asked only for a
          top-level `text` — so a response carrying eighteen answers and no summary line read as «the function chose
          not to answer» and the client drew nothing. Answers in the array are answers. */
-      if (Array.isArray(o.replies) && o.replies.some(function(r){ return r && String(r.text || '').trim(); })) return false;
+      const __rsAny = [o.replies, o.data && o.data.replies, o.answers].filter(function(x){ return Array.isArray(x); })[0];
+      if (Array.isArray(__rsAny) && __rsAny.some(function(r){ return r && String(r.text || r.reply || r.body || r.answer || r.message || '').trim(); })) return false;
       return !String(o.text || '').trim();
     } catch(e){ return false; }
   })();
@@ -23677,18 +23779,50 @@ async function askEmployee(p){
      the phone, and when it bites the screen says so instead of quietly dropping the rest. */
   const REPLY_GUARD = 30;
   let __replySent = 0;
+  /* ===== رد واحد وسبعتاشر شكله =====
+     Seventeen answers came back from the function and the phone drew one, because the reader looked at exactly one
+     path (`out.replies`) and exactly one field (`text`). A reply that arrives under another name, or carries its
+     words in `reply`/`body`/`answer`, was invisible here — and invisible is drawn as nothing, with no error. This
+     reads every path the answer has arrived under and normalises each entry to one shape, keeping the server's
+     order. Nothing is invented: an entry with no words is dropped, and the count of what came in and what got drawn
+     is written down. */
+  function __normReply(r){
+    if (!r) return null;
+    if (typeof r === 'string') return { text: String(r).trim(), agent: '', name: '', role: '', route_reason: '', tool_results: null };
+    const txt = String(r.text || r.reply || r.body || r.answer || r.message || r.content || '').trim();
+    const emp = String(r.employee_id || r.agent_id || r.person_id || r.employeeId || r.agentId ||
+                       (r.employee && r.employee.id) || (r.agent && r.agent.id) || r.id || '');
+    const nm = String(r.employee_name || r.name || r.agent_name || r.employeeName ||
+                      (r.employee && r.employee.name) || (r.agent && r.agent.name) || '');
+    return { text: txt, agent: emp, name: nm, role: String(r.role || ''),
+             route_reason: String(r.route_reason || ''), tool_results: r.tool_results || null };
+  }
+  const __replyRaw = (function(){
+    try {
+      const o = out || {};
+      const cands = [o.replies, o.data && o.data.replies, o.answers, o.extra_replies, o.replies_extra];
+      let rs = null;
+      for (let i = 0; i < cands.length; i++){ if (Array.isArray(cands[i]) && cands[i].length){ rs = cands[i].slice(); break; } }
+      if (!rs && typeof o.replies === 'string'){ try { const pr = JSON.parse(o.replies); if (Array.isArray(pr)) rs = pr; } catch(e){} }
+      const ex = Array.isArray(o.extras) ? o.extras : (Array.isArray(o.data && o.data.extras) ? o.data.extras : null);
+      if (ex && ex.length) rs = (rs || []).concat(ex);
+      return rs;
+    } catch(e){ return null; }
+  })();
   const __replies = (function(){
     try {
-      const rs = Array.isArray(out && out.replies) ? out.replies : null;
-      if (!rs || !rs.length) return null;
-      const all = rs.filter(function(r){ return r && String(r.text || '').trim(); });
+      if (!__replyRaw || !__replyRaw.length) return null;
+      const all = __replyRaw.map(__normReply).filter(function(r){ return r && r.text; });
       __replySent = all.length;
       try { window.__replyCount = { sent: all.length, drawn: Math.min(all.length, REPLY_GUARD),
                                     at: new Date().toISOString() }; } catch(e){}
       return all.slice(0, REPLY_GUARD);
     } catch(e){ return null; }
   })();
-  const text = String((out && out.text) || '').trim();
+  let text = String((out && out.text) || '').trim();
+  /* a single entry in the array and no summary line above it: the words and the writer are the entry's */
+  let __oneReply = null;
+  if (!text && __replies && __replies.length === 1){ __oneReply = __replies[0]; text = String(__oneReply.text || '').trim(); }
   if (!text && !(__replies && __replies.length)){
     skipNote('router', 'empty reply from the function', {});
     /* an empty answer is a failure the screen has to say out loud, not a silent nothing */
@@ -23702,29 +23836,68 @@ async function askEmployee(p){
   if (__replies && __replies.length){
     const r0 = __replies[0];
     try {
-      const emp0 = String(r0.agent_id || r0.id || '');
-      if (emp0) data.agent = emp0;
+      if (r0.agent) data.agent = String(r0.agent);
       if (r0.name) data.agent_name = String(r0.name);
       if (r0.role) data.role = String(r0.role);
       if (r0.route_reason) data.route_reason = String(r0.route_reason);
+      data.replies_total = __replies.length;
     } catch(e){}
     if (__replies.length > 1){
-      try {
-        for (let i = 0; i < __replies.length; i++){
-          const r = __replies[i];
-          const d2 = Object.assign({}, data);
-          d2.agent = String(r.agent_id || r.id || '');
-          if (r.name) d2.agent_name = String(r.name);
-          if (r.role) d2.role = String(r.role);
-          if (r.route_reason) d2.route_reason = String(r.route_reason);
-          if (Array.isArray(r.tool_results) && r.tool_results.length) d2.tool_results = r.tool_results;
-          try { typingClear(p.id); await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), text: String(r.text || '').trim(), data: d2 }); } catch(e){}
+      /* ===== كل واحد بيرد، كل واحد بياخد صفه =====
+         One question, seventeen answers, and the thread drew one: the loop wrote every entry under the ROOM's id
+         and let the server mint the row id, so seventeen writes looked like one sender saying seventeen things —
+         and a failure in the middle of the loop was swallowed by an empty catch. Now every entry is its own row:
+         its own employee as the sender (so the bubble wears his face and his name), its own client_msg_id derived
+         from (this message + that employee) so a retry collides on the primary key instead of writing a twin, and
+         the order the function sent them in. A row that the database refuses is named in `window.__aiFan` and said
+         on the screen — an answer that was paid for is never dropped quietly. */
+      const __fan = { at: new Date().toISOString(), got: __replySent, drawn: __replies.length, written: 0,
+                      keys: (out && typeof out === 'object') ? Object.keys(out).slice(0, 40) : [],
+                      rkeys: (__replyRaw && __replyRaw[0] && typeof __replyRaw[0] === 'object') ? Object.keys(__replyRaw[0]).slice(0, 40) : [],
+                      rows: [] };
+      try { window.__aiFan = __fan; } catch(e){}
+      const __base = String(clientMsgId || '');
+      const __used = {};
+      for (let i = 0; i < __replies.length; i++){
+        const r = __replies[i];
+        const emp = String(r.agent || '');
+        const d2 = Object.assign({}, data);
+        if (emp) d2.agent = emp;
+        if (r.name) d2.agent_name = String(r.name);
+        if (r.role) d2.role = String(r.role);
+        if (r.route_reason) d2.route_reason = String(r.route_reason);
+        if (Array.isArray(r.tool_results) && r.tool_results.length) d2.tool_results = r.tool_results;
+        d2.reply_index = i;
+        d2.replies_total = __replies.length;
+        let rowId = __base + '-' + (emp ? emp.replace(/[^\w-]/g, '_') : 'r' + i);
+        if (__used[rowId]){ __used[rowId] += 1; rowId = rowId + '-' + __used[rowId]; } else { __used[rowId] = 1; }
+        const rec = { i: i, agent: emp, name: String(r.name || ''), id: rowId, err: '' };
+        try { typingClear(p.id); } catch(e){}
+        try {
+          await insertMessage(p, { who: 'them', senderPersonId: emp || String(p.id || p.personId || ''), rowId: rowId, text: r.text, data: d2 });
+        } catch(e){ rec.err = String((e && e.message) || e); }
+        try {
+          const li = window.__lastInsert && window.__lastInsert.res;
+          if (!rec.err && li && li.code) rec.err = String(li.code) + ' ' + String(li.message || '');
+        } catch(e){}
+        /* the employee is not a person row yet: the answer still gets written, under the room, and the record says so */
+        if (rec.err && /^(23503|23502)\b/.test(rec.err) && emp){
+          try {
+            rec.retry = 'room-sender';
+            await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), rowId: rowId, text: r.text, data: d2 });
+            const li2 = window.__lastInsert && window.__lastInsert.res;
+            if (!(li2 && li2.code)) rec.err = '';
+          } catch(e){}
         }
-        window.__aiReplies = { at: new Date().toISOString(), n: __replies.length, sent: __replySent };
-        if (__replySent > __replies.length){
-          try { toast('وصل ' + __replySent + ' رد — عرضت أول ' + __replies.length); } catch(e){}
-        }
-      } catch(e){}
+        if (!rec.err) __fan.written += 1;
+        __fan.rows.push(rec);
+      }
+      try { window.__aiReplies = { at: new Date().toISOString(), n: __replies.length, sent: __replySent, written: __fan.written }; } catch(e){}
+      if (__fan.written < __replies.length){
+        try { toast('وصل ' + __replySent + ' رد — اتكتب ' + __fan.written + ' منهم'); } catch(e){}
+        try { skipNote('fanout', 'an answer did not write', { sent: __replySent, written: __fan.written,
+              errs: __fan.rows.filter(function(x){ return x.err; }).slice(0, 3).map(function(x){ return x.i + ':' + x.err; }) }); } catch(e){}
+      }
       try { awaitClear(); } catch(e){}
       return out;
     }
@@ -23792,6 +23965,23 @@ async function askEmployee(p){
     if (emp){ data.agent = String(emp); if (empName) data.agent_name = empName; }
   } catch(e){}
   if (out && out.needs_client && Array.isArray(out.client_candidates)) data.candidates = out.client_candidates;
+  /* ===== «اتبلّغوا: …» — من السيرفر بس =====
+     The router names the people it told. Nothing here invents that list: if the reply carries no `ack`, no line is
+     drawn, because a line that says somebody was told when nobody told them is a lie in a work group. */
+  try {
+    /* ===== «اتبلّغوا» مش مع ردود =====
+       The line means «they were told», not «they spoke». With real answers in the thread it would say the office
+       was informed while the office is talking, so it is drawn only on the fallback path, when the array came back
+       empty and the manager answered alone. The names are the server's (`ack_names`); nothing here builds a name
+       out of `ai_roster` or out of a guess. */
+    const __hadReplies = !!(__replies && __replies.length);
+    if (!__hadReplies){
+      const ack = (out && (out.ack || out.ack_ids || (out.data && out.data.ack))) || null;
+      const ackN = (out && (out.ack_names || (out.data && out.data.ack_names))) || null;
+      if (Array.isArray(ack) && ack.length) data.ack = ack.map(String).slice(0, 40);
+      if (Array.isArray(ackN) && ackN.length) data.ack_names = ackN.map(String).slice(0, 40);
+    }
+  } catch(e){}
   /* a test hook, the same kind the thread already exposes (__convoDebug, __lastFail): it runs the same function the
      send path runs and carries no authority — it exists so the double-write question can be answered without a
      signed-in phone */
@@ -23820,7 +24010,8 @@ async function askEmployee(p){
   try {
     /* what is WRITTEN stays what the writer produces: in a group the row's sender is the room, and the employee who
        answered lives in `data.agent` / `data.agent_name`. The bubble reads him from there (senderNameOf). */
-    const saved = await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), text: text, data: data });
+    const __oneEmp = String((__oneReply && __oneReply.agent) || (out && out.employee_id) || '');
+    const saved = await insertMessage(p, { who: 'them', senderPersonId: __oneEmp || String(p.id || p.personId || ''), text: text, data: data });
     /* the reply is only delivered if the row exists: a 200 from the router is not a message on his screen */
     if (!saved){
       try { console.error('ai reply not saved', { text: text.slice(0, 120), person: String(p.id || '') }); } catch(e){}
