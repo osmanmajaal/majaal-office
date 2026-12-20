@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1756-v1.6.10';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1816-v1.6.11';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.10';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.11';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -928,7 +928,10 @@ const mapMsg = r => ({ ...(r.data || {}), __raw:(r.data || {}), id:r.id, who: ms
      built from a value that never existed, so it showed nothing and the player had no total to count against until
      the file's metadata arrived. Read from the row, and from the column if one is ever added. */
   dur:Number((r.data && (r.data.duration || r.data.dur)) || r.dur || 0) || 0,
-  wave:(r.data && Array.isArray(r.data.wave) && r.data.wave.length) ? r.data.wave : null,
+  /* the stored wave first, then one this phone computed from the audio for an older note: a render must not throw
+     away a shape that was already worked out */
+  wave:(r.data && Array.isArray(r.data.wave) && r.data.wave.length) ? r.data.wave
+       : ((typeof WAVE_CACHE !== 'undefined' && WAVE_CACHE[String(r.id || '')]) || null),
   /* ===== الشكل اللي اختاره هو =====
      employees.look is a nullable jsonb: whatever keys it holds win over the derived body, and the keys it does not
      hold keep the hash exactly as they are tonight. All rows are NULL, so nothing in the office changes until a
@@ -14271,6 +14274,16 @@ function mountWorkCards(){
    request is on record and no answer has come, because the reply path is the server's and this screen will not
    pretend otherwise. */
 let __workPending = {};
+/* ===== «بيكتب» كان مكتوب ومش موصّل =====
+   typingHTML() existed in the bundle and nothing ever called it, so the indicator could not appear whatever the
+   other side was doing — the same family as a field that is read but never written. It is produced now from the one
+   thing the app can actually prove: a message of his went out to an AI employee and no answer has landed yet. It
+   expires on its own, because a line that says «بيكتب» forever is worse than no line. */
+let __typing = {};
+const TYPING_MS = 90000;
+function typingMark(pid){ try { __typing[String(pid)] = Date.now(); } catch(e){} }
+function typingClear(pid){ try { delete __typing[String(pid)]; } catch(e){} }
+function typingLive(pid){ const at = Number(__typing[String(pid)] || 0); if (!at) return false; if (Date.now() - at > TYPING_MS){ typingClear(pid); return false; } return true; }
 function workPendingSince(pid){ const t = __workPending[String(pid)] || 0; return t; }
 function workLoaderHTML(p, last){
   const t = workPendingSince(p && p.id);
@@ -17822,6 +17835,14 @@ function convoThreadHTML(p){
   if (p && isAiPerson(p)){
     const _card = workCardHTML(p, _lastForLoader);
     h += _card || workLoaderHTML(p, _lastForLoader);
+    /* ===== «فلان بيكتب» — بشرط إن حد فعلاً سأله حاجة =====
+       The line is drawn only while a message of his is unanswered and the mark has not gone stale, so it can never
+       say «بيكتب» over a thread nobody touched. It is the same sentence the bundle already carried. */
+    try {
+      /* the mark itself is the condition: it is set when one of his messages goes out to this employee and cleared
+         when the answer lands or when it goes stale, so no second reading of the thread is needed here */
+      if (typingLive(p.id)) h += typingHTML(p.name || '');
+    } catch(e){}
   }
   return h;
 }
@@ -22006,6 +22027,24 @@ function convoRender(){
     /* a muted person says so in the header, so an empty badge has a reason on screen */
     ((function(){ try { const _mp = String(cvPerson || ''); return (_mp && _mp.indexOf('grp:') !== 0 && isMuted(_mp)) ? ' · مكتوم' : ''; } catch(e){ return ''; } })()) +
     (_mutedByThem ? (' · ' + ((_mutedByThem.until ? ('مش قابل كلامك لحد ' + new Date(_mutedByThem.until).toLocaleString('ar-EG', { hour:'2-digit', minute:'2-digit', day:'numeric', month:'numeric', timeZone:'Africa/Cairo' })) : 'مش قابل كلامك دلوقتي'))) : '');
+  /* ===== النقطة الخضراء في هيدر المحادثة =====
+     «العلامة الخضراء باينة بره إن أنس أونلاين، لكن جوه المحادثة ما بتبقاش باينة». The dot existed everywhere the
+     roster draws a face and nowhere in the one place he looks longest. It is the same reading — statusOf, the same
+     presence heartbeat, nobody counts himself — so the two can never disagree. */
+  try {
+    const avWrap = av && av.parentNode ? av.parentNode : null;
+    if (avWrap){
+      try { if (!avWrap.style.position || avWrap.style.position === 'static') avWrap.style.position = 'relative'; } catch(e){}
+      let dot = avWrap.querySelector('.cv-avdot');
+      let on = false;
+      try { const st = (p && String(p.id || '').indexOf('grp:') !== 0) ? statusOf(p.id) : null; on = !!(st && st.online); } catch(e){ on = false; }
+      if (on){
+        if (!dot){ dot = document.createElement('i'); dot.className = 'cv-avdot'; avWrap.appendChild(dot); }
+        dot.setAttribute('title', 'متصل دلوقتي');
+        dot.setAttribute('aria-label', 'متصل دلوقتي');
+      } else if (dot){ dot.remove(); }
+    }
+  } catch(e){}
   if (av){ av.textContent = p ? (p.name || '؟').trim().charAt(0) : 'م'; const s1 = portraitOf(p); if (s1){ av.style.backgroundImage = 'url("' + s1 + '")'; av.style.backgroundSize = 'cover'; av.style.backgroundPosition = 'center 28%'; av.textContent = ''; } else av.style.backgroundImage = ''; }
   const th = $('#cv-thread');
   if (th){
@@ -22321,6 +22360,8 @@ async function convoSendOnce(){
   /* who was called out in this message, by person id — empty means an ordinary message */
   try { if (typeof MENTIONS !== 'undefined' && MENTIONS.length) dataNow.mentions = MENTIONS.slice(); } catch(e){}
   const sent = await insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow });
+  /* the other side is being asked something: the thread says so until the answer lands or the mark goes stale */
+  try { if (sent && p && isAiPerson(p)){ typingMark(p.id); try { convoRender(); } catch(e){} } } catch(e){}
   if (sent) cvQuoteClear();
   /* ===== A SEND DOES NOT RE-READ THE THREAD =====
      This was the collapse: send → reloadGroupThread → a read → the room replaced with the answer, and a short
@@ -23560,7 +23601,7 @@ async function askEmployee(p){
           if (r.role) d2.role = String(r.role);
           if (r.route_reason) d2.route_reason = String(r.route_reason);
           if (Array.isArray(r.tool_results) && r.tool_results.length) d2.tool_results = r.tool_results;
-          try { await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), text: String(r.text || '').trim(), data: d2 }); } catch(e){}
+          try { typingClear(p.id); await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), text: String(r.text || '').trim(), data: d2 }); } catch(e){}
         }
         window.__aiReplies = { at: new Date().toISOString(), n: __replies.length, sent: __replySent };
         if (__replySent > __replies.length){
@@ -26769,7 +26810,34 @@ function wavePack(){
 }
 function recShow(on){ const bar = $('#cv-rec'), cp = $('#cv-composer'); if (bar) bar.classList.toggle('hide', !on); if (cp) cp.style.display = on ? 'none' : ''; }
 function recTick(){ const t = Math.floor((Date.now() - REC_T0) / 1000); const el = $('#rec-t'); if (el) el.textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
+/* ===== مايك واحد لكل دوسة =====
+   «كل دوسة تسجيل بتفتح المايك مرتين»: mic-1 and mic-2 four hundred milliseconds apart, both from the recorder. Two
+   handlers on the same button each called recStart, and the only guard was REC_BUSY, which is set at the end of the
+   upload and not while the microphone is being opened — so both calls got through and the phone handed out two
+   streams. On Android two live capture streams share one source: the level drops, the noise floor rises, and the
+   platform's own processing comes back on. One request at a time, and anything already open is stopped before the
+   next request rather than after it. */
+let REC_ACQ = false;
+function stopStrayMic(){
+  try {
+    (window.__micStreams || []).forEach(function(x){
+      try { (x.stream.getTracks() || []).forEach(function(tr){ try { tr.stop(); } catch(e){} }); } catch(e){}
+    });
+  } catch(e){}
+  try { window.__micStreams = []; } catch(e){}
+  try { if (REC_STREAM){ (REC_STREAM.getTracks() || []).forEach(function(tr){ try { tr.stop(); } catch(e){} }); } } catch(e){}
+  REC_STREAM = null;
+  try { micLive(); } catch(e){}
+}
 async function recStart(){
+  if (REC_BUSY || REC_ACQ) return;
+  REC_ACQ = true;
+  try {
+    stopStrayMic();
+    return await recStartInner();
+  } finally { REC_ACQ = false; }
+}
+async function recStartInner(){
   if (REC_BUSY) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){ toast('التسجيل مش متاح في المتصفح ده'); return; }
   try {
@@ -26782,13 +26850,20 @@ async function recStart(){
     /* one channel is asked for as `exact`: a plain number is read as a wish, and Chrome answered the wish with a
        stereo track (measured: channelCount 2), which doubles every voice note for no gain. If a device truly cannot
        do mono the request is retried without that one constraint rather than failing the recording. */
-    const wantAudio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { exact: 1 } };
+    /* ===== التلاتة مش حاجة واحدة =====
+       Echo cancellation and noise suppression are what make a voice sound metallic and clipped: one dips the level
+       whenever it thinks it hears the speaker, the other cuts anything it calls noise and takes the starts and ends
+       of syllables with it. Automatic gain control is the opposite of a fault — it holds the level steady, which is
+       what a WhatsApp voice note does and why it is audible on a phone speaker. Turning all three off left the
+       recording 12-14 dB quieter than before, which reads as thin and far away. So: the two that damage speech stay
+       off, the one that keeps it audible stays on. */
+    const wantAudio = { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: { exact: 1 } };
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: wantAudio });
     } catch(e0){
       if (!e0 || e0.name !== 'OverconstrainedError') throw e0;
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
     }
     try { micTrackStream('recorder', stream); } catch(e){}
     REC_STREAM = stream;
@@ -26902,6 +26977,40 @@ async function measureAudioSeconds(blob){
     return 0;
   }
 }
+/* ===== موجة للفويس القديم، من الصوت نفسه =====
+   «تلات فويسات قديمة بخط رمادي فاضي، والجديد بس هو اللي عنده موجة — ده بيبان مكسور». The wave is stored with new
+   notes; the ones already in the thread have none. On the first play of such a note its bytes are fetched once,
+   decoded, and turned into the same 48 numbers, so the card draws the sound it is about to play. Nothing is written
+   to the row: the phone computes it, keeps it for this session, and never asks again. */
+let WAVE_CACHE = {};
+async function waveFromAudio(url, m){
+  try {
+    if (!m || (Array.isArray(m.wave) && m.wave.length)) return;
+    const r = await fetch(url);
+    if (!r || !r.ok) return;
+    const buf = await r.arrayBuffer();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    const dec = await new Promise(function(res, rej){ try { ctx.decodeAudioData(buf.slice(0), res, rej); } catch(e){ rej(e); } });
+    try { ctx.close(); } catch(e){}
+    const data = (dec.getChannelData ? dec.getChannelData(0) : null);
+    if (!data || !data.length) return;
+    const N = 48, out = [], per = Math.max(1, Math.floor(data.length / N));
+    for (let i = 0; i < N; i++){
+      let s = 0; const a = i * per, b = Math.min(data.length, a + per);
+      for (let k = a; k < b; k++) s += data[k] * data[k];
+      out.push(Math.sqrt(s / Math.max(1, b - a)));
+    }
+    const max = Math.max.apply(null, out) || 1;
+    const packed = out.map(function(v){ return Math.max(6, Math.round(v / max * 100)); });
+    m.wave = packed;
+    try { WAVE_CACHE[String(m.id || '')] = packed; } catch(e){}
+    if (dec.duration && !(Number(m.dur) > 0.2)) m.dur = Math.round(dec.duration * 10) / 10;
+    try { convoRender(); } catch(e){}
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('wave-computed', { id: String(m.id || ''), dur: Number(dec.duration) || 0 }); } catch(e){}
+  } catch(e){}
+}
 /* ===== ONE PLACE THAT PUTS THE RECORDER DOWN =====
    The stream, the meter, the chunks, the busy flag and the composer's own bar are five pieces of state that were
    released in three different places, and one missed path left the whole composer stuck. This releases all of them
@@ -26918,8 +27027,10 @@ function releaseRecorder(){
     });
     let states = [];
     try { if (REC_STREAM) states = (REC_STREAM.getTracks() || []).map(function(t){ return String(t.readyState || '?'); }); } catch(e){}
-    try { window.__micRelease = { at: new Date().toISOString(), tracks: states, stillLive: states.filter(function(x){ return x === 'live'; }).length }; } catch(e){}
-    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('mic-release', { tracks: states.join(','), live: states.filter(function(x){ return x === 'live'; }).length }); } catch(e){}
+    let ids = [];
+    try { ids = (window.__micStreams || []).map(function(x){ return String(x.id || ''); }); } catch(e){}
+    try { window.__micRelease = { at: new Date().toISOString(), tracks: states, ids: ids, stillLive: states.filter(function(x){ return x === 'live'; }).length }; } catch(e){}
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('mic-release', { tracks: states.join(','), ids: ids.join(','), live: states.filter(function(x){ return x === 'live'; }).length }); } catch(e){}
   } catch(e){}
   REC_STREAM = null;
   try { if (REC_SR){ REC_SR.stop(); REC_SR = null; } } catch(e){}
@@ -27362,10 +27473,12 @@ async function playVoice(id, btn){
     if (!ready){ vpPaint(); say('التسجيل مش راضي يوصل كامل — دوس تشغّل تاني'); return; }
     VP.playing = true; vpTick(); vpPaint();
     au.play().catch(function(){ VP.playing = false; clearInterval(VP.tick); VP.tick = null; vpPaint(); say('دوس تاني عشان يشغل'); });
+    /* a note with no stored wave gets one from its own audio, once, after the sound is already playing */
+    if (!Array.isArray(m.wave) || !m.wave.length){ try { waveFromAudio(url, m); } catch(e){} }
   } catch(e){ say('مش قادر أوصل للتسجيل'); }
 }
 /* the recorder and the player are reachable from the page, so a test can drive them without a thumb */
-try { window.__vpStop = vpStop; window.__playVoice = playVoice; window.__recStart = recStart; window.__recStop = recStop; window.__measureAudio = measureAudioSeconds; } catch(e){}
+try { window.__vpStop = vpStop; window.__playVoice = playVoice; window.__recStart = recStart; window.__recStop = recStop; window.__measureAudio = measureAudioSeconds; window.__typingMark = typingMark; window.__typingClear = typingClear; window.__waveFromAudio = waveFromAudio; } catch(e){}
 $('#cv-close').addEventListener('click', function(){ try { vpStop(true); } catch(e){} closeConvo(); });
 /* a tap on a group's name opens its members; on a person it stays what it was */
 try {
