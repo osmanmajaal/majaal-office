@@ -1781,8 +1781,12 @@ html.light .cv-msg .when, html.light .cv-msg .tm, html.light .cv-msg time{ color
    مش رمادي ومش معطّل — مش موجود. */
 /* ===== شريط المرفقات رجع (طلب محمد) =====
    صورة من الجهاز · كاميرا · ملف · فويس. المكالمات والإشارة والإملاء لسه بره لحد ما تتأكد. */
-#convo #cv-dictate, #convo #cv-at, #convo #cv-call, #convo #cv-vcall,
-#cv-top #cv-call, #cv-top #cv-vcall{ display:none !important }
+#convo #cv-dictate, #convo #cv-at{ display:none !important }
+/* ===== المكالمة والفيديو: ظاهرين، ومش شغالين، وبيقولوا كده =====
+   محمد طلبهم صريح في ٢:٠٨: «يبانوا في التصميم ولو مش شغالين». القاعدة القديمة كانت بتخفيهم خالص
+   («اللي مش شغال مش موجود»). بقوا ظاهرين بمظهر هادي (شفافية ٥٠٪ + شارة قريبًا)، والدوسة بتقول
+   «قريب» ومابتعملش أي حاجة تانية — مش زرار ذهبي بيفشل. */
+#cv-top #cv-call, #cv-top #cv-vcall{ display:inline-flex !important; align-items:center; justify-content:center; opacity:.5 }
 #convo #cv-composer #cv-attach, #convo #cv-composer #cv-cam,
 #convo #cv-composer #cv-mic, #convo #cv-composer #cv-send{
   display:grid !important; place-items:center; width:38px; height:38px; min-width:38px; border-radius:50%;
