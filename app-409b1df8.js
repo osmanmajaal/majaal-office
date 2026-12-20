@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1825-v1.6.12';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1902-v1.6.13';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.12';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.13';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5529,6 +5529,20 @@ setTimeout(function(){ window.__nav = NAV; window.__motion = MOTION; window.__ga
   };
   window.__seatTest = function(dept, role, taken){ return pickSeatFor({ _dept: dept, role: role || 'design', id: 'test' }, taken || {}); };
   window.__wardrobe = function(){ return { day: WARD_DATE_KEY, idx: Object.keys(charObjects).map(k => charObjects[k].wardI) }; };
+  /* what the buffet person is doing right now: state, whether he is on a path, and where he stands */
+  window.__sidState = function(){
+    try {
+      const out = [];
+      Object.keys(charObjects).forEach(function(id){
+        const p = P(id); if (!p || String(p.role || '') !== 'buffet') return;
+        const c = charObjects[id];
+        out.push({ id: id, name: String(p.name || ''), state: String(c.state || ''), path: !!c.path,
+          x: +(c.group.position.x).toFixed(2), z: +(c.group.position.z).toFixed(2),
+          timer: +(Number(c.timer) || 0).toFixed(1) });
+      });
+      return out;
+    } catch(e){ return []; }
+  };
 }, 0);
 
 /* ============================================================
@@ -5817,6 +5831,32 @@ const MOTION = {
         const k = Math.min(1, dt * 7);
         fc.group.rotation.y += ((((bodyWant - fc.group.rotation.y) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * k;
         fc.headMount.rotation.y += (headWant - fc.headMount.rotation.y) * k;
+      }
+    }
+    /* ===== سيد بيشتغل =====
+       «سيد يبدأ يتحرك وياخد أكشن، يعني يعمل شاي ويعمل قهوة ويرجع لمكانه تاني، وعلى حسب الطلب لو أنا طلبته يجي لي».
+       The errand scheduler only ever picked people sitting at a desk, so the one person whose job is to walk never
+       did. Sid has his own round: from the counter to the water station, a few seconds making it, and back — and
+       when he is asked for something he comes to whoever asked and waits to be told, then goes back. The walking,
+       the stand and the return are the office's own states, so nothing new is drawn and nothing can teleport. */
+    this.sidNext = (this.sidNext == null ? 25 : this.sidNext) - dt;
+    if (this.sidNext <= 0){
+      this.sidNext = 55 + Math.random() * 45;
+      const sidId = ids.filter(function(id){ const p = P(id); return p && String(p.role || '') === 'buffet'; })[0];
+      const sc = sidId ? charObjects[sidId] : null;
+      if (sc && !sc.path && this.movers < 3 && NAV.water != null){
+        if (this.goTo(sc, NAV.water, 'stand')){ sc.timer = 5 + Math.random() * 4; this.sidTrip = Date.now(); }
+      }
+    }
+    /* an order he was called for: go to the person who asked, stand, and go back */
+    if (typeof SID_CALL !== 'undefined' && SID_CALL && SID_CALL.at){
+      const call = SID_CALL; SID_CALL = null;
+      const sidId = ids.filter(function(id){ const p = P(id); return p && String(p.role || '') === 'buffet'; })[0];
+      const sc = sidId ? charObjects[sidId] : null;
+      const who = call.pid ? charObjects[call.pid] : null;
+      if (sc && !sc.path && this.movers < 3){
+        const node = (who && who.backNode != null) ? who.backNode : (NAV.manager != null ? NAV.manager : null);
+        if (node != null && this.goTo(sc, node, 'talk')){ sc.timer = 7; sc.turnTo = call.pid || null; this.sidOrder = Date.now(); }
       }
     }
     /* --- scheduler: at most three movers, one event every 4-9 s --- */
@@ -22360,6 +22400,15 @@ async function convoSendOnce(){
   /* who was called out in this message, by person id — empty means an ordinary message */
   try { if (typeof MENTIONS !== 'undefined' && MENTIONS.length) dataNow.mentions = MENTIONS.slice(); } catch(e){}
   const sent = await insertMessage(p, { text: text, threadId: '', taskId: fileTask, data: dataNow });
+  /* ===== «لو أنا طلبته يجي لي» =====
+     A message to the buffet person that asks for tea, coffee or breakfast is the order: the office hears it and
+     sends him over to whoever asked. It is a reading of the message he actually wrote, not a button. */
+  try {
+    if (sent && p && String(p.role || '') === 'buffet' && /(شاي|قهوة|قهوه|بوفيه|فطار|breakfast|tea|coffee)/i.test(String(text || ''))){
+      SID_CALL = { pid: String(myPersonId() || ''), at: Date.now() };
+      try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('sid-call', { pid: SID_CALL.pid }); } catch(e){}
+    }
+  } catch(e){}
   /* the other side is being asked something: the thread says so until the answer lands or the mark goes stale */
   try { if (sent && p && isAiPerson(p)){ typingMark(p.id); try { convoRender(); } catch(e){} } } catch(e){}
   if (sent) cvQuoteClear();
@@ -22737,7 +22786,25 @@ function designColors(acc){
     });
   } catch(e){}
   const ink = out[0] || '#0b1f3a';
-  const accent = out[1] || '#e6b64c';
+  /* ===== اللون التاني مش بالترتيب، بالفرق =====
+     Dream's palette is #400050, #300050, #005090: the first two are the same purple twice, so taking «the second
+     colour» as the accent drew a purple rule on a purple field and the blue never appeared. The accent is the colour
+     in the palette that is furthest from the ink, which is the one that can actually be seen against it. */
+  const rgb = function(h){
+    let s = String(h || '').replace('#', '');
+    if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+    return [parseInt(s.slice(0, 2), 16) || 0, parseInt(s.slice(2, 4), 16) || 0, parseInt(s.slice(4, 6), 16) || 0];
+  };
+  const accent = (function(){
+    if (out.length < 2) return '#e6b64c';
+    const i0 = rgb(ink); let best = out[1], bestD = -1;
+    out.slice(1).forEach(function(h){
+      const c = rgb(h);
+      const d = Math.abs(c[0] - i0[0]) + Math.abs(c[1] - i0[1]) + Math.abs(c[2] - i0[2]);
+      if (d > bestD){ bestD = d; best = h; }
+    });
+    return best;
+  })();
   return { ink: ink, accent: accent, all: out.length ? out : ['#0b1f3a', '#e6b64c', '#f6f8fc'] };
 }
 function designLogoImage(acc){
@@ -22810,9 +22877,29 @@ async function renderDesign(acc, copy, photoIn){
      gets shorter. Only when the picture is already at its floor does the type step down. */
   let size = MAX_SIZE;
   let lines = wrap(size);
-  while (size > MIN_SIZE && (widestOf(lines) > maxW || lines.length > 4)){ size -= 4; lines = wrap(size); }
   const roomFor = function(n, sz){ return blockBottom - GAP - stackOf(n, sz) - GAP; };
-  while (size > MIN_SIZE && roomFor(lines.length, size) < PHOTO_MIN){ size -= 4; lines = wrap(size); }
+  const fitsAll = function(ls, sz){
+    /* every word has to be on a line, the widest line has to be inside the margin, and the stack has to leave the
+       picture its floor. Anything less is not a design, it is a design with words missing. */
+    const joined = ls.join(' ').split(/\s+/).filter(Boolean).join(' ');
+    return joined === words.join(' ') && widestOf(ls) <= maxW && roomFor(ls.length, sz) >= PHOTO_MIN;
+  };
+  /* first the type comes down, and it is allowed to come down a long way before anything is given up */
+  const HARD_MIN = 28;
+  while (size > HARD_MIN && !fitsAll(lines, size)){ size -= 2; lines = wrap(size); }
+  if (!fitsAll(lines, size)){
+    /* ===== ممنوع قص سطر وهو ساكت =====
+       «لو مش داخل في المساحة يصغّر الفونت، ولو لسه مش داخل يفشل بصوت عالي — ممنوع يقص سطر بصمت». A design that
+       silently loses half its headline is worse than no design: the office would send it to a client believing it is
+       finished. This throws, the caller records why, and nothing is drawn or uploaded. */
+    try {
+      window.__designFail = { why: 'headline-too-long', words: words.length, lines: lines.length, size: size,
+        roomForPhoto: roomFor(lines.length, size), photoFloor: PHOTO_MIN,
+        text: String(copy || '').slice(0, 160), at: new Date().toISOString() };
+      console.error('[design] headline does not fit: ' + words.length + ' words, ' + lines.length + ' lines at ' + size + 'px');
+    } catch(e){}
+    throw new Error('headline-too-long');
+  }
   const PHOTO_H = Math.max(PHOTO_MIN, Math.min(PHOTO_MAX, roomFor(lines.length, size)));
   const TEXT = { x0: SAFE.x0, x1: SAFE.x1, y0: PHOTO_H + GAP, y1: SAFE.y1 };
   const blockTop = TEXT.y0;
@@ -22849,23 +22936,23 @@ async function renderDesign(acc, copy, photoIn){
   /* The circle is placed by its OUTER edge, stroke included: the 4px stroke sits half outside the arc, so the
      drawn radius is 2px more than r. Placing by r and measuring the box at r is how the disc ended up 2px past
      the margin. OUT is the number that matters; r is what the arc is drawn with. */
-  const OUT = 62, r = OUT - 2, cx = SAFE.x1 - OUT, cy = SAFE.y0 + OUT;
+  /* ===== اللوجو بيتحط كامل، مش مقصوص =====
+     «متقصّوش دايرة. اللوجو ١٢٥٤×١٢٥٤ وفيه الاسم والخط تحته. لو حطيته في دايرة هتقطع الاسم والخط. حُطّه contain كامل
+     زي ما هو». Dream's mark is a disc plus the school's name plus a curved rule underneath: cropping it to a circle
+     throws away the name and leaves a floating monogram. The logo is contained in a square box inside the margin,
+     scaled to fit whole, with no ring and no clip. */
+  const LOGO_SIDE = Math.round(W * 0.17);
+  const logoBox = { x0: SAFE.x1 - LOGO_SIDE, y0: SAFE.y0, x1: SAFE.x1, y1: SAFE.y0 + LOGO_SIDE };
+  const cx = SAFE.x1 - LOGO_SIDE / 2, cy = SAFE.y0 + LOGO_SIDE / 2, OUT = LOGO_SIDE / 2;
   if (logo){
-    const side = r * 2, ratio = Math.min(side / logo.width, side / logo.height);
+    const ratio = Math.min(LOGO_SIDE / logo.width, LOGO_SIDE / logo.height);
     const w = logo.width * ratio, h = logo.height * ratio;
-    g.save();
-    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip();
-    g.drawImage(logo, cx - w / 2, cy - h / 2, w, h);
-    g.restore();
-    g.strokeStyle = col.accent; g.lineWidth = 4; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
-  } else {
-    g.fillStyle = col.accent;
-    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
-    const initial = String((acc && acc.name) || 'M').trim().charAt(0);
-    g.fillStyle = col.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = '800 74px Cairo, Tahoma, Arial, sans-serif';
-    g.fillText(initial, cx, cy + 4);
+    g.drawImage(logo, logoBox.x1 - w, logoBox.y0 + (LOGO_SIDE - h) / 2, w, h);
   }
+  /* ===== مفيش لوجو يعني مفيش بادج =====
+     «حرف «د» دهبي جوه دايرة بنفسجية بحلقة زرقا، طاير فوق الصورة — دي مش لوجو مدرسة». An initial in a coloured disc
+     reads as a badge somebody stuck on the picture, not as a brand mark. When the client has no logo image the
+     space stays empty: a design with no mark is honest, a design with an invented one is not. */
   /* ===== العنوان بيدخل المنطقة الآمنة، مش بيطلع براها =====
      The size and the picture were settled above, before anything was drawn. Here the lines are placed, bottom
      aligned in their block, and their box is measured so the test can compare it with the margin. */
@@ -22891,7 +22978,11 @@ async function renderDesign(acc, copy, photoIn){
   const phoneFmt = (function(){
     let s = phoneRaw.replace(/[^\d+]/g, '');
     if (/^\+?20\d{10}$/.test(s)) s = '0' + s.replace(/^\+?20/, '');
-    if (/^01\d{9}$/.test(s)) return s.slice(0, 4) + ' ' + s.slice(4, 7) + ' ' + s.slice(7);
+    /* ===== التقسيم المصري ٣-٤-٤ =====
+       «0128 011 1961» is not a phone number in Egypt: the prefixes are 010, 011, 012, 015, so grouping from the
+       wrong end invents a 0128 that does not exist and the reader stops trusting the whole design. Three, then four,
+       then four. */
+    if (/^01\d{9}$/.test(s)) return s.slice(0, 3) + ' ' + s.slice(3, 7) + ' ' + s.slice(7);
     return s;
   })();
   if (phoneFmt){
@@ -22900,9 +22991,18 @@ async function renderDesign(acc, copy, photoIn){
     g.fillStyle = 'rgba(255,255,255,.94)';
     g.fillText('للحجز والاستفسار \u2066' + phoneFmt + '\u2069', TEXT.x1, TEXT.y1 - 132);
   }
-  /* the client line at the foot */
-  g.fillStyle = col.accent;
-  g.fillRect(TEXT.x1 - 374, TEXT.y1 - 112, 374, 4);
+  /* ===== الشرطة تحت الرقم، بعرض الرقم وبمسافة =====
+     The rule was a fixed 374 pixels starting at a fixed offset, so it began under the middle of the sentence and
+     stopped short of its end: a stroke that lines up with nothing. It is measured from the text it belongs to and
+     sits ten pixels below the baseline. */
+  try {
+    if (phoneFmt){
+      g.font = '700 40px Cairo, Tahoma, Arial, sans-serif';
+      const pw = g.measureText('للحجز والاستفسار \u2066' + phoneFmt + '\u2069').width;
+      g.fillStyle = col.accent;
+      g.fillRect(TEXT.x1 - pw, (TEXT.y1 - 132) + 16, pw, 4);
+    }
+  } catch(e){}
   g.textAlign = 'right';
   g.font = '700 44px Cairo, Tahoma, Arial, sans-serif';
   g.fillStyle = '#ffffff';
@@ -22920,12 +23020,26 @@ async function renderDesign(acc, copy, photoIn){
   try {
     window.__designBoxes = {
       safe: SAFE, photo: { x0: 0, y0: 0, x1: W, y1: PHOTO_H },
-      logo: { x0: cx - OUT, y0: cy - OUT, x1: cx + OUT, y1: cy + OUT },
+      logo: logoBox,
       headline: headBox,
       phone: phoneFmt ? { x0: TEXT.x1 - (function(){ g.font = '700 40px Cairo, Tahoma, Arial, sans-serif'; return g.measureText('للحجز والاستفسار \u2066' + phoneFmt + '\u2069').width; })(), y0: TEXT.y1 - 132 - 34, x1: TEXT.x1, y1: TEXT.y1 - 132 + 8 } : null,
       name: { x0: TEXT.x1 - (function(){ g.font = '700 44px Cairo, Tahoma, Arial, sans-serif'; return g.measureText(String((acc && acc.name) || '')).width; })(), y0: TEXT.y1 - 58 - 36, x1: TEXT.x1, y1: TEXT.y1 - 58 + 10 },
       handle: handle ? { x0: TEXT.x1 - (function(){ g.font = '600 30px Cairo, Tahoma, Arial, sans-serif'; return g.measureText('\u2066' + handle + '\u2069').width; })(), y0: TEXT.y1 - 14 - 26, x1: TEXT.x1, y1: TEXT.y1 - 14 + 6 } : null,
-      gaps: { photoToHeadline: headBox.y0 - PHOTO_H, headlineToPhone: (phoneFmt ? (TEXT.y1 - 132 - 34) : TEXT.y1) - headBox.y1, min: GAP }
+      gaps: { photoToHeadline: headBox.y0 - PHOTO_H, headlineToPhone: (phoneFmt ? (TEXT.y1 - 132 - 34) : TEXT.y1) - headBox.y1, min: GAP },
+      /* ===== كل حاجة اتكتبت على التصميم، ومن فين جت =====
+         The design is proof only if the numbers on it can be traced: which phone was drawn and where it came from,
+         which colours were used and what the client row said, and which font the canvas actually had. */
+      meta: {
+        phoneDrawn: phoneFmt || '', phoneSource: String((acc && (acc.phone || (acc.data && acc.data.phone))) || ''),
+        nameDrawn: String((acc && acc.name) || ''), handleDrawn: handle || '',
+        colorsUsed: { ink: col.ink, accent: col.accent, palette: col.all },
+        colorsFromRow: (function(){ try { return (acc && acc.brand && acc.brand.colors) || []; } catch(e){ return []; } })(),
+        fontHeadline: '800 ' + size + 'px Cairo, Tahoma, Arial, sans-serif',
+        fontPhone: '700 40px Cairo, Tahoma, Arial, sans-serif',
+        fontName: '700 44px Cairo, Tahoma, Arial, sans-serif',
+        cairoLoaded: (function(){ try { return !!(document.fonts && document.fonts.check('800 96px Cairo')); } catch(e){ return null; } })(),
+        headline: lines, photo: !!photo, build: (function(){ try { return BUILD; } catch(e){ return ''; } })()
+      }
     };
   } catch(e){}
   const blob = await new Promise(function(res){ try { cv.toBlob(function(b){ res(b); }, 'image/png'); } catch(e){ res(null); } });
@@ -23255,7 +23369,10 @@ async function designFromRequest(m){
     }
     /* the words come from the spec; the phone, the logo and the colours come from the client record — one source,
        and it is the one the office already holds */
-    const copy = String(spec.headline || spec.copy || spec.title || d.headline || d.copy || '');
+    /* ===== الفاصلة العربية =====
+       A Latin comma inside Arabic text reads as a typo: it sits on the wrong side and breaks the line's rhythm. */
+    const copy = String(spec.headline || spec.copy || spec.title || d.headline || d.copy || '')
+      .replace(/\s*,\s*/g, '، ').replace(/\s*;\s*/g, '؛ ');
     const photo = await designPhotoFor(acc);
     const made = await renderDesign(acc, copy, photo);
     if (!made){
@@ -26761,6 +26878,8 @@ let REC = null, REC_CH = [], REC_T0 = 0, REC_TIMER = 0, REC_SR = null, REC_TX = 
    the tracks stayed live: the mic light on, the keyboard dead, other apps unable to record. The stream is kept here,
    and every track is stopped by hand, with its readyState logged so «ended» is a fact and not a hope. */
 let REC_STREAM = null;
+/* an order for the buffet: set by a message, consumed by the office's own motion loop */
+let SID_CALL = null;
 /* ===== الموجة بتتقاس وقت التسجيل =====
    A voice note with a flat line and an empty card is what he called «شكله وحش». The shape of the sound is measured
    while it is being recorded: an analyser on the same stream, one reading every 100 ms, averaged to a single level,
