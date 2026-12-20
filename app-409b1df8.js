@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1025-v1.3.40';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1030-v1.3.41';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.40';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.41';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -15007,6 +15007,17 @@ async function openGroup(tid){
     if (!t) return false;
     const gp = groupAsPerson(t);
     if (!gp) return false;
+    /* ===== THE ROOM KEEPS THE HISTORY IT ALREADY HAD =====
+       `groupAsPerson` builds a fresh room with no messages, and the line below replaced the room that was on the
+       roster — so opening a group threw away the rows already in hand, drew the «لسه مفيش كلام» panel, and waited
+       for a read to put them back. If that read was slow, refused, or returned nothing, the history was gone from
+       the screen even though every row was still in the table: «الجروب مش قادر يجيب الرسايل القديمه». The room
+       being replaced is the same room; its messages come with it. */
+    try {
+      const prev = P(gp.id);
+      if (prev && Array.isArray(prev.chat) && prev.chat.length && !(gp.chat || []).length) gp.chat = prev.chat.slice();
+    } catch(e){}
+    try { __grpLoading[String(t.id)] = 1; } catch(e){}
     try {
       DB.people = (DB.people || []).filter(function(x){ return String(x.id) !== String(gp.id); });
       DB.people.push(gp);
@@ -15039,11 +15050,25 @@ async function openGroup(tid){
           try { toast('مش قادر أقرا رسايل الجروب: ' + String(r.error.message || r.error.code || '').slice(0, 60)); } catch(e){}
           gp._readError = String(r.error.message || r.error.code || 'error').slice(0, 120);
         }
-        if (r && !r.error && Array.isArray(r.data) && r.data.length){
-          gp.chat = r.data.map(mapMsg);
-          try { convoRender(); } catch(e){}
+        /* ===== A SHORT READ ADDS, IT NEVER TAKES AWAY =====
+           The same rule as everywhere else on this screen: the answer may add rows and update them, and it may not
+           remove one that is already drawn. A zero-row or short answer keeps what the room had and records itself. */
+        const got = (r && !r.error && Array.isArray(r.data)) ? r.data.map(mapMsg) : [];
+        const before = Array.isArray(gp.chat) ? gp.chat.slice() : [];
+        const seen = {};
+        got.forEach(function(m){ if (m && m.id) seen[String(m.id)] = 1; });
+        const merged = got.slice();
+        before.forEach(function(m){ if (m && m.id && !seen[String(m.id)]) merged.push(m); });
+        if (!got.length && before.length){
+          try { window.__grpRead = { tid: String(tid), rows: 0, kept: before.length, err: (r && r.error) ? String(r.error.message || r.error.code || 'error') : 'empty read — kept what was on screen', at: new Date().toISOString() }; } catch(e){}
+        } else if (got.length){
+          gp.chat = chatSort(merged);
+          try { window.__grpRead = { tid: String(tid), rows: gp.chat.length, read: got.length, err: '', at: new Date().toISOString() }; } catch(e){}
         }
+        try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; } catch(e){}
+        try { convoRender(); } catch(e){}
       } catch(e){}
+      finally { try { delete __grpLoading[String(tid)]; } catch(e){} }
     })();
     return true;
   } catch(e){ return false; }
