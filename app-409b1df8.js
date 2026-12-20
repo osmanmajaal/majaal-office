@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0245-v1.3.12';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0250-v1.3.13';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.12';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.13';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -767,8 +767,36 @@ async function loadShell(){
     DB.depts = dp.slice().sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0)).map(d => ({
       id: d.id, kind: d.kind || d.id, name: d.name_ar || d.name_en || d.id, nameEn: d.name_en || '',
       sort: Number(d.sort) || 0, manager: d.manager_employee_id || null }));
-    DB.threads = th.map(t => ({ id: t.id, kind: t.kind || '', title: t.title || '',
+    /* ===== قراءة الثريدات بترجع صفر أحيانًا، والكارت بيقول «0» بثقة =====
+       السجل من موبايله: نفس الحساب، نفس البيلد، ثواني فرق — صف بـ`threads=70` وصف بـ`threads=0`.
+       والكارت بيرسم الصفر زي ما هو، فمحمد يقرأها «مفيش جروبات» وهي معناها «لسه ما قريتش».
+       تلات حاجات: إعادة محاولة واحدة، وتسجيل سبب الفشل (RLS ولا توكن ولا شبكة ولا فاضي بجد)،
+       ومزامنة الجروبات أول ما الصفوف توصل. */
+    let _th = th, _thRetry = null;
+    if (thFailed){
+      try {
+        const _r2 = await SB.from('threads').select('*');
+        if (_r2 && !_r2.error && Array.isArray(_r2.data)) _th = _r2.data;
+        _thRetry = { rows: (_r2 && Array.isArray(_r2.data)) ? _r2.data.length : -1,
+          err: (_r2 && _r2.error) ? String(_r2.error.message || _r2.error.code || 'error') : '',
+          code: (_r2 && _r2.error) ? String(_r2.error.code || '') : '' };
+      } catch(e) { _thRetry = { rows: -1, err: String(e && e.message || e), code: '' }; }
+    }
+    try {
+      if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('threads-read', {
+        first: thFailed ? 'failed' : 'ok',
+        firstErr: thFailed ? String((res[1].error && (res[1].error.message || res[1].error.code)) || '') : '',
+        firstCode: thFailed ? String((res[1].error && res[1].error.code) || '') : '',
+        retry: _thRetry, rows: (_th || []).length
+      });
+    } catch(e){}
+    DB.threads = (_th || []).map(t => ({ id: t.id, kind: t.kind || '', title: t.title || '',
       owner: t.owner_person_id || null, people: t.participants || [] }));
+    /* الصفوف وصلت: الجروبات تدخل الليستة والشاشات ترسم تاني — بدل ما تستنى البوت اللي بعده */
+    if ((_th || []).length){
+      try { syncGroupPeople(); } catch(e){}
+      try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
+    }
     DB.deptOf = {};
     td.forEach(x => { if (x && x.id){ DB.deptOf[x.id] = x.department_id || null;
       if (x.desk_id){ const p = P(x.id); if (p) p.deskId = x.desk_id; } } });
