@@ -1446,3 +1446,16 @@ body.bb-on #topbar{background:#0a1420}
    A row of task chips drawn above the messages, clipped by the header and unreadable: it is a filter for a
    different screen and it was sitting on top of this one. */
 #convo .cv-rail, #cv-thread .cv-rail{ display:none !important; }
+
+/* ===== كارت الملف المكسور كان أبشع حاجة في الشاشة =====
+   When an attachment's picture cannot load — an expired link, a photo on a weak connection, a PDF with no preview —
+   every one of those lands on the same card, and it drew with the badge on top of the name, the size cut to «· 9»,
+   three buttons whose text was invisible (gold on the sender's gold bubble), and a download line clipped at the
+   bubble's edge. This is the card he would photograph. One line: the badge keeps its place, the name gets the room
+   that is left, and the buttons are readable on the sender's own bubble. */
+#cv-thread .cv-msg .att b{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;word-break:normal;text-overflow:ellipsis;min-width:0}
+#cv-thread .cv-msg .att b .fi{flex:0 0 auto}
+#cv-thread .cv-msg .att .row{min-width:0}
+#cv-thread .cv-msg.me .att button{color:#1A1206 !important;border-color:rgba(26,18,6,.35) !important;background:rgba(26,18,6,.07) !important}
+#cv-thread .cv-msg.me .att .att-a{color:#6d4a00 !important}
+#cv-thread .cv-msg .att .dl, #cv-thread .cv-msg .att .att-dl, #cv-thread .cv-msg .mwrap .dl{max-width:100%;overflow-wrap:anywhere;white-space:normal}

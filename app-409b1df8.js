@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1216-v1.5.1';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1232-v1.6.0';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.5.1';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.0';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -1578,6 +1578,12 @@ function msgScope(){
        every shared thread — and only the DMs he is a party to. If the thread list has not landed yet the read stays
        unrestricted, so a boot can never come up empty. */
     if (isOwnerAccount()){
+      /* ===== ثريده القديم مايتشالش =====
+         «th-dsg» is his own DM with مصطفى: 250 messages he has been reading all morning, and its id does not match
+         the pair shape. The restriction below is therefore aimed ONLY at the new pair ids — a thread is excluded
+         when it is a pair DM and he is not one of its two people. A legacy room is never dropped by a rule about
+         pair ids, whatever his person id turns out to be, so his own history cannot disappear because of a naming
+         convention. */
       const keep = (function(){
         try {
           const minePid = String(myPersonId() || '');
@@ -1585,9 +1591,9 @@ function msgScope(){
             if (!t) return false;
             const tid = String(t.id || '');
             if (!tid) return false;
-            if (!/^th-dm-/.test(tid) && !isDmThread(t)) return true;
+            if (tid.indexOf('th-dm-') !== 0) return true;
             const ps = (Array.isArray(t.people) ? t.people : []).map(String);
-            return minePid && ps.indexOf(minePid) >= 0;
+            return !!minePid && ps.indexOf(minePid) >= 0;
           }).map(function(t){ return String(t.id); }).slice(0, 40);
         } catch(e){ return []; }
       })();
@@ -12813,6 +12819,20 @@ async function delivSendClient(id){
 /* ===== the deliverable as itself ===== */
 const MEDIA_CACHE = {};
 const MEDIA_TTL = 50 * 60 * 1000;   /* under the hour the link lives: reused within a session, never re-minted early */
+/* كارت مستند جاي من أداة على السيرفر: اللينك موقّع أصلًا، فالكارت بيفتحه مباشرة */
+function toolFileCardHTML(m){
+  try {
+    const fu = String((m && m.data && m.data.file_url) || (m && m.file_url) || '');
+    if (!fu) return '';
+    let fn = String((m && m.data && m.data.file_name) || (m && m.file_name) || 'مستند');
+    if (!/\.pdf/i.test(fn) && /pdf/i.test(String((m && m.data && m.data.file_kind) || (m && m.file_kind) || ''))) fn = fn + '.pdf';
+    /* the same card the thread already draws for a file, so it inherits the bubble's own rules instead of
+       inventing a second shape: the badge, the name, and one line that opens the signed URL */
+    return '<div class="att" data-file-url="' + esc(fu) + '">' +
+      '<b><span class="fi">PDF</span> ' + esc(fn) + '</b>' +
+      '<a class="att-a" href="' + esc(fu) + '" target="_blank" rel="noopener" download>افتح المستند</a></div>';
+  } catch(e){ return ''; }
+}
 function chatMediaPath(m, dv){
   const own = String((m && m.filePath) || '');
   if (own) return own;
@@ -14805,7 +14825,17 @@ function rowVisibleToMe(row){
     /* a DM I am not a party to is not mine — with one exception: my own words. The legacy shared thread the office
        saw («th-dsg») has no pair in it, so it belongs to nobody except whoever wrote on it. */
     const mine = String((row && (row.sender_person_id || row.senderPersonId)) || '') === me;
-    if (ps.length) return ps.indexOf(me) >= 0 || mine;
+    if (ps.length){
+      if (ps.indexOf(me) < 0 && !mine) return false;
+      /* ===== ولو الثريد بتاعي، اللي مش من طرفيه مش منه =====
+         A DM has exactly two people. A row on it written by a third person is not part of this conversation, even
+         when the thread is mine — that is the shape of the two rows أنس wrote into a thread that was not his, and
+         on a legacy thread whose id carries no pair there is no other way to tell. A row with no sender recorded
+         keeps its place. */
+      const sender = String((row && (row.sender_person_id || row.senderPersonId)) || '');
+      if (sender && ps.indexOf(sender) < 0) return false;
+      return true;
+    }
     if (tid.indexOf('th-dm-') !== 0) return mine;
     return tid.indexOf(me) >= 0 || mine;
   } catch(e){ return false; }
@@ -17151,7 +17181,7 @@ function convoThreadHTML(p){
       inner = inner + pendingMediaHTML(m, _wk);
     } else if (!m.filePath && _murls.length && (String(m.kind || '').toLowerCase() === 'image' || String(m.kind || '').toLowerCase() === 'video')){
       /* the engine finished and sent a link: the same box the tile was, now holding the thing itself */
-      inner = inner + linkMediaHTML(m, _murls[0], String(m.kind || '').toLowerCase());
+      inner = inner + linkMediaHTML(m, _murls[0], String(m.kind || '').toLowerCase()) + toolFileCardHTML(m);
     } else if (m.filePath && /^audio\//i.test(m.fileMime || '')){
       /* ===== A VOICE NOTE IS A CARD, NOT A PLAY TRIANGLE AND A LINE OF APOLOGY =====
          «الكارت اللي بيظهر فيه مش احسن حاجه خالص»: it showed a triangle, a bar with nothing in it, a length, and
@@ -17175,6 +17205,11 @@ function convoThreadHTML(p){
         '</div>' +
         '<span class="dur">' + durLabel(m.dur) + '</span></div>' +
         (m.transcript ? '<span class="cv-tr">' + esc(m.transcript) + '</span>' : '');
+    } else if (!m.filePath && ((m.data && m.data.file_url) || m.file_url)){
+      /* ===== مستند من الأداة: كارت بيفتح الملف، مش لينك في وسط الكلام =====
+         A tool-made PDF arrives as a signed URL, not as a path in the bucket, so the file card's «mint a link from
+         the path» path does not apply. The card opens the URL the function already signed. */
+      inner = inner + toolFileCardHTML(m);
     } else if (Array.isArray(m.files) && m.files.length){
       inner = inner + filesStripHTML(m);
     } else if (mpath && (mkind === 'image' || mkind === 'video' || !mkind)){
@@ -21824,7 +21859,13 @@ async function convoSendOnce(){
    come from the employee record, because an undefined role makes every employee the same person, and `client_id`
    is the client open on the screen, because that is the difference between a design for this client and a generic
    one. The reply is shown exactly as it arrives — no rewriting, no summarising, no invented fallback. */
-const AI_ROUTER = { url: SB_URL + '/functions/v1/bright-responder', on: true };
+/* ===== الدماغ الجديدة، والقديمة تحت الشبكة =====
+   majaal-responder is live (v2, verify_jwt). It is the one that carries the tool results, the viewer and the
+   attachment. The old function stays behind it: a call that fails in any way — a non-2xx, a network error, an empty
+   body — is retried once against bright-responder and answered from that. Nobody sees a dead employee because the
+   brain was switched on a Sunday. Which one answered is written down, quietly. */
+const AI_ROUTER = { url: SB_URL + '/functions/v1/majaal-responder',
+                    alt: SB_URL + '/functions/v1/bright-responder', on: true };
 
 function aiPerson(p){
   try {
@@ -21929,6 +21970,16 @@ function officeBrief(p){
       if (links.length) L.push('لينكات في الثريد: ' + links.join(' '));
     } catch(e){}
     L.push('اللي ناقص فعلاً هو اللي يتطلب، وحاجة واحدة بس. أي حاجة فوق موجودة، متطلبهاش تاني.');
+    /* ===== الشغل هنا تصميم أو مستند، والأداة موجودة =====
+       He asked for a design and got a plan. The tools are on the server (image.generate, pdf.document); saying which
+       one this request wants is the difference between an answer about the work and the work. */
+    try {
+      const last = String((function(){ try { return lastUserLine(p); } catch(e){ return ''; } })() || '');
+      const wantsDesign = /(تصميم|بوست|كرياتيف|ديزاين|إعلان|اعلان|design|post|creative|banner)/i.test(last);
+      const wantsDoc = /(تقرير|مستند|عرض\s*سعر|بروبوزال|proposal|report|pdf|خطة|خطه)/i.test(last);
+      if (wantsDesign) L.push('المطلوب هنا صورة/تصميم — الأداة المناسبة: image.generate.');
+      else if (wantsDoc) L.push('المطلوب هنا مستند — الأداة المناسبة: pdf.document.');
+    } catch(e){}
   } catch(e){ return ''; }
   return L.join('\n');
 }
@@ -21968,9 +22019,19 @@ function aiThreadMessages(p){
   let list = [];
   try { list = chatSort(convoMsgList(p) || []); } catch(e){ list = (p && p.chat) || []; }
   const myp = String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })());
-  return list.filter(function(m){ return m && !m._failed && (m.text || m.body); }).slice(-24).map(function(m){
+  return list.filter(function(m){ return m && !m._failed && (m.text || m.body || m.filePath); }).slice(-24).map(function(m){
     const sp = String(m.senderPersonId || '');
-    return { role: (sp && myp && sp === myp) ? 'user' : 'assistant', content: String(m.text || m.body || '') };
+    const row = { role: (sp && myp && sp === myp) ? 'user' : 'assistant', content: String(m.text || m.body || '') };
+    /* ===== المرفق نفسه، مش وصفه =====
+       The function fetches the bytes itself, so every message carries the row's own path and mime. A message that is
+       only a file (no words) is still a message: it was dropped before, so the employee never saw the upload. */
+    if (m.filePath){
+      row.attachment_path = String(m.filePath);
+      row.attachment_mime = String(m.fileMime || '');
+      row.attachment_name = String(m.fileName || '');
+      if (!row.content) row.content = String(m.fileName || 'مرفق');
+    }
+    return row;
   });
 }
 
@@ -22534,6 +22595,49 @@ async function askEmployee(p){
       return convoPersonIdFor(p, replyThreadId) || String(p.id || '');
     } catch(e){ return _isGrp ? null : String(p.id || ''); }
   })();
+  /* ===== مين اللي بيكلمه، بالاسم وبالصفة =====
+     «أهلاً يا أستاذ محمد» is hardcoded on the server; the name it should use is the one signed in on THIS phone, and
+     whether that person owns the office is a fact the function asks for. Both go with every request. */
+  try { body.viewer_name = String((ME() || {}).name || ''); } catch(e){ body.viewer_name = ''; }
+  try { body.viewer_is_owner = !!isOwnerAccount(); } catch(e){ body.viewer_is_owner = false; }
+  /* ===== الجروب: مين في الأوضة، وكل واحد دوره =====
+     The function is DM-only by construction today and routing is a later deploy, so these fields change nothing yet.
+     They are the facts it will need when it does: the kind of thread, the people with their real names and roles,
+     the AI employees of the room with their job, and the one he addressed if he named him. No routing here — the
+     function decides who answers. */
+  try {
+    if (_isGrp){
+      const roomId = String((p && p.id) || '').slice(4);
+      body.thread_kind = 'group';
+      const parts = [];
+      try {
+        const th = (DB.threads || []).filter(function(x){ return x && String(x.id) === roomId; })[0] || null;
+        const pids = (Array.isArray(th && th.people) ? th.people : []).map(String);
+        pids.forEach(function(pid){
+          const row = (DB.people || []).filter(function(x){ return x && String(x.id) === pid; })[0] || null;
+          if (!row) return;
+          parts.push({ id: pid, name: String(row.name || ''), role: String(row.role || row.roleCode || ''),
+                       role_ar: ROLE_AR_BRIEF[String(row.role || row.roleCode || '')] || '',
+                       ai: !!(row.ai || row.isAi || row.kind === 'ai') });
+        });
+      } catch(e){}
+      if (parts.length) body.participants = parts;
+      /* the AI employees of this room, from the office data — a person with no role says so instead of a guess */
+      const roster = parts.filter(function(x){ return x.ai; }).map(function(x){
+        return { id: x.id, name: x.name, role: x.role, role_ar: x.role_ar || '', job: String((function(){
+          try { const row = (DB.people || []).filter(function(y){ return y && String(y.id) === x.id; })[0] || {}; return row.job || row.title || ''; } catch(e){ return ''; }
+        })()) };
+      });
+      if (roster.length) body.ai_roster = roster;
+      /* the one he named, if he named one — matched against this room's people, never invented */
+      try {
+        const last = lastUserLine(p);
+        let hit = null;
+        parts.forEach(function(x){ if (!hit && x.name && last.indexOf(String(x.name).split(' ')[0]) >= 0) hit = x; });
+        if (hit) body.addressed_employee_id = hit.id;
+      } catch(e){}
+    }
+  } catch(e){}
   body.server_reply = true;
   body.client_msg_id = clientMsgId;
   body.thread_id = replyThreadId;
@@ -22570,8 +22674,26 @@ async function askEmployee(p){
           }
         } catch(e){ __imgN = 0; }
       }
-      let res = await fetch(AI_ROUTER.url, { method: 'POST', headers: HEAD, body: JSON.stringify(__sendBody) });
-      let j = await res.json().catch(function(){ return {}; });
+      const __call = async function(url, b){
+        try {
+          const r0 = await fetch(url, { method: 'POST', headers: HEAD, body: JSON.stringify(b) });
+          const j0 = await r0.json().catch(function(){ return {}; });
+          return { res: r0, j: j0 };
+        } catch(e){ return { res: { ok: false, status: 0 }, j: {} }; }
+      };
+      let __hit = await __call(AI_ROUTER.url, __sendBody);
+      /* ===== لو الجديدة وقعت، القديمة بترد =====
+         A failure is retried once on bright-responder and the answer is taken from there, so a switch of brains can
+         never leave him with a dead employee. The log says which one answered, so the traffic can be read from it. */
+      let __who = 'majaal';
+      if ((!__hit.res.ok || !String((__hit.j || {}).text || '').trim()) && AI_ROUTER.alt){
+        const __again = await __call(AI_ROUTER.alt, __sendBody);
+        __who = 'bright-fallback';
+        if (__again.res.ok || !__hit.res.ok){ __hit = __again; }
+      }
+      let res = __hit.res, j = __hit.j;
+      try { window.__aiWho = { who: __who, status: res.status, at: new Date().toISOString() }; } catch(e){}
+      try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('ai-router', { who: __who, status: res.status, ok: !!res.ok }); } catch(e){}
       if (!res.ok && __imgN){
         __imgN = 0;
         res = await fetch(AI_ROUTER.url, { method: 'POST', headers: HEAD, body: JSON.stringify(__plainBody) });
@@ -22604,7 +22726,49 @@ async function askEmployee(p){
   }
   /* needs_client: the router asked which client — show its question and let him pick, do not invent one */
   const data = { ai: 1, agent: String(p.id || ''), role: String(body.role || '') };
+  /* ===== الأداة اللي اشتغلت، نتيجتها في الرسالة نفسها =====
+     The function runs the tool and answers with `tool_results`. An image URL belongs on the message as an image, and
+     a document as a file — the bubble already draws a message that carries `media_urls` with a kind, and a document
+     is drawn from its own URL here. If `tool_results` is empty the reply is words, drawn as words. */
+  try {
+    const tr = (out && Array.isArray(out.tool_results)) ? out.tool_results : [];
+    const urls = [], files = [];
+    tr.forEach(function(r){
+      if (!r) return;
+      const o = (r.result && typeof r.result === 'object') ? r.result : r;
+      /* v2 answers `{tool, ok, summary, url, data, error}`: the link is `url`, at the top of the result */
+      const url = String(o.signed_url || o.signedUrl || o.url || o.public_url || o.file_url ||
+                         (o.output && (o.output.url || o.output.signed_url)) || (o.data && (o.data.url || o.data.signed_url)) || '');
+      if (!/^https?:\/\//.test(url)) return;
+      const mime = String(o.mime || o.mime_type || o.content_type || '');
+      const name = String(o.name || o.filename || o.file_name || (r.tool ? String(r.tool) : 'ملف'));
+      const isPdf = /pdf/i.test(mime) || /\.pdf($|\?)/i.test(url) || /pdf/i.test(String(r.tool || ''));
+      if (isPdf) files.push({ url: url, name: name, kind: 'pdf' });
+      else urls.push(url);
+    });
+    if (urls.length){
+      data.media_urls = urls.slice(0, 4);
+      data.kind = 'image';
+      window.__toolMedia = { urls: urls.length, at: new Date().toISOString() };
+    }
+    if (files.length){
+      data.file_url = files[0].url;
+      data.file_name = files[0].name;
+      data.file_kind = 'pdf';
+      window.__toolFile = { url: files[0].url, name: files[0].name, at: new Date().toISOString() };
+    }
+    if (tr.length) try { window.__toolResults = { n: tr.length, urls: urls.length, files: files.length }; } catch(e){}
+  } catch(e){}
   if (out && out.client_name) data.client = String(out.client_name);
+  /* ===== اللي رد هو اللي بيتكتب على الرسالة =====
+     When the function names the employee who answered, the row carries that employee so the group draws his name and
+     his face. When it does not name one — which is every reply today — nothing is guessed: the room stays, because a
+     wrong name on a message is worse than no name. */
+  try {
+    const emp = (out && (out.employee_id || out.employeeId || (out.employee && out.employee.id) || (out.agent && out.agent.id))) || '';
+    const empName = String((out && (out.employee_name || (out.employee && out.employee.name) || (out.agent && out.agent.name))) || '');
+    if (emp){ data.agent = String(emp); if (empName) data.agent_name = empName; }
+  } catch(e){}
   if (out && out.needs_client && Array.isArray(out.client_candidates)) data.candidates = out.client_candidates;
   /* a test hook, the same kind the thread already exposes (__convoDebug, __lastFail): it runs the same function the
      send path runs and carries no authority — it exists so the double-write question can be answered without a
@@ -29138,6 +29302,10 @@ try {
       doc: function(pid, text, taskId){ return maybeDocument(P(String(pid)), String(text || ''), taskId || null); },
       docResult: function(){ return window.__doc || null; },
       brief: function(pid){ try { return officeBrief(P(String(pid))); } catch(e){ return 'err ' + String(e && e.message || e); } },
+      people: function(){ try { return (DB.people || []).map(function(p){ return String(p.id); }); } catch(e){ return []; } },
+      threads: function(){ try { return (DB.threads || []).map(function(t){ return { id: String(t.id || ''), kind: String(t.kind || ''), people: (t.people || []).map(String), owner: String(t.owner || '') }; }); } catch(e){ return []; } },
+      reloadShell: function(){ try { return loadShell().then(function(){ return (DB.threads || []).length; }, function(){ return -1; }); } catch(e){ return -1; } },
+      scope: function(){ try { return String(msgScope() || '').slice(0, 400); } catch(e){ return 'err'; } },
       thread: function(pid){ try { return String(threadIdForPerson(P(String(pid)) || { id: String(pid) }) || ''); } catch(e){ return 'err ' + String(e && e.message || e); } },
       dmKey: function(pid){ try { return dmPairKey(String(pid)); } catch(e){ return ''; } },
       ensure: function(pid){ return ensureDmThread(String(pid)); },
