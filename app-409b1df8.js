@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1140-v1.3.55';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1145-v1.3.56';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.55';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.56';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -811,7 +811,39 @@ function assemble(pe, cl, ta, de, ms, of){
 /* ---------- department shell: departments, their threads, who sits where, the training library ---------- */
 /* a conversation opened on one person from the today screen; null means the ops manager */
 let cvPerson = null;
-function convoPeer(){ return cvPerson ? P(cvPerson) : opsManager(); }
+function convoPeer(){
+  /* ===== THE ROOM DOES NOT BECOME A PERSON =====
+     His log at 09:11:05 on 1.3.55: `drawn:18, inRoom:1` — the group was drawn and the room held one message — and
+     ten seconds later `dom:1`. This line is why: when a roster rebuild dropped the group's row, `P(cvPerson)` came
+     back null and this function quietly answered with the ops manager, so the group screen became a DM with one
+     message in it and the thread followed the room down. A group that is open stays a group: the room is rebuilt
+     from its thread and the rows this screen already had are put back on it. */
+  try {
+    if (cvPerson){
+      const pid = String(cvPerson);
+      const have = P(pid);
+      if (have) return have;
+      if (pid.indexOf('grp:') === 0){
+        const tid = pid.slice(4);
+        const t = (DB.threads || []).filter(function(x){ return x && String(x.id) === tid; })[0] || null;
+        if (t && typeof groupAsPerson === 'function'){
+          const gp = groupAsPerson(t);
+          if (gp){
+            const mem = ROOM_ROWS[pid];
+            if (mem && Array.isArray(mem.rows) && mem.rows.length) gp.chat = mem.rows.slice();
+            try { DB.people.push(gp); } catch(e){}
+            try { window.__mjDbg && window.__mjDbg.log && window.__mjDbg.log('room-rebuilt', { room: pid, rows: (gp.chat || []).length }); } catch(e){}
+            return gp;
+          }
+        }
+        /* the thread itself is not in hand yet: hand back a shell for THIS room rather than somebody else's DM */
+        return { id: pid, name: 'الجروب', chat: (ROOM_ROWS[pid] && ROOM_ROWS[pid].rows) ? ROOM_ROWS[pid].rows.slice() : [] };
+      }
+      return have;
+    }
+    return opsManager();
+  } catch(e){ return cvPerson ? P(cvPerson) : opsManager(); }
+}
 let __shellP = null;
 function loadShell(){
   /* one run at a time: the auth event and the boot path both ask for the shell, and two concurrent reads of the
@@ -15181,6 +15213,7 @@ async function openGroup(tid){
           /* the rows the read returned, kept ON the room: the render falls back to these, so a filter that drops
              everything can no longer turn a successful 16-row read into an empty screen */
           try { gp._rows = got.slice(); } catch(e){}
+          try { window.__mjDbg && window.__mjDbg.log && window.__mjDbg.log('room-write', { room: String(gp.id), rows: got.length, cv: String(cvPerson || ''), why: 'read' }); } catch(e){}
           gp.chat = chatSort(merged);
           try { window.__grpRead = { tid: String(tid), rows: gp.chat.length, read: got.length, err: '', at: new Date().toISOString() }; } catch(e){}
         }
