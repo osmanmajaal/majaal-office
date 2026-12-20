@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1418-v1.6.4';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1445-v1.6.5';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.4';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.5';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -647,6 +647,8 @@ try {
         if (!DB.people || !DB.people.length) loadAll().catch(function(){});
         /* the heartbeat that was refused for having no session goes out now, once, on the token that just arrived */
         if (__ppWaitSession){ try { ppBeat({ origin: 'session', force: true }); } catch(e){} }
+        /* the notifications read that was waiting for this token goes out now, once */
+        try { if (window.__ntReload) window.__ntReload(); } catch(e){}
       } catch(e){}
     }, 0);
   });
@@ -784,6 +786,11 @@ const mapDeliv = r => {
     Object.defineProperty(o, '_file', { enumerable:false, configurable:true, value:{
       path: r.file_path || '', name: r.file_name || '', mime: r.file_mime || '', size: Number(r.file_size) || 0
     } });
+  } catch(e){}
+  /* the review decision rides along the same way: readable here, invisible to the sync writer, which would
+     otherwise copy it into the row's `data` jsonb */
+  try {
+    Object.defineProperty(o, '_review', { enumerable:false, configurable:true, value: String(r.review_decision || '') });
   } catch(e){}
   return o;
 };
@@ -1857,7 +1864,15 @@ async function loadAllOnce(){
      then the office row. One extra round trip, and the decision is never made against an empty array. */
   try { window.__loadOrder = ['tables']; } catch(e){}
   const tables = TABLES.filter(t => t !== 'messages');
-  const first = await Promise.all(tables.map(t => SB.from(t).select('*')));
+  /* ===== THE DELIVERIES QUEUE IS APPROVED WORK, AND ONLY APPROVED WORK =====
+     This read every row in `deliveries`. There are eighty-two unreviewed rows in the project and every one of them
+     sat in the deliveries screen as if it were waiting for the team — while the office's own rule is the opposite:
+     finished work goes to the library, and only what he approved goes to the queue. `review_decision` is the column
+     that says so, and it is used rather than `handed_at`, a column added an hour ago that an older client lacks. */
+  const first = await Promise.all(tables.map(function(t){
+    if (t === 'deliveries') return SB.from(t).select('*').eq('review_decision', 'approved');
+    return SB.from(t).select('*');
+  }));
   const firstBad = first.find(r => r.error);
   if (firstBad){ toast('مش قادر أجيب البيانات'); return false; }
   try {
@@ -9776,7 +9791,7 @@ async function deliveryMarkSent(itemId, note){
     return false;
   }
   try {
-    const list = await SB.from('deliveries').select('*');
+    const list = await SB.from('deliveries').select('*').eq('review_decision', 'approved');
     if (list && !list.error && Array.isArray(list.data) && typeof mapDeliv === 'function') DB.deliveries = list.data.map(mapDeliv);
   } catch(e){}
   const n = (typeof r.data === 'number') ? r.data : null;
@@ -12745,7 +12760,7 @@ async function deliveryFromMessage(m){
   /* the deliveries list reads DB.deliveries, so it is re-read once — a full read of twenty rows, not a guess
      at the new row's shape */
   try {
-    const list = await SB.from('deliveries').select('*');
+    const list = await SB.from('deliveries').select('*').eq('review_decision', 'approved');
     if (list && !list.error && Array.isArray(list.data) && typeof mapDeliv === 'function'){
       DB.deliveries = list.data.map(mapDeliv);
     }
@@ -12919,7 +12934,7 @@ async function delivSendClient(id){
     catch(e){ r = { error: e }; }
     if (!r || r.error){ toast('مش قادر أسجل الإرسال' + errNote(r && r.error, 'rpc')); return; }
     try {
-      const list = await SB.from('deliveries').select('*');
+      const list = await SB.from('deliveries').select('*').eq('review_decision', 'approved');
       if (list && !list.error && Array.isArray(list.data) && typeof mapDeliv === 'function') DB.deliveries = list.data.map(mapDeliv);
     } catch(e){}
     const n = (typeof r.data === 'number') ? r.data : null;
@@ -13787,6 +13802,41 @@ function workOrderLoad(p){
       }, function(){ c.woErr = true; try { THREAD_SIG.key = ''; THREAD_SIG.html = ''; convoRender(); } catch(e){} });
   } catch(e){}
 }
+/* ===== THE CARD APPEARS WHEN THE ORDER IS WRITTEN, NOT WHEN THE FILE IS READY =====
+   He sent a request at 12:24:16; the order was written then and the receipt line only at 12:24:55, so for
+   thirty-nine seconds his screen said nothing at all while an employee was already working. `workOrderLoad` read
+   the order table once per thread and never again, so the card could not appear until something else repainted.
+   Two functions fix that: one re-reads now, and one keeps re-reading while the work is open, so the card is there
+   from the first second and stays there. */
+const __woPoll = {};
+function workOrderRefresh(p){
+  try {
+    const pid = String((p && p.id) || '');
+    if (!pid) return;
+    const c = __workCards[pid];
+    if (c) c.woTried = false;
+    workOrderLoad(p);
+  } catch(e){}
+}
+function workOrderPoll(p, ms){
+  try {
+    const pid = String((p && p.id) || '');
+    if (!pid) return;
+    if (__woPoll[pid]){ clearInterval(__woPoll[pid]); delete __woPoll[pid]; }
+    const t0 = Date.now();
+    __woPoll[pid] = setInterval(function(){
+      try {
+        const c = __workCards[pid];
+        const st = String((c && c.wo && c.wo.status) || '');
+        const landed = st === 'done' || st === 'canceled' || st === 'cancelled' || st === 'blocked';
+        const gone = (Date.now() - t0) > 120000 || !c || String(cvPerson || '') !== pid;
+        if (landed || gone){ clearInterval(__woPoll[pid]); delete __woPoll[pid]; return; }
+        c.woTried = false;
+        workOrderLoad(p);
+      } catch(e){}
+    }, Math.max(1500, Number(ms) || 3000));
+  } catch(e){}
+}
 function dotFieldHTML(type){
   const ar = type === 'video' ? '16 / 9' : (type === 'pdf' ? '1 / 1.35' : '4 / 5');
   return '<div class="wdot" style="aspect-ratio:' + ar + '"><canvas class="wdot-cv"></canvas></div>';
@@ -14320,8 +14370,13 @@ const KINDS = [
 let cvKind = '';
 function kindLabel(k){ const h = KINDS.find(x => x.k === k); return h ? h.l : ''; }
 function kindHTML(p){
-  if (!p) return '';
-  return KINDS.map(x => '<button data-kind="' + x.k + '"' + (cvKind === x.k ? ' class="on' + (x.k ? '' : ' plain') + '"' : (x.k ? '' : ' class="plain"')) + '>' + x.l + '</button>').join('');
+  /* ===== NO CHIPS. HE SAID IT TWICE =====
+     «الاوامر بتاعه التشغيل ما تبقاش بالزراير… انا من كلامي يبان اوامر التشغيل» — a row of buttons over the composer
+     read as a set of controls he had to press before he was allowed to ask for anything, and he pressed none of
+     them. The order is read from his words instead: «نفذ · اعمل · ابدأ · اشتغل» plus the kind of work, which the
+     function already does on its own. `KINDS` stays because those words are the vocabulary stored on older rows
+     and what `kindLabel` reads; only the row of buttons is gone. */
+  return '';
 }
 /* ===== الرد باقتباس، التحويل، النسخ، والقائمة =====
    WhatsApp's long-press menu, built out of what this app already has. The quote travels INSIDE the row's own
@@ -22082,7 +22137,12 @@ async function convoSendOnce(){
        keeping the text in both places is how the same message goes out twice — he taps send on the text that
        is still in the box, and the bubble he already retried is a second copy. WhatsApp does the same thing,
        which is the shape he already knows. Nothing is lost: the text is in the bubble, one tap resends it. */
-    if (inp){ inp.value = ''; }
+    /* ===== A FAILED SEND KEEPS HIS WORDS IN THE BOX =====
+       The box used to be emptied and the failed bubble held the text instead. His rule is the other way round: a
+       message that did not go is not a message he should have to find and copy back, so the words return to the
+       composer and the failed bubble stays as the record with its own retry. */
+    if (inp){ inp.value = text; try { inp.dispatchEvent(new Event('input', { bubbles: true })); } catch(e){} }
+    try { saveDraftNow(); } catch(e){}
     try { const st0 = document.getElementById('cv-status'); if (st0){ st0.textContent = 'مابعتتش'; st0.classList.add('on'); } } catch(e){}
     toast('مش قادر أبعت — الرسالة محفوظة في الشات، دوس إعادة الإرسال');
     return;
@@ -22091,6 +22151,13 @@ async function convoSendOnce(){
      محمد: «عايز الأجنتس يردّوا في الجروبات، كل واحد برأيه». النداء بيتم هنا بعد ما الرسالة تتكتب،
      واحد ورا التاني بفاصل ١.٥ ثانية (مش ١٨ نداء في نفس اللحظة)، والشاشة بتجمّع الذيل وتقول
      «شوف الباقي» بدل ما تغرق الثريد. */
+  /* ===== THE BOX IS EMPTY AFTER A SEND, AND IT STAYS EMPTY =====
+     «الكلام اللي انا بكتبه بعد ما ببعته ما بيتمسحش… لازم امسحه مانيوال». The composer was cleared, and then
+     `restoreDraft()` put the same sentence straight back into it on the next paint, because the draft in
+     localStorage was written on every keystroke and never cleared when the message went. Clearing the composer is
+     not the fix; clearing the draft is. Only on a successful send: a failed one keeps the words. */
+  try { localStorage.removeItem('mjDraft'); } catch(e){}
+  if (inp) inp.value = '';
   /* after it is sent, say whether the other side will be told — not before, and not as a guess */
   try { pushRegistered(String(p.personId || p.id || '')).then(function(reg){ convoPushNote(p, reg); }); } catch(e){}
   /* the choice belongs to the message he just sent, not to the next one */
@@ -22104,6 +22171,10 @@ async function convoSendOnce(){
   if (sent) { try { maybeDocument(p, text, fileTask); } catch(e){ try { window.__doc = { ok: false, why: 'throw', err: String(e && e.message || e) }; } catch(_){} } }
   /* an employee answers himself — the answer comes from the router, never from a canned line in the client */
   if (sent) { try { askEmployee(p); } catch(e){ window.__aiErr = String(e && e.message || e); } }
+  /* ===== the work card starts now, not when something else happens to repaint =====
+     The order row is written by the server when he asks, so the card has an order to find the moment the message
+     is in. It is read here and followed until the file lands or the work stops. */
+  if (sent) { try { workOrderRefresh(p); workOrderPoll(p); } catch(e){} }
 }
 
 /* ===== THE EMPLOYEE'S ANSWER COMES FROM THE ROUTER =====
@@ -24191,8 +24262,27 @@ async function shareChatFile(id){
      with a line that says so instead of somebody else's notifications. */
   let list = [];
   let NOTIF_STATE = 'idle';   /* idle | loading | ok | error */
-  async function loadNotifs(){
+  async function loadNotifs(tries){
     NOTIF_STATE = 'loading';
+    /* ===== NO TOKEN, NO READ =====
+       Three calls in three minutes came back 401 from `/rest/v1/notifications`: the read went out before the session
+       had resolved, so it left on the anonymous key and the table's own policies — correctly — refused it. 401 is
+       not a permission problem, and loosening the policies would show him other people's notifications; the fix is
+       that the read waits for the token. It asks again shortly, and the session handler calls it the moment the
+       token arrives, so the list is filled by the token and never by a retry loop against the anon key. */
+    let __tok = '';
+    try {
+      const s = await sbSession(true);
+      __tok = (s && (s.access_token || (s.session && s.session.access_token))) || '';
+    } catch(e){ __tok = ''; }
+    if (!__tok){
+      NOTIF_STATE = 'waiting';
+      try { skipNote('notifs', 'no session yet — the read waits', { tries: Number(tries) || 0 }); } catch(e){}
+      try { badge(); } catch(e){}
+      const n = Number(tries) || 0;
+      if (n < 20) setTimeout(function(){ try { loadNotifs(n + 1); } catch(e){} }, 1500);
+      return list;
+    }
     try {
       const r = await SB.from('notifications').select('id,kind,title,body,link,read_at,created_at')
         .order('created_at', { ascending: false }).limit(30);
@@ -24892,6 +24982,18 @@ async function shareChatFile(id){
       }
       const r = e.target.closest('[data-ntid]'); if (r){ const n = list.find(x => x.id === r.getAttribute('data-ntid')); if (n) goTo(n); }
     });
+    try { window.__ntReload = function(){ try { return loadNotifs(0); } catch(e){ return null; } }; } catch(e){}
+    /* ===== A PUSH THAT NEVER ARRIVED IS NOT A NOTIFICATION HE LOST =====
+       The rows are written by the server every time; what fails is the push, which depends on a database HTTP call
+       that has been failing for hours. So the list is re-read while the app is open — when he comes back to it, and
+       every minute it stays open — and a missed push becomes a bell that is right by the time he looks. No second
+       push path and no policy change: this only reads what the server already wrote. */
+    try {
+      const ntKick = function(){ try { if (document.hidden) return; if (window.__ntReload) window.__ntReload(); } catch(e){} };
+      window.addEventListener('focus', ntKick);
+      document.addEventListener('visibilitychange', ntKick);
+      if (!window.__ntTimer) window.__ntTimer = setInterval(ntKick, 60000);
+    } catch(e){}
     loadNotifs();
     if ('Notification' in window && Notification.permission === 'granted'){ ensureSW().then(() => ensurePushOnce()); }
     /* THE WORKER IS NOT ONLY FOR PUSH. It is what caches the 4 MB of cast assets, so it has to register

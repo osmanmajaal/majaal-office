@@ -1983,3 +1983,28 @@ html.light #convo.is-ai .cv-msg.them .who{ color:#2C5C93 !important; }
 html.light .ag-row span{color:#152537}
 html.light .ag-row b{color:#5A6B80}
 html.light .ag-none{color:#7b8a9c}
+
+/* ===== الصورة اللي اتسلّمت بتملا الكارت · THE DELIVERED PICTURE FILLS THE CARD =====
+   His screenshot: a 1080×1080 design sat in a 240×240 box with a grey gutter either side — `.cv-media` was capped
+   at 240 wide and the link variant was given a fixed `height:240px`, so a square post was drawn at 240 inside a
+   322-wide bubble. The picture now takes the bubble's whole width, sets its own height from its own aspect, and
+   the grey plate behind it is gone. The side padding is cancelled so it reaches the edge, with the bubble's own
+   rounded corner kept by the media box. */
+#cv-thread .cv-msg{ --cv-px: 10px }
+#cv-thread .cv-msg.cv-deliv{ --cv-px: 12px }
+#convo.mode-human #cv-thread .cv-msg{ --cv-px: 9px }
+#cv-thread .cv-msg .cv-media[data-media-kind="image"],
+#cv-thread .cv-msg .cv-media.cv-mlink[data-media-kind="image"]{
+  max-width: none !important; width: auto !important; max-height: none !important;
+  min-height: 0 !important; height: auto !important;
+  background: transparent !important; border: 0 !important;
+  margin-inline: calc(-1 * var(--cv-px, 10px)) !important;
+  border-radius: 12px; overflow: hidden; display: block }
+#cv-thread .cv-msg .cv-media[data-media-kind="image"] img,
+#cv-thread .cv-msg .cv-media.cv-mlink[data-media-kind="image"] img{
+  width: 100% !important; height: auto !important; max-width: none !important; max-height: none !important;
+  object-fit: cover; display: block }
+/* the tile that is still being made keeps the same width, so nothing jumps when the file lands */
+#cv-thread .cv-msg .cv-media.cv-wk[data-media-kind="image"]{
+  width: auto !important; max-width: none !important;
+  margin-inline: calc(-1 * var(--cv-px, 10px)) !important }
