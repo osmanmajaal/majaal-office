@@ -29,11 +29,14 @@
   'use strict';
   if (window.__mjDbg && window.__mjDbg.__ready) return;
 
-  var BUILD = 'mj-20261220-0153-v1.3.2';   /* rewritten by the build script */
+  var BUILD = 'mj-20261220-0200-v1.3.3';   /* rewritten by the build script */
   var TABLE = 'debug_log';
-  var MAX_QUEUE = 240;        /* rows kept in memory; the oldest go first */
-  var BATCH = 20;             /* rows per write */
-  var FLUSH_EVERY = 4000;     /* ms between writes when there is anything */
+  var MAX_QUEUE = 120;        /* rows kept in memory; the oldest go first */
+  var BATCH = 30;             /* rows per write — fewer requests, same facts */
+  var FLUSH_EVERY = 15000;    /* ms between writes: 275 rows in 12 minutes was too loud for a free-tier project */
+  var DAY_MAX = 600;          /* rows a device may write in one day; past this it stops, it does not slow down */
+  var IDLE_STOP = 600000;     /* after ten quiet minutes a session writes nothing more */
+  var lastEventAt = 0;
   var started = Date.now();
 
   var Q = [];                 /* the rows waiting to be written */
@@ -46,6 +49,12 @@
   var lastScroll = null;      /* {t, top} of the previous scroll tick */
   var gestureAt = 0;          /* last real touch — a move that follows one is his */
   var lastJumpLogged = 0;
+  var lastKey = '', lastKeyAt = 0;
+
+  /* a per-device daily count, so a runaway cannot empty the project's egress by itself */
+  function dayKey(){ try { var d = new Date(); return 'mj_dbg_' + d.getFullYear() + d.getMonth() + d.getDate(); } catch (e) { return 'mj_dbg'; } }
+  function dayCount(){ try { return Number(localStorage.getItem(dayKey()) || 0) || 0; } catch (e) { return 0; } }
+  function dayAdd(n){ try { localStorage.setItem(dayKey(), String(dayCount() + (n || 0))); } catch (e) {} }
 
   /* ---------- tiny helpers, every one of them unable to throw ---------- */
   function iso() { try { return new Date().toISOString(); } catch (e) { return null; } }
@@ -91,6 +100,12 @@
       }
       if (nums) { for (var k in nums) { if (nums[k] !== undefined) { try { row[k] = nums[k]; } catch (x) {} } } }
       if (extra) { for (var j in extra) { try { row.extra[j] = extra[j]; } catch (x) {} } }
+      /* the same fact twice in five seconds is one fact */
+      var key = String(phase) + '|' + row.route + '|' + String((nums && nums.got) || '');
+      var t0 = now();
+      if (key === lastKey && t0 - lastKeyAt < 5000) return;
+      lastKey = key; lastKeyAt = t0;
+      lastEventAt = t0;
       if (Q.length >= MAX_QUEUE) Q.shift();
       Q.push(row);
     } catch (e) {}
@@ -102,6 +117,10 @@
       if (busy || !Q.length) return;
       var t = now();
       if (!force && t - lastFlush < FLUSH_EVERY) return;
+      /* QUIET SESSION: nothing new for ten minutes means nothing to say */
+      if (lastEventAt && t - lastEventAt > IDLE_STOP){ Q.length = 0; return; }
+      /* DAILY CAP: instrumentation must never be the thing that costs the project its quota */
+      if (dayCount() >= DAY_MAX){ Q.length = 0; return; }
       lastFlush = t;
       var rows = Q.slice(0, BATCH);
       busy = true;
@@ -110,6 +129,7 @@
         if (ok) {
           Q.splice(0, rows.length);
           writes++;
+          dayAdd(rows.length);
           fails = 0;
           if (Q.length) setTimeout(function () { flush(true); }, 250);
           return;

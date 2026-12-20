@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0153-v1.3.2';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0200-v1.3.3';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.2';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.3';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -875,6 +875,12 @@ function incompleteCards(){ try { return (V5_CARDS || []).filter(function(r){ re
 
 async function v5Boot(){
   if (typeof V5UI === 'undefined') return;
+  /* ===== الجروبات بتدخل قبل ما الشاشات تقرا =====
+     الجروبات موجودة في الداتابيز (ستة، kind='group'، وأنا عضو في كلهم)، وقراءة `threads` بترجعها، لكن
+     `syncGroupPeople` — اللي بيحوّل الثريد لصف بشكل شخص عشان الليستة والكارت يشوفوه — مكانش بيتنادى بعد
+     القراءة خالص. كان بيتنادى بس لما يتعمل جروب جديد أو يتغيّر عنوان ثريد أو تتفتح محادثة. النتيجة:
+     الكارت يقول «0 جروب» والجروب يفتح فاضي، والداتا سليمة. النداء هنا بيغطي أول فتح وأي refresh بعده. */
+  try { syncGroupPeople(); } catch(e){}
   if (window.__V5){ try { window.__V5.refresh(); } catch(e){} return; }
   /* ===== THE SCREEN DOES NOT WAIT FOR THE CARDS, AND NOT FOR THE 3D ROOM =====
      This used to await the cards and the departments before it mounted anything, and the route it opened on was
