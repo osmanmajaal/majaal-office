@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1445-v1.6.5';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1540-v1.6.6';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.5';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.6';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -13147,7 +13147,16 @@ function pendingMediaOf(m){
   const k = String(m.kind || (m.__raw && m.__raw.kind) || '').toLowerCase();
   if (k !== 'image' && k !== 'video') return null;
   const w = Number(m.w || m.width || 0), h = Number(m.h || m.height || 0);
-  return { kind: k, w: w, h: h };
+  /* ===== A SPINNER WITH NO END IS WORSE THAN AN ERROR =====
+     `data.working: true` is written when the job starts and cleared when the file lands. When the job never
+     lands — the queue was empty, the worker died, the row was written and nothing followed — the flag stays and
+     the tile spins for ever: he photographed exactly that, «في الطابور» with no progress and an empty queue on
+     the server. So the tile has an age now. Past three minutes it stops being a promise and becomes a line that
+     says what happened and what to do. */
+  const born = Number(Date.parse(String(m.ts || m.created_at || ''))) || Number(m.ts) || 0;
+  const age = born ? (Date.now() - born) : 0;
+  const stale = born > 0 && age > 180000;
+  return { kind: k, w: w, h: h, stale: stale, age: age };
 }
 /* the finished file, when the engine hands it over as a link rather than a storage path */
 function mediaUrlsOf(m){
@@ -13157,19 +13166,28 @@ function mediaUrlsOf(m){
 }
 function pendingMediaHTML(m, pend){
   const k = pend.kind;
-  /* the box is the shape of the thing being made, so nothing moves when it arrives: a reel is tall, a
-     post is square-ish, and the file's own size wins when the engine sent it */
-  /* the finished picture is capped at 240 wide, so the tile is 240 wide too: nothing jumps sideways.
-     A square design (most posts) is the default, and when the engine knows the real size it wins. */
-  const bw = 240;
-  const bh = (pend.w > 0 && pend.h > 0) ? Math.max(96, Math.round(bw * pend.h / pend.w))
-                                        : (k === 'video' ? 135 : 240);
-  /* the shape is on the BOX, not on the sweep inside it: an aspect-ratio on the inner span left a strip of
-     flat colour under the shimmer on the video tile, which read as a broken card */
-  return '<div class="cv-mwrap"><div class="cv-media cv-wk" data-media-kind="' + k + '" data-wk-msg="' + esc(m.id) + '"' +
-    ' style="height:' + bh + 'px" role="img" aria-label="' + (k === 'video' ? 'فيديو' : 'صورة') + ' بيتجهز">' +
-    '<span class="wk-tile"></span>' +
-    '<span class="wk-lbl"><i></i>' + (k === 'video' ? 'الفيديو بيتجهز…' : 'الصورة بتتجهز…') + '</span>' +
+  const ar = function(n){ return String(n).replace(/[0-9]/g, function(d){ return '٠١٢٣٤٥٦٧٨٩'[Number(d)]; }); };
+  const ageTxt = (function(){
+    const s = Math.round(Number(pend.age || 0) / 1000);
+    if (!s) return '';
+    if (s < 60) return ar(s) + ' ث';
+    return ar(Math.round(s / 60)) + ' د';
+  })();
+  if (pend.stale){
+    /* the promise expired: one line, in the bubble, saying which thing did not arrive */
+    return '<div class="cv-mwrap"><div class="cv-wk-stop">' +
+      '<b>' + (k === 'video' ? 'الفيديو' : 'الصورة') + ' مجابتش نتيجة</b>' +
+      '<span>الطلب اتكتب ومحدش رد عليه. ابعتها تاني أو كلّم الموظف.</span></div></div>';
+  }
+  /* ===== A PLACEHOLDER IS SMALLER THAN THE THING IT BECOMES =====
+     This reserved the picture's own frame — 240 pixels of empty plate with a caption at the bottom — so while the
+     engine worked the bubble held a cream rectangle, which is the «صفحة بيضا» he photographed twice. A pending
+     state is a chat line now: a spinner, what is coming, and how long it has been coming. When the file lands the
+     row is replaced by the picture at full width, so the bubble grows — it never shrinks. */
+  return '<div class="cv-mwrap"><div class="cv-wk-row">' +
+    '<i class="wk-spin" aria-hidden="true"></i>' +
+    '<span class="wk-txt">' + (k === 'video' ? 'الفيديو بيتجهز…' : 'الصورة بتتجهز…') + '</span>' +
+    (ageTxt ? '<span class="wk-age">' + ageTxt + '</span>' : '') +
     '</div></div>';
 }
 function linkMediaHTML(m, url, kind){
@@ -13758,7 +13776,12 @@ function workStageText(c){
   const v = woOf(c);
   if (v && v.status && WO_STATUS_TEXT[v.status]) return WO_STATUS_TEXT[v.status];
   if (v && v.stage != null && v.stage >= 0 && v.stage < WSTAGE_TEXT.length) return WSTAGE_TEXT[v.stage];
-  /* never a bare «شغال…»: with no status and no stage the honest word is that it is waiting its turn */
+  /* ===== «في الطابور» IS NOT A PLACE TO LIVE =====
+     The card said «في الطابور» with a moving dot and no progress, and the queue on the server was empty: the state
+     was set and nothing ever cleared it. A queue word has an age now — past three minutes with no status and no
+     percentage it stops claiming to be waiting and says what is true. */
+  const born = Number((c && c.at) || 0);
+  if (born && (Date.now() - born) > 180000 && (!v || (v.pct == null && !v.status))) return 'واقف — مفيش رد من الطابور';
   return 'في الطابور';
 }
 /* ===== THE CARD IS THE OPEN ORDER, NOT THE MESSAGE =====
