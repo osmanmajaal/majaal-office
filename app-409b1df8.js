@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0955-v1.3.35';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1000-v1.3.36';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.35';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.36';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -14281,9 +14281,16 @@ function msgHomePersonId(row){
       const isDm = /^th-dm-/.test(th0) || isDmThread(t0);
       if (!isDm){
         const gid = 'grp:' + th0;
-        /* only when the room exists on this screen: a container nobody built would turn a misfiled message into a
-           message that is not drawn at all, and an orphan is worse than the wrong room */
+        /* ===== THE ROOM IS BUILT HERE IF IT IS NOT THERE YET =====
+           The room must not depend on whether some other screen happened to open this group first: when the roster
+           was replaced, the group's row went with it, the messages fell back to their writer's DM for one render,
+           and came back on the next — «بتبان وتختفي», on its own, while he was not touching it. If the row is
+           missing it is built from the thread right here, so the container is the same on every read. */
         if (typeof P === 'function' && P(gid)) return gid;
+        try {
+          const gp = (typeof groupAsPerson === 'function') ? groupAsPerson(t0 || { id: th0, title: '' }) : null;
+          if (gp && gp.id){ DB.people.push(gp); return String(gp.id); }
+        } catch(e){}
       }
     }
     const pid = String((row && row.person_id) || '');
@@ -16138,6 +16145,20 @@ function readCountOf(m){
    other means «the answer is still coming». While a group's rows are being read, the start screen is not drawn at
    all — a quiet line takes its place, and it goes away by itself when the read lands. */
 const __grpLoading = {};
+/* person id -> the last answer that had messages in it, so a shorter one cannot take the thread away */
+const CONVO_KEEP = {};
+/* the list actually drawn: the live one when it has rows, the kept one when the live one came back short */
+function convoDrawList(p, list){
+  try {
+    const k = String((p && p.id) || '');
+    if (list && list.length) return list;
+    /* a project filter that hides everything is a filter, and it says so — it does not fall back to the whole
+       thread, because the chip above would then be lying about what is on the screen */
+    if (typeof cvProj !== 'undefined' && cvProj) return list || [];
+    if (k && CONVO_KEEP[k] && CONVO_KEEP[k].list.length) return CONVO_KEEP[k].list;
+    return list || [];
+  } catch(e){ return list || []; }
+}
 function convoLoading(p){
   try {
     const pid = String((p && p.id) || '');
@@ -16146,7 +16167,7 @@ function convoLoading(p){
   } catch(e){ return false; }
 }
 function convoThreadHTML(p){
-  const list = convoList(p);
+  const list = convoDrawList(p, convoList(p));
   /* ===== THE START SCREEN IS FOR A THREAD WITH NOTHING IN IT, NOT FOR A FILTER WITH NOTHING IN IT =====
      He saw the three suggestion cards sitting ON TOP of a group thread that already had messages in it: the
      thread drew, then the panel replaced it, and the group looked empty while the messages were still there.
@@ -16154,7 +16175,21 @@ function convoThreadHTML(p){
      everything — so the panel was answering a question nobody asked. The question is whether the THREAD has
      messages, and `convoMsgList` answers it. A thread with messages and an empty filter says so in one quiet line
      and offers the way back; the start screen is never drawn over a conversation. */
-  const total = convoMsgList(p).length;
+  let total = convoMsgList(p).length;
+  /* ===== A THREAD NEVER LOSES A MESSAGE IT HAS ALREADY DRAWN =====
+     His two screenshots twenty seconds apart: two messages, then the suggestions panel, then the messages again,
+     with nobody touching the phone. A read that comes back short is a failed read, not a deleted conversation —
+     and a render that answers with less than the last one is the flicker he is looking at. The last non-empty
+     answer for this conversation is kept, and a shorter one is measured against it instead of replacing it. */
+  const __ck = String((p && p.id) || '');
+  try {
+    if (total){ CONVO_KEEP[__ck] = { list: convoMsgList(p), at: Date.now() }; }
+    else if (__ck && CONVO_KEEP[__ck] && CONVO_KEEP[__ck].list.length){
+      try { window.__threadShort = { person: __ck, kept: CONVO_KEEP[__ck].list.length, at: new Date().toISOString() }; } catch(e){}
+      try { window.__mjDbg && window.__mjDbg.log && window.__mjDbg.log('thread-short', { person: __ck, kept: CONVO_KEEP[__ck].list.length, why: 'empty read on a thread that had rows' }); } catch(e){}
+      total = CONVO_KEEP[__ck].list.length;
+    }
+  } catch(e){}
   if (!total && convoLoading(p)) return '<div class="cv-loading">بيحمّل الرسايل…</div>';
   /* a request in a brand-new thread still has to show that it is being worked on */
   if (!total) return convoEmptyHTML(p) + ((p && isAiPerson(p)) ? workLoaderHTML(p, null) : '');
