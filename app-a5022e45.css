@@ -1459,3 +1459,25 @@ body.bb-on #topbar{background:#0a1420}
 #cv-thread .cv-msg.me .att button{color:#1A1206 !important;border-color:rgba(26,18,6,.35) !important;background:rgba(26,18,6,.07) !important}
 #cv-thread .cv-msg.me .att .att-a{color:#6d4a00 !important}
 #cv-thread .cv-msg .att .dl, #cv-thread .cv-msg .att .att-dl, #cv-thread .cv-msg .mwrap .dl{max-width:100%;overflow-wrap:anywhere;white-space:normal}
+
+/* ===== اسم الملف مايتقصّش ولا يزقّ الحجم بره الفقاعة ===== */
+
+#cv-thread .cv-msg .att b .sz{flex:0 0 auto;white-space:nowrap;opacity:.85}
+
+#cv-thread .cv-msg .att b .nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal}
+#cv-thread .cv-msg .att b .sz{flex:0 0 auto;white-space:nowrap;opacity:.85}
+
+
+/* ===== كروت الفقاعة: الاسم والحجم/المدة في صف واحد ===== */
+#cv-thread .cv-msg .cv-dl{max-width:100%;min-width:0;overflow:hidden}
+#cv-thread .cv-msg .cv-dl small{flex:1 1 auto;min-width:0;max-width:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cv-thread .cv-voice .cv-vmid{min-width:0;flex:1 1 auto}
+#cv-thread .cv-voice .cv-vfrom{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+#cv-thread .cv-voice .dur{flex:0 0 auto;white-space:nowrap}
+
+/* ===== الاسم يتقصّ، والامتداد مايتقصّش ===== */
+#cv-thread .cv-msg .att b .nm{display:flex;align-items:baseline;min-width:0}
+#cv-thread .cv-msg .att b .nm .nmbase{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal}
+#cv-thread .cv-msg .att b .nm .nmext{flex:0 0 auto;white-space:nowrap}
+#cv-thread .cv-msg .cv-dl small{display:inline-flex;align-items:baseline;min-width:0}
+#cv-thread .cv-msg .cv-dl small .nmbase{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

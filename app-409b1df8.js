@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-1255-v1.6.1';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-1340-v1.6.2';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.1';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.2';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -529,6 +529,15 @@ try { window.__build = BUILD; } catch(e){}
 const SB_URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
 const SB_KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
 const SB = supabase.createClient(SB_URL, SB_KEY);
+/* tts.js looks for the session in window.supabaseClient / window.supabase / window.sb / localStorage. Our client is a
+   module-scope const, so it is offered here by name: one function, the same session the app already uses, no second
+   copy of the token anywhere. */
+try {
+  window.__ttsToken = async function(){
+    try { const r = await SB.auth.getSession(); const s = r && r.data && r.data.session; return (s && s.access_token) || ''; }
+    catch(e){ return ''; }
+  };
+} catch(e){}
 
 /* ===== NOTHING IS READ FROM THE SERVER BEFORE THE SESSION IS THERE =====
    The whole night's «0 groups, 0 online, some rows some times» came from one shape of bug: a read that went out
@@ -883,6 +892,13 @@ function makeMsgStore(){
       const id = String(r.id);
       const prev = I[id] || null;
       const row = prev ? Object.assign({}, prev, r) : Object.assign({}, r);
+      /* ===== قراية تانية ما تمحِش كلام اتكتب =====
+         The same shape as every store fault this app has had: a second write for the same id arrives without the
+         words (a patch, an ack, a partial live row) and the merge overwrites a good `text` with an empty one — and an
+         empty bubble with its controls reads as «...». A row that has nothing to say does not get to erase one that
+         did. */
+      if (prev && !String(row.text || '').trim() && String(prev.text || '').trim()) row.text = prev.text;
+      if (prev && !String(row.body || '').trim() && String(prev.body || '').trim()) row.body = prev.body;
       const tid = String(msgThreadOf(row) || storeThreadOf(row));
       row.__tid = tid;
       I[id] = row;
@@ -12921,7 +12937,7 @@ function toolFileCardHTML(m){
     /* the same card the thread already draws for a file, so it inherits the bubble's own rules instead of
        inventing a second shape: the badge, the name, and one line that opens the signed URL */
     return '<div class="att" data-file-url="' + esc(fu) + '">' +
-      '<b><span class="fi">PDF</span> ' + esc(fn) + '</b>' +
+      '<b><span class="fi">PDF</span><span class="nm">' + nameHTML(fn) + '</span></b>' +
       '<a class="att-a" href="' + esc(fu) + '" target="_blank" rel="noopener" download>افتح المستند</a></div>';
   } catch(e){ return ''; }
 }
@@ -12947,6 +12963,19 @@ function chatMediaKind(m, dv){
    a harness and be missing on the phone: any other path that draws media drew none. Now mediaHTML itself returns
    the card AND the button, beside it — never on top, so a tap on the picture still opens it and a tap on the video
    still plays it. */
+/* ===== الامتداد بيتقلب في العربي · THE EXTENSION COMES OUT BACKWARDS =====
+   In an RTL paragraph «2026.png» splits into a European number and an LTR run, and the dot between them resolves to
+   the paragraph direction — so the line reads «png.2026» at the far end. Isolating the extension, and only the
+   extension, keeps the Arabic name in its own order and prints «.png» the way it is written. */
+function nameHTML(nm){
+  try {
+    const t = String(nm || '');
+    const m = t.match(/^(.*?)(\.[A-Za-z0-9]{1,5})$/);
+    if (!m) return '<span class="nmbase" dir="auto">' + esc(t) + '</span>';
+    /* the name shrinks and ends in «…»; the extension never shrinks, so the type survives any truncation */
+    return '<span class="nmbase" dir="auto">' + esc(m[1]) + '</span><bdi class="nmext" dir="ltr">' + esc(m[2]) + '</bdi>';
+  } catch(e){ return esc(String(nm || '')); }
+}
 function attIcon(kind, name){
   const t = String(name || '').toLowerCase();
   if (kind === 'pdf' || /\.pdf$/.test(t)) return 'PDF';
@@ -12955,6 +12984,16 @@ function attIcon(kind, name){
   if (/\.pptx?$/.test(t)) return 'PPT';
   if (/\.(zip|rar|7z)$/.test(t)) return 'ZIP';
   if (kind === 'video' || /\.(mp4|webm|mov|m4v)$/.test(t)) return 'MP4';
+  /* ===== الشارة تقول النوع الحقيقي =====
+     «FILE» on a card whose name is truncated tells him nothing about what he is opening. The badge carries the real
+     extension, and «FILE» only when there genuinely is none. */
+  if (/\.png$/.test(t)) return 'PNG';
+  if (/\.(jpe?g)$/.test(t)) return 'JPG';
+  if (/\.webp$/.test(t)) return 'WEBP';
+  if (/\.gif$/.test(t)) return 'GIF';
+  if (/\.(heic|heif)$/.test(t)) return 'HEIC';
+  const _m = t.match(/\.([a-z0-9]{1,5})$/);
+  if (_m) return _m[1].toUpperCase();
   return 'FILE';
 }
 /* one card for every file, and the same card is the fallback when a picture will not open */
@@ -12972,8 +13011,9 @@ function fileCardHTML(m, path, name, size, kind, tf){
     return '<div class="cv-mwrap"><div class="cv-media" data-media-kind="video" data-media-path="' + esc(path || '') +
       '" data-msg="' + mid + '">' + videoTileHTML('vt-chat') + '</div>';
   }
+  /* the name and the size are two spans, not one run of text: a flex row with a bare text node cannot ellipsize */
   return '<div class="att" data-file-path="' + esc(path || '') + '"><b><span class="fi">' + attIcon(kind, nm) +
-    '</span> ' + esc(nm) + ' · ' + fileSizeLabel(size || (m && m.fileSize)) + '</b><div class="row">' +
+    '</span><span class="nm">' + nameHTML(nm) + '</span><span class="sz">· ' + fileSizeLabel(size || (m && m.fileSize)) + '</span></b><div class="row">' +
     '<button data-act="fopen" data-msg="' + mid + '">افتح</button>' +
     (tf ? '<button data-act="fread" data-msg="' + mid + '">اقرأه هنا</button>' : '') +
     '<button data-act="fdown" data-msg="' + mid + '">تنزيل</button>' +
@@ -13000,7 +13040,7 @@ function mediaDL(m, path){
   }
   const nm = esc(_raw);
   return '<button class="cv-dl" data-act="fdown" data-msg="' + esc(m.id) + '" data-path="' + esc(path) +
-    '" data-lbl="تحميل" aria-label="نزّل الملف على الموبايل">⤓ تحميل' + (nm ? ' <small>' + nm + '</small>' : '') + '</button>';
+    '" data-lbl="تحميل" aria-label="نزّل الملف على الموبايل">⤓ تحميل' + (nm ? ' <small>' + nameHTML(_raw) + '</small>' : '') + '</button>';
 }
 /* ===== ONE VIDEO TILE, THREE SCREENS =====
    24 of the 38 files are video and they are 96% of the bytes: 207 MB against 8 MB of pictures. Every screen that
@@ -15170,6 +15210,23 @@ function speakStop(){
 }
 function speakMsg(id){
   try {
+    /* ===== الصوت من السيرفر الأول =====
+       The device voice is the reason the button is silent on his phone: it has no Arabic voice, so speechSynthesis
+       says nothing and the old code answered with a sentence about installing one. The server voice comes first now
+       (tts.js → swift-handler, one voice per person decided server-side); the device voice stays as the fallback so
+       a phone without a session behaves exactly as it does today rather than going silent in a new way. */
+    try {
+      if (window.TTS && typeof window.TTS.toggle === 'function'){
+        const hit0 = msgById(id); const m0 = hit0 && hit0.m;
+        const txt0 = String((m0 && (m0.text || m0.body)) || '').trim();
+        const who0 = String((m0 && (m0.senderPersonId || m0.senderId || m0.personId)) || '');
+        if (txt0){
+          window.TTS.toggle(String(id), txt0, who0);
+          try { const b0 = document.querySelector('.cv-spk[data-msg="' + id + '"]'); if (b0){ b0.setAttribute('data-tts-id', String(id)); } } catch(e){}
+          return;
+        }
+      }
+    } catch(e){ try { window.__ttsErr = String(e && e.message || e); } catch(_){} }
     if (!speechOK()){ toast('المتصفح مش بيدعم القراءة الصوتية'); return; }
     if (__spkNow === id){ speakStop(); return; }
     speakStop();
@@ -17001,6 +17058,19 @@ function projCreate(){
 
 function senderNameOf(m, p){
   try {
+    /* ===== اللي رد بيتقرا من الصف، مش من المرسل =====
+       A real answered row looks like this: person_id p-mj-owner, sender_person_id grp:th-grp-ops-social,
+       data.agent p-mj-mgr, data.agent_name «أحمد فتحي». The employee is never in sender_person_id — he is in
+       data.agent and data.agent_name, which is why every reply in the group wore the room's name. His name is read
+       from there first; a room id (`grp:…`) means the reply belongs to the room and the room's name is right. */
+    const ag = String((m && ((m.data && m.data.agent) || m.agent)) || '');
+    if (ag && ag.indexOf('grp:') !== 0){
+      const an = String(((m.data && m.data.agent_name) || m.agent_name || '') || '').trim();
+      if (an) return an;
+      const row = (DB.people || []).find(function(x){ return x && String(x.id) === ag; });
+      if (row && row.name) return String(row.name);
+      return '';
+    }
     /* sender_person_id is the real thing: a person id on the row itself. Resolve it and stop. If it is null the
        row's side could not be inferred, and a wrong name is worse than none — so the bubble says unknown rather
        than falling back to whoever owns the thread. */
@@ -17266,6 +17336,17 @@ function convoThreadHTML(p){
        controls reads like he typed three dots. The words are taken from whichever of the row's own fields has them. */
     let __body = stripIds(String(m.text || m.body || (m.__raw && (m.__raw.body || m.__raw.text)) ||
                                  (m.data && (m.data.body || m.data.text)) || ''));
+    /* ===== فقاعة من غير كلام =====
+       His own message drew «...» again on 1.6.1. Rather than widen the net a third time, a bubble that is about to be
+       drawn with no words and no media says so — with the row's id, its thread, and the keys it actually carries —
+       so the next report is a measurement instead of a guess. */
+    if (!__body && !m.filePath && !(Array.isArray(m.mediaUrls) && m.mediaUrls.length) && !(m.data && m.data.file_url)){
+      try { skipNote('bubble', 'a row drawn with no words', {
+        id: String(m.id || ''), thread: String(m.threadId || m.__tid || ''),
+        keys: Object.keys(m.__raw || m.data || {}).join(',').slice(0, 120),
+        mine: (function(){ try { return !!convoIsMine(m); } catch(e){ return null; } })()
+      }); } catch(e){}
+    }
     /* a message that carries a file is not a promise, it is the thing itself — a design that arrived must never be
        replaced by a sentence about arriving */
     if (!mine && __body && !m.filePath && !(Array.isArray(m.files) && m.files.length)){
@@ -22120,7 +22201,7 @@ async function threadImageParts(p){
       if (!m || !m.filePath || !/^image\//.test(String(m.fileMime || ''))) continue;
       let url = '';
       try { const r = await SB.storage.from('office-files').createSignedUrl(m.filePath, 120); url = (r && r.data && r.data.signedUrl) || ''; } catch(e){ url = ''; }
-      if (!url) continue;
+      if (!url){ skipNote('attachment', 'no signed url for the file', { path: String(m.filePath || '').slice(-24) }); continue; }
       let d = '';
       try {
         const rb = await fetch(url); const bl = await rb.blob();
@@ -22204,6 +22285,19 @@ function _nmNorm(x){
     .trim();
 }
 function _nmTokens(x){ return _nmNorm(x).split(' ').filter(function(t){ return t && t.length >= 2; }); }
+/* ===== الباب اللي بيقفل في صمت · A GATE THAT STOPS WORK SAYS SO =====
+   The whole afternoon went on a gate that returned `null` one line in and told nobody. Every early return that can
+   stop work now leaves its name and its reason: `window.__skips` for the console, and one log line for the record. */
+try { window.__skips = window.__skips || {}; } catch(e){}
+function skipNote(where, why, extra){
+  try {
+    const rec = { where: String(where || ''), why: String(why || ''), at: new Date().toISOString() };
+    if (extra && typeof extra === 'object'){ try { Object.keys(extra).forEach(function(k){ rec[k] = extra[k]; }); } catch(e){} }
+    window.__skips[String(where || '')] = rec;
+    if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('skip', rec);
+    return rec;
+  } catch(e){ return null; }
+}
 function clientNamedIn(text){
   const t = String(text || '');
   if (!t) return null;
@@ -22232,6 +22326,7 @@ function clientNamedIn(text){
     if (score > bestScore){ best = a; bestScore = score; tie = null; }
     else if (score && score === bestScore && best && String(best.id) !== String(a.id)){ tie = a; }
   });
+  if (!bestScore) skipNote('client-match', 'no client named in the message', { chars: String(t).length });
   if (best && tie && bestScore > 0){
     /* two clients named in one breath: the caller asks, because a design for the wrong brand is worse than a question */
     try { window.__clientTie = { a: String(best.id), b: String(tie.id), score: bestScore }; } catch(e){}
@@ -22552,7 +22647,7 @@ async function maybeDocument(p, text, taskId){
     const t = String(text || '');
     if (!/(تقرير|خطة|عرض سعر|بروبوزال|مستند|pdf|document|proposal|report)/i.test(t)) return { ok: false, why: 'not-a-doc-ask' };
     const acc = designClientFor(taskId, t);
-    if (!acc){ try { toast('لأي عميل المستند؟ افتح العميل أو اكتب اسمه'); } catch(e){} return { ok: false, why: 'no-client' }; }
+    if (!acc){ skipNote('doc', 'no client resolved', {}); try { toast('لأي عميل المستند؟ افتح العميل أو اكتب اسمه'); } catch(e){} return { ok: false, why: 'no-client' }; }
     const pages = await docImages(acc);
     if (!pages.length) return { ok: false, why: 'no-pages' };
     const blob = pdfFromJpegs(pages, 595, 842);
@@ -22634,6 +22729,7 @@ async function maybeDesign(p, text, taskId, kind){
         if (!wrote) throw new Error('insert returned nothing');
       } catch(e){
         try { window.__clientAsk = { wrote: false, why: String(e && e.message || e), at: new Date().toISOString() }; } catch(_){}
+        skipNote('design', 'no client resolved', {});
         try { toast('لأي عميل التصميم؟ افتح العميل أو اكتب اسمه في الرسالة'); } catch(_){}
       }
       return { ok: false, why: 'no-client' };
@@ -22855,10 +22951,10 @@ async function askEmployee(p){
       };
       let __hit = await __call(AI_ROUTER.url, __sendBody);
       /* ===== لو الجديدة وقعت، القديمة بترد =====
-         A failure is retried once on bright-responder and the answer is taken from there, so a switch of brains can
-         never leave him with a dead employee. The log says which one answered, so the traffic can be read from it. */
+         A FAILURE is retried once on bright-responder: a non-2xx, a network throw, a timeout. Nothing else — a 200
+         that carries no words is a decision, and it is handled below as silence. */
       let __who = 'majaal';
-      if ((!__hit.res.ok || !String((__hit.j || {}).text || '').trim()) && AI_ROUTER.alt){
+      if (!__hit.res.ok && AI_ROUTER.alt){
         const __again = await __call(AI_ROUTER.alt, __sendBody);
         __who = 'bright-fallback';
         if (__again.res.ok || !__hit.res.ok){ __hit = __again; }
@@ -22873,7 +22969,10 @@ async function askEmployee(p){
       }
       window.__aiLast = { at: new Date().toISOString(), status: res.status, images: __imgN,
                           sent: __imgN ? __sendBody : __plainBody, got: j };
-      if (!res.ok) err = 'http-' + res.status + (j && j.error ? ' — ' + j.error : '');
+      if (!res.ok){
+      err = 'http-' + res.status + (j && j.error ? ' — ' + j.error : '');
+      skipNote('router', 'both functions failed', { who: __who, status: res.status });
+    }
       else out = j;
     }
   } catch(e){ err = String(e && e.message || e); }
@@ -22888,8 +22987,29 @@ async function askEmployee(p){
      the call comes back 200 with a finished sentence, no row is written anywhere, and the reply is paid for and
      thrown away — every answer from every employee, from 16:51 until this line changed. The insert below is the
      one that writes it, exactly as it did before. Both sides must never write: one reply, one row. */
+  /* ===== السكوت قرار، مش عطل =====
+     `majaal-responder` deliberately stays silent when a message is not for an employee — `addressed:false` when a
+     human was named alone, `answered:false` when nobody owns the subject. This client used to read an empty answer as
+     a broken function and call bright-responder, which answered and wrote the row under the ROOM — so a room answered
+     a message that was never meant for it, which is worse than no answer at all. A 200 is a decision: no fallback, no
+     row, no message, and the reason is written down so «ليه محدش رد» has an answer in the record. */
+  const __silent = (function(){
+    try {
+      const o = out || {};
+      if (o.answered === false || o.addressed === false || o.silent === true) return true;
+      return !String(o.text || '').trim();
+    } catch(e){ return false; }
+  })();
+  if (__silent){
+    try { skipNote('silence', 'the function chose not to answer', {
+      answered: (out && out.answered), addressed: (out && out.addressed),
+      who: (window.__aiWho && window.__aiWho.who) || '', room: String((p && p.id) || '').slice(0, 40) }); } catch(e){}
+    try { awaitClear(); } catch(e){}
+    return null;
+  }
   const text = String((out && out.text) || '').trim();
   if (!text){
+    skipNote('router', 'empty reply from the function', {});
     /* an empty answer is a failure the screen has to say out loud, not a silent nothing */
     try { console.error('ai empty reply', { got: out }); } catch(e){}
     try { toast('الموظف رد برد فاضي — مش هينفع أسيبه في الشات'); } catch(e){}
@@ -22977,8 +23097,11 @@ async function askEmployee(p){
      his face. When it does not name one — which is every reply today — nothing is guessed: the room stays, because a
      wrong name on a message is worse than no name. */
   try {
-    const emp = (out && (out.employee_id || out.employeeId || (out.employee && out.employee.id) || (out.agent && out.agent.id))) || '';
-    const empName = String((out && (out.employee_name || (out.employee && out.employee.name) || (out.agent && out.agent.name))) || '');
+    const emp = (out && (out.employee_id || out.employeeId || out.agent_id || out.person_id || out.sender_person_id ||
+                         out.replier || out.by ||
+                         (out.employee && out.employee.id) || (out.agent && out.agent.id) || (out.reply && out.reply.agent_id))) || '';
+    const empName = String((out && (out.employee_name || out.agent_name || out.replier_name ||
+                                    (out.employee && out.employee.name) || (out.agent && out.agent.name))) || '');
     if (emp){ data.agent = String(emp); if (empName) data.agent_name = empName; }
   } catch(e){}
   if (out && out.needs_client && Array.isArray(out.client_candidates)) data.candidates = out.client_candidates;
@@ -23008,6 +23131,8 @@ async function askEmployee(p){
     return out;
   }
   try {
+    /* what is WRITTEN stays what the writer produces: in a group the row's sender is the room, and the employee who
+       answered lives in `data.agent` / `data.agent_name`. The bubble reads him from there (senderNameOf). */
     const saved = await insertMessage(p, { who: 'them', senderPersonId: String(p.id || p.personId || ''), text: text, data: data });
     /* the reply is only delivered if the row exists: a 200 from the router is not a message on his screen */
     if (!saved){
@@ -27939,6 +28064,8 @@ async function ppBeat(opts){
       if (!tok){
         __ppWaitSession = true;
         try { sessionBar(true); } catch(e){}
+        /* the heartbeat is one of the gates that used to fail quietly: no session, no write, and the reason on record */
+        try { skipNote('presence', 'no session yet — the beat waits', { pid: pid, origin: origin }); } catch(e){}
         ppTrace('no-session', { origin: origin, pid: pid, msg: 'مفيش توكن لسه — القلب مستني الجلسة' });
         return false;
       }
@@ -27949,7 +28076,7 @@ async function ppBeat(opts){
     }
     __ppWaitSession = false;
     const write = function(){
-      return SB.from('person_presence').upsert({ person_id: pid, last_seen_at: new Date().toISOString() }, { onConflict: 'person_id' });
+      return SB.from('person_presence').upsert({ person_id: pid, last_seen_at: tsOrNow() }, { onConflict: 'person_id' });
     };
     let r = null;
     try { r = await write(); } catch(e){ r = { error: { message: String((e && e.message) || e) } }; }
@@ -27973,6 +28100,7 @@ async function ppBeat(opts){
       ppTrace('wrote', { origin: origin, ok: true });
     } else {
       __ppFailAt = Date.now(); __ppTries++;
+      try { skipNote('presence', 'refused by the table', { code: ppErrCode(r), msg: ppErrMsg(r), pid: pid }); } catch(e){}
       ppTrace('refused', { origin: origin, ok: false, code: ppErrCode(r), msg: ppErrMsg(r) });
     }
     return ok;
@@ -28098,6 +28226,23 @@ async function ppLoad(){
    leaves nothing poisoned behind. If the delete is refused, the fallback is a REAL time taken now and set just
    outside the window — never a date that never happened. Nothing in this file writes a timestamp that is not a
    time, and the read side treats anything before 2020 as unknown rather than as ancient. */
+/* ===== التاريخ صفر · A ZERO DATE IS WORSE THAN NO WRITE =====
+   `presence` carried a row stamped 1970-01-01 for a live employee. The column default is now() and there are no
+   triggers, so a row like that can only come from an explicit zero: `new Date(0)`, `Date.parse('')` or
+   `Date.parse(undefined)`, which all resolve to 0 and still produce a valid-looking ISO string. Every timestamp
+   this client writes to presence, person_presence or attendance goes through here now: anything that is not a real,
+   finite date becomes the current time. A heartbeat that lies about when it happened is worse than one that is late. */
+function tsOrNow(v){
+  try {
+    if (v === undefined || v === null || v === '') return new Date().toISOString();
+    if (typeof v === 'number'){
+      return (isFinite(v) && v > 1000000000) ? new Date(v).toISOString() : new Date().toISOString();
+    }
+    const n = Date.parse(String(v));
+    if (!isFinite(n) || n === 0 || n < 1000000000000) return new Date().toISOString();
+    return new Date(n).toISOString();
+  } catch(e){ return new Date().toISOString(); }
+}
 function ppAwayTime(){ return new Date(Date.now() - (PP_WINDOW_MS + 2000)).toISOString(); }
 async function ppAway(why){
   const pid = String(myPersonId() || '');
@@ -28112,7 +28257,7 @@ async function ppAway(why){
   if (!ok){
     const delMsg = msg;
     try {
-      const r2 = await SB.from('person_presence').upsert({ person_id: pid, last_seen_at: ppAwayTime() }, { onConflict: 'person_id' });
+      const r2 = await SB.from('person_presence').upsert({ person_id: pid, last_seen_at: tsOrNow(ppAwayTime()) }, { onConflict: 'person_id' });
       ok = !(r2 && r2.error);
       if (ok){ code = ''; msg = 'delete refused (' + (delMsg || '?') + ') → backdated real time'; }
       else { code = ppErrCode(r2); msg = ppErrMsg(r2); }
@@ -28280,7 +28425,7 @@ function presenceAway(){
       }
     } catch(e){}
     /* a REAL time, two hundred seconds ago: outside the window, and still a time that exists */
-    try { SB.from('presence').update({ at: new Date(Date.now() - 200000).toISOString() }).eq('user_id', uid).then(function(){}, function(){}); } catch(e){}
+    try { SB.from('presence').update({ at: tsOrNow(Date.now() - 200000) }).eq('user_id', uid).then(function(){}, function(){}); } catch(e){}
     return true;
   } catch(e){ return false; }
 }
@@ -28309,8 +28454,8 @@ async function attendanceBeat(uid, force){
        or he sits there grey for up to two minutes after he already opened the app. */
     if (!force && Date.now() - __attAt < 8000) return true;   /* under the 15 s window, or the row goes stale between beats */
     __attAt = Date.now();
-    const now = new Date().toISOString();
-    const since = new Date(Date.now() - 20 * 3600 * 1000).toISOString();   /* today's session, not last month's */
+    const now = tsOrNow();
+    const since = tsOrNow(Date.now() - 20 * 3600 * 1000);   /* today's session, not last month's */
     const eid = myEmployeeId();
     let err = '', row = null;
     try {
