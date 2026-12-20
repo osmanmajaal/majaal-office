@@ -512,10 +512,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261220-0945-v1.3.30';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261220-0935-v1.3.32';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.3.30';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.3.32';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -25529,20 +25529,109 @@ function presenceOnline(pid){
   const age = skew > 5 * 60 * 1000 ? 0 : (Date.now() - t);
   return age <= PP_WINDOW_MS;
 }
-async function ppBeat(){
+/* ===== WHY ONE PHONE STOPS BEATING WHILE ANOTHER KEEPS BEATING =====
+   His row said 07:15:01Z — eleven minutes old — while he was sending screenshots and testing builds on that same
+   phone. A beat that ran every thirty seconds and wrote nothing leaves no trace anywhere, because every way this
+   function could fail returned `false` in silence. So it stops guessing and records itself: which branch it took,
+   where the call came from (the interval, a resume, the watchdog, a probe), the code the server answered, and
+   whether the write landed. One `presence-beat` row in the diagnostic table names the cause on his next beat. */
+let __ppTrace = { branch: 'not-run', at: '', pid: '', ok: false, code: '', msg: '', origin: '' };
+let __ppOkAt = 0;      /* last successful write — the watchdog and the local map both read it */
+let __ppFailAt = 0;    /* last failure */
+let __ppTries = 0;     /* consecutive failures, so the retry backs off instead of hammering */
+let __ppBusy = false;  /* one beat at a time: a retry must not stack on a beat still in flight */
+function ppTrace(branch, extra){
+  try {
+    __ppTrace = Object.assign({ branch: String(branch || ''), at: new Date().toISOString(),
+      pid: String(myPersonId() || '') }, extra || {});
+    window.__ppTrace = __ppTrace;
+  } catch(e){}
+}
+function ppErrCode(r){ try { return String((r && r.error && (r.error.code || r.error.status)) || ''); } catch(e){ return ''; } }
+function ppErrMsg(r){
+  try {
+    const e = r && r.error;
+    if (!e) return '';
+    return String(e.message || e.hint || e.details || e.code || '').slice(0, 200);
+  } catch(x){ return ''; }
+}
+function ppLog(){
+  try {
+    if (!(window.__mjDbg && window.__mjDbg.log)) return;
+    const t = __ppTrace || {};
+    const sig = String(t.branch) + '|' + String(t.origin) + '|' + (t.ok ? 'ok' : 'fail') + '|' + String(t.code || '');
+    __ppLogN++;
+    /* A ROW WHEN THE ANSWER CHANGES, AND ONE EVERY TWENTY MINUTES WHILE IT DOES NOT.
+       The point is to catch the moment the beat dies, not to fill the table: a healthy beat every thirty seconds
+       would be two thousand rows a day against a six hundred row cap. */
+    if (sig === __ppLogSig && (__ppLogN % 40) !== 0) return;
+    __ppLogSig = sig;
+    window.__mjDbg.log('presence-beat', {
+      branch: String(t.branch || ''), origin: String(t.origin || ''), ok: !!t.ok,
+      code: String(t.code || ''), msg: String(t.msg || ''),
+      pid: String(t.pid || ''), hidden: !!document.hidden,
+      age: __ppOkAt ? Math.round((Date.now() - __ppOkAt) / 1000) : -1, tries: __ppTries
+    });
+  } catch(e){}
+}
+let __ppLogSig = '', __ppLogN = 0;
+async function ppBeat(opts){
+  opts = opts || {};
+  const origin = String(opts.origin || 'interval');
+  if (__ppBusy && !opts.force) { ppTrace('busy', { origin: origin }); return false; }
+  __ppBusy = true;
   try {
     const pid = String(myPersonId() || '');
-    if (!pid) return false;
-    const now = new Date().toISOString();
-    const r = await SB.from('person_presence').upsert({ person_id: pid, last_seen_at: now }, { onConflict: 'person_id' });
-    /* ===== MY OWN BEAT IS MY OWN PRESENCE =====
-       «يعدّني عندهم لكن ما بيعدّنيش عندي أنا»: the beat was written and never kept locally, so the phone that is
-       open right now could not see itself online. A successful write is a fact about me; it goes into the same
-       map everyone else's beat goes into. */
-    if (!(r && r.error)){ try { PP[String(pid)] = Date.now(); PP_AT = PP_AT || Date.now(); } catch(e){} }
-    return !(r && r.error);
-  } catch(e){ return false; }
+    /* NO PERSON ID IS A SILENT DEATH, AND IT IS THE FIRST THING TO RULE OUT: without it this function returned
+       before touching the network, every thirty seconds, for ever, with nothing written down. */
+    if (!pid){ __ppFailAt = Date.now(); __ppTries++; ppTrace('no-pid', { origin: origin, msg: 'myPersonId() فاضي' }); return false; }
+    const write = function(){
+      return SB.from('person_presence').upsert({ person_id: pid, last_seen_at: new Date().toISOString() }, { onConflict: 'person_id' });
+    };
+    let r = null;
+    try { r = await write(); } catch(e){ r = { error: { message: String((e && e.message) || e) } }; }
+    /* A TOKEN THAT EXPIRED IS ONE FAILED BEAT, NOT A DEAD HEART. supabase-js refreshes on its own most of the
+       time; when it does not, the write answers 401/PGRST301 and every later beat answers the same thing until the
+       page is reloaded. Refresh once and write again. */
+    if (r && r.error){
+      const t = ppErrCode(r) + ' ' + ppErrMsg(r);
+      if (/jwt|token|401|PGRST30[0-9]|expired|invalid claim/i.test(t)){
+        try { await SB.auth.refreshSession(); } catch(e){}
+        try { r = await write(); } catch(e){ r = { error: { message: String((e && e.message) || e) } }; }
+      }
+    }
+    const ok = !(r && r.error);
+    if (ok){
+      /* A SUCCESSFUL WRITE IS A FACT ABOUT ME, SO IT GOES INTO THE MAP EVERYONE ELSE'S BEAT GOES INTO — and the
+         time it landed is kept, because the read must not be allowed to overwrite it with an older copy. */
+      try { PP[String(pid)] = Date.now(); PP_AT = PP_AT || Date.now(); } catch(e){}
+      __ppOkAt = Date.now(); __ppTries = 0;
+      ppTrace('wrote', { origin: origin, ok: true });
+    } else {
+      __ppFailAt = Date.now(); __ppTries++;
+      ppTrace('refused', { origin: origin, ok: false, code: ppErrCode(r), msg: ppErrMsg(r) });
+    }
+    return ok;
+  } catch(e){
+    __ppFailAt = Date.now(); __ppTries++;
+    ppTrace('threw', { origin: origin, ok: false, msg: String((e && e.message) || e).slice(0, 200) });
+    return false;
+  } finally {
+    __ppBusy = false;
+    ppLog();
+  }
 }
+try {
+  window.__ppBeat = ppBeat;
+  window.__ppTrace = function(){ return __ppTrace; };
+  /* ONE REAL BEAT ON DEMAND, for whoever holds the live session: it writes a heartbeat and reports, it does not
+     claim anything about the screen. */
+  window.__ppProbe = async function(){
+    const ok = await ppBeat({ origin: 'probe', force: true });
+    return { ok: ok, trace: __ppTrace, okAt: __ppOkAt, tries: __ppTries, rows: __ppRowsSafe() };
+  };
+  window.__ppRowsSafe = function(){ try { return Object.assign({}, PP); } catch(e){ return {}; } };
+} catch(e){}
 async function ppLoad(){
   if (!(await sbSession())) return false;
   try {
@@ -25563,6 +25652,18 @@ async function ppLoad(){
       const t = Date.parse(String((x && x.last_seen_at) || ''));
       if (x && x.person_id && !isNaN(t)) next[String(x.person_id)] = t;
     });
+    /* ===== A WRITE THAT LANDED OUTRANKS A COPY OF THE TABLE =====
+       The read is a copy taken at some instant; my own beat is a fact I just produced. When the read came back
+       without my row — it can run before my write lands, or return a page that does not include me — replacing the
+       map wholesale dropped me out of my own room: «بيعدّني عندهم وما بيعدّنيش عندي أنا». A beat that succeeded
+       inside the window is kept over the copy. */
+    try {
+      const mine = String(myPersonId() || '');
+      if (mine && __ppOkAt && (Date.now() - __ppOkAt) <= PP_WINDOW_MS){
+        const have = Number(next[mine] || 0);
+        if (!have || have < __ppOkAt) next[mine] = __ppOkAt;
+      }
+    } catch(e){}
     PP = next; PP_AT = Date.now();
     /* ===== النبضة مابتـرسمش تحت إيده =====
        كانت بتنادي refresh() كل ٣٠ ثانية، وrefresh بيعيد بناء الشاشة كلها. على موبايل قديم ده بيرسم
@@ -25577,21 +25678,71 @@ async function ppLoad(){
   } catch(e){ return false; }
 }
 (function presenceLoop(){
-  const tick = function(){ try { if (document.hidden) return; ppBeat().then(ppLoad); } catch(e){} };
-  try { setTimeout(tick, 1500); setInterval(tick, 30000); } catch(e){}
+  /* ===== THE INTERVAL IS NOT A PROMISE =====
+     Android freezes a backgrounded page, throttles a hidden one to a beat a minute, and kills the timers of a page
+     it reclaims. None of that fires an event this code can hear, and an interval that died cannot restart itself —
+     which is exactly the shape of his row: real beats, then nothing for eleven minutes while he kept using the app.
+     So the beat is no longer a bare setInterval. It is a tick with a reason, a retry on failure, a re-arm on every
+     resume, and a watchdog that re-arms it when ninety seconds pass without a write that landed. */
+  let timer = null;
+  function arm(){
+    try { if (timer) clearInterval(timer); } catch(e){}
+    try { timer = setInterval(function(){ ppTick('interval'); }, 30000); } catch(e){ timer = null; }
+    return timer;
+  }
+  function ppTick(origin){
+    try {
+      if (document.hidden){ ppTrace('hidden', { origin: String(origin || '') }); ppLog(); return; }
+    } catch(e){}
+    Promise.resolve(ppBeat({ origin: origin })).then(function(ok){
+      if (ok){ try { ppLoad(); } catch(e){} return; }
+      /* A BEAT THAT FAILED ONCE MUST NOT WAIT THIRTY SECONDS TO TRY AGAIN, and it must not hammer either: three
+         tries at five, fifteen and thirty seconds, then the ordinary interval takes it from there. */
+      if (__ppTries <= 3){
+        const wait = __ppTries <= 1 ? 5000 : (__ppTries === 2 ? 15000 : 30000);
+        try { setTimeout(function(){ ppTick('retry' + __ppTries); }, wait); } catch(e){}
+      }
+    }, function(){});
+  }
+  arm();
+  try { setTimeout(function(){ ppTick('boot'); }, 1500); } catch(e){}
+  /* THE WATCHDOG: if a write has not landed in ninety seconds while the page is visible, the interval is dead,
+     not the network — re-arm it and beat now. This is the piece that turns a permanent stop into a two-minute gap. */
+  try {
+    setInterval(function(){
+      try {
+        if (document.hidden) return;
+        if (!__ppOkAt || (Date.now() - __ppOkAt) > 90000){ arm(); ppTick('watchdog'); }
+      } catch(e){}
+    }, 30000);
+  } catch(e){}
   try {
     document.addEventListener('visibilitychange', function(){
-      if (!document.hidden){ tick(); return; }
+      if (!document.hidden){
+        /* COMING BACK IS A BEAT, NOT A FLAG. Re-arm the timer as well: a page that was frozen may have lost it. */
+        arm(); ppTick('visible');
+        return;
+      }
       /* ===== A HIDDEN TAB IS NOT A PERSON IN THE ROOM =====
-         The beat already stopped while hidden, but the last beat stayed inside the window and the account read
-         «online» for two more minutes after the phone went in a pocket. Leaving is written, once, the moment the
-         page is hidden: the same «gone» marker the app already uses, so every reader treats it as out. */
+         The beat stops while hidden, but the last beat stayed inside the window and the account read «online» for
+         two more minutes after the phone went in a pocket. Leaving is written, once, the moment the page is hidden:
+         the same «gone» marker every reader already treats as out. */
       try {
         const pid = String(myPersonId() || '');
-        if (pid) SB.from('person_presence').upsert({ person_id: pid, last_seen_at: PRESENCE_AWAY_AT }, { onConflict: 'person_id' }).then(function(){}, function(){});
+        __ppOkAt = 0;   /* nothing may resurrect me from a beat that is now stale */
+        if (pid) SB.from('person_presence').upsert({ person_id: pid, last_seen_at: PRESENCE_AWAY_AT }, { onConflict: 'person_id' })
+          .then(function(r){
+            ppTrace('away', { origin: 'hidden', ok: !(r && r.error), code: ppErrCode(r), msg: ppErrMsg(r) }); ppLog();
+          }, function(e){ ppTrace('away', { origin: 'hidden', ok: false, msg: String((e && e.message) || e) }); ppLog(); });
       } catch(e){}
     });
   } catch(e){}
+  /* the three ways a phone comes back without a visibilitychange */
+  try { window.addEventListener('pageshow', function(){ if (!document.hidden){ arm(); ppTick('pageshow'); } }); } catch(e){}
+  try { document.addEventListener('resume', function(){ arm(); ppTick('resume'); }); } catch(e){}
+  try { window.addEventListener('focus', function(){
+    if (!document.hidden && (!__ppOkAt || (Date.now() - __ppOkAt) > 30000)) ppTick('focus');
+  }); } catch(e){}
 })();
 
 /* ===== THE BEAT MUST PROVE IT WROTE =====

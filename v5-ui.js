@@ -854,16 +854,32 @@
   const _waiting = r => !_isGroup(r) && !!(r.waiting || r.unread > 0);
   const _working = r => _isBot(r) && !!r.working;
   const _groupWaiting = r => _isGroup(r) && !!(r.waiting || r.unread > 0);
-  /* هو نفسه: صفّه مستثنى من الليستة (عشان مايشوفش نفسه في المحادثات)، فعدّاده لازم يزوّد واحد —
-     بشرط إن نبضته فعلًا وصلت. لو مش متأكد، صفر. */
-  const _meOpenOf = function(cc){
+  /* ===== «محدش يعدّ نفسه» =====
+     His rule in his own words, 20 Dec. Each account shows only the OTHER people who are online: at his account,
+     with both phones open, the number is 1 (Anas), and at Anas's it is 1 (him). Never 2.
+     This replaces `_meOpenOf`, which added one for himself whenever his own heartbeat had landed — and that is
+     exactly how the same screen carried two different numbers: the pill at the top counted the rows (1, Anas),
+     and the team card below added himself (2). Same data, same instant, two answers. There is one counter now. */
+  const _myPid = function(cc){
     try {
       const me = (cc && cc.me) || null;
-      const pid = String((me && (me.personId || me.person_id)) || '');
-      if (!pid || !cc.statusOf) return 0;
-      return cc.statusOf(pid).online ? 1 : 0;
-    } catch(e){ return 0; }
+      return String((me && (me.personId || me.person_id)) || '');
+    } catch(e){ return ''; }
   };
+  const _rowPid = function(r){
+    try { return String((r && (r.personId || r.person_id || r.id)) || ''); } catch(e){ return ''; }
+  };
+  /* ONLINE, MINUS ME. Unknown rows are kept only when this account has no person id to compare against —
+     a missing id must not turn into «nobody is here». */
+  const _openList = function(cc, list){
+    const mine = _myPid(cc);
+    return (list || []).filter(function(r){
+      if (!_online(r)) return false;
+      if (!mine) return true;
+      return _rowPid(r) !== mine;
+    });
+  };
+  const _openCount = function(cc, list){ return _openList(cc, list).length; };
 
   function scrHome(c, h) {
     const all = (h.chats && h.chats.rows) ? h.chats.rows : [];
@@ -885,7 +901,7 @@
     const nonGroup = all.filter(r => !isGroup(r));
     const onCount = list => list.filter(_online).length;
     const waitCount = list => list.filter(_waiting).length;
-    const online = onCount(nonGroup);
+    const online = _openCount(c, nonGroup);
     const wait = waitCount(nonGroup);
     const me = String((c.me && c.me.name) || '');
     const first = me.split(' ')[0] || '';
@@ -935,7 +951,9 @@
          «في المكتب» ويعدّهم كلهم. */
       card('team', 'الفريق', 'الموظفين الحقيقيين اللي معاك', people.length, 'محادثة',
         '<span class="hm-meta">' + (function(){
-            var n = all.filter(r => _online(r) && !_isBot(r)).length + _meOpenOf(c);
+            /* THE SAME NUMBER AS THE PILL ABOVE — it used to be that count plus one for himself, which is the
+               «1 at the top, 2 below» he read on one screen. Nobody counts themselves, so it is the same variable. */
+            var n = online;
             /* ===== NOBODY ONLINE IS AN EMPTY CELL, NOT A ZERO =====
                «خليها فاضية لما مفيش حد» — a zero reads as a measurement, an empty cell reads as «nobody». */
             return n ? '<i><b class="ok">' + cnt(n) + '</b> فاتحين دلوقتي</i>' : '';
@@ -954,7 +972,7 @@
     const isGroup = _isGroup;
     const isBot = _isBot;
     let list = all, title = '';
-    if (kind === 'online'){ list = all.filter(_online).concat(all.filter(r => !_online(r) && r.seen)); title = 'فاتحين دلوقتي'; }
+    if (kind === 'online'){ list = _openList(c, all).concat(all.filter(r => !_online(r) && r.seen && _rowPid(r) !== _myPid(c))); title = 'فاتحين دلوقتي'; }
     else if (kind === 'waiting'){ list = all.filter(_waiting); title = 'مستنيين ردك'; }
     else if (kind === 'agents'){ list = all.filter(isBot); title = 'الفريق الذكي'; }
     else if (kind === 'groups'){ list = all.filter(isGroup); title = 'الجروبات'; }
@@ -977,7 +995,8 @@
     /* الفريق = الناس الحقيقيين بس. كان بيفلتر الجروبات ويسيب الفريق الذكي، فالكارت في الرئيسية
        يقول ٢ والصفحة تعرض ٤ صفوف. الرقم في الكارت والصفحة بقوا من نفس الفلتر. */
     const people = all.filter(r => { const k = String(r.kind || ''); return k !== 'group' && k !== 'ai' && k !== 'virtual'; });
-    const online = people.filter(r => r.online);
+    /* «محدش يعدّ نفسه»: the same exclusion as the home card, so the page and the card cannot disagree. */
+    const online = _openList(c, people);
     const waiting = people.filter(r => r.waiting || r.unread > 0);
     /* ===== اللي خرج لسه في الصفحة، بس بلغة واضحة =====
        الصفوف الأقدم من ٩٠ ثانية كانت بتتشال من التاب كأنها مالهاش وجود، فالصفحة تبان فاضية والرقم فوق يقول
@@ -986,7 +1005,7 @@
     const away = people.filter(r => !r.online && r.seen);
     const list = teamTab === 'online' ? online.concat(away) : teamTab === 'waiting' ? waiting : people;
     const tab = (k, l, n, cls) => '<button class="tm-tab' + (teamTab === k ? ' on' : '') + (cls ? ' ' + cls : '') +
-      '" data-v5team="' + k + '"><b>' + num(n) + '</b> ' + esc(l) + '</button>';
+      '" data-v5team="' + k + '">' + (n ? '<b>' + num(n) + '</b> ' : '') + esc(l) + '</button>';
     /* ===== الصورة الحقيقية، مش حرف =====
        المعتمد فيه وشوش. الصورة بتيجي من صف الموظف عبر الدالة اللي التطبيق بيسلّمها (`portraitOf`)، ولو مفيش
        صورة بنحط بديل محترم (دايرة فيها شخص) — الحرف الأول كان بيبان كأن الصورة ناقصة. */
@@ -999,7 +1018,9 @@
     };
     const row = tmRow(c);
     return '<div class="tm-wrap">' +
-      '<div class="tm-sum">' + num(people.length) + ' محادثة · ' + num(online.length) + ' فاتحين دلوقتي · ' + num(waiting.length) + ' مستنيين رد</div>' +
+      '<div class="tm-sum">' + num(people.length) + ' محادثة' +
+        (online.length ? ' · ' + num(online.length) + ' فاتحين دلوقتي' : '') +
+        ' · ' + num(waiting.length) + ' مستنيين رد</div>' +
       '<div class="tm-tabs">' + tab('all', 'الكل', people.length) + tab('online', 'فاتحين دلوقتي', online.length, 'ok') +
         tab('waiting', 'مستني ردك', waiting.length) + '</div>' +
       (list.length ? list.map(row).join('') : '<div class="v5-big-empty"><div class="t">مفيش حد هنا دلوقتي</div><div class="s">التاب ده بيفلتر الفريق الحقيقي — مفيش حد مطابق الآن.</div></div>') +
@@ -2397,8 +2418,10 @@
       try { last = ((h.chats && h.chats.rows) || [])[0] || null; } catch(e){ last = null; }
       let online = 0;
       try {
+        const mineHere = _myPid(c);
         ((h.chats && h.chats.rows) || []).forEach(function(r){
           const pid = r && (r.personId || r.id);
+          if (mineHere && String(pid || '') === mineHere) return;   /* nobody counts themselves */
           let on = null; try { if (EXT.presenceOf && pid) on = EXT.presenceOf(pid); } catch(e){ on = null; }
           if (on) online++;
         });
