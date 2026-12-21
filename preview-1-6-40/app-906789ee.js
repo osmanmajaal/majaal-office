@@ -538,10 +538,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261221-2347-v1.6.39';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261221-2352-v1.6.40';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.39';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.40';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6046,7 +6046,7 @@ const MOTION = {
             sc.sidI = 0;
             const first = sc.sidQueue[0] ? charObjects[sc.sidQueue[0]] : null;
             if (first && this.goTo(sc, first.backNode, 'talk')){
-              sc.sidPhase = 'going'; sc.turnTo = sc.sidQueue[0];
+              sc.sidPhase = 'going'; sc.turnTo = sc.sidQueue[0]; sc.partner = sc.sidQueue[0];
               sc.timer = 999; sc.sidGuard = 0;
             } else { sc.sidWait = 5 + Math.random() * 5; sc.sidQueue = []; }
           }
@@ -6069,9 +6069,9 @@ const MOTION = {
             const nid = sc.sidQueue[sc.sidI];
             const nc = nid ? charObjects[nid] : null;
             if (nc && !nc.path && this.goTo(sc, nc.backNode, 'talk')){
-              sc.turnTo = nid; sc.sidPhase = 'going'; sc.sidGuard = 0; sc.timer = 999;
+              sc.turnTo = nid; sc.partner = nid; sc.sidPhase = 'going'; sc.sidGuard = 0; sc.timer = 999;
             } else if (atHome && this.goTo(sc, sc.backNode, 'station')){
-              sc.sidPhase = 'homeward'; sc.turnTo = null; sc.sidGuard = 0;
+              sc.sidPhase = 'homeward'; sc.turnTo = null; sc.partner = null; sc.sidGuard = 0;
             } else { sc.sidPhase = 'home'; sc.sidWait = 5; sc.turnTo = null; }
           }
         } else if (sc.sidPhase === 'homeward'){
@@ -6725,7 +6725,9 @@ function handleTap(cx, cy){
   const __close = Math.abs(cx - __lastTapX) < 42 && Math.abs(cy - __lastTapY) < 42;
   if (__lastTapT && __now - __lastTapT < 340 && __close){
     __lastTapT = 0;
-    try { PRESETS.jumpOverview(); } catch(e){}
+    /* already looking at the whole office? then there is nowhere to go back to, and a fly-across would
+       read as a glitch rather than an answer */
+    try { if (camState.radius < 21) PRESETS.jumpOverview(); } catch(e){}
     return;
   }
   __lastTapT = __now; __lastTapX = cx; __lastTapY = cy;
