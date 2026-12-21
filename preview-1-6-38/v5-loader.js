@@ -78,10 +78,10 @@
            the whole numbers bar and every v5 screen were simply missing. Chained: the screens load only after the
            data layer has run. */
         var coreS = document.createElement('script');
-        coreS.src = 'v5-core.js?v=mj-20261221-2145-v1.6.38';
+        coreS.src = 'v5-core.js?v=mj-20261221-2152-v1.6.38';
         coreS.onload = function(){
           var uiS = document.createElement('script');
-          uiS.src = 'v5-ui.js?v=mj-20261221-2145-v1.6.38';
+          uiS.src = 'v5-ui.js?v=mj-20261221-2152-v1.6.38';
           uiS.onload = function(){ try { document.dispatchEvent(new CustomEvent('majaal:late')); } catch(e){} };
           document.body.appendChild(uiS);
         };
@@ -90,4 +90,18 @@
     });
   }
   window.__bootProgress = function(){ return { done: done, total: total, failed: failed }; };
+})();
+
+/* ===== ستايلات المكتب مش محتاجة تقف قدام شاشة الدخول =====
+   الملفات دي بتخص المكتب والدوكس والشات، مش شاشة الدخول. بتتحمّل في نفس اللحظة (media=print)،
+   وأول ما الصفحة تخلص رسم بنفتحها — فالرسم مابيستناهاش. مش تأجيل تحميل: التحميل بيبدأ فوراً. */
+(function(){
+  function openLateCss(){
+    try {
+      var ls = document.querySelectorAll('link[data-late-css]');
+      for (var i = 0; i < ls.length; i++){ ls[i].media = 'all'; }
+    } catch(e){}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', openLateCss);
+  else openLateCss();
 })();
