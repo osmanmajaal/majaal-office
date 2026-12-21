@@ -70,25 +70,31 @@
   /* THE TWO NOBODY NEEDS BEFORE THE OFFICE OPENS (110 KB): the v5 screens mount after the data is in, so they are
      fetched once the app itself has landed instead of holding the first paint hostage. */
   var appS = scripts.filter(function(s){ return /app-906789ee\.js/.test(String(s.getAttribute('src') || '')); })[0];
-  if (appS){
-    appS.addEventListener('load', function(){
-      setTimeout(function(){
+  /* ===== الملف ده بقى خارجي، فبقى بيتنفّذ بعد ما التطبيق نفسه حمّل =====
+     كان inline فكان بيسمع `load` بتاع app-906789ee.js قبل ما يطلع. دلوقتي هو آخر سكربت مؤجّل،
+     فالحدث ده عدّى خلاص قبل ما يشتغل — والقاضي على `load` مابيشتغلش أبداً، فالواجهة عمرها ما بتتركّب
+     والشاشة تعلّق. الحل: دالة واحدة محروسة، بتتنادى من الحدث لو لسه مجاش ومن مؤقّت لو عدّى. */
+  var _v5injected = false;
+  var _injectV5 = function(){
+    if (_v5injected) return; _v5injected = true;
+    setTimeout(function(){
         /* ONE AFTER THE OTHER, NOT TOGETHER. A script added this way is async whatever `defer` says, so the two
            were racing: when the screens won, `root.V5` did not exist yet, the module threw on its first line and
            the whole numbers bar and every v5 screen were simply missing. Chained: the screens load only after the
            data layer has run. */
         var coreS = document.createElement('script');
-        coreS.src = 'v5-core.js?v=mj-20261221-2152-v1.6.38';
+        coreS.src = 'v5-core.js?v=mj-20261221-2158-v1.6.38';
         coreS.onload = function(){
           var uiS = document.createElement('script');
-          uiS.src = 'v5-ui.js?v=mj-20261221-2152-v1.6.38';
+          uiS.src = 'v5-ui.js?v=mj-20261221-2158-v1.6.38';
           uiS.onload = function(){ try { document.dispatchEvent(new CustomEvent('majaal:late')); } catch(e){} };
           document.body.appendChild(uiS);
         };
         document.body.appendChild(coreS);
       }, 300);
-    });
-  }
+  };
+  if (appS && !appS.__bd) appS.addEventListener('load', _injectV5);
+  setTimeout(_injectV5, 700);
   window.__bootProgress = function(){ return { done: done, total: total, failed: failed }; };
 })();
 
