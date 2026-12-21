@@ -528,12 +528,19 @@ const bootCast = async function(force){
          re-measured on a short backoff until it is plausible or the attempts run out. What it settles on is what
          the character keeps, and the numbers go to the diagnostics. */
       const gs = c.group.scale.x || 1;
+      /* ===== THE BOX HAS TO SURVIVE THE FUNCTION THAT MEASURED IT =====
+         `fitOnce` measures the body inside its own scope, and the mixer row below read `bb.min.y` and `h` out
+         here, where neither exists: `ReferenceError: bb is not defined` on the first character of the cast, so
+         nobody got a body, the office never left «شغل الشخصيات», and the screens never mounted. The last
+         measurement is kept here and the row uses it. */
+      let bbFit = null, hFit = 0;
       const fitOnce = function(){
         try {
           obj.updateMatrixWorld(true);
           const bb = new T.Box3().setFromObject(obj);
           const h = bb.max.y - bb.min.y;
           if (!isFinite(h) || h <= 0.01) return null;
+          bbFit = bb; hFit = h;
           const k0 = (RIG.height / h) / gs;
           /* ===== A MEASUREMENT THAT IS WRONG MUST NOT BE APPLIED ANYWAY =====
              «محمد عثمان بقى صغير قوي» and a name tag the size of the screen are the same fault: a body scaled to
@@ -665,7 +672,7 @@ const bootCast = async function(force){
       const onClips = [aW, aI, aS].filter(a => a && Math.abs(a.getEffectiveWeight() - 1) < 1e-6).length;
       if (onClips !== 1) RIG.errors.push('clip weights ' + onClips + ' on ' + name + ' (' + key + ')');
       mx.setTime(Math.random() * 2);
-      mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, pelBone: pelBone, spineBone: spineBone, neckBone: neckBone, footBones: footBones, primParts: primParts, bb: { minY: bb.min.y, h: h } });
+      mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, pelBone: pelBone, spineBone: spineBone, neckBone: neckBone, footBones: footBones, primParts: primParts, bb: bbFit ? { minY: bbFit.min.y, h: hFit } : null });
       /* the label the room shows is the table's name, never this table's shorthand */
       const label = nameOf[id] || String(name).trim();
       RIG.placed.push(label + ':' + id + ' via ' + (viaId || 'name'));

@@ -3,6 +3,11 @@
    and touches nothing else on the page. The office canvas stays mounted behind it. */
 (function (root) {
   'use strict';
+  /* ===== الواجهة بتوصل قبل الداتا وترمي =====
+     الملف ده بيقرا root.V5.util في أول سطر، والملفين بيتحمّلوا واحد ورا التاني لكن الترتيب مش مضمون على
+     شبكة بطيئة: v5-ui اشتغل قبل ما v5-core يحط window.V5، فرمى، وV5UI ماحصلش خالص، والبوّابة فضلت
+     no-v5ui والشاشة علّقت. دلوقتي بيستنى V5 لحد 6 ثواني قبل ما يشتغل. */
+  function _v5uiStart(){
   const U = root.V5.util;
   /* ===== A PREVIEW IS A SECOND, SMALLER OBJECT — AND MOST FILES DO NOT HAVE ONE YET =====
      The library draws a 96 px card and was pulling the full design to do it. Every new upload now writes a
@@ -3309,6 +3314,15 @@
   } catch(e){}
 
   root.V5UI = { mount, ladderHTML, scrToday, scrDeliv, scrLate, scrDepts, scrDept, scrReports, scrReport, scrPost };
+  /* V5UI بقى موجود: قول للتطبيق يعيد الـboot، لأن الحدث اللي جاي من index.html بيسبق اللحظة دي */
+  try { document.dispatchEvent(new CustomEvent('majaal:late')); } catch(e){}
+  }
+  if (root.V5 && root.V5.util) { try { return _v5uiStart(); } catch(e){} }
+  var _v5n = 0;
+  var _v5t = setInterval(function(){
+    if (root.V5 && root.V5.util){ clearInterval(_v5t); try { _v5uiStart(); } catch(e){} }
+    else if (++_v5n > 60){ clearInterval(_v5t); }
+  }, 100);
 })(window);
 
 /* ===== the conversation header's own controls =====
