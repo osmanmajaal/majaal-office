@@ -255,7 +255,12 @@ const DESKS = [
      his own beside the head chair in the same room, and `d-mgr` is left unnamed so the owner's pin lands on a free
      seat instead of displacing somebody. */
   { id:'d-mgr',   x:  0.0, z: -8.70, rot:Math.PI,       room:'manager',    role:'manager'    },
-  { id:'d-mgr2',  x: -2.3, z: -8.70, rot:Math.PI,       room:'manager',    person:'p-mj-mgr',   role:'manager'    },
+  /* ===== THE OWNER'S ROOM IS THE OWNER'S =====
+     d-mgr2 was the company manager's chair, and it stood inside the manager's office beside the owner's
+     desk. محمد: «الغرفة تبقى أنا وأنس بس». His chair moves to the lab's one free grid slot — the same
+     spacing as its neighbours, inside a room that already exists, so no wall and no furniture moves —
+     and the room behind the owner's door holds exactly two chairs: his and his partner's. */
+  { id:'d-mgr2',  x: 14.0, z: -1.90, rot:Math.PI,       room:'lab',        person:'p-mj-mgr',   role:'manager'    },
   { id:'d-hr',    x: -7.0, z: -8.60, rot:Math.PI,       room:'hr',         person:'p-mj-hr',    role:'hr'         },
   { id:'d-acc',   x:  6.0, z: -8.60, rot:Math.PI,       room:'accounting', person:'p-mj-acc',   role:'accounting' },
   { id:'d-dsg',   x:-12.8, z: -1.50, rot:Math.PI,       room:'studio',     person:'p-mj-dsg',   role:'design'     },
@@ -533,7 +538,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261221-2240-v1.6.39';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261221-2105-v1.6.37';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
 const PUBLIC_VERSION = '1.6.39';   /* the id this page carries; version.json must match it */
@@ -1614,7 +1619,7 @@ async function v5Boot(){
       _v5skip('no-session-after-8-tries', { tries: _v5Try });
       try { var _lb = document.getElementById('lk-boot'); if (_lb) _lb.style.display = 'none'; } catch(e){}
       try { if (typeof lkShow === 'function') lkShow(); } catch(e){}
-      try { if (typeof hasStoredSession === 'function' && hasStoredSession()){ var _ls = document.querySelector('#lock .lk-sub'); if (_ls) _ls.textContent = 'مفيش جلسة — ادخل تاني'; } } catch(e){}
+      try { var _ls = document.querySelector('#lock .lk-sub'); if (_ls) _ls.textContent = 'مفيش جلسة — ادخل تاني'; } catch(e){}
       return;
     }
   }
@@ -4552,8 +4557,16 @@ function placeAll(){
      swallowing it is how the last two people went missing. A person who ends up with no seat at all is
      recorded too, rather than dropped in silence. */
   window.__seatConflicts = [];
+  /* A DESK THAT NAMES A PERSON IS THAT PERSON'S DESK. The spare pass only honoured the roster row's own
+     desk_id, so a chair carrying person:'p-mj-mgr' sat empty while that man was handed a studio bench:
+     the room drew the manager somewhere he does not work and left his own chair to nobody. The row wins
+     when it names a real desk; the chair's own claim is the fallback, not the other way round. */
+  const deskNaming = function(pid){
+    for (let i = 0; i < DESKS.length; i++){ const d = DESKS[i]; if (d && d.person === pid && !taken[d.id]) return d.id; }
+    return '';
+  };
   const want = spare.map(p => {
-    const named = (p.deskId && deskOf(p.deskId)) ? p.deskId : '';
+    const named = (p.deskId && deskOf(p.deskId)) ? p.deskId : deskNaming(p.id);
     const st = ROLE_STATION[String(p.role || '').trim()] || '';
     return { p: p, named: named, st: st, seat: null };
   });
@@ -5498,6 +5511,18 @@ const NAV = (function(){
       refs.garage.push(id);
     });
     refs.spine = spine;
+    /* ===== THE COUNTERS ARE PLACES TOO =====
+       NAV was built from DESKS, and the two counters live in STATIONS, so neither had a node: MOTION.init
+       handed their people backNode = null. سيد walked to the water cooler and could never be sent back —
+       he stood there for the rest of the session — and «تعالى» to the buffet was a walk with no way home.
+       A node on each counter spot, joined to the corridor, is the missing half of the graph. */
+    refs.station = {};
+    (typeof STATIONS !== 'undefined' ? STATIONS : []).forEach(function(st){
+      if (st == null || st.x == null) return;
+      const id = add(st.x, st.z);
+      refs.station[st.id] = id;
+      link(id, spine[near(st.x)]);
+    });
     try { validate(); } catch(e){}
   }
   let GAPN = [];
@@ -5592,7 +5617,8 @@ const NAV = (function(){
     get water(){ return refs.water; }, get meeting(){ return refs.meeting; },
     get manager(){ return refs.manager; }, get hr(){ return refs.hr; },
     get garage(){ return refs.garage || []; },
-    get research(){ return refs.research; } };
+    get research(){ return refs.research; },
+    get stationNodes(){ return refs.station || {}; } };
 })();
 
 /* debug hooks for the test harness */
@@ -5668,6 +5694,9 @@ const MOTION = {
       if (d) this.seats[id] = d;
       c.node = dn[c.deskId] ? dn[c.deskId].seat : null;
       c.backNode = dn[c.deskId] ? dn[c.deskId].back : null;
+      /* a counter is not a desk: it has no chair node, so its own node is the way home */
+      const sn = (NAV.stationNodes || {})[c.deskId];
+      if (sn != null){ c.node = sn; c.backNode = sn; }
       c.seatNode = c.node;
       c.veh = -1;
       c.state = c.station ? 'station' : 'desk';   /* the two counter staff stay at their counters */
@@ -5798,7 +5827,7 @@ const MOTION = {
                 this.sidPending = null;
               }
             } catch(e){}
-            if (c.state === 'desk'){
+            if (c.state === 'desk' && this.seats[ids[i]]){
               const d = this.seats[ids[i]];
               const seat = new THREE.Vector3(0, 0, 0.72).applyAxisAngle(CHAR_Y, d.rot).add(new THREE.Vector3(d.x, 0, d.z));
               c.group.position.copy(seat); c.group.rotation.y = d.rot; c.heading = d.rot;
@@ -5975,6 +6004,12 @@ const MOTION = {
         }
       }
     }
+    /* ===== THE MOVER COUNT IS DERIVED =====
+       Every branch that dropped a path had to give its slot back, and the ones that did not left `movers`
+       stuck at 3: after three interrupted walks nobody in the office moved again until a reload. Counting
+       the walkers is true by construction, and it is what «بيمشي شوية ويقف» looked like from the room. */
+    this.movers = 0;
+    for (let mi = 0; mi < ids.length; mi++){ if (charObjects[ids[mi]] && charObjects[ids[mi]].path) this.movers++; }
     /* --- scheduler: at most three movers, one event every 4-9 s --- */
     this.next -= dt;
     if (this.next <= 0){
@@ -6040,7 +6075,10 @@ const MOTION = {
       if ((c.state === 'stand' || c.state === 'talk' || c.state === 'study') && !c.path){
         c.timer -= dt;
         if (c.timer <= 0 && this.movers < 3){
-          const back = this.goTo(c, c.backNode, 'desk');
+          /* A COUNTER IS NOT A CHAIR. The way home asked for the desk pose every time, so the buffet man
+             walked back and sat down at his own counter — and the arrival block then read a chair that a
+             station does not have, threw, and killed that frame's whole update for everybody in the room. */
+          const back = this.goTo(c, c.backNode, c.station ? 'station' : 'desk');
           if (back){
             c.timer = 0;
             c.rest = 8 + Math.random() * 10;

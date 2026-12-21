@@ -549,7 +549,22 @@ const bootCast = async function(force){
              measuring until the real box is there. */
           const k = Math.min(1.6, Math.max(0.6, k0));
           obj.scale.setScalar(k);
-          obj.position.set(0, -bb.min.y * k, 0);
+          /* ===== ONE OWNER FOR THE HEIGHT =====
+             This put the body's lowest point on the floor — right for anyone on their feet, wrong for anyone
+             seated, because a seat decides that height and the tick's keeper already places it (hip on
+             0.426 m). The two wrote the same field every frame: 0.19 -> 0.59 -> 0.19, and whenever the keeper
+             missed a frame the body stayed lifted. Measured on a real load: hip 1.246 m over a 0.426 m seat —
+             the whole person on top of the desk, which is «بيطلع فوق الكرسي». A seated body is left at zero
+             here and the keeper owns it; anyone standing keeps the floor measurement. */
+          let hasChair = true;
+          try {
+            const sid2 = c.deskId || c.seatId || '';
+            const arr = window.__stations || [];
+            for (let i = 0; i < arr.length; i++){ if (arr[i] && arr[i].id === sid2){ hasChair = arr[i].seat !== false; break; } }
+          } catch(e){}
+          const stNow = String(c.state || '');
+          const seatedFit = hasChair && (stNow === 'desk' || stNow === 'station' || stNow === 'board' || stNow === '');
+          obj.position.set(0, seatedFit ? 0 : -bb.min.y * k, 0);
           return { h: h, k: k, raw: k0 };
         } catch(e){ return null; }
       };
@@ -894,6 +909,16 @@ const bootCast = async function(force){
             const breath = Math.sin(bt * 1.14 + ph) * 0.0087;   /* 0.5 degrees, period ~5.5 s */
             m.spineBone.rotation.x += breath;
             if (m.neckBone) m.neckBone.rotation.x -= breath * 0.45;
+          }
+          /* ===== THE SEAT IS CORRECTED EVERY FRAME, AND THE BONE IS FOUND AGAIN IF IT WENT MISSING =====
+             settleSeated() runs once, at attach time, and it can measure a body that is not yet wearing the
+             seated clip — it then moves the body the wrong way and nothing ever puts it back, because this
+             block only ran when the pelvis had been captured during attach. Measured on a real load: the hip
+             sat at 1.246 m over a 0.426 m seat, i.e. the whole person on top of the desk, which is exactly
+             «بيطلع فوق الكرسي». The lookup is retried here and the correction is applied every frame, so the
+             answer no longer depends on the order the two ran in. */
+          if (seated && !m.pelBone){
+            try { m.pelBone = rt.getObjectByName('Bip01_Pelvis') || null; } catch(e){ m.pelBone = null; }
           }
           if (seated && m.pelBone){
             m.pelBone.getWorldPosition(KEEP_V);
