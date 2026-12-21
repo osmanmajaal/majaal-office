@@ -533,7 +533,7 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261221-2105-v1.6.37';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261221-2122-v1.6.37';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
 const PUBLIC_VERSION = '1.6.36';   /* the id this page carries; version.json must match it */
