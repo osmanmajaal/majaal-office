@@ -229,7 +229,20 @@ function roleOf(p){
   } catch(e){}
   return { label: label, short: short, color: (r && r.color) || 0x8899aa };
 }
-const STATUS = [ {k:'new', l:'جديد', c:'#8fa3bc'}, {k:'doing', l:'شغال', c:'#4f8df0'}, {k:'review', l:'مراجعة', c:'#7b6cf6'}, {k:'done', l:'خلص', c:'#2fbf71'}, {k:'canceled', l:'ملغي', c:'#ff6b6b'} ];
+/* ===== THE STATES A TASK IS ACTUALLY IN =====
+   «أضف الحالات دي في الـSTATUS: جاهز · بانتظار محمد · موقوف — وتسمية done تبقى «تم الإرسال». دلوقتي أي بند
+   «بانتظار محمد» بيظهر بشارة «جديد» وده بيقول لمحمد حاجة غلط.» The badge is what he reads first, so a task
+   waiting on him must say so, and a finished one says it was sent rather than «خلص». */
+const STATUS = [
+  {k:'new',     l:'جديد',          c:'#8fa3bc'},
+  {k:'doing',   l:'شغال',          c:'#4f8df0'},
+  {k:'ready',   l:'جاهز',          c:'#2fbf71'},
+  {k:'waiting', l:'بانتظار محمد',  c:'#e6b64c'},
+  {k:'blocked', l:'موقوف',         c:'#ff6b6b'},
+  {k:'review',  l:'مراجعة',        c:'#7b6cf6'},
+  {k:'done',    l:'تم الإرسال',    c:'#2f9e63'},
+  {k:'canceled',l:'ملغي',          c:'#a86b6b'}
+];
 /* ONE RULE FOR «OPEN». A task is open when it is neither finished nor cancelled; a cancelled task is not
    work waiting on anybody and it is certainly not late. Every counter in the app asked «is it done?» and
    nothing else, which was invisible while no screen could even name «ملغي». */
@@ -538,10 +551,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261221-2352-v1.6.40';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261221-2355-v1.6.41';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.40';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.41';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -4215,7 +4228,7 @@ windowPanel(1.8, 1.35, wx(0) + 0.03, 1.92, wz(17.5), Math.PI / 2);
   box(0.52, 0.36, 0.40, 0xd9c9a8, wx(13.2), 1.22, wz(1.05));     /* parcels waiting to go out */
   box(0.46, 0.30, 0.36, 0xc8b48d, wx(13.9), 1.19, wz(1.05));
   sofa(18.2, 2.2, -Math.PI / 2, 1.8);
-  rugPatch(14.6, 0.35, 17.6, 2.3, 0x2a3542);
+  rugPatch(14.6, 0.35, 17.6, 2.3, 0xc0ae8e);   /* a warm rug on stone, not a dark rectangle */
   plantP(18.5, 0.85, 1.0);
   plantP(12.7, 6.1, 0.85);
   floorName('الاستقبال', 15.6, 3.3, 2.2);
@@ -4235,7 +4248,7 @@ windowPanel(1.8, 1.35, wx(0) + 0.03, 1.92, wz(17.5), Math.PI / 2);
 
 /* ---------- meeting room: ten seats, the screen, the credenza ---------- */
 (function(){
-  rugPatch(22.4, 1.3, 29.0, 5.1, 0x25313f);
+  rugPatch(22.4, 1.3, 29.0, 5.1, 0xc4b392);   /* the meeting room's rug: same warm family as the floor */
   tableTop(4.4, 1.5, 25.6, 3.2, 0x3d4d66, 0x2b374a);
   box(4.46, 0.03, 1.56, 0xc79a37, wx(25.6), 0.78, wz(3.2));
   [24.0, 25.0, 26.2, 27.2].forEach(x => { chairP(x, 2.25, 0); chairP(x, 4.15, Math.PI); });
@@ -4372,6 +4385,45 @@ windowPanel(1.8, 1.35, wx(0) + 0.03, 1.92, wz(17.5), Math.PI / 2);
     { grp: carG,   home: { x: wx(2.2), z: wz(3.4) }, out: { x: wx(2.2), z: wz(3.4) + 7.4 }, bay: { x: wx(2.2), z: wz(3.4) }, dir: 0, rider: null },
     { grp: scootG, home: { x: wx(5.0), z: wz(2.3) }, out: { x: wx(5.0), z: wz(2.3) + 7.6 }, bay: { x: wx(5.0), z: wz(2.3) }, dir: 0, rider: null }
   );
+  /* ===== THE TWO CARS THAT BELONG TO THE TWO PEOPLE WHO OWN THE PLACE =====
+     «لما محمد عثمان يبقى أونلاين/ظاهر في المكتب، تظهر معاه لامبورجيني» و«لما أنس يبقى أونلاين، رولز رويس».
+     They are parked in the garage beside the errand car, out of the walkway, and each one is drawn only
+     while its owner's body is in the room — so the car is a fact about presence, not decoration. */
+  const supercar = function(x, z, rot, color){
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+    box(1.94, 0.30, 4.30, color, 0, 0.42, 0, g);                 /* the low body */
+    box(1.86, 0.26, 2.30, color, 0, 0.62, -0.15, g);             /* the wedge over the cabin */
+    box(1.60, 0.22, 1.55, 0x14202c, 0, 0.70, -0.20, g);          /* glass */
+    box(1.90, 0.10, 0.60, 0x11161c, 0, 0.30, 1.95, g);           /* splitter */
+    box(1.98, 0.06, 0.40, 0x11161c, 0, 0.78, -2.05, g);          /* wing */
+    box(1.60, 0.05, 0.30, 0x11161c, 0, 0.62, -1.85, g);
+    [[-0.92, 1.42], [0.92, 1.42], [-0.92, -1.42], [0.92, -1.42]].forEach(function(q){
+      const w = cyl(0.30, 0.30, 0.24, 16, 0x0e1218, q[0], 0.30, q[1], g); w.rotation.z = Math.PI / 2;
+    });
+    box(0.34, 0.10, 0.05, 0xfff3d0, -0.60, 0.46, 2.14, g);
+    box(0.34, 0.10, 0.05, 0xfff3d0, 0.60, 0.46, 2.14, g);
+    aoBlob(0, 0, 2.6, 4.8, g, 0.005);
+    return g;
+  };
+  const limo = function(x, z, rot, color){
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+    box(2.00, 0.62, 5.40, color, 0, 0.62, 0, g);                 /* the long body */
+    box(1.92, 0.44, 2.90, color, 0, 1.12, -0.25, g);             /* the roof */
+    box(1.78, 0.34, 2.60, 0x101820, 0, 1.10, -0.25, g);          /* glass */
+    box(0.92, 0.52, 0.14, 0xcfd6de, 0, 0.82, 2.70, g);           /* the tall grille */
+    box(0.24, 0.16, 0.06, 0xd9a94e, 0, 1.12, 2.72, g);           /* the little figure on it */
+    [[-0.96, 1.70], [0.96, 1.70], [-0.96, -1.70], [0.96, -1.70]].forEach(function(q){
+      const w = cyl(0.34, 0.34, 0.24, 16, 0x0e1218, q[0], 0.34, q[1], g); w.rotation.z = Math.PI / 2;
+    });
+    box(0.34, 0.12, 0.05, 0xfff3d0, -0.68, 0.72, 2.70, g);
+    box(0.34, 0.12, 0.05, 0xfff3d0, 0.68, 0.72, 2.70, g);
+    aoBlob(0, 0, 2.7, 5.8, g, 0.005);
+    return g;
+  };
+  window.__privateCars = [
+    { pid: 'p-mj-owner', grp: supercar(wx(1.0), wz(6.6), 0.10, 0xe8b12a) },   /* لامبورجيني: أصفر */
+    { pid: 'p-mj-anas',  grp: limo(wx(4.4), wz(6.9), -0.06, 0x1b2740) }       /* رولز رويس: كحلي */
+  ];
   shelfRun(0.42, 3.2, 2.4, Math.PI / 2, { h: 1.3, rows: 2, binders: [0x3a4657, 0x2f3b4a, 0xc79a37] });
   cyl(0.32, 0.32, 0.22, 14, 0x1c2532, wx(5.6), 0.11, wz(5.5));
   cyl(0.32, 0.32, 0.22, 14, 0x1c2532, wx(5.6), 0.34, wz(5.5));
@@ -6033,16 +6085,30 @@ const MOTION = {
           if (sc.sidWait <= 0 && this.movers < 3 && atHome){
             /* WHO HE VISITS: the people at their desks, nearest first, three of them. Somebody already on
                their feet is skipped — you do not offer a coffee to an empty chair. */
-            const cands = [];
+            /* ===== THE WHOLE FLOOR, ONE DESK AT A TIME =====
+               «نتأكد إن حركة سيد بيلف على المكاتب كلها… مش بيمشي في النص ويخلّص». Picking the three nearest
+               every round kept him in the same corner of the room for ever. The desks are a fixed ring now,
+               walked in order, so every chair in the office is visited before any chair gets a second visit. */
+            const ring = [];
             for (let ci = 0; ci < ids.length; ci++){
               const cid = ids[ci]; if (cid === sidId) continue;
               const c2 = charObjects[cid];
-              if (!c2 || c2.path || c2.station || c2.state !== 'desk') continue;
+              if (!c2 || c2.station || c2.state !== 'desk') continue;
               if (c2.group && !c2.group.visible) continue;
-              cands.push({ id: cid, d: Math.hypot(c2.group.position.x - sc.group.position.x, c2.group.position.z - sc.group.position.z) });
+              ring.push({ id: cid, a: Math.atan2(c2.group.position.z, c2.group.position.x) });
             }
-            cands.sort(function(a, b){ return a.d - b.d; });
-            sc.sidQueue = cands.slice(0, 3).map(function(o2){ return o2.id; });
+            ring.sort(function(a, b){ return a.a - b.a; });
+            const n = ring.length;
+            sc.sidQueue = [];
+            if (n){
+              const start = (sc.sidRing || 0) % n;
+              for (let k = 0; k < Math.min(3, n); k++){
+                const pick = ring[(start + k) % n];
+                const pc = charObjects[pick.id];
+                if (pc && !pc.path) sc.sidQueue.push(pick.id);
+              }
+              sc.sidRing = (start + Math.min(3, n)) % n;
+            }
             sc.sidI = 0;
             const first = sc.sidQueue[0] ? charObjects[sc.sidQueue[0]] : null;
             if (first && this.goTo(sc, first.backNode, 'talk')){
@@ -6150,6 +6216,18 @@ const MOTION = {
         }
       }
     }
+    /* ===== A CAR IS A FACT ABOUT PRESENCE =====
+       The owner's and the partner's cars are drawn only while their own body is in the room, so an empty
+       garage says they are out and a parked car says they are in — the same rule the office already uses for
+       people, applied to the thing they drove in. */
+    try {
+      const PC = window.__privateCars || [];
+      for (let ci2 = 0; ci2 < PC.length; ci2++){
+        const ch = charObjects[PC[ci2].pid];
+        const on = !!(ch && ch.group && ch.group.visible);
+        if (PC[ci2].grp && PC[ci2].grp.visible !== on) PC[ci2].grp.visible = on;
+      }
+    } catch(e){}
     CH_SHADOW.update(ids.filter(id => charObjects[id].group.visible).map(id => charObjects[id].group.position));
     /* send standers home */
     for (let i = 0; i < ids.length; i++){
