@@ -255,7 +255,12 @@ const DESKS = [
      his own beside the head chair in the same room, and `d-mgr` is left unnamed so the owner's pin lands on a free
      seat instead of displacing somebody. */
   { id:'d-mgr',   x:  0.0, z: -8.70, rot:Math.PI,       room:'manager',    role:'manager'    },
-  { id:'d-mgr2',  x: -2.3, z: -8.70, rot:Math.PI,       room:'manager',    person:'p-mj-mgr',   role:'manager'    },
+  /* ===== THE OWNER'S ROOM IS THE OWNER'S =====
+     d-mgr2 was the company manager's chair, and it stood inside the manager's office beside the owner's
+     desk. محمد: «الغرفة تبقى أنا وأنس بس». His chair moves to the lab's one free grid slot — the same
+     spacing as its neighbours, inside a room that already exists, so no wall and no furniture moves —
+     and the room behind the owner's door holds exactly two chairs: his and his partner's. */
+  { id:'d-mgr2',  x: 14.0, z: -1.90, rot:Math.PI,       room:'lab',        person:'p-mj-mgr',   role:'manager'    },
   { id:'d-hr',    x: -7.0, z: -8.60, rot:Math.PI,       room:'hr',         person:'p-mj-hr',    role:'hr'         },
   { id:'d-acc',   x:  6.0, z: -8.60, rot:Math.PI,       room:'accounting', person:'p-mj-acc',   role:'accounting' },
   { id:'d-dsg',   x:-12.8, z: -1.50, rot:Math.PI,       room:'studio',     person:'p-mj-dsg',   role:'design'     },
@@ -533,10 +538,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261221-2122-v1.6.37';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261221-2347-v1.6.39';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.36';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.39';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -2917,7 +2922,7 @@ scene.fog = new THREE.Fog(0x0d2440, 70, 120);
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 200);
 
 /* ---------- lights ---------- */
-const hemi = new THREE.HemisphereLight(0xcfe2ff, 0x171d28, 0.42); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(0xfff0d6, 0x2a2620, 0.46); scene.add(hemi);   /* warmer sky, warmer bounce */
 const amb = new THREE.AmbientLight(0x223044, 0.16); scene.add(amb);
 const sun = new THREE.DirectionalLight(0xfff1d8, 0.72);
 sun.position.set(11, 23, 14);
@@ -2931,7 +2936,7 @@ sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.022;
 sun.shadow.radius = 2.2;
 scene.add(sun);
-const fill = new THREE.DirectionalLight(0x9ec2ff, 0.30);
+const fill = new THREE.DirectionalLight(0xbfd4ee, 0.26);
 fill.position.set(-11, 8, -9); scene.add(fill);
 const POINTS = [];
 [[6.9, 2.5, 4.8, 0xffd39a, 0.55, 11], [-6.8, 2.5, -5.0, 0xbcd6ff, 0.45, 10],
@@ -3562,7 +3567,7 @@ function glassRun(x1, z1, x2, z2, opt){
   const dado = opt.dado || 0, DADO_COL = opt.dadoColor || 0x33455c;
   const a = horiz ? Math.min(x1, x2) : Math.min(z1, z2);
   const b = horiz ? Math.max(x1, x2) : Math.max(z1, z2);
-  const METAL = 0x1e2c3d;
+  const METAL = 0x16222f;   /* deeper navy: light frames read as flat panels, dark ones read as walls */
   segs(a, b, opt.gaps).forEach(s => {
     const L = s[1] - s[0]; if (L <= 0.02) return;
     const c = (s[0] + s[1]) / 2;
@@ -3604,7 +3609,7 @@ function glassRun(x1, z1, x2, z2, opt){
 }
 function doorFrame(x, z, horiz, w){
   w = w || 1.2;
-  const METAL = 0x1e2c3d;
+  const METAL = 0x16222f;   /* deeper navy: light frames read as flat panels, dark ones read as walls */
   if (horiz){
     box(0.09, 2.15, 0.20, METAL, wx(x - w / 2), 1.07, wz(z));
     box(0.09, 2.15, 0.20, METAL, wx(x + w / 2), 1.07, wz(z));
@@ -3637,10 +3642,11 @@ function floorTexture(kind, base){
       x.fillStyle = shade(0.95 + ((i * 3 + j * 5) % 6) * 0.013);
       x.fillRect(i * 32 + 1, j * 32 + 1, 30, 30);
     }
-    x.strokeStyle = 'rgba(0,0,0,.20)'; x.lineWidth = 1;
+    /* a stone floor has a grout line, not a cage: light, thin, a shade darker than the stone */
+    x.strokeStyle = 'rgba(120,104,80,.13)'; x.lineWidth = 1;
     for (let i = 0; i <= 4; i++){
-      x.beginPath(); x.moveTo(i * 32, 0); x.lineTo(i * 32, 128); x.stroke();
-      x.beginPath(); x.moveTo(0, i * 32); x.lineTo(128, i * 32); x.stroke();
+      x.beginPath(); x.moveTo(i * 32 + 0.5, 0); x.lineTo(i * 32 + 0.5, 128); x.stroke();
+      x.beginPath(); x.moveTo(0, i * 32 + 0.5); x.lineTo(128, i * 32 + 0.5); x.stroke();
     }
   } else {
     for (let i = 0; i < 1400; i++){
@@ -3663,10 +3669,20 @@ const FLOOR_KIND = {
   0x2c3b4e:'carpet', 0x2f3b4a:'carpet', 0x24272b:'carpet', 0x3b4a45:'carpet',
   0x3a2f28:'carpet', 0x2b3a33:'carpet', 0x333a42:'carpet'
 };
+/* ===== THE FLOOR IS WARM LIGHT STONE =====
+   «الأرضية الغامقة/السودا بالشبكة الرمادية شكلها مش حلو… عايزها أدفأ وأنضف: حجر فاتح أو بورسلين رملي،
+   بدرجة واحدة هادية، من غير شبكة غامقة.» Every room's patch colour is remapped to one sand stone family
+   here, so the whole floor reads as one material and one tone instead of a dark grid under a dark room. */
+const WARM_FLOOR = {
+  0x2c3b4e: 0xcfc0a4, 0x2f3b4a: 0xd3c4a8, 0x24272b: 0xcbbca0, 0x3b4a45: 0xd0c2a6,
+  0x3a2f28: 0xc6b090, 0x2b3a33: 0xcabc9e, 0x333a42: 0xcfc2a8, 0x6b4a33: 0xc9b191,
+  0x5c4b3b: 0xd2c3a7, 0x6f6a5c: 0xd5c8ad, 0x3a3f46: 0xd1c4aa
+};
 function floorPatch(x1, z1, x2, z2, color, rough){
   const w = x2 - x1, d = z2 - z1;
-  const kind = FLOOR_KIND[color] || 'carpet';
-  const tex = floorTexture(kind, color);
+  const warm = WARM_FLOOR[color];
+  const kind = warm ? 'stone' : (FLOOR_KIND[color] || 'carpet');
+  const tex = floorTexture(kind, warm || color);
   const per = kind === 'plank' ? 1.6 : 2.0;
   tex.repeat.set(Math.max(1, Math.round(w / per)), Math.max(1, Math.round(d / per)));
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.04, d - 0.04),
@@ -3741,9 +3757,9 @@ function signBox(sg){
   return { x0: x0, x1: x1, y0: y0, y1: y1, vw: vw, vh: vh, area: area, vis: vw * vh };
 }
 function sign(text, x, y, z, rot, w, sub){
-  const lines = [{ text: text, size: 54, color: '#f3d79a', weight: 900, y: sub ? 52 : 72 }];
+  const lines = [{ text: text, size: 58, color: '#D9A94E', weight: 900, y: sub ? 52 : 72 }];
   if (sub) lines.push({ text: sub, size: 28, color: 'rgba(226,238,252,.78)', weight: 600, y: 104 });
-  const tex = textTexture(lines, { w: 512, h: 148, bg: 'rgba(9,22,40,.86)', border: 'rgba(230,182,76,.55)', lw: 4, r: 22 });
+  const tex = textTexture(lines, { w: 512, h: 148, bg: '#152537', border: 'rgba(217,169,78,.62)', lw: 4, r: 18 });
   const g = new THREE.Group(); g.position.set(wx(x), y, wz(z)); g.rotation.y = rot; scene.add(g);
   const p = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 148 / 512), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
   p.position.z = 0.03; g.add(p);
@@ -4128,7 +4144,8 @@ wallRun(0, 0, 0, 22, { color: 0x71818f });
 /* ---------- signs on the walls: the room says what it is, in the room's own hand ----------
    Frosted plates hung on the courtyard side of the partitions, at eye height, so a person who walks
    the courtyard reads the plan the way he reads it on the drawing. */
-sign('الاستقبال',      15.5, 1.72,  6.56, 0,            2.40, 'أول ما تدخل');
+/* «الاستقبال» is not what he wants over his own front door: the plate carries the brand, navy and gold. */
+sign('مجال',          15.5, 1.72,  6.56, 0,            2.40, 'مجال أجنسي');
 sign('الحوش',          19.92, 1.72, 10.5, -Math.PI / 2, 2.20, 'قعدة الفريق');
 sign('التطوير',        12.08, 1.72, 10.5,  Math.PI / 2, 2.40, 'مختبر التطوير');
 sign('الموارد البشرية', 9.0, 1.72, 14.44, Math.PI,      2.60, 'مقابلات وتدريب');
@@ -4190,7 +4207,10 @@ windowPanel(1.8, 1.35, wx(0) + 0.03, 1.92, wz(17.5), Math.PI / 2);
   box(0.22, 0.02, 0.16, 0xeef2f8, wx(16.3), 1.15, wz(4.70));
   cyl(0.045, 0.04, 0.10, 10, 0xe6b64c, wx(17.0), 1.13, wz(4.6));
   chairP(15.6, 5.45, Math.PI, 0x2a3a52);
-  logoPlate(1.05, 1.05, wx(17.3), 1.72, wz(6.5) - 0.06, 0, false);
+  /* THE MARK IS NOT ON THE GLASS ANY MORE. A plate hung on a glass partition still reads as a sticker on
+     glass, however solid it is. It is a small brass plate on the front of the counter now — the piece of
+     furniture a visitor stands at — where a real office puts its mark, and the glass carries no logo at all. */
+  logoPlate(0.30, 0.30, wx(15.6), 0.62, wz(4.65) + 0.37, 0, true);
   shelfRun(13.6, 1.05, 1.8, 0, { h: 1.15, rows: 2, binders: [0xc79a37, 0x2f6fb8, 0xe8edf4, 0x2fbf71] });
   box(0.52, 0.36, 0.40, 0xd9c9a8, wx(13.2), 1.22, wz(1.05));     /* parcels waiting to go out */
   box(0.46, 0.30, 0.36, 0xc8b48d, wx(13.9), 1.19, wz(1.05));
@@ -4552,8 +4572,16 @@ function placeAll(){
      swallowing it is how the last two people went missing. A person who ends up with no seat at all is
      recorded too, rather than dropped in silence. */
   window.__seatConflicts = [];
+  /* A DESK THAT NAMES A PERSON IS THAT PERSON'S DESK. The spare pass only honoured the roster row's own
+     desk_id, so a chair carrying person:'p-mj-mgr' sat empty while that man was handed a studio bench:
+     the room drew the manager somewhere he does not work and left his own chair to nobody. The row wins
+     when it names a real desk; the chair's own claim is the fallback, not the other way round. */
+  const deskNaming = function(pid){
+    for (let i = 0; i < DESKS.length; i++){ const d = DESKS[i]; if (d && d.person === pid && !taken[d.id]) return d.id; }
+    return '';
+  };
   const want = spare.map(p => {
-    const named = (p.deskId && deskOf(p.deskId)) ? p.deskId : '';
+    const named = (p.deskId && deskOf(p.deskId)) ? p.deskId : deskNaming(p.id);
     const st = ROLE_STATION[String(p.role || '').trim()] || '';
     return { p: p, named: named, st: st, seat: null };
   });
@@ -4672,6 +4700,10 @@ const PLATE_FADE_NEAR = 6.0;
 const PLATES = (function(){
   const out = [];
   ROOMS.forEach(r => {
+    /* THE COURTYARD'S FLOATING PLATE IS GONE. It hung in the middle of the reception frame and cut the room
+       in half («اللافتة العائمة الحوش في نص الكادر بتقطع الشكل»), and it names the one space that needs no
+       name: the hall everyone can see. The room is still tappable through its floor. */
+    if (r.id === 'open') return;
     const tex = textTexture([{ text: r.name, size: 52, color: '#f3d79a', weight: 900, y: 74 }],
       { w: 512, h: 148, bg: 'rgba(9,22,40,.88)', border: 'rgba(230,182,76,.62)', lw: 5, r: 26 });
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: true }));
@@ -5498,6 +5530,18 @@ const NAV = (function(){
       refs.garage.push(id);
     });
     refs.spine = spine;
+    /* ===== THE COUNTERS ARE PLACES TOO =====
+       NAV was built from DESKS, and the two counters live in STATIONS, so neither had a node: MOTION.init
+       handed their people backNode = null. سيد walked to the water cooler and could never be sent back —
+       he stood there for the rest of the session — and «تعالى» to the buffet was a walk with no way home.
+       A node on each counter spot, joined to the corridor, is the missing half of the graph. */
+    refs.station = {};
+    (typeof STATIONS !== 'undefined' ? STATIONS : []).forEach(function(st){
+      if (st == null || st.x == null) return;
+      const id = add(st.x, st.z);
+      refs.station[st.id] = id;
+      link(id, spine[near(st.x)]);
+    });
     try { validate(); } catch(e){}
   }
   let GAPN = [];
@@ -5592,7 +5636,8 @@ const NAV = (function(){
     get water(){ return refs.water; }, get meeting(){ return refs.meeting; },
     get manager(){ return refs.manager; }, get hr(){ return refs.hr; },
     get garage(){ return refs.garage || []; },
-    get research(){ return refs.research; } };
+    get research(){ return refs.research; },
+    get stationNodes(){ return refs.station || {}; } };
 })();
 
 /* debug hooks for the test harness */
@@ -5623,6 +5668,7 @@ setTimeout(function(){ window.__nav = NAV; window.__motion = MOTION; window.__ga
         const p = P(id); if (!p || String(p.role || '') !== 'buffet') return;
         const c = charObjects[id];
         out.push({ id: id, name: String(p.name || ''), state: String(c.state || ''), path: !!c.path,
+          phase: String(c.sidPhase || ''), queue: (c.sidQueue || []).length, at: (c.sidI || 0),
           x: +(c.group.position.x).toFixed(2), z: +(c.group.position.z).toFixed(2),
           timer: +(Number(c.timer) || 0).toFixed(1) });
       });
@@ -5668,6 +5714,9 @@ const MOTION = {
       if (d) this.seats[id] = d;
       c.node = dn[c.deskId] ? dn[c.deskId].seat : null;
       c.backNode = dn[c.deskId] ? dn[c.deskId].back : null;
+      /* a counter is not a desk: it has no chair node, so its own node is the way home */
+      const sn = (NAV.stationNodes || {})[c.deskId];
+      if (sn != null){ c.node = sn; c.backNode = sn; }
       c.seatNode = c.node;
       c.veh = -1;
       c.state = c.station ? 'station' : 'desk';   /* the two counter staff stay at their counters */
@@ -5798,7 +5847,7 @@ const MOTION = {
                 this.sidPending = null;
               }
             } catch(e){}
-            if (c.state === 'desk'){
+            if (c.state === 'desk' && this.seats[ids[i]]){
               const d = this.seats[ids[i]];
               const seat = new THREE.Vector3(0, 0, 0.72).applyAxisAngle(CHAR_Y, d.rot).add(new THREE.Vector3(d.x, 0, d.z));
               c.group.position.copy(seat); c.group.rotation.y = d.rot; c.heading = d.rot;
@@ -5951,30 +6000,98 @@ const MOTION = {
        did. Sid has his own round: from the counter to the water station, a few seconds making it, and back — and
        when he is asked for something he comes to whoever asked and waits to be told, then goes back. The walking,
        the stand and the return are the office's own states, so nothing new is drawn and nothing can teleport. */
-    this.sidNext = (this.sidNext == null ? 25 : this.sidNext) - dt;
-    if (this.sidNext <= 0){
-      this.sidNext = 55 + Math.random() * 45;
-      const sidId = ids.filter(function(id){ const p = P(id); return p && String(p.role || '') === 'buffet'; })[0];
-      const sc = sidId ? charObjects[sidId] : null;
-      if (sc && !sc.path && this.movers < 3 && NAV.water != null){
-        if (this.goTo(sc, NAV.water, 'stand')){ sc.timer = 5 + Math.random() * 4; this.sidTrip = Date.now(); }
+    /* ===== سيد بيلف على المكاتب =====
+       «سيد واقف في البوفيه بقى له كتير… يتحرك بين المكاتب، يشوف الناس محتاجة إيه، حركته طبيعية زي الموظفين».
+       The old round was one trip to the water cooler every one to two and a half minutes and then a return
+       that asked for a chair the counter does not have — so he was seen once and then stood still. He now
+       works a real round: pick the nearest people who are actually at their desks, walk to each one, stand
+       with them for a few seconds while they turn to him, then back behind his counter for a short break and
+       round again. Every leg is the office's own walk, talk and station states, so nothing teleports and
+       nothing new has to be drawn. */
+    const sidId = ids.filter(function(id){ const p = P(id); return p && String(p.role || '') === 'buffet'; })[0];
+    const sc = sidId ? charObjects[sidId] : null;
+    if (sc){
+      if (sc.sidPhase == null) sc.sidPhase = 'home';
+      const atHome = sc.backNode != null;
+      /* an order beats the round: somebody asked for him, so the round restarts after that */
+      if (typeof SID_CALL !== 'undefined' && SID_CALL && SID_CALL.at){
+        const call = SID_CALL; SID_CALL = null;
+        const who = call.pid ? charObjects[call.pid] : null;
+        if (!sc.path && this.movers < 3){
+          const node = (who && who.backNode != null) ? who.backNode : (NAV.manager != null ? NAV.manager : null);
+          if (node != null && this.goTo(sc, node, 'talk')){
+            sc.timer = 999; sc.turnTo = call.pid || null;
+            sc.sidPhase = 'called'; sc.sidCall = 9 + Math.random() * 4;
+            this.sidOrder = Date.now();
+            this.sidPending = { pid: String(call.pid || ''), t0: Date.now() };
+          }
+        } else { SID_CALL = call; }   /* he is mid-walk: the order waits its turn rather than cutting in */
       }
-    }
-    /* an order he was called for: go to the person who asked, stand, and go back */
-    if (typeof SID_CALL !== 'undefined' && SID_CALL && SID_CALL.at){
-      const call = SID_CALL; SID_CALL = null;
-      const sidId = ids.filter(function(id){ const p = P(id); return p && String(p.role || '') === 'buffet'; })[0];
-      const sc = sidId ? charObjects[sidId] : null;
-      const who = call.pid ? charObjects[call.pid] : null;
-      if (sc && !sc.path && this.movers < 3){
-        const node = (who && who.backNode != null) ? who.backNode : (NAV.manager != null ? NAV.manager : null);
-        if (node != null && this.goTo(sc, node, 'talk')){
-          sc.timer = 7; sc.turnTo = call.pid || null; this.sidOrder = Date.now();
-          /* the call is a promise: who asked, and when the clock started */
-          this.sidPending = { pid: String(call.pid || ''), t0: Date.now() };
+      if (!sc.path && sc.state !== 'walk'){
+        if (sc.sidPhase === 'home'){
+          sc.sidWait = (sc.sidWait == null ? 6 + Math.random() * 6 : sc.sidWait) - dt;
+          if (sc.sidWait <= 0 && this.movers < 3 && atHome){
+            /* WHO HE VISITS: the people at their desks, nearest first, three of them. Somebody already on
+               their feet is skipped — you do not offer a coffee to an empty chair. */
+            const cands = [];
+            for (let ci = 0; ci < ids.length; ci++){
+              const cid = ids[ci]; if (cid === sidId) continue;
+              const c2 = charObjects[cid];
+              if (!c2 || c2.path || c2.station || c2.state !== 'desk') continue;
+              if (c2.group && !c2.group.visible) continue;
+              cands.push({ id: cid, d: Math.hypot(c2.group.position.x - sc.group.position.x, c2.group.position.z - sc.group.position.z) });
+            }
+            cands.sort(function(a, b){ return a.d - b.d; });
+            sc.sidQueue = cands.slice(0, 3).map(function(o2){ return o2.id; });
+            sc.sidI = 0;
+            const first = sc.sidQueue[0] ? charObjects[sc.sidQueue[0]] : null;
+            if (first && this.goTo(sc, first.backNode, 'talk')){
+              sc.sidPhase = 'going'; sc.turnTo = sc.sidQueue[0];
+              sc.timer = 999; sc.sidGuard = 0;
+            } else { sc.sidWait = 5 + Math.random() * 5; sc.sidQueue = []; }
+          }
+        } else if (sc.sidPhase === 'going'){
+          if (sc.state === 'talk'){ sc.sidPhase = 'asking'; sc.sidAsk = 4 + Math.random() * 2.5; sc.timer = 999; }
+          else {
+            sc.sidGuard = (sc.sidGuard || 0) + dt;
+            if (sc.sidGuard > 6){
+              sc.sidGuard = 0;
+              if (atHome && this.goTo(sc, sc.backNode, 'station')) sc.sidPhase = 'homeward';
+              else { sc.sidPhase = 'home'; sc.sidWait = 4; }
+            }
+          }
+        } else if (sc.sidPhase === 'asking'){
+          sc.sidAsk -= dt;
+          if (sc.sidAsk <= 0){
+            const done = sc.sidQueue[sc.sidI] || null;
+            if (done && charObjects[done]) charObjects[done].turnTo = null;
+            sc.sidI = (sc.sidI || 0) + 1;
+            const nid = sc.sidQueue[sc.sidI];
+            const nc = nid ? charObjects[nid] : null;
+            if (nc && !nc.path && this.goTo(sc, nc.backNode, 'talk')){
+              sc.turnTo = nid; sc.sidPhase = 'going'; sc.sidGuard = 0; sc.timer = 999;
+            } else if (atHome && this.goTo(sc, sc.backNode, 'station')){
+              sc.sidPhase = 'homeward'; sc.turnTo = null; sc.sidGuard = 0;
+            } else { sc.sidPhase = 'home'; sc.sidWait = 5; sc.turnTo = null; }
+          }
+        } else if (sc.sidPhase === 'homeward'){
+          if (sc.state === 'station'){ sc.sidPhase = 'home'; sc.sidWait = 8 + Math.random() * 7; }
+          else { sc.sidGuard = (sc.sidGuard || 0) + dt; if (sc.sidGuard > 25){ sc.sidPhase = 'home'; sc.sidWait = 5; sc.sidGuard = 0; } }
+        } else if (sc.sidPhase === 'called'){
+          sc.sidCall -= dt;
+          if (sc.sidCall <= 0){
+            if (atHome && this.goTo(sc, sc.backNode, 'station')){ sc.sidPhase = 'homeward'; sc.turnTo = null; sc.sidGuard = 0; }
+            else { sc.sidPhase = 'home'; sc.sidWait = 4; sc.turnTo = null; }
+          }
         }
       }
     }
+    /* ===== THE MOVER COUNT IS DERIVED =====
+       Every branch that dropped a path had to give its slot back, and the ones that did not left `movers`
+       stuck at 3: after three interrupted walks nobody in the office moved again until a reload. Counting
+       the walkers is true by construction, and it is what «بيمشي شوية ويقف» looked like from the room. */
+    this.movers = 0;
+    for (let mi = 0; mi < ids.length; mi++){ if (charObjects[ids[mi]] && charObjects[ids[mi]].path) this.movers++; }
     /* --- scheduler: at most three movers, one event every 4-9 s --- */
     this.next -= dt;
     if (this.next <= 0){
@@ -6040,7 +6157,10 @@ const MOTION = {
       if ((c.state === 'stand' || c.state === 'talk' || c.state === 'study') && !c.path){
         c.timer -= dt;
         if (c.timer <= 0 && this.movers < 3){
-          const back = this.goTo(c, c.backNode, 'desk');
+          /* A COUNTER IS NOT A CHAIR. The way home asked for the desk pose every time, so the buffet man
+             walked back and sat down at his own counter — and the arrival block then read a chair that a
+             station does not have, threw, and killed that frame's whole update for everybody in the room. */
+          const back = this.goTo(c, c.backNode, c.station ? 'station' : 'desk');
           if (back){
             c.timer = 0;
             c.rest = 8 + Math.random() * 10;
@@ -6539,7 +6659,10 @@ function endPointer(e){
     } else if (dt < 600){
       camVel.th = 0; camVel.ph = 0;
       const now = performance.now();
-      if (now - lastTapAt > 250){ lastTapAt = now; handleTap(e.clientX, e.clientY); }
+      /* A DOUBLE TAP IS TWO TAPS. This guard used to drop anything within 250 ms of the last tap, which is
+         exactly the second tap of a double: «الدوسة المزدوجة لازم تعمل zoom out — مش موجودة». The gap now
+         only filters a bounce from one tap, and handleTap decides what the pair means. */
+      if (now - lastTapAt > 70){ lastTapAt = now; handleTap(e.clientX, e.clientY); }
     }
   }
   nudgeCam();
@@ -6579,6 +6702,8 @@ canvas.addEventListener('click', e => {
   handleTap(e.clientX, e.clientY);
 });
 canvas.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); centroid = null; pinchStart = 0; });
+/* a mouse has its own double-click event, and it is the one a desktop user expects to work */
+canvas.addEventListener('dblclick', e => { e.preventDefault(); try { PRESETS.jumpOverview(); } catch(err){} });
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   camAnim = null;
@@ -6589,7 +6714,21 @@ canvas.addEventListener('wheel', e => {
 
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
+/* ===== DOUBLE TAP: BACK TO THE WHOLE OFFICE =====
+   «دبل كليك على أي مكان فاضي في الشاشة → الكاميرا ترجع للكادر العام للمكتب. ده زرار الرجوع بتاعه لما يتلخبط
+   أو يبعد.» Two taps inside 340 ms anywhere on the canvas fly the camera to the office overview, smoothly, on
+   the same animation the presets use. A second tap on a person or a plate is still a double tap: the way back
+   is the one gesture that must always work, wherever the finger lands. */
+let __lastTapT = 0, __lastTapX = 0, __lastTapY = 0;
 function handleTap(cx, cy){
+  const __now = performance.now();
+  const __close = Math.abs(cx - __lastTapX) < 42 && Math.abs(cy - __lastTapY) < 42;
+  if (__lastTapT && __now - __lastTapT < 340 && __close){
+    __lastTapT = 0;
+    try { PRESETS.jumpOverview(); } catch(e){}
+    return;
+  }
+  __lastTapT = __now; __lastTapX = cx; __lastTapY = cy;
   const r = canvas.getBoundingClientRect();
   ndc.x = ((cx - r.left) / r.width) * 2 - 1;
   ndc.y = -((cy - r.top) / r.height) * 2 + 1;
@@ -8049,7 +8188,7 @@ function drawerMe(){
     return '<div class="dme">' + av + '<span class="dme-tx"><b>' + esc(nm) + '</b>' +
       (role ? '<i>' + esc(role) + '</i>' : '') +
       '<i class="dme-st">' + (on ? 'متصل دلوقتي' : 'غير متصل') + ' · نسخة ' +
-        esc(String(typeof PUBLIC_VERSION !== 'undefined' ? PUBLIC_VERSION : '1.0.0')) + '</i></span>' +
+        esc(String(window.__mjServedVersion || (typeof PUBLIC_VERSION !== 'undefined' ? PUBLIC_VERSION : '1.0.0'))) + '</i></span>' +
       '<span class="dme-tag">أنت</span></div>';
   } catch(e){ return ''; }
 }
@@ -11864,6 +12003,7 @@ async function paintBuildLabel(){
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     if (r.ok){ const j = await r.json(); served = String((j && (j.public || j.build)) || ''); }
   } catch(e){}
+  try { if (served) window.__mjServedVersion = String(served); } catch(e){}
   try {
     const b = document.getElementById('lk-build'); if (!b) return;
     b.textContent = !served ? PUBLIC_VERSION : (served === PUBLIC_VERSION ? served : served + ' · الصفحة ' + PUBLIC_VERSION);

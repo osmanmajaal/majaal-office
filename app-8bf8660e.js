@@ -88,6 +88,32 @@ try { window.__castIds = CAST.map(function(r){ return r[5] || ('p-mj-' + r[0]); 
    conversations split asks it: a real person whose kind column is blank would have been filed among the
    robots. Published separately, with the same key the app already reads, so nothing else changes. */
 try { window.__aiIds = CAST.filter(function(r){ return r[6] !== 'human'; }).map(function(r){ return r[5] || ('p-mj-' + r[0]); }); } catch(e){}
+/* ===== THE TRAY =====
+   سيد is a buffet man, and a buffet man on his feet with empty hands is a man walking to a meeting. The tray
+   is a flat steel board with two cups and a plate, built from the app's own three instance, carried in his
+   right hand: the board is placed at the hand every frame and kept level, so it reads as carried rather
+   than glued to a swinging arm. It is attached to the body, so a rebuilt body gets a new tray and nothing
+   is left behind. */
+function makeTray(T){
+  const g = new T.Group();
+  const steel = new T.MeshStandardMaterial({ color: 0xb8bec6, roughness: 0.42, metalness: 0.55 });
+  const board = new T.Mesh(new T.BoxGeometry(0.46, 0.016, 0.32), steel);
+  board.position.y = 0.0; g.add(board);
+  const lip = new T.Mesh(new T.BoxGeometry(0.48, 0.03, 0.34), steel);
+  lip.position.y = -0.006; lip.scale.set(1, 1, 1); g.add(lip);
+  const cupMat = new T.MeshStandardMaterial({ color: 0xf3efe6, roughness: 0.55 });
+  const teaMat = new T.MeshStandardMaterial({ color: 0x8d2b1f, roughness: 0.5 });
+  [-0.12, 0.02].forEach(function(x, i){
+    const cup = new T.Mesh(new T.CylinderGeometry(0.036, 0.030, 0.075, 14), i ? cupMat : teaMat);
+    cup.position.set(x, 0.048, 0.04); g.add(cup);
+  });
+  const plate = new T.Mesh(new T.CylinderGeometry(0.072, 0.062, 0.013, 18), cupMat);
+  plate.position.set(0.13, 0.014, -0.06); g.add(plate);
+  g.traverse(function(m){ if (m.isMesh){ m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; } });
+  return g;
+}
+/* the scratch vector is made where the module's THREE binding actually exists, not at module scope */
+let TRAY_V = null;
 const RIG = { height: 1.75, bodies: {}, ready: false, placed: [], errors: [] };
 window.__cast = RIG;
 /* THE WAIT IS SHOWN, NOT HIDDEN. The room comes up furnished in about a second and the real bodies
@@ -549,7 +575,22 @@ const bootCast = async function(force){
              measuring until the real box is there. */
           const k = Math.min(1.6, Math.max(0.6, k0));
           obj.scale.setScalar(k);
-          obj.position.set(0, -bb.min.y * k, 0);
+          /* ===== ONE OWNER FOR THE HEIGHT =====
+             This put the body's lowest point on the floor — right for anyone on their feet, wrong for anyone
+             seated, because a seat decides that height and the tick's keeper already places it (hip on
+             0.426 m). The two wrote the same field every frame: 0.19 -> 0.59 -> 0.19, and whenever the keeper
+             missed a frame the body stayed lifted. Measured on a real load: hip 1.246 m over a 0.426 m seat —
+             the whole person on top of the desk, which is «بيطلع فوق الكرسي». A seated body is left at zero
+             here and the keeper owns it; anyone standing keeps the floor measurement. */
+          let hasChair = true;
+          try {
+            const sid2 = c.deskId || c.seatId || '';
+            const arr = window.__stations || [];
+            for (let i = 0; i < arr.length; i++){ if (arr[i] && arr[i].id === sid2){ hasChair = arr[i].seat !== false; break; } }
+          } catch(e){}
+          const stNow = String(c.state || '');
+          const seatedFit = hasChair && (stNow === 'desk' || stNow === 'station' || stNow === 'board' || stNow === '');
+          obj.position.set(0, seatedFit ? 0 : -bb.min.y * k, 0);
           return { h: h, k: k, raw: k0 };
         } catch(e){ return null; }
       };
@@ -673,6 +714,15 @@ const bootCast = async function(force){
       if (onClips !== 1) RIG.errors.push('clip weights ' + onClips + ' on ' + name + ' (' + key + ')');
       mx.setTime(Math.random() * 2);
       mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, pelBone: pelBone, spineBone: spineBone, neckBone: neckBone, footBones: footBones, primParts: primParts, bb: bbFit ? { minY: bbFit.min.y, h: hFit } : null });
+      /* THE BUFFET MAN CARRIES A TRAY. Only his body, built once per attach, so a rebuild makes a new one. */
+      if (String(key) === 'buf'){
+        try {
+          const mm2 = mixers[mixers.length - 1];
+          mm2.handBone = obj.getObjectByName('Bip01_R_Hand') || null;
+          mm2.tray = makeTray(T);
+          obj.add(mm2.tray);
+        } catch(e){ RIG.trayErr = String(e && e.message || e); }
+      }
       /* the label the room shows is the table's name, never this table's shorthand */
       const label = nameOf[id] || String(name).trim();
       RIG.placed.push(label + ':' + id + ' via ' + (viaId || 'name'));
@@ -872,6 +922,16 @@ const bootCast = async function(force){
         if (m.prim) for (let i = 0; i < m.prim.length; i++) m.prim[i].visible = false;
         if (m.primParts) for (let i = 0; i < m.primParts.length; i++){ if (m.primParts[i].visible) m.primParts[i].visible = false; }
         m.mx.update(mixDt);
+        /* the tray rides the hand and stays level: measured in the body's own space, so it cannot be
+           left behind by a turn, and it cannot tilt with the arm's swing */
+        if (m.tray && m.handBone){
+          try {
+            if (!TRAY_V) TRAY_V = new T.Vector3();
+            const root2 = m.mx.getRoot();
+            m.handBone.getWorldPosition(TRAY_V);
+            if (root2){ root2.worldToLocal(TRAY_V); m.tray.position.set(TRAY_V.x, TRAY_V.y + 0.035, TRAY_V.z); }
+          } catch(e){}
+        }
         /* ORDER DOES NOT GET A VOTE. The app can lower the group after the settle on some loads, which is
            how the same code read 0.429 on one load and 0.175 to 0.215 on another. So the hip is re-read
            every frame and corrected by a delta: measured on two loads, all sixteen desks sit at 0.426 to
@@ -894,6 +954,16 @@ const bootCast = async function(force){
             const breath = Math.sin(bt * 1.14 + ph) * 0.0087;   /* 0.5 degrees, period ~5.5 s */
             m.spineBone.rotation.x += breath;
             if (m.neckBone) m.neckBone.rotation.x -= breath * 0.45;
+          }
+          /* ===== THE SEAT IS CORRECTED EVERY FRAME, AND THE BONE IS FOUND AGAIN IF IT WENT MISSING =====
+             settleSeated() runs once, at attach time, and it can measure a body that is not yet wearing the
+             seated clip — it then moves the body the wrong way and nothing ever puts it back, because this
+             block only ran when the pelvis had been captured during attach. Measured on a real load: the hip
+             sat at 1.246 m over a 0.426 m seat, i.e. the whole person on top of the desk, which is exactly
+             «بيطلع فوق الكرسي». The lookup is retried here and the correction is applied every frame, so the
+             answer no longer depends on the order the two ran in. */
+          if (seated && !m.pelBone){
+            try { m.pelBone = rt.getObjectByName('Bip01_Pelvis') || null; } catch(e){ m.pelBone = null; }
           }
           if (seated && m.pelBone){
             m.pelBone.getWorldPosition(KEEP_V);
