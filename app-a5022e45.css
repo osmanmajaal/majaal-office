@@ -1617,3 +1617,6 @@ body.bb-on #topbar{background:#0a1420}
 #dr-body .std-it:first-of-type{ border-top:0; padding-top:0; }
 #dr-body .std-t{ display:block; color:#f3f7fd; -webkit-text-fill-color:#f3f7fd; font-size:13px; margin-bottom:4px; }
 #dr-body .std-b{ margin:0; color:#c8d6e6; -webkit-text-fill-color:#c8d6e6; font-size:12.5px; line-height:1.72; }
+
+/* 1.6.34 - مصدر كل قاعدة معايير، تحت نص القاعدة */
+#dr-body .std-src{ display:block; margin-top:6px; font-style:normal; font-size:10.5px; color:#8fa4bf; -webkit-text-fill-color:#8fa4bf; }

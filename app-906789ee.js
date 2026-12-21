@@ -533,10 +533,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261221-1740-v1.6.33';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261221-1905-v1.6.34';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.33';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.34';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7820,7 +7820,7 @@ async function stdLoad(force){
   STD.loading = true; STD.err = '';
   try {
     const r = await SB.from('doc_standards')
-      .select('id,section,section_order,item_order,title,body,active')
+      .select('id,section,section_order,item_order,title,body,active,source')
       .eq('active', true)
       .order('section_order', { ascending:true })
       .order('item_order', { ascending:true })
@@ -7860,7 +7860,8 @@ function viewStandards(){
         items.map(function(r){
           return '<article class="std-it">' +
             '<b class="std-t">' + esc(stdNoDash(r.title)) + '</b>' +
-            '<p class="std-b">' + esc(stdNoDash(r.body)) + '</p></article>';
+            '<p class="std-b">' + esc(stdNoDash(r.body)) + '</p>' +
+            (r.source ? '<i class="std-src">' + esc(stdNoDash(r.source)) + '</i>' : '') + '</article>';
         }).join('') +
         '</section>';
     }).join('');
