@@ -29,7 +29,7 @@
   'use strict';
   if (window.__mjDbg && window.__mjDbg.__ready) return;
 
-  var BUILD = 'mj-20261220-2137-v1.6.24';   /* rewritten by the build script */
+  var BUILD = 'mj-20261221-1740-v1.6.33';   /* rewritten by the build script */
   var TABLE = 'debug_log';
   var dayCapped = 0;
   var MAX_QUEUE = 120;        /* rows kept in memory; the oldest go first */
@@ -121,7 +121,12 @@
       if (nums) { for (var k in nums) { if (nums[k] !== undefined) { try { row[k] = nums[k]; } catch (x) {} } } }
       if (extra) { for (var j in extra) { try { row.extra[j] = extra[j]; } catch (x) {} } }
       /* the same fact twice in five seconds is one fact */
-      var key = String(phase) + '|' + row.route + '|' + String((nums && nums.got) || '');
+      /* ===== A TAG IS PART OF THE FACT =====
+         «the same fact twice in five seconds is one fact» collapsed the boot's own ticks and every guard after them:
+         tick-1s and tick-2s share a phase, a route and a null `got`, so only one survived. The tag or the gate is what
+         tells two of them apart. */
+      var key = String(phase) + '|' + row.route + '|' + String((nums && nums.got) || '') + '|' +
+                String((extra && (extra.tag || extra.gate)) || '');
       var t0 = now();
       if (key === lastKey && t0 - lastKeyAt < 5000) return;
       lastKey = key; lastKeyAt = t0;
