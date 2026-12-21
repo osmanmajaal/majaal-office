@@ -96,7 +96,7 @@ try { window.__aiIds = CAST.filter(function(r){ return r[6] !== 'human'; }).map(
    is left behind. */
 function makeTray(T){
   const g = new T.Group();
-  const steel = new T.MeshStandardMaterial({ color: 0xb8bec6, roughness: 0.42, metalness: 0.55 });
+  const steel = new T.MeshStandardMaterial({ color: 0x8d949c, roughness: 0.38, metalness: 0.62 });
   const board = new T.Mesh(new T.BoxGeometry(0.46, 0.016, 0.32), steel);
   board.position.y = 0.0; g.add(board);
   const lip = new T.Mesh(new T.BoxGeometry(0.48, 0.03, 0.34), steel);
