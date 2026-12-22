@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2236-v1.7.77';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2241-v1.7.78';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.77';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.78';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -2255,7 +2255,9 @@ async function loadAllOnce(){
       sample: { threadId: topT, inChat: topRows.length, empRows: empRows, byThread: byThread }
     };
   } catch(e){ try { window.__msgDiag = { err: String(e && e.message || e) }; } catch(e2){} }
-  try { await loadReads(); } catch(e){}   /* per-person read state, before anything draws a count */
+  try { await loadReads(); } catch(e){}
+  /* سند: 40 rows, four columns, once per open — about 32 KB, and nothing on the boot path waits for it */
+  try { if (typeof sindLoad === 'function') sindLoad(); } catch(e){}   /* per-person read state, before anything draws a count */
   try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
   /* ===== خطأ في الرسم مش باب مقفول · A DRAWING ERROR IS NOT A LOCKED DOOR =====
      The data was in and the office still refused to open, because these calls sit at the end of the same function
@@ -14481,7 +14483,32 @@ function opsManager(){
       || DB.people.find(p => p.role === 'saleslead')
       || DB.people[0] || null;
 }
+/* ===== سند · THE SIND THREAD =====
+   Its words live in `sind_messages`, not in `messages` — 5,553 rows, about 4 MB, and copying them into `messages`
+   would make every open of his office pay for them on a 1-2 KB/s line. So this one thread reads its own table:
+   the newest 40, four columns, a cursor for older. The app's message loader never touches `sind_messages`. */
+let SIND_MSGS = [];
+let SIND_AT = 0;
+const SIND_PID = 'p-mj-sind';
+const SIND_THREAD = 'th-sind';
+async function sindLoad(force){
+  try {
+    if (!force && Date.now() - SIND_AT < 5000) return SIND_MSGS;
+    const r = await SB.from('sind_messages').select('id,sender,body,files,created_at').order('created_at', { ascending: false }).limit(40);
+    if (r && r.error) return SIND_MSGS;
+    SIND_MSGS = (r.data || []).slice().reverse().map(function(x){
+      return { id: 'sind-' + x.id, thread_id: SIND_THREAD, body: String(x.body || ''),
+               files: Array.isArray(x.files) ? x.files : [], data: { files: Array.isArray(x.files) ? x.files : [] },
+               who: (String(x.sender) === 'owner') ? 'me' : 'them',
+               ts: Date.parse(x.created_at) || Date.now() };
+    });
+    SIND_AT = Date.now();
+    return SIND_MSGS;
+  } catch(e){ return SIND_MSGS; }
+}
 function convoMsgList(p){
+  /* سند reads its own table and nothing else */
+  try { if (p && String(p.id) === SIND_PID) return SIND_MSGS.slice(); } catch(e){}
   /* ===== A ROOM IS A ROOM =====
      منة wrote in the GENERAL room (`th-general`) and the screen drew her message inside a thread called «محمد عثمان»:
      this returned every message that had her on it, whichever room it was written in. A conversation IS a thread, so
@@ -25792,6 +25819,21 @@ async function convoSendOnce(){
   if (!text) return;
   const p = convoPeer();
   if (!p) { toast('مفيش محادثة مفتوحة'); return; }
+  /* ===== سند بياخد كلامه من هنا · SIND TAKES ITS WORDS FROM HERE =====
+     `sender` must be exactly 'owner': the trigger that turns a row into an email is `WHEN (new.sender = 'owner')`,
+     case-sensitive, and anything else is written and silently never sent. `source` must be one of app/email/import —
+     'app' is this one. The files column is not null, so it is always an array. */
+  if (String(p.id) === SIND_PID){
+    if (inp) inp.value = '';
+    try {
+      const r = await SB.from('sind_messages').insert({ sender: 'owner', body: text, files: [], source: 'app' });
+      if (r && r.error){ toast('مش قادر أبعت لسند — جرّب تاني'); return; }
+      await sindLoad(true);
+      try { convoRender(); } catch(e){}
+      try { toast('اتبعت'); } catch(e){}
+    } catch(e){ toast('مش قادر أبعت لسند — جرّب تاني'); }
+    return;
+  }
   /* before anything is written: does this belong to another workspace? */
   const other = otherWSIn(text);
   if (other){
