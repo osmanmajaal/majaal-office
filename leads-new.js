@@ -102,6 +102,19 @@
   + '.lx-col .c b{font-size:12.5px;font-weight:800;display:block}'
   + '.lx-col .c span{font-size:10.5px;color:#7a8697;display:block;margin-top:2px}'
   + '.lx-empty{text-align:center;color:#8a94a3;font-size:12.5px;padding:26px 10px}'
+  + '.tr{display:flex;flex-direction:column;gap:10px}'
+  + '.tr-kids{display:flex;flex-direction:column;gap:10px;margin-inline-start:14px;padding-inline-start:14px;border-inline-start:2px solid rgba(224,169,59,.45)}'
+  + '.tr-branch{display:flex;flex-direction:column;gap:10px}'
+  + '.tr-node{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #eae3d1;border-radius:14px;padding:10px 12px}'
+  + '.tr-av{width:44px;height:44px;border-radius:50%;overflow:hidden;background:#16202e;color:#fff;display:grid;place-items:center;font-weight:900;flex:0 0 auto}'
+  + '.tr-av img{width:100%;height:100%;object-fit:cover;display:block}'
+  + '.tr-b{flex:1;min-width:0}'
+  + '.tr-b b{display:block;font-size:13.5px;font-weight:800}'
+  + '.tr-b i{font-style:normal;font-size:11px;color:#7a8697}'
+  + '.tr-nums{display:flex;gap:8px;margin-top:3px;font-size:10.5px;color:#5b6675;flex-wrap:wrap}'
+  + '.tr-nums .late{color:#d2354a;font-weight:800}'
+  + '.tr-node.root{border-color:#e0a93b;background:#fffaf0}'
+  + '.tr-node.lead{border-color:#cfe0f5}'
   + '.lx-act{background:#fff;border:1px solid #eae3d1;border-radius:12px;padding:10px 12px;margin-bottom:7px;display:flex;gap:10px;align-items:center}'
   + '.lx-act i{font-style:normal;font-size:11px;color:#7a8697;direction:ltr;min-width:40px}'
   + '.lx-act b{font-size:12px;font-weight:700;flex:1}'
@@ -287,7 +300,7 @@
       + '<div class="lx-ttl"><h1>الليدز</h1><p>الأرقام والمتابعات</p></div><span style="width:66px"></span></div>'
       + '<div class="lx-wrap">'
       + '<div class="lx-search"><input id="lx-q" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off"><span style="color:#9aa5b4">⌕</span></div>'
-      + '<div class="lx-card tap" data-go="'+gTeam+'"><div class="lx-ic gold">' + ar(c.team) + '</div>'
+      + '<div class="lx-card tap" data-go="tree"><div class="lx-ic gold">' + ar(c.team) + '</div>'
       + '<div class="lx-b"><b>الفريق</b><span>مين معاه كام رقم</span></div><span style="color:#c3cbd6">›</span></div>'
       + '<div class="lx-card tap" data-go="nums"><div class="lx-ic">#</div>'
       + '<div class="lx-b"><b>الأرقام</b><span>منهم ' + num(t.unassigned) + ' غير موزع</span></div>'
@@ -378,6 +391,7 @@
     if (scr === 'mine') return loadMine();
     if (scr === 'researcher') return loadResearcher();
     if (scr === 'nums') return loadNums();
+    if (scr === 'tree') return renderTree();
   }
   function back() {
     if (CUR === 'home') { close(); try { var o = document.querySelector('[data-nav="office"]'); if (o) o.className = 'nav on'; var l2 = document.querySelector('[data-nav="leads"]'); if (l2) l2.className = 'nav'; } catch(e) {} return true; }
@@ -446,6 +460,61 @@
         + '<button class="lx-btn line" id="lx-acts-retry" style="max-width:180px;margin:0 auto">حاول تاني</button></div>';
       var b = el('lx-acts-retry');
       if (b) b.onclick = function () { box.innerHTML = '<div class="lx-empty">بيحمّل…</div>'; loadActs(); };
+    });
+  }
+
+  /* ===== الشجرة — محمد فوق، تحته التيم ليدرز، وتحت كل واحد فريقه =====
+     الصور من نفس مصدر المكتب (window.__V5.portraitOf)، والأرقام من leads_home. الشجرة بتنزل عمودي على
+     الموبايل: العقدة، وتحتها فروعها بخط. */
+  function treeNode(pid, cls, byId) {
+    var p = byId[pid] || { name: pid };
+    var img = '';
+    try { if (window.__V5 && typeof window.__V5.portraitOf === 'function') img = window.__V5.portraitOf({ id: pid, portrait: p.portrait || '' }) || ''; } catch (e) {}
+    var av = img ? '<img src="' + esc(img) + '" alt="">' : '<span>' + esc((p.name || '؟').slice(0, 1)) + '</span>';
+    return '<div class="tr-node ' + cls + '" data-person="' + esc(pid) + '">'
+      + '<div class="tr-av">' + av + '</div>'
+      + '<div class="tr-b"><b>' + esc(p.name || pid) + '</b><i>' + esc(roleAr(p.role_key)) + '</i>'
+      + '<div class="tr-nums"><span>' + num(p.assigned) + ' رقم</span><span>' + num(p.sent) + ' اتبعت</span>'
+      + '<span class="' + (p.due ? 'late' : '') + '">' + num(p.due) + ' متأخر</span></div></div></div>';
+  }
+
+  function renderTree() {
+    if (!HOME) return loadHome();
+    var ps = HOME.people || [];
+    var byId = {}; ps.forEach(function (p) { byId[p.person_id] = p; });
+    var jobs = [];
+    if (!TEAMOF) jobs.push(db().from('lead_teams').select('lead_owner,member').then(function (r) {
+      TEAMOF = {};
+      ((r && r.data) || []).forEach(function (x) { (TEAMOF[x.member] = TEAMOF[x.member] || []).push(x.lead_owner); });
+    }, function () { TEAMOF = {}; }));
+    body(top('الفريق', 'مين معاه كام رقم', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    Promise.all(jobs).then(function () {
+      var leaders = [];
+      Object.keys(TEAMOF).forEach(function (m) {
+        TEAMOF[m].forEach(function (o) { if (leaders.indexOf(o) < 0) leaders.push(o); });
+      });
+      var ownerId = (ps.filter(function (p) { return p.role_key === 'owner'; })[0] || { person_id: 'p-mj-owner' }).person_id;
+      var kids = leaders.filter(function (x) { return x !== ownerId; });
+      var html = top('الفريق', num(ps.length) + ' حد · ' + num(kids.length) + ' تيم', true)
+        + '<div class="lx-wrap"><div class="tr">'
+        + treeNode(ownerId, 'root', byId)
+        + '<div class="tr-kids">';
+      kids.forEach(function (L) {
+        var mem = Object.keys(TEAMOF).filter(function (m) { return TEAMOF[m].indexOf(L) >= 0; });
+        html += '<div class="tr-branch">' + treeNode(L, 'lead', byId)
+          + '<div class="tr-kids">' + mem.map(function (m) { return treeNode(m, 'leaf', byId); }).join('') + '</div></div>';
+      });
+      var loose = ps.filter(function (p) {
+        var id = p.person_id;
+        if (id === ownerId || kids.indexOf(id) >= 0) return false;
+        return Object.keys(TEAMOF).indexOf(id) < 0 && p.role_key !== 'owner';
+      });
+      if (loose.length) {
+        html += '<div class="tr-branch">' + '<div class="tr-node lead" style="pointer-events:none"><div class="tr-av"><span>؟</span></div><div class="tr-b"><b>من غير تيم</b><i>محتاجين توزيع</i></div></div>'
+          + '<div class="tr-kids">' + loose.map(function (p) { return treeNode(p.person_id, 'leaf', byId); }).join('') + '</div></div>';
+      }
+      html += '</div></div></div>';
+      body(html);
     });
   }
 
