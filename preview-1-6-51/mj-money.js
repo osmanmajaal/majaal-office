@@ -39,7 +39,7 @@
      `cap()` is the WRITE half and it does not move: every button, every form and every call that puts a row in the
      database asks it. `capView()` is the reading half, and the screen and its reads ask that one — so an account
      with `money_view` and no `money` opens the accounts, reads the numbers, and finds no control at all. */
-  function cap() { if (window.__mjMoneyForce) return true; try { return !!(window.capOn && capOn('money')); } catch (e) { return false; } }
+  function cap() { if (window.__mjMoneyForce && /[?&]debug=1/.test(location.search)) return true; try { return !!(window.capOn && capOn('money')); } catch (e) { return false; } }
   function capView() {
     if (window.__mjMoneyForce) return true;
     try { return !!(window.capOn && (capOn('money') || capOn('money_view'))); } catch (e) { return false; }
