@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1919-v1.7.53';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1924-v1.7.54';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.53';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.54';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7009,7 +7009,9 @@ const MOTION = {
       const PC = window.__privateCars || [];
       for (let ci2 = 0; ci2 < PC.length; ci2++){
         const ch = charObjects[PC[ci2].pid];
-        const on = !!(ch && ch.group && ch.group.visible);
+        /* العربية بتتبع الحضور نفسه، مش مجرد ظهور الجسم: الجسم بيفضل موجود لما الحالة «مش عارف»،
+           والعربية ماينفعش تفضل واقفة على «مش عارف». الحضور = نبضة في آخر دقيقتين (PP_WINDOW_MS). */
+        const on = (typeof presenceOnline === 'function') ? !!presenceOnline(PC[ci2].pid) : !!(ch && ch.group && ch.group.visible);
         if (PC[ci2].grp && PC[ci2].grp.visible !== on) PC[ci2].grp.visible = on;
       }
     } catch(e){}
