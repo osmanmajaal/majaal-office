@@ -22,6 +22,26 @@
       if (es.length) M.lcp = Math.round(es[es.length - 1].startTime);
     }).observe({ type: 'largest-contentful-paint', buffered: true });
   } catch (e) {}
+  /* المهام الطويلة: دي اللي بتحسها «التطبيق علّق». كل مهمة أطول من ٥٠ مللي بتتحسب. */
+  var LT = { n: 0, total: 0, max: 0, first: null };
+  try {
+    new PerformanceObserver(function (l) {
+      l.getEntries().forEach(function (e) {
+        LT.n++; LT.total += Math.round(e.duration);
+        if (e.duration > LT.max) LT.max = Math.round(e.duration);
+        if (LT.first == null) LT.first = Math.round(e.startTime);
+      });
+    }).observe({ type: 'longtask', buffered: true });
+  } catch (e) {}
+  /* الشل: امتى v5 قالت ready، وامتى الناف بار بان — قبل المشهد ولا بعده */
+  var S = { shell: null, nav: null };
+  (function watchShell() {
+    try {
+      if (S.shell == null && document.body && document.body.getAttribute('data-boot') === 'ready') S.shell = now();
+      if (S.nav == null && document.getElementById('bottomnav')) S.nav = now();
+    } catch (e) {}
+    if (now() < 30000 && (S.shell == null || S.nav == null)) setTimeout(watchShell, 100);
+  })();
   document.addEventListener('DOMContentLoaded', function () { if (M.dcl == null) M.dcl = now(); });
   window.addEventListener('load', function () { if (M.load == null) M.load = now(); });
 
@@ -55,6 +75,8 @@
       scene_ms: M.scene, cover_ms: M.cover, cover_why: M.cover_why,
       js: r.js, js_kb: r.js_kb,
       sb_n: r.sb_n, sb_first: r.sb_first, sb_last: r.sb_last,
+      shell_ms: S.shell, nav_ms: S.nav,
+      lt_n: LT.n, lt_total: LT.total, lt_max: LT.max, lt_first: LT.first,
       dpr: Math.round((window.devicePixelRatio || 1) * 100) / 100,
       mem: (navigator.deviceMemory || null), cores: navigator.hardwareConcurrency || null,
       conn: (navigator.connection && navigator.connection.effectiveType) || null
