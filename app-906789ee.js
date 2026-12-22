@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2128-v1.7.63';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2132-v1.7.64';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.63';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.64';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -12689,6 +12689,20 @@ function hasStoredSession(){
   return false;
 }
 /* the lock screen says why it is there and offers the way back in, instead of looking like a fresh install */
+/* ===== شاشة «بنجهّز المكتب…» تتشال لما المكتب يبقى جاهز · THE SPLASH COMES OFF WHEN THE OFFICE IS READY =====
+   It is a separate fixed element (#loading), and tonight it stayed over a fully loaded office: measured live at
+   19:32 on 1.7.62 — data-boot=ready, every table in, and #loading still opacity 1 at 267 seconds. A door that is
+   open behind an opaque screen is still a locked door. This closes it from the one place that knows the load
+   finished, instead of relying on a timer that lives further down the same script. */
+function splashOff(){
+  try {
+    const l = document.getElementById('loading');
+    if (!l) return;
+    l.style.opacity = '0';
+    l.style.pointerEvents = 'none';
+    setTimeout(function(){ try { l.classList.add('hide'); } catch(e){} }, 380);
+  } catch(e){}
+}
 function lkEnded(){
   const s = document.querySelector('#lock .lk-sub');
   if (s) s.textContent = 'الجلسة خلصت على الجهاز ده — ادخل تاني';
@@ -12874,6 +12888,7 @@ async function afterAuth(){
         try { lkHide(); } catch(e){}
         /* the spinner over the office is its own element, and it does not belong to #lock */
         try { var _lb2 = document.getElementById('lk-boot'); if (_lb2) _lb2.style.display = 'none'; } catch(e){}
+        try { splashOff(); } catch(e){}
         try { afterLogin(); } catch(e){}
         try { document.body.setAttribute('data-boot', 'ready'); } catch(e){}
         return true;
@@ -12889,6 +12904,7 @@ async function afterAuth(){
   /* the «بنجهّز المكتب…» spinner is a separate element from the lock screen: leaving it up draws a finished
      office behind a loading screen, which is the same locked door wearing a different face */
   try { var _lb3 = document.getElementById('lk-boot'); if (_lb3) _lb3.style.display = 'none'; } catch(e){}
+  try { splashOff(); } catch(e){}
   afterLogin();
   try { if (window.__ensurePush) window.__ensurePush(); } catch(e){}
   /* «ضيف أول عميل» IS NOT A GREETING, IT IS A FACT ABOUT THE ACCOUNT. It was decided by `DB.accounts.length`,
