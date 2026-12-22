@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1825-v1.7.39';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1830-v1.7.40';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.39';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.40';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3062,6 +3062,13 @@ function applyCairoLight(forceHour){
   sun.intensity = a.si + (b.si - a.si) * t;
   hemi.intensity = a.hemi + (b.hemi - a.hemi) * t;
   amb.intensity = a.amb + (b.amb - a.amb) * t;
+  /* ===== أرضية للإضاءة: الغرفة ما تبقاش ضلمة أبدًا =====
+     منحنى القاهرة كان بينزل بعد المغرب لدرجة إن الشمس ٠.٣٠ والـhemi ٠.٣٠ والـamb ٠.١٥ — فالعربية
+     (لونها كحلي غامق 0x2a3648) كانت بتقرا كبلوك مفلطح، والغرفة كلها سودة ما عدا الكراكتر. الألوان
+     بتفضل بتتغير مع الوقت زي ما هي، بس الشدة مابتنزلش تحت حد مقروء. */
+  sun.intensity = Math.max(0.62, sun.intensity);
+  hemi.intensity = Math.max(0.50, hemi.intensity);
+  amb.intensity = Math.max(0.26, amb.intensity);
   _cA.setHex(a.fog); _cB.setHex(b.fog); _cMix.copy(_cA).lerp(_cB, t);
   if (scene.fog) scene.fog.color.copy(_cMix);
   const pl = a.pl + (b.pl - a.pl) * t;
