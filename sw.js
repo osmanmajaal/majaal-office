@@ -10,7 +10,7 @@
    from another origin (Supabase, the auth endpoints), and anything under /auth/ or /rest/. A cached token or a
    cached POST answer would break signing in, which is worse than being offline.
    ============================================================ */
-self.SW_VERSION = 'mj-20261222-1514-v1.7.3';   /* informational: the real key is the ?v= the page registers with */
+self.SW_VERSION = 'mj-20261222-1515-v1.7.4';   /* informational: the real key is the ?v= the page registers with */
 const SW_BUILD = (function(){
   try { return new URL(self.location.href).searchParams.get('v') || ''; } catch(e){ return ''; }
 })();
@@ -25,7 +25,12 @@ self.addEventListener('install', function(e){
      shell, so the button still looked like a link and the videos still preloaded. A build that does not arrive is
      a build that was never shipped. The caches are keyed by build and purged on activate, so taking over cannot
      mix two builds together. */
-  try { self.skipWaiting(); } catch(x){}
+  /* ===== البناء الجديد ما بياخدش التطبيق المفتوح =====
+     كان `skipWaiting()` هنا بيخلّي أي بناء جديد يستلم التحكم على طول، والصفحة المفتوحة تسمع
+     `controllerchange` وتعيد تحميل نفسها — ومع النشر المتكرر ده بيحصل تحت إيد محمد وهو شغال.
+     دلوقتي الوركر الجديد **بيستنى**، والبناء بيتطبق في الفتحة الجاية. لو الصفحة طلبت التحديث
+     بنفسها (رسالة mj-skip-waiting) بيستلم فورًا زي الأول. */
+  /* self.skipWaiting() اتشال من هنا بقصد */
   e.waitUntil((async function(){
     try { await precacheShell(); } catch(x){}
   })());
