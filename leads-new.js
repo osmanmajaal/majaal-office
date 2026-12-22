@@ -221,12 +221,12 @@
 
   function mount() {
     if (el('ldx')) return;
+    var st = document.createElement('style'); st.id = 'ldx-css'; st.textContent = CSS;
+    document.head.appendChild(st);
     var st2 = document.createElement('style'); st2.id = 'ldx-css2'; st2.textContent = CSS2;
     document.head.appendChild(st2);
     var st3 = document.createElement('style'); st3.id = 'ldx-css3'; st3.textContent = CSS3;
     document.head.appendChild(st3);
-    var st = document.createElement('style'); st.id = 'ldx-css'; st.textContent = CSS;
-    document.head.appendChild(st);
     var d = document.createElement('div'); d.id = 'ldx';
     d.innerHTML = '<div id="ldx-body"></div>';
     document.body.appendChild(d);
