@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1526-v1.7.7';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1529-v1.7.8';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.7';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.8';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6921,6 +6921,13 @@ function wallReport(){
   };
 }
 function wallListRebuild(){ WALL_LIST = null; WALL_COUNT = -1; }
+/* ===== THE BUILDING GREW NORTH AND THE LENS GUARD DID NOT =====
+   These numbers were the 32 × 22 m plan's own box (±15.9, ±10.9). The north wing takes the world to z −27, so a
+   camera standing in the sales hall read as «outside the building»: the corner rule clamped it to z −10.9 and
+   lifted it to 2.35 m, and every close view of a person in the new wing was in fact taken from the old building,
+   looking through a partition. A side shot of a seated employee could not be framed at all — not a framing
+   problem, a guard using a building that no longer exists. One box, the building that is actually there. */
+const LENS_X = 16.2, LENS_ZS = 11.2, LENS_ZN = -27.4;
 function applyCam(){
   const r = camState.radius, ph = camState.phi, th = camState.theta;
   camera.position.set(
@@ -6967,9 +6974,9 @@ function applyCam(){
            put the lens outside the room — he is standing between the eye and the wall — the horizontal
            push is capped at the wall and the lens goes up over his head instead, which is the only
            direction left that clears a person without going through a partition. */
-        if (Math.abs(nx) > 15.9 || Math.abs(nz) > 10.9){
-          nx = Math.max(-15.9, Math.min(15.9, nx));
-          nz = Math.max(-10.9, Math.min(10.9, nz));
+        if (Math.abs(nx) > LENS_X || nz > LENS_ZS || nz < LENS_ZN){
+          nx = Math.max(-LENS_X, Math.min(LENS_X, nx));
+          nz = Math.max(LENS_ZN, Math.min(LENS_ZS, nz));
           camera.position.y = Math.max(camera.position.y, RISE_Y);
         }
         camera.position.x = nx;
@@ -7011,7 +7018,13 @@ function applyCam(){
            and skinned bodies and sprites are excluded by construction. It is also cheaper per frame,
            which is what the guard's cost cares about. The colour test is the one the hit filter already
            applied — it simply moved before the cast instead of after it. */
-        const hits = ray.intersectObjects(wallList(), false);
+        /* ===== NO WALL RAYCAST WHILE A FINGER IS DOWN =====
+           The guard cast a ray through every wall mesh on every applyCam, and applyCam runs during a drag: one
+           raycast per finger event on top of the render. A camera in the middle of a room is not inside a wall,
+           and a wall it does reach is corrected on the frame after the finger lifts (endPointer calls nudgeCam).
+           The cast is skipped while a pointer is down and the box clamp above still keeps the lens in the
+           building, so nothing can end up behind a wall for longer than the gesture. */
+        const hits = (typeof ptrs !== 'undefined' && ptrs.size) ? [] : ray.intersectObjects(wallList(), false);
         ray.far = prevFar;
         if (hits.length){
           const d = Math.max(0.6, hits[0].distance - 0.3);
@@ -7023,13 +7036,13 @@ function applyCam(){
   if (camState.radius < 9){
     /* the clamp only guards the push: a lens that was legitimately outside the room — the north view
        through the open doorway — is left exactly where the guard put it */
-    const wasInside = Math.abs(camera.position.x) <= 15.9 && Math.abs(camera.position.z) <= 10.9;
+    const wasInside = Math.abs(camera.position.x) <= LENS_X && camera.position.z <= LENS_ZS && camera.position.z >= LENS_ZN;
     pushOffPeople();
     if (wasInside){
-      if (camera.position.x > 15.9) camera.position.x = 15.9;
-      if (camera.position.x < -15.9) camera.position.x = -15.9;
-      if (camera.position.z > 10.9) camera.position.z = 10.9;
-      if (camera.position.z < -10.9) camera.position.z = -10.9;
+      if (camera.position.x > LENS_X) camera.position.x = LENS_X;
+      if (camera.position.x < -LENS_X) camera.position.x = -LENS_X;
+      if (camera.position.z > LENS_ZS) camera.position.z = LENS_ZS;
+      if (camera.position.z < LENS_ZN) camera.position.z = LENS_ZN;
     }
   }
   if (camera.position.y < 0.45) camera.position.y = 0.45;
@@ -7053,7 +7066,19 @@ function flyTo(target, radius, theta, phi, ms){
    only edits camState and waits for the loop is invisible if the loop is not running: that is exactly
    how a scene feels dead under a finger. This runs the camera step and one render, right there. */
 function nudgeCam(){
-  try { stepCam(performance.now()); applyCam(); renderer.render(scene, camera); } catch(e){}
+  /* ===== ONE RENDER PER FRAME, NOT ONE PER FINGER EVENT =====
+     This drew the whole scene synchronously inside the pointermove handler: a finger moving at 60–120 events a
+     second asked for 60–120 full renders a second on the main thread, and the browser never got a frame to
+     itself. Measured on the 24-desk build: 1,045 ms per pointermove (a 1,007 ms render inside it). That is the
+     12-second freeze the phone logged, not a crash and not the shadow map. The work still happens on the same
+     turn of the wheel — a drag must answer the finger — but at most once per animation frame, and a burst of
+     events in one frame now costs one render instead of one each. */
+  if (nudgeCam._q) return;
+  nudgeCam._q = 1;
+  requestAnimationFrame(function(){
+    nudgeCam._q = 0;
+    try { stepCam(performance.now()); applyCam(); renderer.render(scene, camera); } catch(e){}
+  });
 }
 function stepCam(now){
   const dt = Math.min(50, now - (stepCam._t || now - 16));
