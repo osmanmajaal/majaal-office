@@ -74,27 +74,54 @@
      كان inline فكان بيسمع `load` بتاع app-906789ee.js قبل ما يطلع. دلوقتي هو آخر سكربت مؤجّل،
      فالحدث ده عدّى خلاص قبل ما يشتغل — والقاضي على `load` مابيشتغلش أبداً، فالواجهة عمرها ما بتتركّب
      والشاشة تعلّق. الحل: دالة واحدة محروسة، بتتنادى من الحدث لو لسه مجاش ومن مؤقّت لو عدّى. */
+  /* ===== مفيش مرة واحدة: الملف بيرجع 503 أحياناً =====
+     v5-core.js رجّع 503 مرة واحدة على شبكة موبايل، ومحصلش retry، فالصفحة قعدت على شاشة التحميل
+     للأبد. دلوقتي كل ملف من الاتنين بياخد ٣ محاولات بفاصل بيكبر، وبعد ١٠ ثواني البوّابة
+     بتفتح شاشة الدخول مهما حصل — الصفحة مابتفضلش واقفة في أي حالة. */
   var _v5injected = false;
+  function _v5load(src, tries, ok, bad){
+    var n = 0;
+    function go(){
+      n++;
+      var el = document.createElement('script');
+      el.src = src + (n > 1 ? '&r=' + n : '');
+      el.onload = function(){ ok(n); };
+      el.onerror = function(){
+        if (n < tries) setTimeout(go, 300 * n * n);
+        else bad(n);
+      };
+      document.body.appendChild(el);
+    }
+    go();
+  }
   var _injectV5 = function(){
     if (_v5injected) return; _v5injected = true;
+    var uiSrc = 'v5-ui.js?v=mj-20261222-1820-v1.7.38';
+    var goUi = function(){
+      _v5load(uiSrc, 3, function(){
+        try { document.dispatchEvent(new CustomEvent('majaal:late')); } catch(e){}
+      }, function(tries){
+        try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('v5-ui-fail', { tries: tries }); } catch(e){}
+      });
+    };
     setTimeout(function(){
-        /* ONE AFTER THE OTHER, NOT TOGETHER. A script added this way is async whatever `defer` says, so the two
-           were racing: when the screens won, `root.V5` did not exist yet, the module threw on its first line and
-           the whole numbers bar and every v5 screen were simply missing. Chained: the screens load only after the
-           data layer has run. */
-        var coreS = document.createElement('script');
-        coreS.src = 'v5-core.js?v=mj-20261221-2202-v1.6.38';
-        coreS.onload = function(){
-          var uiS = document.createElement('script');
-          uiS.src = 'v5-ui.js?v=mj-20261221-2202-v1.6.38';
-          uiS.onload = function(){ try { document.dispatchEvent(new CustomEvent('majaal:late')); } catch(e){} };
-          document.body.appendChild(uiS);
-        };
-        document.body.appendChild(coreS);
-      }, 300);
+      /* core may already be here: it is now a deferred shell script */
+      if (window.V5) { goUi(); return; }
+      _v5load('v5-core.js?v=mj-20261222-1820-v1.7.38', 3, goUi, function(tries){
+        try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('v5-core-fail', { tries: tries }); } catch(e){}
+        /* the login screen is the fallback, never a frozen loader */
+        try { if (typeof lkShow === 'function') lkShow(); } catch(e){}
+      });
+    }, 200);
   };
   if (appS && !appS.__bd) appS.addEventListener('load', _injectV5);
   setTimeout(_injectV5, 700);
+  /* the hard ceiling: whatever happens, the login screen is usable */
+  setTimeout(function(){
+    if (window.V5UI) return;
+    try { if (typeof lkShow === 'function') lkShow(); } catch(e){}
+    try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('v5-late-10s', { V5: typeof window.V5, V5UI: typeof window.V5UI }); } catch(e){}
+  }, 10000);
   window.__bootProgress = function(){ return { done: done, total: total, failed: failed }; };
 })();
 
