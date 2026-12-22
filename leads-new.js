@@ -46,8 +46,26 @@
   + '#ldx{position:fixed;inset:0;z-index:3900;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
   + '#ldx.on{display:block}'
   + 'body.ldx-on #bottomnav{display:flex !important;z-index:4100 !important}'
-  + '#bottomnav{direction:rtl}'
-  + '#bottomnav .nav, #bottomnav button{direction:rtl}'
+  /* ===== الترتيب في الناف بار: القاعدة بتتطبق وقت ما صفحة الليدز مفتوحة بس =====
+     كانت `#bottomnav{direction:rtl}` على كل الشاشات، فأي شاشة تانية بتتقلب معاها. القاعدة الأضيق
+     هي اللي تكسب: الشاشة اللي إحنا فاتحينها بس. */
+  + 'body.ldx-on #bottomnav{direction:rtl}'
+  + 'body.ldx-on #bottomnav .nav, body.ldx-on #bottomnav button{direction:rtl}'
+  /* ===== مجموعات بتتقفل وتتفتح لوحدها =====
+     «كل الصفوف مقفولة تحت هيدر واحد». كل مجموعة بقى ليها هيدرها وعدّادها، وبتتقفل لوحدها. */
+  + '.lx-grp{margin-bottom:9px}'
+  + '.lx-grp-h{display:flex;align-items:center;gap:9px;background:#16202e;color:#fff;border-radius:12px;padding:10px 12px;cursor:pointer;user-select:none}'
+  + '.lx-grp-h b{flex:1;font-size:12.5px;font-weight:800;color:#fff}'
+  + '.lx-grp-h span{font-size:11px;font-weight:800;color:#E6B64C;background:rgba(230,182,76,.14);border-radius:9px;padding:2px 8px}'
+  + '.lx-grp-h i{font-style:normal;font-size:11px;color:#9fb2c8;transition:transform .15s}'
+  + '.lx-grp.closed .lx-grp-h i{transform:rotate(-90deg)}'
+  + '.lx-grp.closed .lx-grp-b{display:none}'
+  + '.lx-grp-b{padding-top:7px}'
+  /* شريط الفلتر: مقفول في الأول، وبيفتح ويحرّك اللستة تحته */
+  + '.lx-ftoggle{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #eae3d1;border-radius:12px;padding:9px 12px;margin-bottom:8px;cursor:pointer}'
+  + '.lx-ftoggle b{flex:1;font-size:12px;font-weight:800;color:#152537}'
+  + '.lx-ftoggle span{font-size:11px;font-weight:800;color:#16202e;background:#f0c96a;border-radius:9px;padding:2px 8px}'
+  + '.lx-filters.hide{display:none}'
   + '#ldx *{box-sizing:border-box}'
   + '.lx-top{position:sticky;top:0;left:0;right:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'
   + '.lx-top .lx-ttl{flex:1;text-align:center}'
@@ -441,7 +459,52 @@
     go('home'); return true;
   }
 
+  /* ===== نداء واحد بدل تلاتة =====
+     شاشة الليدز كانت بتضرب leads_home، وبعدها employees، وبعدها lead_events — تلات رحلات لسوبابيز
+     ورا بعض، وكل رحلة على شبكة الموبايل بتتكلف ثانية تقريبًا. `leads_screen()` بترجع التلاتة في رد
+     واحد. ولو النداء الجديد وقع لأي سبب، بنرجع للطريق القديم بالظبط — مفيش شاشة بتقف. */
+  function prefetchScreen(force) {
+    try {
+      var c = window.__lxScreenCache;
+      if (!force && c && Date.now() - c.at < 60000) return;
+      if (!window.SB || !window.SB.rpc) return;
+      window.SB.rpc('leads_screen').then(function (r) {
+        if (r && r.data && r.data.home) window.__lxScreenCache = { at: Date.now(), data: r.data };
+      }, function () {});
+    } catch (e) {}
+  }
+  function applyHome(data, events) {
+    if (CUR !== 'home') return false;
+    HOME = data; ME = data.me;
+    if (HOME.me && HOME.me.scope !== 'all') {
+      /* السيلز والتيم ليدرز: الشاشة القديمة هي شغلتهم — منتدخلش */
+      BYPASS = true; close();
+      var nb = document.querySelector('[data-nav="leads"]') || document.querySelector('[data-menu="leads"]');
+      try { if (nb) nb.click(); } catch (e) {}
+      setTimeout(function () { BYPASS = false; }, 600);
+      return false;
+    }
+    NAMEOF = {}; (data.people || []).forEach(function (p) { NAMEOF[p.person_id] = p.name; });
+    window.__lxNames = 1;
+    if (PT) PT.rpc = perfNow() - PT.t;
+    body(homeHTML(HOME));
+    perfMark('data', { rpc_ms: PT ? PT.rpc : null, people: (HOME.people || []).length, one: 1 });
+    loadActs(events);
+    return true;
+  }
   function loadHome() {
+    body(top('الليدز', 'الأرقام والمتابعات', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    var c = window.__lxScreenCache;
+    if (c && Date.now() - c.at < 120000) {
+      if (applyHome(c.data.home, c.data.events)) { prefetchScreen(true); return; }
+    }
+    db().rpc('leads_screen').then(function (r) {
+      if (r.error || !r.data || !r.data.home) return loadHomeLegacy();
+      window.__lxScreenCache = { at: Date.now(), data: r.data };
+      applyHome(r.data.home, r.data.events);
+    }, function () { loadHomeLegacy(); });
+  }
+  function loadHomeLegacy() {
     body(top('الليدز', 'الأرقام والمتابعات', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
     db().rpc('leads_home').then(function (r) {
       if (r.error) return body(top('الليدز', 'الأرقام والمتابعات', true) + '<div class="lx-wrap">' + err(r.error) + '</div>');
@@ -470,8 +533,38 @@
     }, function (e) { body(top('الليدز', '', true) + '<div class="lx-wrap">' + err(e) + '</div>'); });
   }
 
-  function loadActs() {
+  /* نفس الرسم، بس بيدخل من برّه: الرئيسية بقت بتجيب الحركة مع نداء الشاشة الواحد، مش في طلب تاني */
+  function paintActsBox(box, rows) {
+if (!box) return;
+if (!rows || !rows.length) { box.innerHTML = '<div class="lx-empty">مفيش حركة لسه</div>'; return; }
+var painted = 0;
+  box.innerHTML = rows.map(function (e) {
+    var t = String(e.occurred_at || '').slice(11, 16);
+    var k = e.kind === 'assignment' ? 'توزيع' : e.kind === 'whatsapp_out' ? 'إرسال' : e.kind === 'stage_change' ? 'مرحلة' : 'حركة';
+    /* ===== صف من غير اسم مش صف يتشال =====
+       محمد: «آخر حركة فاضية رغم إن فيه ١٧ متابعة النهاردة». السبب إن آخر صفوف lead_events
+       actor_name وperson_id بتاعهم فاضي، والكود كان بيرمي الصف لو مفيش اسم — فالقايمة تطلع فاضية
+       وهي فيها حركة. دلوقتي الحركة بتتعرض باسمها، والاسم لو موجود بيتحط قبله. */
+    var who = e.actor_name || (NAMEOF[e.person_id] || '') || '';
+    painted++;
+    var line = [who, e.title || k].filter(Boolean).join(' ');
+    if (e.body) line += ' — ' + e.body;
+    /* ===== اللون على العنصر نفسه، مش على القاعدة =====
+       «صفوف آخر حركة بيضا والنص فاتح». مفيش أي ملف CSS تاني بيلمس .lx-act، فبدل ما نفضل ندوّر
+       على قاعدة بتغلب، اللون بيتحط inline على الصف وعلى النص جواه — الـinline بيكسب من غير
+       !important ومن غير أي قوة زيادة. ومعاه سطر act-style بيسجل الـcomputed style الفعلي. */
+    var sty = 'background:#fff;color:#152537' + (e.lead_id ? ';cursor:pointer' : '');
+    return '<div class="lx-act"' + (e.lead_id ? ' data-lead="' + esc(e.lead_id) + '" role="button" tabindex="0"' : '') + ' style="' + sty + '">'
+      + '<i style="color:#5b6b7d">' + esc(t) + '</i>'
+      + '<b style="color:#152537">' + esc(line) + '</b></div>';
+  }).join('');
+  if (!painted) box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
+  actStyleLog(box);
+  }
+
+  function loadActs(pre) {
     var box = el('lx-acts'); if (!box) return;
+    if (pre && pre.length) { paintActsBox(box, pre); return; }
     /* A QUERY THAT NEVER ANSWERS MUST NOT READ AS «بيحمّل» FOR EVER. Six seconds and the box says the truth:
        there is no activity to show. The answer, when it comes, still paints over this. */
     setTimeout(function () {
@@ -483,29 +576,7 @@
     db().from('lead_events').select('id,kind,title,body,occurred_at,actor_name,person_id,lead_id').order('occurred_at', { ascending: false }).limit(6).then(function (r) {
       var rows = (r && r.data) || [];
       if (!rows.length) { box.innerHTML = '<div class="lx-empty">مفيش حركة لسه</div>'; return; }
-      var painted = 0;
-      box.innerHTML = rows.map(function (e) {
-        var t = String(e.occurred_at || '').slice(11, 16);
-        var k = e.kind === 'assignment' ? 'توزيع' : e.kind === 'whatsapp_out' ? 'إرسال' : e.kind === 'stage_change' ? 'مرحلة' : 'حركة';
-        /* ===== صف من غير اسم مش صف يتشال =====
-           محمد: «آخر حركة فاضية رغم إن فيه ١٧ متابعة النهاردة». السبب إن آخر صفوف lead_events
-           actor_name وperson_id بتاعهم فاضي، والكود كان بيرمي الصف لو مفيش اسم — فالقايمة تطلع فاضية
-           وهي فيها حركة. دلوقتي الحركة بتتعرض باسمها، والاسم لو موجود بيتحط قبله. */
-        var who = e.actor_name || (NAMEOF[e.person_id] || '') || '';
-        painted++;
-        var line = [who, e.title || k].filter(Boolean).join(' ');
-        if (e.body) line += ' — ' + e.body;
-        /* ===== اللون على العنصر نفسه، مش على القاعدة =====
-           «صفوف آخر حركة بيضا والنص فاتح». مفيش أي ملف CSS تاني بيلمس .lx-act، فبدل ما نفضل ندوّر
-           على قاعدة بتغلب، اللون بيتحط inline على الصف وعلى النص جواه — الـinline بيكسب من غير
-           !important ومن غير أي قوة زيادة. ومعاه سطر act-style بيسجل الـcomputed style الفعلي. */
-        var sty = 'background:#fff;color:#152537' + (e.lead_id ? ';cursor:pointer' : '');
-        return '<div class="lx-act"' + (e.lead_id ? ' data-lead="' + esc(e.lead_id) + '" role="button" tabindex="0"' : '') + ' style="' + sty + '">'
-          + '<i style="color:#5b6b7d">' + esc(t) + '</i>'
-          + '<b style="color:#152537">' + esc(line) + '</b></div>';
-      }).join('');
-      if (!painted) box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
-      actStyleLog(box);
+      paintActsBox(box, rows);
     }, function () {
       /* AN ERROR IS NOT AN EMPTY LIST. It says so, and it offers the retry, because a silent «مفيش حركة» on a
          failed read is the same lie as a spinner that never stops. */
@@ -617,7 +688,7 @@
      الرقم · النشاط · متعيّن لمين · في تيم مين · آخر حركة. الصفحة بتقرا leads_list بصفحات ٥٠ صف،
      ومبتجيبش الـ٧٩٣٠ مرة واحدة. أسماء الناس من employees، والتيمات من lead_teams، وآخر حركة من
      lead_events للصفوف اللي على الشاشة بس. */
-  var NUMS = { rows: [], off: 0, q: '', total: 0, busy: false, city: '', biz: '', person: '', state: '' };
+  var NUMS = { rows: [], off: 0, q: '', total: 0, busy: false, city: '', biz: '', person: '', state: '', ft: false, cl: {}, group: 'person' };
   var FACETS = { cities: [], biz: [] };
   /* الفلاتر بتفضل محفوظة لما تخرج وترجع للشاشة */
   try { var _sf = JSON.parse(localStorage.getItem('mj_leads_filters') || '{}');
@@ -625,7 +696,34 @@
   function saveFilters() { try { localStorage.setItem('mj_leads_filters', JSON.stringify({ q: NUMS.q, city: NUMS.city, biz: NUMS.biz, person: NUMS.person, state: NUMS.state })); } catch (e) {} }
   var TEAMOF = null;
 
+  /* ===== نداء واحد للشاشة كلها =====
+     «كل الأرقام» كانت بتضرب تلات طلبات مع بعض: lead_teams + leads_facets + leads_filter. على شبكة
+     موبايل تلات رحلات متوازية لسه تلات رحلات. `leads_nums()` بترجع التلاتة في رد واحد. */
   function loadNums(more) {
+    if (!more) { NUMS.rows = []; NUMS.off = 0; }
+    if (NUMS.busy) return;
+    NUMS.busy = true;
+    if (!more) body(top('كل الأرقام', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    db().rpc('leads_nums', {
+      p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
+      p_person: NUMS.person || null, p_state: NUMS.state || null,
+      p_limit: 50, p_offset: NUMS.off }).then(function (r) {
+      if (r.error || !r.data || !r.data.filter) { NUMS.busy = false; return loadNumsLegacy(more); }
+      var d = r.data, f = d.filter || {};
+      NUMS.rows = NUMS.rows.concat(f.rows || []);
+      NUMS.off += (f.rows || []).length;
+      NUMS.total = f.total || 0;
+      if (d.facets) { FACETS.cities = d.facets.cities || FACETS.cities; FACETS.biz = d.facets.biz || FACETS.biz; }
+      if (!TEAMOF) {
+        TEAMOF = {};
+        (d.teams || []).forEach(function (x) { (TEAMOF[x.member] = TEAMOF[x.member] || []).push(x.lead_owner); });
+      }
+      NUMS.busy = false;
+      paintNums();
+      perfMark('data', { rows: NUMS.rows.length, total: NUMS.total, one: 1 });
+    }, function () { NUMS.busy = false; loadNumsLegacy(more); });
+  }
+  function loadNumsLegacy(more) {
     if (!more) { NUMS.rows = []; NUMS.off = 0; }
     if (NUMS.busy) return;
     NUMS.busy = true;
@@ -682,9 +780,9 @@
     return out + list.map(function (b) { return opt(b.v, b.v + ' (' + num(b.n) + ')', NUMS.biz); }).join('');
   }
 
-  function filtBar() {
+  function filtBarInner() {
     var people = (HOME && HOME.people) || [];
-    var h = '<div class="lx-filters">';
+    var h = '';
     h += '<select id="lx-f-city" class="lx-f"><option value="">كل المناطق</option>'
       + FACETS.cities.map(function (c) { return opt(c.v, c.v + ' (' + num(c.n) + ')', NUMS.city); }).join('') + '</select>';
     /* ١٠٨٧ نشاط في منسدلة واحدة مش عملية على موبايل: أول ٤٠ + خانة بحث جوه القايمة */
@@ -694,20 +792,66 @@
       + people.map(function (p) { return opt(p.person_id, p.name || p.person_id, NUMS.person); }).join('') + '</select>';
     h += '<select id="lx-f-state" class="lx-f">' + STATE_LABEL.map(function (x) { return opt(x[0], x[1], NUMS.state); }).join('') + '</select>';
     h += '<button id="lx-f-clear" class="lx-btn line" style="padding:8px 10px">مسح</button>';
-    h += '</div>';
     return h;
   }
 
+  /* الفلتر النشط: العدّاد اللي على شريط الفلتر بيقول كام فلتر شغال، والعنوان بيقول النتيجة المفلترة */
+  function activeFilters() {
+    var n = 0;
+    if (NUMS.city) n++;
+    if (NUMS.biz) n++;
+    if (NUMS.person) n++;
+    if (NUMS.state) n++;
+    if (NUMS.q) n++;
+    return n;
+  }
+  function groupLabel(key) {
+    if (NUMS.group === 'city') return key;
+    return NAMEOF[key] || key;
+  }
+  function groupRows(rows) {
+    var order = [], map = {};
+    rows.forEach(function (r) {
+      var key = NUMS.group === 'city' ? (r.city || 'بدون منطقة') : (r.assigned_to || 'مش متعيّن');
+      if (!map[key]) { map[key] = []; order.push(key); }
+      map[key].push(r);
+    });
+    return order.map(function (k) { return { key: k, rows: map[k] }; });
+  }
   function paintNums() {
     var shown = (document.getElementById('lx-nrows') || {}).childElementCount || NUMS.rows.length;
-    var html = top('كل الأرقام', num(NUMS.rows.length) + ' معروض من ' + num(NUMS.total), true)
+    var af = activeFilters();
+    var sub = num(NUMS.rows.length) + ' معروض من ' + num(NUMS.total) + (af ? ' · بعد الفلتر' : '');
+    var html = top('كل الأرقام', sub, true)
       + '<div class="lx-wrap">'
       + '<div class="lx-search"><input id="lx-nq" placeholder="ابحث بالاسم أو الرقم أو النشاط" autocomplete="off" value="' + esc(NUMS.q) + '"></div>'
-      + filtBar()
-      + '<div id="lx-nrows">' + NUMS.rows.map(numRowHTML).join('') + '</div>'
+      + '<div class="lx-ftoggle" id="lx-ftoggle"><b>فلتر</b>' + (af ? '<span>' + num(af) + '</span>' : '') + '<i style="font-style:normal;color:#7a8697">' + (NUMS.ft ? '▲' : '▼') + '</i></div>'
+      + '<div class="lx-filters' + (NUMS.ft ? '' : ' hide') + '" id="lx-filters">' + filtBarInner() + '</div>'
+      + '<div id="lx-nrows">' + NUMS.rows.map(function (r) { return ''; }).join('') + '</div>'
       + (NUMS.rows.length < NUMS.total ? '<button class="lx-btn gold" id="lx-more" style="width:100%;margin:10px 0">المزيد</button>' : '<div class="lx-empty">دي كل الأرقام</div>')
       + '</div>';
     body(html);
+    /* الصفوف بتترسم مجموعات، كل مجموعة بهيدرها وعدّادها وبتتقفل لوحدها */
+    var nrows = el('lx-nrows');
+    if (nrows) {
+      var groups = groupRows(NUMS.rows);
+      nrows.innerHTML = groups.map(function (g, gi) {
+        var closed = !!NUMS.cl[g.key];
+        return '<div class="lx-grp' + (closed ? ' closed' : '') + '" data-grp="' + esc(g.key) + '">'
+          + '<div class="lx-grp-h"><b>' + esc(groupLabel(g.key)) + '</b><span>' + num(g.rows.length) + '</span><i>▾</i></div>'
+          + '<div class="lx-grp-b">' + g.rows.map(numRowHTML).join('') + '</div></div>';
+      }).join('');
+      Array.prototype.forEach.call(nrows.querySelectorAll('.lx-grp-h'), function (h) {
+        h.onclick = function () {
+          var wrap = h.parentNode;
+          var key = wrap.getAttribute('data-grp');
+          NUMS.cl[key] = !NUMS.cl[key];
+          wrap.className = 'lx-grp' + (NUMS.cl[key] ? ' closed' : '');
+        };
+      });
+    }
+    var ft = el('lx-ftoggle');
+    if (ft) ft.onclick = function () { NUMS.ft = !NUMS.ft; paintNums(); };
     var more = el('lx-more');
     if (more) more.onclick = function () { loadNums(true); };
     var q = el('lx-nq');
@@ -1120,6 +1264,13 @@
       return;
     }
   }, true);
+
+  /* ===== التحميل المسبق =====
+     أول ما التطبيق يقوم، بنجيب شاشة الليدز في الخلفية مرة واحدة. فلما محمد يدوس على الليدز، الرد
+     بيبقى جاهز في الذاكرة — الشاشة بتفتح فورًا وبتتحدّث في الخلفية. طلب واحد في الخلفية أرخص من
+     ثانيتين انتظار قدام عينه. */
+  setTimeout(function () { try { prefetchScreen(); } catch (e) {} }, 4000);
+  try { document.addEventListener('majaal:late', function () { try { prefetchScreen(); } catch (e) {} }); } catch (e) {}
 
   window.MJ_LEADS = { open: open, close: close, go: go, back: back, reload: loadHome };
 })();
