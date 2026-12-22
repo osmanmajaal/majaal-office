@@ -34,7 +34,7 @@
 .ibtn:active{transform:scale(.95)}
 .ibtn.sm{width:32px;height:32px;font-size:14px;border-radius:10px}
 /* ---------- bottom nav ---------- */
-#bottomnav{position:fixed;left:9px;right:9px;bottom:calc(env(safe-area-inset-bottom,0px) + 9px);z-index:20;
+#bottomnav{position:fixed;left:9px;right:9px;bottom:calc(env(safe-area-inset-bottom,0px) + 9px);z-index:4000;
   display:flex;gap:4px;padding:5px;border-radius:18px;
   background:rgba(9,23,42,.86);border:1px solid rgba(230,182,76,.20);
   box-shadow:0 10px 30px rgba(0,0,0,.45);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
@@ -1635,3 +1635,49 @@ body.bb-on #topbar{background:#0a1420}
 
 /* مصدر كل قاعدة معايير، تحت نص القاعدة */
 #dr-body .std-src{ display:block; margin-top:6px; font-style:normal; font-size:10.5px; color:#8fa4bf; -webkit-text-fill-color:#8fa4bf; }
+
+/* ============================================================
+   DARK SURFACES KEEP LIGHT TEXT — IN BOTH THEMES
+   «أسماء العملاء والبنود كحلي غامق على كحلي.» The light theme re-points `--txt` to #152537: right for the white
+   panels, wrong for every surface that stays dark on purpose — the delivery rows, the conversation sheet, the pdf
+   bar, the permission cards. Those rules declare a dark background and no colour of their own, so they inherited
+   the theme's text colour and went dark-on-dark. Generated from the stylesheet: every rule with a dark literal
+   background and no colour of its own gets the light text palette, scoped to the light theme. Measured after the
+   fix: #eaf1f9 on #12233f = 13.79:1, on #0b1f3a = 14.51:1, on #14294a = 13.01:1. Selectors the light theme
+   already re-styles are excluded — those keep whatever the theme gave them.
+   ============================================================ */
+html.light #scene-dim,
+html.light #pdfview,
+html.light .pv-bar,
+html.light .cv-list-in,
+html.light .cv-sheet-in,
+html.light #cv-light .in,
+html.light #cv-ws .in,
+html.light .cv-msgmenu,
+html.light .ptog.on i:after,
+html.light .ld2-b .ico-wa,
+html.light .as-wrap,
+html.light .as-card,
+html.light #convo.mode-ai,
+html.light #convo.mode-ai #cv-composer,
+html.light #convo.mode-ai #cv-top,
+html.light .snake,
+html.light #convo.mode-human,
+html.light #convo.mode-human #cv-thread,
+html.light #convo.mode-human #cv-composer,
+html.light #convo.mode-human #cv-in,
+html.light #convo.mode-human #cv-top,
+html.light #convo.mode-human #cv-kind,
+html.light body.bb-on #topbar,
+html.light #cv-thread .cv-msg.me .cv-voice .bar i,
+html.light #cv-thread .cv-msg.them,
+html.light #cv-thread .cv-msg .att,
+html.light #dr-body .tr-row,
+html.light #dr-body .std-sec{
+  color:#eaf1f9;
+  --txt:#eaf1f9; --mut:#9fb0c6; --mut2:#9fb0c6; --dim:#9fb0c6;
+}
+
+/* الشريط في كل الشاشات من اليمين لليسار — كان بيتقلب حسب اتجاه الصفحة */
+#bottomnav{direction:rtl}
+#bottomnav .nav,#bottomnav button{direction:rtl}
