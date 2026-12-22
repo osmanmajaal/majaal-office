@@ -221,3 +221,32 @@ window.__MJ_DEBUG_WRITES = (window.__MJ_DEBUG_WRITES === true);
     window.__bootTrace = store;
   } catch (e) {}
 })();
+
+/* ===== أول فريم هو المكتب، ومفيش شاشة تانية قبله =====
+   محمد: «الموقع بيفتح على صفحة الرسائل لحظة ويرجع للمكتب». القياس بالمسجّل (عيّنة كل ١٠ مللي) بيقول
+   إن أول حاجة بتترسم هي سكيلتون التحميل، والكانفس ما بيوصلش غير بعد ~٩ ثواني — وأي شاشة تانية (الرسائل
+   أو شل v5) ممكن تترسم في النافذة دي. الحاجز ده بيمنع أي طبقة غير المكتب من الظهور لحد أول فريم حقيقي
+   للكانفس، وبعدها بيشيل نفسه. لو الكانفس اتأخر أكتر من ٦ ثواني، الحاجز بيتشال بالكامل عشان التطبيق
+   ما يعلقش مستخبي. */
+(function () {
+  try {
+    var css = 'html.mj-boot #v5,html.mj-boot #convo,html.mj-boot #chats{visibility:hidden !important}';
+    var st = document.createElement('style'); st.id = 'mj-boot-guard'; st.textContent = css;
+    (document.head || document.documentElement).appendChild(st);
+    document.documentElement.classList.add('mj-boot');
+    var done = false;
+    function release(why) {
+      if (done) return; done = true;
+      try { document.documentElement.classList.remove('mj-boot'); } catch (e) {}
+      try { window.__mjBootGuard = why; } catch (e) {}
+    }
+    var iv = setInterval(function () {
+      try {
+        if (window.__renderer && window.__renderer.info && window.__renderer.info.render && window.__renderer.info.render.frame > 0) {
+          clearInterval(iv); release('first-frame');
+        }
+      } catch (e) {}
+    }, 40);
+    setTimeout(function () { try { clearInterval(iv); } catch (e) {} release('timeout'); }, 6000);
+  } catch (e) {}
+})();
