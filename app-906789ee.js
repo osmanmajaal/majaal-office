@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1930-v1.7.56';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1931-v1.7.57';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.56';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.57';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -15503,8 +15503,10 @@ function viewerClose(){
 function msgMenuPressStart(ev){
   const el = ev.target.closest && ev.target.closest('.cv-msg[data-msg]');
   if (!el) return;
+  /* حاجة بتملك اللمس (فويس/ميديا/كارت شغل) مابنبدأش عليها سحب */
+  try { if (ev.target.closest && ev.target.closest('.cv-voice, .cv-media, .cv-work')) return; } catch(e){}
   msgMenuClose();
-  __pressAt = { x: ev.clientX, y: ev.clientY, id: el.getAttribute('data-msg'), el: el };
+  __pressAt = { x: ev.clientX, y: ev.clientY, id: el.getAttribute('data-msg'), el: el, dx: 0, dy: 0, swiping: false };
   clearTimeout(__pressTimer);
   __pressTimer = setTimeout(() => {
     if (!__pressAt) return;
@@ -15514,11 +15516,35 @@ function msgMenuPressStart(ev){
 }
 function msgMenuPressMove(ev){
   if (!__pressAt) return;
-  if (Math.abs(ev.clientX - __pressAt.x) > PRESS_SLOP || Math.abs(ev.clientY - __pressAt.y) > PRESS_SLOP){
+  const dx = ev.clientX - __pressAt.x, dy = ev.clientY - __pressAt.y;
+  __pressAt.dx = dx; __pressAt.dy = dy;
+  /* سحب يمين = رد باقتباس، سحب شمال = تحويل. لو الحركة أفقية وعدّت ٤٨ بكسل وغلبت الرأسي مرتين:
+     نلغي مؤقّت الضغط المطوّل (عشان القائمة ماتفتحش في نص السحب) ونحرّك الصف. */
+  if (Math.abs(dx) > 48 && Math.abs(dx) > 2 * Math.abs(dy)){
+    clearTimeout(__pressTimer);
+    __pressAt.swiping = true;
+    try { const el = __pressAt.el; if (el){ el.classList.add('sw'); el.style.transform = 'translateX(' + Math.max(-140, Math.min(140, dx)) + 'px)'; } } catch(e){}
+    return;
+  }
+  if (!__pressAt.swiping && (Math.abs(dx) > PRESS_SLOP || Math.abs(dy) > PRESS_SLOP)){
     clearTimeout(__pressTimer); __pressAt = null;      /* that was a scroll, not a hold */
   }
 }
-function msgMenuPressEnd(){ clearTimeout(__pressTimer); __pressAt = null; }
+function msgMenuPressEnd(){
+  clearTimeout(__pressTimer);
+  const p = __pressAt; __pressAt = null;
+  if (!p || !p.swiping) return;
+  try {
+    const el = p.el;
+    if (el){ el.style.transform = ''; setTimeout(function(){ try { el.classList.remove('sw'); } catch(e){} }, 140); }
+    if (p.dx >= 48){
+      const hit = (typeof msgById === 'function') ? msgById(p.id) : null;
+      if (hit && hit.m && typeof cvQuoteSet === 'function') cvQuoteSet(hit.m);
+    } else if (p.dx <= -48){
+      if (typeof cvForwardOpen === 'function') cvForwardOpen(p.id);
+    }
+  } catch(e){}
+}
 ['pointerdown','pointermove','pointerup','pointercancel','pointerleave'].forEach(() => {});
 
 /* a thread opens on the newest message, and follows new ones only while he is at the bottom.
