@@ -1014,8 +1014,18 @@
     var t = e.target;
     if (!t || !t.closest) return;
     if (BYPASS) return;
-    var nav = t.closest('[data-nav="leads"]') || t.closest('[data-menu="leads"]');
-    if (nav) { e.preventDefault(); e.stopPropagation(); return open(); }
+    /* ===== الشريط واحد، والتنقل حقيقي =====
+       الشريط اللي تحت هو شريط التطبيق نفسه (z أعلى من صفحة الليدز عشان يفضل ظاهر).
+       الدوسة عليه كانت بتوصل للشريط فيلوّن الأيقونة، بس صفحة الليدز كانت تفضل مغطية الشاشة —
+       يعني «شكل تنقل» مش تنقل. القاعدة دلوقتي: أي دوسة على أي زر في الشريط وهي صفحة الليدز مفتوحة
+       تقفل الصفحة الأول، وبعدها تسيب التطبيق ينفّذ تنقله الحقيقي. زر الليدز بس هو اللي بيفتحها. */
+    var nav = t.closest('[data-nav]') || t.closest('[data-menu]');
+    if (nav) {
+      var which = nav.getAttribute('data-nav') || nav.getAttribute('data-menu');
+      if (which === 'leads') { e.preventDefault(); e.stopPropagation(); return open(); }
+      if (el('ldx')) { close(); }
+      return;
+    }
   }, true);
 
   window.MJ_LEADS = { open: open, close: close, go: go, back: back, reload: loadHome };
