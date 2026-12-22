@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1814-v1.7.36';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1815-v1.7.37';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.36';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.37';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -24094,6 +24094,13 @@ async function openLeadFromUrl(){
   } catch(e){ return false; }
 }
 async function openLeads(){
+  /* ===== مدخل واحد لشاشة الليدز =====
+     الشريط السفلي (الليدز) كان بيفتح الشاشة القديمة `#leads`، والنجمة «الكل» بتفتح الجديدة `#ldx`.
+     محمد: «تاب الليدز بيفتح الصفحة القديمة». دلوقتي كل مدخل بيمر من هنا ويروح على MJ_LEADS.open()،
+     ومفيش رجوع للقديمة لو الجديدة مش موجودة — شاشة واحدة بس. */
+  try { if (window.MJ_LEADS && typeof window.MJ_LEADS.open === 'function') { window.MJ_LEADS.open(); return; } } catch (e) {}
+  return;
+
   /* THE LINK IS HONOURED WHENEVER THE LIST OPENS, not only on the one boot path that happened to run it: a
      notification can arrive while the app is already open, and a timer that fired before the data landed would
      otherwise swallow the lead id for the rest of the session. */
