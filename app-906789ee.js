@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2115-v1.7.59';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2118-v1.7.60';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.59';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.60';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -2072,6 +2072,50 @@ function loadAll(){
   })();
   return __loadAllP;
 }
+/* ===== ناقص مش مقفول · MISSING IS NOT LOCKED =====
+   A bar that names what did not arrive, and a retry that fills it in without him doing anything. It is deliberately
+   not silent: an office drawn with an empty clients table must never look like an office with no clients. */
+function partialBarOff(){ try { const b = document.getElementById('partial-bar'); if (b) b.remove(); } catch(e){} }
+function partialBar(names){
+  try {
+    let b = document.getElementById('partial-bar');
+    if (!b){
+      b = document.createElement('div');
+      b.id = 'partial-bar';
+      b.setAttribute('style', 'position:fixed;left:0;right:0;top:0;z-index:99997;background:#7a4a18;color:#fff;' +
+        'font:800 12.5px/1.5 system-ui,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 8px;' +
+        'display:flex;align-items:center;gap:8px;justify-content:space-between;direction:rtl;box-shadow:0 2px 10px rgba(0,0,0,.35)');
+      document.body.appendChild(b);
+    }
+    const label = String((names || []).join(' · ')).replace(/[<>&"]/g, '');
+    b.innerHTML = '<span>بعض البيانات مجتش (' + label + ') — بنحاول تاني…</span>' +
+      '<button id="partial-go" style="background:#fff;color:#7a4a18;border:0;border-radius:9px;padding:7px 12px;' +
+      'font:800 12px system-ui;min-height:32px">حاول تاني</button>';
+    const btn = document.getElementById('partial-go');
+    if (btn) btn.onclick = function(){ try { partialRetry(0, true); } catch(e){} };
+  } catch(e){}
+  /* one timer, never a stack of them: the retry itself calls loadAll, which can draw this bar again */
+  try { if (!window.__partialTimerOn){ window.__partialTimerOn = true; partialRetry(0); } } catch(e){}
+}
+function partialRetry(n, manual){
+  n = Number(n) || 0;
+  if (!manual && n >= 4){ try { window.__partialTimerOn = false; } catch(e){} return; }
+  setTimeout(function(){
+    try { __loadAllP = null; } catch(e){}
+    Promise.resolve(loadAll()).then(function(ok){
+      if (ok === true){
+        try { window.__partialTimerOn = false; } catch(e){}
+        partialBarOff();
+        try { normalize(); } catch(e){}
+        try { if (typeof v5Boot === 'function') v5Boot(); } catch(e){}
+        try { if (typeof rosterMark === 'function') rosterMark(); } catch(e){}
+        try { if (typeof leadsRender === 'function') leadsRender(); } catch(e){}
+        return;
+      }
+      partialRetry(n + 1, manual);
+    }, function(){ partialRetry(n + 1, manual); });
+  }, manual ? 800 : 15000);
+}
 async function loadAllOnce(){
   /* TEST SEED: ?v6=1 is a screenshot fixture, so it must not be unioned with the account's rows */
   if (/[?&]v6=1/.test(location.search)){ try { normalize(); } catch(e){} return; }
@@ -2101,12 +2145,42 @@ async function loadAllOnce(){
      sat in the deliveries screen as if it were waiting for the team — while the office's own rule is the opposite:
      finished work goes to the library, and only what he approved goes to the queue. `review_decision` is the column
      that says so, and it is used rather than `handed_at`, a column added an hour ago that an older client lacks. */
-  const first = await Promise.all(tables.map(function(t){
-    if (t === 'deliveries') return SB.from(t).select('*').eq('review_decision', 'approved');
-    return SB.from(t).select('*');
-  }));
-  const firstBad = first.find(r => r.error);
-  if (firstBad){ toast('مش قادر أجيب البيانات'); return false; }
+  /* ===== قراءة فاشلة مش باب مقفول · ONE FAILED READ IS NOT A LOCKED DOOR =====
+     Each of these reads is one request, and any one of them coming back with an error used to end the whole boot:
+     the lock screen said «مش قادر أجيب بيانات المكتب» while his session was perfectly valid. On a phone at
+     284 KB/s that is an ordinary event, not a broken account — measured tonight: every one of these reads is fast
+     and correct on the server (employees 29 · clients 3 · tasks 64 · deliveries 4 · messages 887), so a failure
+     here is the wire, not the data.
+     So each read is tried three times before it is called failed; the roster is still the one read that must land,
+     because the permissions and the presence key off it; and anything else opens the office with what arrived and
+     a bar that names what is missing, while a background retry fills it in. */
+  const _tblRead = async function(t){
+    let last = null;
+    for (let a = 0; a < 3; a++){
+      try {
+        const r = (t === 'deliveries') ? await SB.from(t).select('*').eq('review_decision', 'approved')
+                                       : await SB.from(t).select('*');
+        if (r && !r.error) return r;
+        last = r;
+      } catch(e){ last = { error: { message: String((e && e.message) || e) } }; }
+      await new Promise(function(res){ setTimeout(res, a === 0 ? 500 : 1200); });
+    }
+    return last || { error: { message: 'no answer' } };
+  };
+  const first = await Promise.all(tables.map(_tblRead));
+  const badTables = tables.filter(function(t, i){ return first[i] && first[i].error; });
+  if (badTables.length){
+    try { window.__loadFail = { at: new Date().toISOString(), tables: badTables,
+      why: badTables.map(function(t){ const i = tables.indexOf(t); const e = first[i] && first[i].error;
+        return t + ': ' + String((e && (e.message || e.code)) || e); }) }; } catch(e){}
+    if (badTables.indexOf('employees') >= 0){
+      try { toast('مش قادر أجيب بيانات الفريق — جرّب تاني'); } catch(e){}
+      return false;
+    }
+    try { partialBar(badTables); } catch(e){}
+    /* the rows that did not arrive are empty, and every screen that reads them says so through the bar above */
+    first.forEach(function(r, i){ if (r && r.error) first[i] = { data: [], error: null, partial: true }; });
+  }
   try {
     const ei = tables.indexOf('employees');
     if (ei >= 0 && first[ei] && !first[ei].error) DB.people = (first[ei].data || []).map(mapEmployee);
@@ -2116,7 +2190,12 @@ async function loadAllOnce(){
   const offRes = await SB.from('office').select('*').eq('id', 1).maybeSingle();
   const res = first.concat([msgsRes, offRes]);
   const bad = res.find(r => r.error && !r.partial);
-  if (bad){ toast('مش قادر أجيب البيانات'); return false; }
+  if (bad){
+    /* the office row is 125 bytes and assemble() carries defaults for it: its failure is not a reason to keep him
+       on the lock screen either */
+    if (offRes && offRes.error){ try { partialBar(['office']); } catch(e){} }
+    else { toast('مش قادر أجيب البيانات — جرّب تاني'); return false; }
+  }
   if (res.some(r => r && r.partial)) toast('مش قادر أجيب كل الرسائل. اللي وصل ظاهر، جرّب تحديث الصفحة');
   const [pe, cl, ta, de, ms, of] = res.map(r => r.data);
   /* ===== THE SHELL SURVIVES A RELOAD =====
@@ -12754,7 +12833,12 @@ async function afterAuth(){
      that map exists, and then every colleague is «no link» until the next tick thirty seconds later. The pull runs
      again the moment the profiles are in, and the room is redrawn from the answer. */
   try { if (typeof presencePull === 'function'){ presencePull().then(function(){ try { applyPresence(); } catch(e){} }, function(){}); } } catch(e){}
-  if (!ok){ CURRENT = null; return 'مش قادر أجيب بيانات المكتب — جرّب تاني'; }
+  if (!ok){
+    CURRENT = null;
+    /* the sentence carries the table that failed: he can read one line back to us, and we stop guessing */
+    try { const f = window.__loadFail; if (f && f.tables && f.tables.length) return 'مش قادر أجيب: ' + f.tables.join(' · ') + ' — جرّب تاني'; } catch(e){}
+    return 'مش قادر أجيب بيانات المكتب — جرّب تاني';
+  }
   lkHide();
   afterLogin();
   try { if (window.__ensurePush) window.__ensurePush(); } catch(e){}
