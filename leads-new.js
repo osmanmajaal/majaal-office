@@ -700,6 +700,7 @@ var painted = 0;
 
   /* الألوان الفعلية اللي المتصفح طبقها على الصف — من الرقم مش من اللقطة */
   function actStyleLog(box) {
+    if (window.__MJ_LEAN !== false) return;   /* الوضع الخفيف: مفيش كتابة تشخيص */
     try {
       var a = box.querySelector('.lx-act');
       if (!a) return;
@@ -1108,6 +1109,7 @@ var painted = 0;
   }
   /* سطر واحد في debug_log عشان المرة الجاية اللي حد يدوس فيها يبان بالرقم: اتقرا ولا لأ، وكام مللي */
   function leadOpenLog(id, ok, ms, src) {
+    if (window.__MJ_LEAN !== false) return;   /* الوضع الخفيف: مفيش كتابة تشخيص */
     try { db().from('debug_log').insert({ phase: 'lead-open', extra: { id: String(id || ''), ok: !!ok, ms: Math.round(ms || 0), src: src } }).then(function () {}, function () {}); } catch (e) {}
   }
 
@@ -1564,8 +1566,9 @@ var painted = 0;
      أول ما التطبيق يقوم، بنجيب شاشة الليدز في الخلفية مرة واحدة. فلما محمد يدوس على الليدز، الرد
      بيبقى جاهز في الذاكرة — الشاشة بتفتح فورًا وبتتحدّث في الخلفية. طلب واحد في الخلفية أرخص من
      ثانيتين انتظار قدام عينه. */
-  setTimeout(function () { try { prefetchScreen(); } catch (e) {} }, 4000);
-  try { document.addEventListener('majaal:late', function () { try { prefetchScreen(); } catch (e) {} }); } catch (e) {}
+  /* الوضع الخفيف: مفيش تحميل مسبق — الطلب بيتبعت لما هو يفتح الشاشة بس */
+  if (window.__MJ_LEAN === false) setTimeout(function () { try { prefetchScreen(); } catch (e) {} }, 4000);
+  if (window.__MJ_LEAN === false) try { document.addEventListener('majaal:late', function () { try { prefetchScreen(); } catch (e) {} }); } catch (e) {}
 
   /* ===== كارت واحد لكل المداخل =====
      الباندل عنده كارت ليد تاني (`#leadsheet`) وماسك أي عنصر فيه `data-lead`. دلوقتي أي دوسة على أي

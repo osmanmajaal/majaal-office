@@ -47,6 +47,7 @@
      نوعه، ومصدره). وسقف ٤٠ سطر في الفتحة عشان السجل نفسه مايبقاش حمل. */
   var LT_SENT = 0;
   function sendRow(phase, extra) {
+    if (window.__MJ_LEAN !== false) return;   /* الوضع الخفيف: مفيش كتابة في debug_log */
     try {
       var SB = window.SB;
       if (!SB || !SB.from) return;
