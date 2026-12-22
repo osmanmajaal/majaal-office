@@ -623,13 +623,27 @@
 
   var STATE_LABEL = [['', 'كل الحالات'], ['new', 'مش متكلم'], ['distributed', 'متوزّع ومش متكلم'], ['followup', 'محتاج متابعة'], ['done', 'اتكلم وخلص']];
   function opt(v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; }
+  var BIZQ = '';
+  function bizOptions() {
+    var list = FACETS.biz || [];
+    var q = (BIZQ || '').trim();
+    if (q) list = list.filter(function (b) { return String(b.v).indexOf(q) >= 0; });
+    else list = list.slice(0, 40);
+    var out = '<option value="">' + (q ? 'كل النتائج (' + num(list.length) + ')' : 'كل الأنشطة (الأكثر)') + '</option>';
+    if (NUMS.biz && list.filter(function (b) { return b.v === NUMS.biz; }).length === 0) {
+      out += '<option value="' + esc(NUMS.biz) + '" selected>' + esc(NUMS.biz) + '</option>';
+    }
+    return out + list.map(function (b) { return opt(b.v, b.v + ' (' + num(b.n) + ')', NUMS.biz); }).join('');
+  }
+
   function filtBar() {
     var people = (HOME && HOME.people) || [];
     var h = '<div class="lx-filters">';
     h += '<select id="lx-f-city" class="lx-f"><option value="">كل المناطق</option>'
       + FACETS.cities.map(function (c) { return opt(c.v, c.v + ' (' + num(c.n) + ')', NUMS.city); }).join('') + '</select>';
-    h += '<select id="lx-f-biz" class="lx-f"><option value="">كل الأنشطة</option>'
-      + FACETS.biz.map(function (b) { return opt(b.v, b.v + ' (' + num(b.n) + ')', NUMS.biz); }).join('') + '</select>';
+    /* ١٠٨٧ نشاط في منسدلة واحدة مش عملية على موبايل: أول ٤٠ + خانة بحث جوه القايمة */
+    h += '<input id="lx-f-bizq" class="lx-f" placeholder="ابحث في الأنشطة" autocomplete="off" value="' + esc(BIZQ) + '">';
+    h += '<select id="lx-f-biz" class="lx-f">' + bizOptions() + '</select>';
     h += '<select id="lx-f-person" class="lx-f"><option value="">كل الموظفين</option>'
       + people.map(function (p) { return opt(p.person_id, p.name || p.person_id, NUMS.person); }).join('') + '</select>';
     h += '<select id="lx-f-state" class="lx-f">' + STATE_LABEL.map(function (x) { return opt(x[0], x[1], NUMS.state); }).join('') + '</select>';
@@ -652,6 +666,18 @@
     if (more) more.onclick = function () { loadNums(true); };
     var q = el('lx-nq');
     if (q) q.onkeydown = function (ev) { if (ev.key === 'Enter') { NUMS.q = q.value.trim(); saveFilters(); loadNums(false); } };
+    var bq = el('lx-f-bizq');
+    if (bq) {
+      var tmr = 0;
+      bq.oninput = function () {
+        BIZQ = bq.value;
+        clearTimeout(tmr);
+        tmr = setTimeout(function () {
+          var sel = el('lx-f-biz');
+          if (sel) sel.innerHTML = bizOptions();
+        }, 180);
+      };
+    }
     ['city','biz','person','state'].forEach(function (k) {
       var sel = el('lx-f-' + k);
       if (sel) sel.onchange = function () { NUMS[k] = sel.value; saveFilters(); loadNums(false); };
