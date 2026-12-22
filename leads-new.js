@@ -191,7 +191,7 @@
       + '<button class="primary" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">واتساب</button>'
       + '<button data-act="snooze" data-lead="' + esc(r.id) + '">تأجيل</button>'
       + '</div>'
-      + '<button class="lc-done" data-sent="' + esc(r.id) + '">تم الإرسال ✓</button>';
+      + (String(r.wa_state || '') === 'sent' ? '' : '<button class="lc-done" data-sent="' + esc(r.id) + '">تم الإرسال ✓</button>');
     if (tab) {
       h += '<div class="lc-tabs">' + TABS.map(function (t) {
           return '<button data-tab="' + t[0] + '" data-lead="' + esc(r.id) + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
@@ -282,7 +282,7 @@
       + '<div class="lx-card tap" data-go="'+gBoard+'"><b>متابعات النهاردة</b><div class="lx-num">' + num(c.due_today) + '</div>'
       + (c.due_today ? '<span class="lx-tag r">' + num(c.due_today) + ' متأخرة</span>' : '<span class="lx-tag g">مفيش متأخر</span>') + '</div>'
       + '</div>'
-      + '<div class="lx-card tap" data-go="'+gBoard+'"><div class="lx-ic">!</div>'
+      + '<div class="lx-card tap" data-go="drafts"><div class="lx-ic">!</div>'
       + '<div class="lx-b"><b>محتاج قرار منك</b><span>ليدز مستنية موافقة قبل التوزيع</span></div>'
       + '<div class="lx-num">' + num(c.needs_decision) + '</div></div>'
       + '<div class="lx-sec"><b>آخر حركة</b><span>كل الحركة</span></div>'
@@ -356,6 +356,7 @@
     if (scr === 'people') return renderPeople();
     if (scr === 'person') return loadPerson(arg);
     if (scr === 'team') return loadTeam(arg);
+    if (scr === 'drafts') return loadDrafts();
     if (scr === 'board') return loadBoard();
     if (scr === 'mine') return loadMine();
     if (scr === 'researcher') return loadResearcher();
@@ -416,6 +417,24 @@
   function renderPeople() {
     if (!HOME) return loadHome();
     body(top('الفريق', 'شاشة الإدارة') + peopleHTML(HOME));
+  }
+
+  function loadDrafts() {
+    body(top('محتاج قرار منك', 'مسودات رسايل مستنية موافقتك قبل الإرسال', true) + '<div class="lx-wrap"><div id="lx-drafts"><div class="lx-empty">بيحمّل…</div></div></div>');
+    db().from('leads').select('id,name,phone,business_type,wa_state,wa_message,next_follow_up,contacted_at,contact_outcome,assigned_to,google_rating,followers,priority,city').like('wa_state', 'مسودة%').limit(60).then(function (r) {
+      var box = el('lx-drafts'); if (!box) return;
+      if (r.error) return box.innerHTML = err(r.error);
+      var rows = r.data || [];
+      window.__lxRows = window.__lxRows || {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; });
+      box.innerHTML = rows.length ? ('<div class="lx-sec"><b>' + num(rows.length) + ' مسودة</b><span>موافق · تعديل · ارفض</span></div>' + rows.map(function (x) {
+        return '<div class="lc"><div class="lc-h"><div class="lc-top"><b>' + esc(x.name) + '</b><span class="lx-tag a">مسودة</span></div>'
+          + '<div class="lc-m">' + esc(x.business_type || '') + (x.city ? ' — ' + esc(x.city) : '') + '</div>'
+          + '<div class="lc-m" style="color:#C7D5E4;margin-top:6px">' + esc(String(x.wa_message || '').slice(0, 160)) + '…</div></div>'
+          + '<div class="lc-acts three"><button class="primary" data-approve="' + esc(x.id) + '">موافق</button>'
+          + '<button data-act="note" data-lead="' + esc(x.id) + '">تعديل</button>'
+          + '<button data-reject="' + esc(x.id) + '">ارفض</button></div></div>';
+      }).join('')) : '<div class="lx-empty">مفيش مسودات</div>';
+    });
   }
 
   function loadTeam(pid) {
@@ -614,6 +633,26 @@
       return;
     }
     if (t.closest('[data-assign]')) { e.preventDefault(); return assignSel(); }
+    var ap = t.closest('[data-approve]');
+    if (ap) {
+      e.preventDefault();
+      var aid = ap.getAttribute('data-approve');
+      db().from('leads').update({ wa_state: 'ready' }).eq('id', aid).then(function (r) {
+        if (r && r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+        toast('اتوافق عليه'); go('drafts');
+      });
+      return;
+    }
+    var rj = t.closest('[data-reject]');
+    if (rj) {
+      e.preventDefault();
+      var rid = rj.getAttribute('data-reject');
+      db().from('leads').update({ wa_state: 'مرفوض' }).eq('id', rid).then(function (r) {
+        if (r && r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+        toast('اترفض'); go('drafts');
+      });
+      return;
+    }
     var sn = t.closest('[data-sent]');
     if (sn) {
       e.preventDefault();
