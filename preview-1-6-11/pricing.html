@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAJAAL | حاسبة أسعار السوشيال ميديا</title>
+<style>
+  :root{
+    --navy:#011633;
+    --navy-soft:#0a2246;
+    --gold:#d9ae69;
+    --gold-soft:#f0e2c8;
+    --paper:#f2f0ea;
+    --ink:#101d2f;
+    --muted:#6b7688;
+    --line:#e2dccf;
+    --amber:#8a5a00;
+    --amber-bg:#fdf4e0;
+    --red:#8c2b1f;
+    --red-bg:#fbeceb;
+    --green:#1f5b3f;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic","Geeza Pro",Arial,sans-serif;
+    font-size:15px;
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+  .wrap{max-width:1240px;margin:0 auto;padding:0 18px 56px}
+
+  header.top{
+    background:linear-gradient(160deg,var(--navy) 0%,var(--navy-soft) 100%);
+    color:#fff;
+    border-bottom:3px solid var(--gold);
+  }
+  .top-in{max-width:1240px;margin:0 auto;padding:22px 18px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .mark{
+    font-family:Georgia,"Times New Roman",serif;
+    letter-spacing:.32em;font-size:22px;color:var(--gold);font-weight:700;
+    border:1px solid rgba(217,174,105,.55);padding:6px 12px 6px 4px;border-radius:4px;direction:ltr;
+  }
+  .titles h1{font-size:19px;margin:0;font-weight:600;letter-spacing:0}
+  .titles p{margin:3px 0 0;font-size:13px;color:#b9c6d8}
+  .spacer{flex:1}
+  .badge{font-size:12px;color:var(--gold);border:1px solid rgba(217,174,105,.5);border-radius:999px;padding:5px 12px;white-space:nowrap}
+
+  .presets{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0 6px;align-items:center}
+  .presets span.lbl{font-size:13px;color:var(--muted)}
+  button.ghost{
+    background:#fff;border:1px solid var(--line);color:var(--navy);
+    padding:8px 14px;border-radius:9px;font-size:13px;cursor:pointer;font-family:inherit;
+    transition:.15s;
+  }
+  button.ghost:hover{border-color:var(--gold);background:#fffdf7}
+  button.gold{background:var(--gold);border:1px solid var(--gold);color:#3a2a0c;font-weight:600}
+  button.gold:hover{background:#e6c184}
+
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px;margin-top:16px;align-items:start}
+  @media (max-width:980px){.grid{grid-template-columns:1fr}}
+
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:16px}
+  .card h2{
+    font-size:14px;margin:0 0 12px;color:var(--navy);font-weight:700;
+    display:flex;align-items:center;gap:8px;
+  }
+  .card h2:before{content:"";width:4px;height:16px;background:var(--gold);border-radius:2px;display:inline-block}
+  .hint{font-size:12px;color:var(--muted);margin:-4px 0 10px}
+
+  .row{display:grid;grid-template-columns:1fr 92px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px dashed #efeade}
+  .row:last-child{border-bottom:0}
+  .row label{font-size:14px;display:block}
+  .row label small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}
+  input[type=number],input[type=text],select{
+    width:100%;padding:7px 9px;border:1px solid #d9d3c5;border-radius:8px;font-family:inherit;
+    font-size:14px;background:#fdfcf9;color:var(--ink);
+  }
+  input[type=number]{text-align:center;font-variant-numeric:tabular-nums}
+  input:focus,select:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(217,174,105,.18);background:#fff}
+
+  .switch{display:flex;align-items:flex-start;gap:10px;padding:4px 0}
+  .switch input{appearance:none;-webkit-appearance:none;width:44px;height:24px;background:#cfd6e0;border-radius:999px;position:relative;cursor:pointer;flex:0 0 auto;margin:2px 0 0;transition:.18s;border:0}
+  .switch input:checked{background:var(--navy)}
+  .switch input:before{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:3px;right:3px;transition:.18s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+  .switch input:checked:before{right:23px}
+  .switch label{font-size:14px;font-weight:600;color:var(--navy);cursor:pointer}
+  .switch label small{display:block;font-weight:400;color:var(--muted);font-size:12px;margin-top:2px}
+
+  .gearbox{margin:8px 0 0 0;padding:10px 12px;background:#faf8f2;border:1px dashed var(--line);border-radius:10px}
+  .gearbox.hidden{display:none}
+  .gearbox .opts{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px}
+  .gearbox label{font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer}
+  input[type=radio],input[type=checkbox].plain{accent-color:var(--navy);width:16px;height:16px}
+
+  /* invoice */
+  .inv-head{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--navy);padding-bottom:8px;margin-bottom:4px}
+  .inv-head h2{font-size:16px;margin:0;color:var(--navy)}
+  .inv-head .sub{font-size:12px;color:var(--muted)}
+  table.inv{width:100%;border-collapse:collapse;font-size:13.5px}
+  table.inv th{text-align:right;font-size:11.5px;color:var(--muted);font-weight:600;padding:8px 4px 6px;border-bottom:1px solid var(--line)}
+  table.inv td{padding:8px 4px;border-bottom:1px solid #f2eee4;vertical-align:top}
+  table.inv tr.sec td{background:#faf8f2;font-weight:700;color:var(--navy);font-size:12.5px;padding:6px 8px;border-bottom:1px solid var(--line)}
+  table.inv td.desc .note{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.4}
+  table.inv td.qty,table.inv td.price,table.inv td.amt{white-space:nowrap;text-align:left;font-variant-numeric:tabular-nums;direction:ltr}
+  table.inv td.amt{font-weight:600}
+  tr.neg td.amt{color:var(--red)}
+  tr.pkgrow td.amt{color:var(--navy)}
+  .empty{color:var(--muted);font-size:13px;padding:14px 4px}
+
+  .totals{margin-top:14px;border-top:2px solid var(--navy);padding-top:10px}
+  .tline{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:13.5px}
+  .tline .k{color:#3c4a5e}
+  .tline .v{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+  .tline.sub .k,.tline.sub .v{color:var(--muted);font-weight:400;font-size:12.5px}
+  .grand{
+    margin-top:10px;background:var(--navy);color:#fff;border-radius:12px;padding:14px 16px;
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+  }
+  .grand .k{font-size:14px;color:#cfd9e6}
+  .grand .v{font-size:26px;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums;letter-spacing:.5px}
+  .grand .v small{font-size:13px;color:#c9b795;font-weight:400;margin-inline-start:6px}
+
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{background:#f4f1e8;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;color:#41506a;font-variant-numeric:tabular-nums}
+  .chip b{color:var(--navy)}
+
+  .unpriced{background:var(--amber-bg);border:1px solid #f0dcb0;border-right:4px solid var(--gold);border-radius:10px;padding:12px 14px;margin-top:14px}
+  .unpriced h3{margin:0 0 6px;font-size:13px;color:var(--amber)}
+  .unpriced ul{margin:0;padding-inline-start:18px}
+  .unpriced li{font-size:12.5px;color:#6b4c10;margin-bottom:5px}
+  .unpriced li b{color:#4a3200}
+  .warn{background:var(--red-bg);border:1px solid #f0cdc8;border-right:4px solid var(--red);border-radius:10px;padding:11px 14px;margin-top:12px}
+  .warn h3{margin:0 0 5px;font-size:13px;color:var(--red)}
+  .warn p{margin:0 0 4px;font-size:12.5px;color:#5f2a20}
+  .notes{margin-top:12px}
+  .notes p{margin:0 0 5px;font-size:12.5px;color:#4a5568;padding-inline-start:14px;position:relative}
+  .notes p:before{content:"•";position:absolute;right:0;color:var(--gold);font-weight:700}
+
+  .foot{font-size:12px;color:var(--muted);margin-top:22px;border-top:1px solid var(--line);padding-top:12px;line-height:1.7}
+  .foot b{color:var(--navy)}
+  .save-badge{display:inline-block;background:#eef5ef;border:1px solid #cfe2d6;color:var(--green);border-radius:8px;padding:6px 10px;font-size:12.5px;margin-top:10px}
+
+  .mobilebar{
+    display:none;position:fixed;bottom:0;right:0;left:0;z-index:20;
+    background:var(--navy);color:#fff;border-top:2px solid var(--gold);
+    padding:10px 16px;align-items:center;justify-content:space-between;gap:10px;
+    box-shadow:0 -6px 18px rgba(1,22,51,.18);
+  }
+  .mobilebar .k{font-size:13px;color:#cfd9e6}
+  .mobilebar .v{font-size:19px;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums}
+  @media (max-width:980px){
+    .mobilebar{display:flex}
+    .wrap{padding-bottom:96px}
+  }
+
+  @media (min-width:981px){
+    .sticky-inv{position:sticky;top:14px}
+  }
+
+  @media print{
+    @page{margin:12mm 10mm}
+    body{background:#fff;font-size:12px}
+    .presets,.no-print,.mobilebar{display:none!important}
+    header.top{-webkit-print-color-adjust:exact;print-color-adjust:exact;border-bottom-width:2px}
+    .top-in{padding:10px 0}
+    .titles h1{font-size:16px}
+    .wrap{padding:0 6mm 0}
+    .grid{display:block;margin:0}
+    .grid > div:first-child{display:none!important}
+    .sticky-inv{position:static!important}
+    .card{border:0;border-radius:0;padding:8px 0 0;margin:0}
+    table.inv{font-size:11.5px}
+    table.inv tr{break-inside:avoid}
+    .grand{background:#011633!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;break-inside:avoid}
+    .unpriced,.warn,.save-badge{break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .foot{font-size:10.5px}
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-in">
+    <div class="mark">MAJAAL</div>
+    <div class="titles">
+      <h1>حاسبة أسعار السوشيال ميديا</h1>
+      <p>كل الأسعار والقواعد من شيت «اسعار الخدمات» — مفيش رقم من بره الشيت</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="badge">الأسعار بالجنيه المصري</div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="presets no-print">
+    <span class="lbl">جرّب على طول:</span>
+    <button class="ghost" id="preset1">مثال Dream Ideal — الحالة الأولى (40,600)</button>
+    <button class="ghost" id="preset2">مثال Dream Ideal — الحالة الثانية (60,600)</button>
+    <button class="ghost" id="reset">صفّر كل حاجة</button>
+    <button class="ghost gold" id="print">طباعة / PDF</button>
+  </div>
+
+  <div class="grid">
+
+    <!-- ============ المدخلات ============ -->
+    <div>
+      <div class="card">
+        <h2>الباقة</h2>
+        <div class="switch">
+          <input type="checkbox" id="pkg" checked>
+          <label for="pkg">باقة FULL SOCIAL MEDIA شهريًا — <bdi>25,000 ج.م</bdi>
+            <small>إدارة Meta + الخطة التسويقية وتقويم المحتوى + 8 ريلز مونتاج + 8 ستاتيك + 4 كاروسيل + حملتين إعلانيتين (حتى 10 أيام لكل حملة)</small>
+          </label>
+        </div>
+        <p class="hint" style="margin:10px 0 0">الكميات اللي تحت هي احتياج العميل الكامل. الباقة بتغطي الكميات المشمولة فيها، وأي زيادة بتتسعّر من الكتالوج.</p>
+      </div>
+
+      <div class="card">
+        <h2>المحتوى</h2>
+        <div class="row">
+          <label>الريلز <small>مونتاج 500 ج.م للريل (الباقة بتغطي 8)</small></label>
+          <input type="number" id="q_reels" min="0" step="1" value="8" class="num">
+        </div>
+        <div class="row" style="grid-template-columns:1fr 150px">
+          <label>مين اللي بيصوّر الريلز؟</label>
+          <select id="reels_src">
+            <option value="client">العميل يوفّر الخامات</option>
+            <option value="majaal">مجال هي اللي تصوّر</option>
+          </select>
+        </div>
+        <div class="gearbox hidden" id="gearbox">
+          <div style="font-size:12.5px;color:var(--muted)">نوع التصوير (يوم التصوير شامل حتى 6 ريلز مكتملة، وعدد الأيام = عدد الريلز ÷ 6)</div>
+          <div class="opts">
+            <label><input type="radio" name="gear" value="mobile" checked> موبايل — 6,000 / يوم</label>
+            <label><input type="radio" name="gear" value="camera"> كاميرا احترافية — 12,000 / يوم</label>
+          </div>
+        </div>
+        <div class="row">
+          <label>ستاتيك بوست <small>500 ج.م للقطعة (الباقة بتغطي 8)</small></label>
+          <input type="number" id="q_static" min="0" step="1" value="8" class="num">
+        </div>
+        <div class="row">
+          <label>كاروسيل بوست <small>1,000 ج.م للمنشور حتى 5 شرائح (الباقة بتغطي 4)</small></label>
+          <input type="number" id="q_carousel" min="0" step="1" value="4" class="num">
+        </div>
+        <div class="row">
+          <label>عدد الشرائح لكل كاروسيل <small>أكتر من 5 = غير مسعّر (الشيت مش حاطط سعر للشريحة الزيادة)</small></label>
+          <input type="number" id="q_slides" min="1" step="1" value="5" class="num">
+        </div>
+        <div class="row">
+          <label>ستوري كاملة <small>250 ج.م للقصة</small></label>
+          <input type="number" id="q_story" min="0" step="1" value="0" class="num">
+        </div>
+        <div class="row">
+          <label>صور منتجات <small>100 ج.م للصورة النهائية (يوم التصوير منفصل)</small></label>
+          <input type="number" id="q_photo" min="0" step="1" value="0" class="num">
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>الإدارة والمنصات</h2>
+        <div class="row">
+          <label>إدارة Meta (Facebook + Instagram) <small>3,000 ج.م شهريًا (جوه الباقة)</small></label>
+          <input type="number" id="q_meta" min="0" step="1" value="1" class="num">
+        </div>
+        <div class="row">
+          <label>الخطة التسويقية الشهرية <small>3,000 ج.م شهريًا (جوه الباقة)</small></label>
+          <input type="number" id="q_plan" min="0" step="1" value="1" class="num">
+        </div>
+        <div class="row">
+          <label>منصات إضافية بنفس المحتوى <small>1,000 ج.م للمنصة شهريًا</small></label>
+          <input type="number" id="q_plat" min="0" step="1" value="0" class="num">
+        </div>
+        <div class="row">
+          <label>إعداد حسابات Meta لأول مرة <small>500 ج.م مرة واحدة</small></label>
+          <input type="number" id="q_setup_meta" min="0" step="1" value="0" class="num">
+        </div>
+        <div class="row">
+          <label>إعداد منصة أخرى لأول مرة <small>500 ج.م للمنصة مرة واحدة</small></label>
+          <input type="number" id="q_setup_other" min="0" step="1" value="0" class="num">
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>الإعلانات</h2>
+        <div class="row">
+          <label>الميزانية الإعلانية الصافية <small>ج.م على المنصات مجتمعة — بتتضاف عليها 20% (14% ضريبة + 6% رسوم إدارية)</small></label>
+          <input type="number" id="ad_budget" min="0" step="500" value="13000" class="num">
+        </div>
+        <div class="row">
+          <label>عدد الحملات <small>3,500 للحملة حتى 10 أيام لو الميزانية ≤ 20,000؛ فوق كده 20% من إجمالي الميزانية</small></label>
+          <input type="number" id="q_campaigns" min="0" step="1" value="2" class="num">
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>بنود غير مسعّرة</h2>
+        <p class="hint">لو العميل طلبها، بتظهر في الفاتورة «غير مسعّر» ومش بتدخل في الإجمالي.</p>
+        <div class="row" style="grid-template-columns:1fr 40px">
+          <label>البرمجة والكودنج <small>محمد لسه ما حددش سعرها</small></label>
+          <input type="checkbox" class="plain" id="u_prg">
+        </div>
+        <div class="row" style="grid-template-columns:1fr 40px">
+          <label>TikTok وSnapchat <small>كانوا هدية في العرض السابق ولم يُسعّروا</small></label>
+          <input type="checkbox" class="plain" id="u_tt">
+        </div>
+        <div class="row">
+          <label>بند تاني مالوش سعر في الشيت <small>اكتب اسم البند — هيظهر غير مسعّر</small></label>
+          <input type="text" id="u_custom" placeholder="مثال: تطبيق موبايل">
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ الفاتورة ============ -->
+    <div class="sticky-inv">
+      <div class="card" id="invoice">
+        <div class="inv-head">
+          <h2>الفاتورة الشهرية</h2>
+          <span class="sub" id="inv_mode">—</span>
+        </div>
+        <table class="inv">
+          <thead>
+            <tr><th style="width:52%">البند</th><th class="qty" style="text-align:left">الكمية</th><th style="text-align:left">سعر الوحدة</th><th style="text-align:left">الإجمالي</th></tr>
+          </thead>
+          <tbody id="inv_body"></tbody>
+        </table>
+        <div id="inv_empty" class="empty">مفيش بنود مسعّرة لحد دلوقتي.</div>
+
+        <div class="totals">
+          <div class="tline"><span class="k">إجمالي الخدمات (باقة + زيادات + تصوير + إدارة إعلانات)</span><span class="v num" id="t_services">0</span></div>
+          <div class="tline sub"><span class="k">الميزانية الإعلانية الصافية</span><span class="v num" id="t_adnet">0</span></div>
+          <div class="tline sub"><span class="k">زيادة 20% (14% ضريبة + 6% رسوم إدارية) — على الميزانية بس</span><span class="v num" id="t_markup">0</span></div>
+          <div class="tline"><span class="k">إجمالي ميزانية الإعلان المطلوبة</span><span class="v num" id="t_adtotal">0</span></div>
+          <div class="grand">
+            <span class="k">الإجمالي الشهري</span>
+            <span class="v num" id="t_grand">0<small>ج.م</small></span>
+          </div>
+          <div id="save_badge"></div>
+        </div>
+
+        <div id="covered_wrap" style="margin-top:16px">
+          <div style="font-size:12.5px;color:var(--muted);margin-bottom:4px">اللي جوه الباقة (مش بنود مدفوعة — قيمتها بالكتالوج):</div>
+          <div class="chips" id="covered_chips"></div>
+        </div>
+
+        <div id="unpriced_wrap"></div>
+        <div id="warn_wrap"></div>
+        <div class="notes" id="notes_wrap"></div>
+      </div>
+
+      <div class="foot">
+        <b>مصدر الأرقام:</b> شيت MAJAAL لأسعار الخدمات — ورقة الكتالوج (14 خدمة) + ورقة الباقة (25,000) + ورقة نطاقات الخدمات.
+        مفيش أي سعر أو تقدير من بره الشيت. البنود اللي مالها سعر بتظهر «غير مسعّر» ومش بتتحسب.
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mobilebar">
+  <span class="k">الإجمالي الشهري</span>
+  <span class="v num" id="m_total">0 ج.م</span>
+</div>
+
+<script>
+/* ==========================================================================
+   MAJAAL | محرك تسعير حتمي للسوشيال ميديا
+   --------------------------------------------------------------------------
+   كل الأسعار والقواعد منقولة حرفيًا من شيت "MAJAAL_Social_Media_اسعار الخدمات3":
+     - ورقة 01-كتالوج الأسعار  → CATALOG
+     - ورقة 02-باقة فول سوشيال  → PACKAGE
+     - ورقة 04-نطاقات الخدمات   → RULES وملاحظات البنود
+   مفيش أي سعر أو تقدير من بره الشيت. أي بند مالوش سعر في الشيت بيرجع في
+   قائمة "غير مسعّر" ومش بيتحسب في الإجمالي.
+
+   دالة واحدة للاستخدام:  priceQuote(needs) → نتيجة فيها بنود وتوتال.
+   الدالة حتمية (pure): نفس الاحتياجات = نفس النتيجة دايمًا، مفيش تخمين.
+
+   الاستخدام في Node:
+     const { priceQuote } = require('./pricing-engine.js');
+   الاستخدام في المتصفح: الملف بيتحمّل كسكربت وبيسيب globalThis.MAJAAL_PRICING
+   ========================================================================== */
+'use strict';
+
+const MAJAAL_PRICING = (function () {
+
+  /* ---------------------------------------------------------------------
+     1) نموذج البيانات — الكتالوج (ورقة 01)
+     price = null معناه البند مش مسعّر في الشيت (مفيش سعر وحدة).
+     --------------------------------------------------------------------- */
+  const CATALOG = [
+    { code: 'SM-001', name: 'إدارة Meta (Facebook + Instagram)', unit: 'شهري', price: 3000,
+      note: 'إدارة الحسابين وجدولة ونشر المحتوى المعتمد. السعر ثابت بغض النظر عن عدد قطع المحتوى. لا تشمل الرد على الرسائل والتعليقات أو خدمة العملاء.' },
+    { code: 'SM-002', name: 'إدارة منصة إضافية بنفس المحتوى', unit: 'للمنصة / شهري', price: 1000,
+      note: 'نشر نفس المحتوى المعتمد على منصة إضافية خارج حزمة Meta.' },
+    { code: 'SM-003', name: 'إعداد وتهيئة حسابات حزمة Meta', unit: 'مرة واحدة', price: 500,
+      note: 'إعداد Facebook وInstagram معًا بسعر إجمالي واحد.' },
+    { code: 'SM-004', name: 'إعداد وتهيئة حساب منصة أخرى', unit: 'للمنصة / مرة واحدة', price: 500,
+      note: '500 جنيه لكل منصة إضافية.' },
+    { code: 'MP-001', name: 'إعداد الخطة التسويقية الشهرية', unit: 'شهري', price: 3000,
+      note: 'تشمل الأهداف والجمهور والمنصات والحملات والعروض وتوزيع الميزانية وجدول المحتوى ومواعيد النشر. تقويم المحتوى جزء من الخطة وليس بندًا مستقلًا.' },
+    { code: 'CP-001', name: 'Static Post كامل', unit: 'للقطعة', price: 500,
+      note: 'فكرة وكتابة وتصميم وكابشن وهاشتاجات وتسليم جاهز للنشر.' },
+    { code: 'CP-002', name: 'Carousel Post', unit: 'للمنشور (حتى 5 شرائح)', price: 1000, extraSlidePrice: null,
+      note: 'فكرة وكتابة وتوزيع الشرائح وتصميم وكابشن وهاشتاجات. سعر الشرائح الإضافية غير محدد بعد.' },
+    { code: 'CP-003', name: 'Reel Editing – مونتاج فقط', unit: 'للريل', price: 500,
+      note: 'من خامات يوفرها العميل. مدة الريل 30–60 ثانية، وبحد أقصى تعديلين.' },
+    { code: 'PH-001', name: 'يوم تصوير بالموبايل شامل إنتاج الريلز', unit: 'لليوم – حتى 6 ريلز مكتملة', price: 6000,
+      note: 'يشمل يوم التصوير بالموبايل ومونتاج وإخراج حتى 6 ريلز مكتملة.' },
+    { code: 'PH-002', name: 'يوم تصوير بكاميرا احترافية شامل إنتاج الريلز', unit: 'لليوم – حتى 6 ريلز مكتملة', price: 12000,
+      note: 'يشمل يوم التصوير بكاميرا احترافية ومونتاج وإخراج حتى 6 ريلز مكتملة.' },
+    { code: 'PH-003', name: 'Product Photography', unit: 'للصورة النهائية الجاهزة', price: 100,
+      note: '100 جنيه للصورة النهائية. رسوم يوم التصوير 6,000 أو 12,000 تُحسب منفصلة عند الحاجة.' },
+    { code: 'CP-007', name: 'Story كاملة', unit: 'للقصة', price: 250,
+      note: 'فكرة وكتابة وتصميم وتسليم جاهز للنشر.' },
+    { code: 'MB-001', name: 'Media Buying – إدارة حملة إعلانية', unit: 'للحملة (حتى 10 أيام)', price: 3500,
+      rule: 'mediaBuying',
+      note: '3,500 جنيه للحملة إذا كانت الميزانية الإعلانية الإجمالية حتى 20,000 جنيه. إذا تجاوزت الميزانية 20,000 جنيه، أتعاب الإدارة 20% من إجمالي الميزانية. ميزانية الإعلان منفصلة.' },
+    { code: 'AD-001', name: 'ميزانية الإعلان (Ad Spend)', unit: 'حسب الميزانية والمدة', price: null,
+      rule: 'passThrough',
+      note: 'ليست أتعاب وكالة. تضاف زيادة 20% على الميزانية الصافية (14% ضريبة + 6% رسوم إدارية).' }
+  ];
+
+  const CATALOG_BY_CODE = {};
+  CATALOG.forEach(function (i) { CATALOG_BY_CODE[i.code] = i; });
+
+  /* ---------------------------------------------------------------------
+     2) الباقة (ورقة 02) — 25,000 شهريًا، والكميات المشمولة جواها
+     --------------------------------------------------------------------- */
+  const PACKAGE = {
+    code: 'PKG-FULL-SOCIAL',
+    name: 'باقة FULL SOCIAL MEDIA',
+    price: 25000,
+    unit: 'شهريًا',
+    includes: { 'SM-001': 1, 'MP-001': 1, 'CP-003': 8, 'CP-001': 8, 'CP-002': 4, 'MB-001': 2 },
+    includesLabels: [
+      'إدارة Meta (Facebook + Instagram)',
+      'الخطة التسويقية الشهرية (تشمل تقويم المحتوى)',
+      '8 ريلز مونتاج من خامات العميل',
+      '8 Static Posts',
+      '4 Carousel Posts (حتى 5 شرائح لكل منشور)',
+      'حملتان إعلانيتان (حتى 10 أيام لكل حملة) مع تقارير أسبوعية'
+    ],
+    notIncluded: 'لا تشمل: ميزانية الإعلان وزيادة 20%، التصوير، إعداد الحسابات لأول مرة، الحملات الإضافية، أو أي محتوى يتجاوز الكميات المحددة.'
+  };
+
+  /* ---------------------------------------------------------------------
+     3) القواعد الرقمية (ورقة 01 + 04 + ملاحظات الباقة)
+     --------------------------------------------------------------------- */
+  const RULES = {
+    adMarkupRate: 0.20,       // زيادة على الميزانية الصافية
+    adTaxRate: 0.14,          // 14% ضريبة
+    adAdminRate: 0.06,        // 6% رسوم إدارية
+    mediaBuying: {
+      flatFeePerCampaign: 3500,   // أتعاب الحملة
+      flatBudgetCeiling: 20000,   // لحد 20,000 إجمالي ميزانية
+      revenueShareRate: 0.20,     // فوق كده: 20% من إجمالي الميزانية
+      maxCampaignDays: 10         // 14 يوم تحتاج اتفاق منفصل
+    },
+    shooting: { maxReelsPerDay: 6 },
+    carousel: { includedSlides: 5 },
+    reelEditingUnit: 500          // قيمة المونتاج المشمول في الباقة لكل ريل
+  };
+
+  /* بنود معروفة إنها مش مسعّرة في الشيت — بتظهر "غير مسعّر" مع السبب */
+  const UNPRICED_CATALOG = [
+    { code: 'PRG-001', label: 'البرمجة والكودنج', qty: 1,
+      reason: 'محمد لسه ما عملش تسعير للبرمجة والكودنج. البند مالوش كود ولا سعر في الكتالوج، ومش هيتحسب في الإجمالي لحد ما يتسعّر.' },
+    { code: 'TT-SC-001', label: 'إدارة TikTok وSnapchat', qty: 1,
+      reason: 'الشيت بيقول إنهم كانوا هدية في العرض السابق ولم يُسعّروا. مفيش سعر ليهم في الكتالوج.' }
+  ];
+
+  /* ---------------------------------------------------------------------
+     4) أدوات مساعدة
+     --------------------------------------------------------------------- */
+  function money(x) { return Math.round((Number(x) + Number.EPSILON) * 100) / 100; }
+  function num(x) { const v = Number(x); return isFinite(v) ? v : 0; }
+  function fmt(x) {
+    const v = money(x);
+    return v.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  }
+  function fmtEGP(x) { return fmt(x) + ' ج.م'; }
+
+  /* ---------------------------------------------------------------------
+     5) الدالة الأساسية
+     ---------------------------------------------------------------------
+     needs = {
+       usePackage: boolean,                 // هل باقة 25,000 مطبقة
+       items: [{code, qty, slides?}],       // احتياج العميل الكامل (أكواد + كميات)
+       adBudgetNet: number,                 // الميزانية الإعلانية الصافية (بالجنيه)
+       campaigns: number,                   // عدد الحملات (اختياري لو MB-001 موجود)
+       reelsShotByMajaal: boolean,          // هل مجال هي اللي تصوّر الريلز
+       reelsGear: 'mobile' | 'camera',      // نوع التصوير (إجباري لو reelsShotByMajaal)
+       unpriced: ['PRG-001' | {label, qty, reason}]  // بنود غير مسعّرة يطلبها العميل
+     }
+
+     ملاحظات على المدخلات:
+     - items هي احتياج العميل الكامل. لو الباقة مطبقة، الباقة بتغطي الكميات
+       المشمولة فيها، وأي زيادة بتتسعّر من الكتالوج.
+     - CP-003 (الريلز): لو reelsShotByMajaal=true، الكمية في CP-003 بتبقى
+       "عدد الريلز اللي مجال هتصورها"، والمحرك بيحولها لأيام تصوير
+       (ceil(عدد الريلز ÷ 6)) ويخصم المونتاج المشمول في الباقة (500 × عدد
+       الريلز المستبدلة بحد أقصى 8).
+     - AD-001 لو دخل في items، الكمية بتُقرأ كالميزانية الصافية بالجنيه.
+     - الشرائح الزيادة فوق 5 في Carousel بترجع "غير مسعّر" — مفيش سعر مخترع.
+     --------------------------------------------------------------------- */
+  function priceQuote(needs) {
+    const n = needs || {};
+
+    if (!Array.isArray(n.items)) {
+      return { ok: false, error: 'items مطلوبة: مصفوفة من {code, qty}.' };
+    }
+    const shootMajaal = n.reelsShotByMajaal === true;
+    if (shootMajaal && n.reelsGear !== 'mobile' && n.reelsGear !== 'camera') {
+      return { ok: false, error: "reelsGear مطلوب لما مجال هي اللي تصوّر: 'mobile' أو 'camera'." };
+    }
+
+    const main = run(n, n.usePackage === true);
+    if (!main.ok) return main;
+
+    // مقارنة: نفس الاحتياجات لو اشتُريت منفردة بدون باقة (زي F14/F15 في شيت الباقة)
+    if (n.usePackage === true) {
+      const solo = run(n, false);
+      if (solo.ok) {
+        main.totals.standaloneServices = solo.totals.services;
+        main.totals.packageSaving = money(solo.totals.services - main.totals.services);
+      }
+    }
+    return main;
+  }
+
+  /* التشغيل الداخلي: نفس المنطق بفرق هل الباقة مطبقة ولا لأ */
+  function run(n, usePackage) {
+    const lines = [];      // البنود المسعّرة
+    const covered = [];    // اللي جوه الباقة (للعرض بس، مش بنود مدفوعة)
+    const unpriced = [];   // بنود غير مسعّرة
+    const warnings = [];
+    const notes = [];
+
+    const allow = {};
+    if (usePackage) { Object.keys(PACKAGE.includes).forEach(function (k) { allow[k] = PACKAGE.includes[k]; }); }
+
+    /* --- 5.1 قراءة المدخلات --- */
+    const items = n.items
+      .map(function (it) {
+        return {
+          code: String(it && it.code || '').trim().toUpperCase(),
+          qty: num(it && it.qty),
+          slides: (it && it.slides != null) ? num(it.slides) : null
+        };
+      })
+      .filter(function (it) { return it.code && it.qty > 0; });
+
+    let adNet = num(n.adBudgetNet);
+    let campaigns = 0;
+    let reelCount = 0;
+
+    items.forEach(function (it) {
+      if (it.code === 'AD-001') { adNet = it.qty; return; }
+      if (it.code === 'MB-001') { campaigns += it.qty; return; }
+      if (it.code === 'CP-003' && n.reelsShotByMajaal === true) { reelCount += it.qty; return; }
+    });
+    if (!campaigns && num(n.campaigns) > 0) campaigns = num(n.campaigns);
+
+    /* --- 5.2 بنود الكتالوج (مع تغطية الباقة) --- */
+    items.forEach(function (it) {
+      if (it.code === 'AD-001' || it.code === 'MB-001') return;
+      if (it.code === 'CP-003' && n.reelsShotByMajaal === true) return;
+
+      const cat = CATALOG_BY_CODE[it.code];
+      if (!cat) {
+        warnings.push('كود غير موجود في الكتالوج: ' + it.code + ' — اتحسب "غير مسعّر".');
+        unpriced.push({ code: it.code, label: 'بند بكود غير معروف (' + it.code + ')', qty: it.qty,
+          reason: 'الكود مش موجود في كتالوج الأسعار.' });
+        return;
+      }
+      if (cat.price == null) {
+        unpriced.push({ code: cat.code, label: cat.name, qty: it.qty,
+          reason: 'البند مالوش سعر وحدة في الكتالوج.' });
+        return;
+      }
+
+      const free = Math.min(it.qty, allow[cat.code] || 0);
+      if (free > 0) {
+        allow[cat.code] = (allow[cat.code] || 0) - free;
+        covered.push({ code: cat.code, label: cat.name, qty: free, unitPrice: cat.price, value: money(free * cat.price) });
+      }
+      const extra = it.qty - free;
+      if (extra > 0) {
+        lines.push({
+          section: 'catalog', code: cat.code, label: cat.name,
+          qty: extra, unit: cat.unit, unitPrice: cat.price,
+          amount: money(extra * cat.price),
+          note: free > 0 ? ('الباقة بتغطي ' + free + ' — الزيادة ' + extra + ' بسعر الكتالوج') : ''
+        });
+      }
+
+      // شرائح Carousel الزيادة: مفيش سعر في الشيت
+      if (cat.code === 'CP-002' && it.slides && it.slides > RULES.carousel.includedSlides) {
+        const extraSlides = (it.slides - RULES.carousel.includedSlides) * it.qty;
+        unpriced.push({
+          code: 'CP-002+', label: 'شرائح Carousel إضافية فوق ' + RULES.carousel.includedSlides,
+          qty: extraSlides,
+          reason: 'الكتالوج بيسعّر المنشور حتى 5 شرائح بس، وسعر الشريحة الزيادة غير محدد في الشيت.'
+        });
+      }
+    });
+
+    /* --- 5.3 Media Buying: 3,500 للحملة لحد 20,000، وفوق كده 20% من الإجمالي --- */
+    let mediaCharge = 0;
+    let mediaRule = null;
+    if (campaigns > 0) {
+      const mb = RULES.mediaBuying;
+      const flatFee = money(mb.flatFeePerCampaign * campaigns);
+      const shareFee = money(mb.revenueShareRate * adNet);
+      let ruleFee, basis;
+      if (adNet <= mb.flatBudgetCeiling) { ruleFee = flatFee; basis = 'flat'; }
+      else { ruleFee = shareFee; basis = 'share'; }
+
+      const includedValue = usePackage
+        ? money(mb.flatFeePerCampaign * Math.min(campaigns, PACKAGE.includes['MB-001']))
+        : 0;
+      if (includedValue > 0) {
+        covered.push({
+          code: 'MB-001', label: 'إدارة حملتين إعلانيتين (داخل الباقة)',
+          qty: Math.min(campaigns, PACKAGE.includes['MB-001']), unitPrice: mb.flatFeePerCampaign, value: includedValue
+        });
+      }
+
+      mediaCharge = money(Math.max(0, ruleFee - includedValue));
+      mediaRule = { basis: basis, ruleFee: ruleFee, includedValue: includedValue, campaigns: campaigns, adNet: adNet };
+
+      if (ruleFee < includedValue) {
+        warnings.push('قاعدة الـ20% طلعت ' + fmtEGP(ruleFee) + ' وهي أقل من قيمة أتعاب الإدارة المشمولة في الباقة (' +
+          fmtEGP(includedValue) + '). مفيش فرق سالب — الأتعاب الإضافية = 0.');
+      }
+      if (basis === 'share' && usePackage && campaigns > PACKAGE.includes['MB-001']) {
+        warnings.push('قاعدة الـ20% بتتحسب على إجمالي الميزانية ومش بتتغير بعدد الحملات، فالحملات الزيادة فوق 2 مش بتضيف أتعاب تحت القاعدة دي.');
+      }
+      if (mediaCharge > 0) {
+        lines.push({
+          section: 'media', code: 'MB-001',
+          label: basis === 'flat'
+            ? ('أتعاب إدارة ' + campaigns + ' حملة إعلانية (3,500 للحملة حتى 10 أيام)')
+            : ('أتعاب إدارة الحملات — 20% من إجمالي الميزانية (' + campaigns + ' حملة)'),
+          qty: 1, unit: '—', unitPrice: mediaCharge, amount: mediaCharge,
+          note: basis === 'flat'
+            ? 'الميزانية الإجمالية ' + fmtEGP(adNet) + ' ≤ 20,000، فالقاعدة المسطحة هي المطبقة.'
+            : 'الميزانية الإجمالية ' + fmtEGP(adNet) + ' > 20,000، فأتعاب الإدارة 20% من الإجمالي.'
+        });
+      }
+    } else if (adNet > 0) {
+      warnings.push('فيه ميزانية إعلان ' + fmtEGP(adNet) + ' من غير أي حملة إعلانية مطلوبة — مفيش أتعاب إدارة محتسبة.');
+    }
+
+    /* --- 5.4 التصوير بدل خامات العميل --- */
+    let shootTotal = 0;
+    let deductTotal = 0;
+    if (n.reelsShotByMajaal === true) {
+      if (reelCount <= 0) {
+        warnings.push('محدد إن مجال هي اللي تصوّر، بس عدد الريلز مش محدد — مفيش أيام تصوير محتسبة.');
+      } else {
+        const gearCode = n.reelsGear === 'camera' ? 'PH-002' : 'PH-001';
+        const gearCat = CATALOG_BY_CODE[gearCode];
+        const days = Math.ceil(reelCount / RULES.shooting.maxReelsPerDay);
+        shootTotal = money(days * gearCat.price);
+        lines.push({
+          section: 'shooting', code: gearCode,
+          label: 'يوم تصوير ' + (n.reelsGear === 'camera' ? 'بكاميرا احترافية' : 'بالموبايل') + ' شامل حتى 6 ريلز مكتملة',
+          qty: days, unit: 'لليوم', unitPrice: gearCat.price, amount: shootTotal,
+          note: reelCount + ' ريل ÷ 6 = ' + days + ' يوم (سعة ' + (days * RULES.shooting.maxReelsPerDay) + ' ريل)'
+        });
+
+        if (usePackage) {
+          const dedQty = Math.min(reelCount, PACKAGE.includes['CP-003']);
+          if (dedQty > 0) {
+            deductTotal = money(dedQty * RULES.reelEditingUnit);
+            lines.push({
+              section: 'shooting', code: 'CP-003-DED',
+              label: 'خصم قيمة مونتاج الريلز المشمولة أصلًا في الباقة',
+              qty: dedQty, unit: 'للريل', unitPrice: -RULES.reelEditingUnit, amount: -deductTotal,
+              note: 'بنخصم ' + fmtEGP(RULES.reelEditingUnit) + ' لكل ريل مستبدل عشان مفيش حساب مرتين للمونتاج'
+            });
+          }
+          const leftInPackage = PACKAGE.includes['CP-003'] - dedQty;
+          if (leftInPackage > 0) {
+            notes.push('الباقة فيها ' + PACKAGE.includes['CP-003'] + ' ريل مونتاج، و' + dedQty +
+              ' اتحولوا لتصوير. باقي ' + leftInPackage + ' ريل مونتاج لسه متاح لو العميل بعت خامات.');
+          }
+        }
+      }
+    }
+
+    /* --- 5.5 بنود غير مسعّرة يطلبها العميل --- */
+    (n.unpriced || []).forEach(function (u) {
+      if (typeof u === 'string') {
+        const known = UNPRICED_CATALOG.filter(function (x) { return x.code === u; })[0];
+        if (known) unpriced.push({ code: known.code, label: known.label, qty: known.qty, reason: known.reason });
+        else unpriced.push({ code: u, label: u, qty: 1, reason: 'بند غير مسعّر في الشيت — محتاج سعر من محمد.' });
+      } else if (u && (u.label || u.code)) {
+        unpriced.push({
+          code: u.code || '-', label: u.label || 'بند غير مسعّر',
+          qty: num(u.qty) || 1,
+          reason: u.reason || 'بند غير مسعّر في الشيت — محتاج سعر من محمد.'
+        });
+      }
+    });
+
+    /* --- 5.6 الإجماليات --- */
+    const sum = function (sec) {
+      return money(lines.filter(function (l) { return l.section === sec; })
+        .reduce(function (a, l) { return a + l.amount; }, 0));
+    };
+    const packagePrice = usePackage ? PACKAGE.price : 0;
+    const extras = sum('catalog');
+    const media = sum('media');
+    const services = money(packagePrice + extras + media + sum('shooting'));
+
+    const adMarkup = money(adNet * RULES.adMarkupRate);
+    const adTotal = money(adNet + adMarkup);
+    const grandTotal = money(services + adTotal);
+
+    const totals = {
+      packagePrice: packagePrice,
+      extras: extras,
+      mediaBuying: media,
+      shooting: money(sum('shooting')),   // صافي التصوير بعد الخصم
+      shootingGross: shootTotal,
+      editingDeduction: deductTotal,
+      services: services,
+      adNet: money(adNet),
+      adMarkup: adMarkup,
+      adTotal: adTotal,
+      grandTotal: grandTotal
+    };
+
+    return {
+      ok: true,
+      usePackage: usePackage,
+      lines: lines,
+      covered: covered,
+      unpriced: unpriced,
+      totals: totals,
+      mediaRule: mediaRule,
+      warnings: warnings,
+      notes: notes
+    };
+  }
+
+  return {
+    CATALOG: CATALOG,
+    CATALOG_BY_CODE: CATALOG_BY_CODE,
+    PACKAGE: PACKAGE,
+    RULES: RULES,
+    UNPRICED_CATALOG: UNPRICED_CATALOG,
+    priceQuote: priceQuote,
+    fmt: fmt,
+    fmtEGP: fmtEGP
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) { module.exports = MAJAAL_PRICING; }
+if (typeof globalThis !== 'undefined') { globalThis.MAJAAL_PRICING = MAJAAL_PRICING; }
+
+
+(function () {
+  var P = MAJAAL_PRICING;
+  var fmt = P.fmt;
+
+  function $(id) { return document.getElementById(id); }
+  function v(id) { return Number($(id).value) || 0; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+
+  function buildNeeds() {
+    var items = [];
+    function add(code, qty, extra) {
+      qty = Number(qty) || 0;
+      if (qty > 0) items.push(Object.assign({ code: code, qty: qty }, extra || {}));
+    }
+    add('SM-001', v('q_meta'));
+    add('MP-001', v('q_plan'));
+    add('SM-002', v('q_plat'));
+    add('SM-003', v('q_setup_meta'));
+    add('SM-004', v('q_setup_other'));
+    add('CP-003', v('q_reels'));
+    add('CP-001', v('q_static'));
+    add('CP-002', v('q_carousel'), { slides: v('q_slides') || 5 });
+    add('CP-007', v('q_story'));
+    add('PH-003', v('q_photo'));
+    add('MB-001', v('q_campaigns'));
+
+    var unpriced = [];
+    if ($('u_prg').checked) unpriced.push('PRG-001');
+    if ($('u_tt').checked) unpriced.push('TT-SC-001');
+    var custom = $('u_custom').value.trim();
+    if (custom) unpriced.push({ label: custom, qty: 1, reason: 'بند طلبه العميل ومالوش سعر في شيت الأسعار — محتاج سعر من محمد.' });
+
+    var shoot = $('reels_src').value === 'majaal';
+    var gear = document.querySelector('input[name=gear]:checked');
+
+    return {
+      usePackage: $('pkg').checked,
+      items: items,
+      adBudgetNet: v('ad_budget'),
+      campaigns: v('q_campaigns'),
+      reelsShotByMajaal: shoot,
+      reelsGear: gear ? gear.value : 'mobile',
+      unpriced: unpriced
+    };
+  }
+
+  var SEC_LABEL = { catalog: 'بنود من الكتالوج', media: 'إدارة الإعلانات (Media Buying)', shooting: 'التصوير والمونتاج' };
+
+  function render() {
+    $('gearbox').classList.toggle('hidden', $('reels_src').value !== 'majaal');
+
+    var needs = buildNeeds();
+    var r = P.priceQuote(needs);
+    var body = $('inv_body');
+    body.innerHTML = '';
+
+    if (!r.ok) {
+      $('inv_empty').style.display = 'block';
+      $('inv_empty').textContent = 'خطأ في المدخلات: ' + r.error;
+      $('inv_mode').textContent = '—';
+      if (document.getElementById('m_total')) document.getElementById('m_total').textContent = '—';
+      return;
+    }
+
+    var rows = [];
+    if (r.usePackage) {
+      rows.push('<tr class="sec"><td colspan="4">الباقة</td></tr>');
+      rows.push('<tr class="pkgrow"><td class="desc">باقة FULL SOCIAL MEDIA <span class="note">' +
+        esc(P.PACKAGE.includesLabels.join(' + ')) + '</span></td>' +
+        '<td class="qty">1</td><td class="price">' + fmt(P.PACKAGE.price) + '</td><td class="amt">' + fmt(P.PACKAGE.price) + '</td></tr>');
+    }
+
+    var order = ['catalog', 'media', 'shooting'];
+    order.forEach(function (sec) {
+      var ls = r.lines.filter(function (l) { return l.section === sec; });
+      if (!ls.length) return;
+      rows.push('<tr class="sec"><td colspan="4">' + esc(SEC_LABEL[sec]) + '</td></tr>');
+      ls.forEach(function (l) {
+        rows.push('<tr' + (l.amount < 0 ? ' class="neg"' : '') + '>' +
+          '<td class="desc">' + esc(l.label) + (l.note ? '<span class="note">' + esc(l.note) + '</span>' : '') + '</td>' +
+          '<td class="qty">' + fmt(l.qty) + '</td>' +
+          '<td class="price">' + fmt(l.unitPrice) + '</td>' +
+          '<td class="amt">' + fmt(l.amount) + '</td></tr>');
+      });
+    });
+
+    if (r.totals.adNet > 0) {
+      rows.push('<tr class="sec"><td colspan="4">ميزانية الإعلان</td></tr>');
+      rows.push('<tr><td class="desc">ميزانية الإعلان الصافية <span class="note">مش أتعاب وكالة — بتتضاف عليها 20%</span></td>' +
+        '<td class="qty">1</td><td class="price">' + fmt(r.totals.adNet) + '</td><td class="amt">' + fmt(r.totals.adNet) + '</td></tr>');
+      rows.push('<tr><td class="desc">زيادة 20% (14% ضريبة + 6% رسوم إدارية) <span class="note">على الميزانية بس، مش على الأتعاب</span></td>' +
+        '<td class="qty">1</td><td class="price">' + fmt(r.totals.adMarkup) + '</td><td class="amt">' + fmt(r.totals.adMarkup) + '</td></tr>');
+    }
+
+    body.innerHTML = rows.join('');
+    $('inv_empty').style.display = rows.length ? 'none' : 'block';
+    $('inv_mode').textContent = r.usePackage ? 'باقة FULL SOCIAL' : 'بدون باقة';
+
+    $('t_services').textContent = fmt(r.totals.services);
+    $('t_adnet').textContent = fmt(r.totals.adNet);
+    $('t_markup').textContent = fmt(r.totals.adMarkup);
+    $('t_adtotal').textContent = fmt(r.totals.adTotal);
+    $('t_grand').innerHTML = fmt(r.totals.grandTotal) + '<small>ج.م</small>';
+    var mt = document.getElementById('m_total');
+    if (mt) mt.textContent = fmt(r.totals.grandTotal) + ' ج.م';
+
+    // مقارنة الشراء المنفرد
+    var sb = '';
+    if (r.totals.standaloneServices != null && r.usePackage) {
+      var diff = r.totals.packageSaving;
+      var shooting = $('reels_src').value === 'majaal';
+      var neutral = 'background:#f4f1e8;border-color:#e2dccf;color:#41506a';
+      var amber = 'background:#fdf4e0;border-color:#f0dcb0;color:#8a5a00';
+      if (shooting) {
+        sb = '<div class="save-badge" style="' + neutral + '">نفس الاحتياجات بالكتالوج من غير باقة: ' + fmt(r.totals.standaloneServices) + ' ج.م — المقارنة دي مش توفير، لأن التصوير بيستبدل المونتاج اللي كان جوه الباقة</div>';
+      } else if (diff > 0) {
+        sb = '<div class="save-badge">لو اشتريت نفس الاحتياجات منفردة: ' + fmt(r.totals.standaloneServices) + ' ج.م — الباقة بتوفّر ' + fmt(diff) + ' ج.م</div>';
+      } else if (diff < 0) {
+        sb = '<div class="save-badge" style="' + amber + '">احتياج العميل أقل من محتوى الباقة: قيمته بالكتالوج ' + fmt(r.totals.standaloneServices) + ' ج.م، والباقة 25,000 ج.م</div>';
+      } else {
+        sb = '<div class="save-badge" style="' + neutral + '">قيمة نفس الاحتياجات بالكتالوج = سعر الباقة بالظبط (25,000 ج.م)</div>';
+      }
+    }
+    $('save_badge').innerHTML = sb;
+
+    // داخل الباقة
+    if (r.covered.length) {
+      $('covered_wrap').style.display = 'block';
+      $('covered_chips').innerHTML = r.covered.map(function (c) {
+        return '<span class="chip">' + esc(c.label) + ' × <b>' + fmt(c.qty) + '</b> = ' + fmt(c.value) + '</span>';
+      }).join('') + '<span class="chip" style="background:#011633;color:#d9ae69;border-color:#011633">إجمالي قيمة المشمول: <b style="color:#d9ae69">' + fmt(r.covered.reduce(function (a, c) { return a + c.value; }, 0)) + '</b></span>';
+    } else {
+      $('covered_wrap').style.display = 'none';
+    }
+
+    // غير مسعّر
+    if (r.unpriced.length) {
+      $('unpriced_wrap').innerHTML = '<div class="unpriced"><h3>بنود غير مسعّرة — مش داخلة في الإجمالي</h3><ul>' +
+        r.unpriced.map(function (u) {
+          return '<li><b>' + esc(u.label) + '</b>' + (u.qty > 1 ? ' × ' + fmt(u.qty) : '') + ' — ' + esc(u.reason) + '</li>';
+        }).join('') + '</ul></div>';
+    } else {
+      $('unpriced_wrap').innerHTML = '';
+    }
+
+    // تحذيرات
+    if (r.warnings.length) {
+      $('warn_wrap').innerHTML = '<div class="warn"><h3>لازم تعرف</h3>' +
+        r.warnings.map(function (w) { return '<p>' + esc(w) + '</p>'; }).join('') + '</div>';
+    } else {
+      $('warn_wrap').innerHTML = '';
+    }
+
+    // ملاحظات
+    var notes = r.notes.slice();
+    if (r.mediaRule) {
+      var mr = r.mediaRule;
+      notes.unshift('قاعدة الإدارة: ' + (mr.basis === 'flat'
+        ? 'الميزانية ' + fmt(mr.adNet) + ' ≤ 20,000 → ' + fmt(mr.campaigns) + ' حملة × 3,500 = ' + fmt(mr.ruleFee)
+        : 'الميزانية ' + fmt(mr.adNet) + ' > 20,000 → 20% من الإجمالي = ' + fmt(mr.ruleFee)) +
+        (mr.includedValue > 0 ? '، والمشمول في الباقة ' + fmt(mr.includedValue) + '، فالمطلوب إضافته ' + fmt(Math.max(0, mr.ruleFee - mr.includedValue)) : ''));
+    }
+    $('notes_wrap').innerHTML = notes.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('');
+  }
+
+  function setPreset(which) {
+    $('pkg').checked = true;
+    $('q_meta').value = 1;
+    $('q_plan').value = 1;
+    $('q_plat').value = 0;
+    $('q_setup_meta').value = 0;
+    $('q_setup_other').value = 0;
+    $('q_reels').value = 8;
+    $('q_static').value = 8;
+    $('q_carousel').value = 4;
+    $('q_slides').value = 5;
+    $('q_story').value = 0;
+    $('q_photo').value = 0;
+    $('ad_budget').value = 13000;
+    $('q_campaigns').value = 2;
+    $('u_prg').checked = false;
+    $('u_tt').checked = false;
+    $('u_custom').value = '';
+    if (which === 2) {
+      $('reels_src').value = 'majaal';
+      document.querySelector('input[name=gear][value=camera]').checked = true;
+    } else {
+      $('reels_src').value = 'client';
+      document.querySelector('input[name=gear][value=mobile]').checked = true;
+    }
+    render();
+  }
+
+  function resetAll() {
+    $('pkg').checked = false;
+    ['q_meta', 'q_plan', 'q_plat', 'q_setup_meta', 'q_setup_other', 'q_reels', 'q_static', 'q_carousel', 'q_story', 'q_photo', 'ad_budget', 'q_campaigns', 'u_custom']
+      .forEach(function (id) { $(id).value = 0; });
+    $('q_slides').value = 5;
+    $('u_prg').checked = false;
+    $('u_tt').checked = false;
+    $('reels_src').value = 'client';
+    render();
+  }
+
+  document.addEventListener('input', render);
+  document.addEventListener('change', render);
+  $('preset1').addEventListener('click', function () { setPreset(1); });
+  $('preset2').addEventListener('click', function () { setPreset(2); });
+  $('reset').addEventListener('click', resetAll);
+  $('print').addEventListener('click', function () { window.print(); });
+
+  setPreset(1);
+})();
+</script>
+</body>
+</html>
