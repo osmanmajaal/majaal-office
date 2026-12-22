@@ -300,3 +300,18 @@
 
 /* تاريخ في عقد: معزول عن اتجاه الفقرة، فاليوم قبل الشهر والسنة بعده */
 .mjd-date{unicode-bidi:isolate; direction:rtl; display:inline-block}
+
+/* ===== الحجمين: نسخة الموبايل من نفس المستند =====
+   A4 هو الافتراضي. مع body.mjd-phone الشيت بيبقى بعرض الشاشة (بحد أقصى ٩٠ مم) وطوله طبيعي،
+   والخط والمسافات بيصغروا عشان المستند يفضل مقروء مش مضغوط. */
+@media print{
+  body.mjd-phone #mjd-print-root .mjd-sheet{
+    width:100% !important; max-width:90mm !important; min-height:auto !important;
+    padding:6mm !important; font-size:9.5pt !important; line-height:1.35 !important;
+    break-after:auto !important; page-break-after:auto !important;
+  }
+  body.mjd-phone #mjd-print-root .mjd-sheet h1{font-size:14pt !important}
+  body.mjd-phone #mjd-print-root .mjd-sheet h2{font-size:11.5pt !important}
+  body.mjd-phone #mjd-print-root .mjd-sheet table{font-size:8.5pt !important; width:100% !important}
+  body.mjd-phone #mjd-print-root .mjd-sheet img{max-width:100% !important; height:auto !important}
+}
