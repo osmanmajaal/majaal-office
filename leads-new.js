@@ -154,6 +154,9 @@
   + '.lc-tabs button.on{color:#D9A94E;box-shadow:inset 0 -2px 0 #D9A94E}'
   + '.lc-pane{padding:12px 15px;font-size:12.5px;color:#C7D5E4;line-height:1.8}'
   + '.lc-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 15px 14px}'
+  + '.lc-acts.three{grid-template-columns:1fr 1fr 1fr;padding-top:12px}'
+  + '.lc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}'
+  + '.lc-h{cursor:pointer}'
   + '.lc-acts button{border:1px solid #33506E;background:#152537;color:#EAF1F8;border-radius:10px;padding:10px;font:inherit;font-size:12px;font-weight:700}'
   + '.lc-acts button.primary{background:#D9A94E;border-color:#D9A94E;color:#152537;font-weight:900}'
   + '.lc-log{max-height:190px;overflow:auto}'
@@ -168,37 +171,35 @@
     return Math.max(0, Math.floor((Date.now() - t) / 86400000));
   }
   function cardHTML(r) {
-    var tab = OPEN_TAB[r.id] || 'ov';
+    var tab = OPEN_TAB[r.id] || '';
     var late = daysLate(r.next_follow_up);
-    var bar = r.outcome ? 'خلص — ' + r.outcome
-      : late > 0 ? 'كلمه، متأخر ' + (late === 1 ? 'يوم' : late + ' يوم')
-      : r.contacted_at ? 'اتبعت — مستني رد'
-      : 'لسه ما اتكلمش';
+    var st = r.outcome ? ['خلص', 'g'] : late > 0 ? ['متابعة', 'r'] : r.contacted_at ? ['اتبعت', 'a'] : ['جديد', 'n'];
     var h = '<div class="lc" data-card="' + esc(r.id) + '">'
-      + '<div class="lc-h"><b>' + esc(r.name) + '</b>'
-      + '<div class="lc-m">' + esc(r.business_type || '') + (r.city ? ' — ' + esc(r.city) : '') + '</div>'
-      + '<div class="lc-stats">'
-      + (r.rating ? '<span>تقييم <i>' + esc(String(r.rating)) + '</i></span>' : '')
-      + (r.followers ? '<span>متابعين <i>' + num(r.followers) + '</i></span>' : '')
-      + (r.assigned_to ? '<span>صاحب الليد <i>' + esc(NAMEOF[r.assigned_to] || '') + '</i></span>' : '')
-      + '</div>'
+      + '<div class="lc-h" data-open="' + esc(r.id) + '">'
+      + '<div class="lc-top"><b>' + esc(r.name) + '</b><span class="lx-tag ' + st[1] + '">' + st[0] + '</span></div>'
+      + '<div class="lc-m">' + (r.next_follow_up
+          ? 'المتابعة الجاية: ' + esc(String(r.next_follow_up).slice(0, 10)) + (late ? ' · متأخر ' + (late === 1 ? 'يوم' : late + ' يوم') : '')
+          : 'مفيش متابعة محددة') + '</div>'
       + '<div class="lc-ph">' + esc(r.phone || '') + '</div></div>'
-      + '<div class="lc-bar">' + esc(bar) + '</div>'
-      + '<div class="lc-tabs">' + TABS.map(function (t) {
-          return '<button data-tab="' + t[0] + '" data-lead="' + esc(r.id) + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
-        }).join('') + '</div>'
-      + '<div class="lc-pane">' + paneHTML(r, tab) + '</div>'
-      + '<div class="lc-acts">'
+      + '<div class="lc-acts three">'
       + '<button class="primary" data-tel="' + esc(r.phone || '') + '">اتصال</button>'
       + '<button class="primary" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">واتساب</button>'
-      + '<button data-act="msg" data-lead="' + esc(r.id) + '">رسالة جاهزة</button>'
-      + '<button data-act="note" data-lead="' + esc(r.id) + '">ملاحظة سريعة</button>'
-      + '<button data-act="meet" data-lead="' + esc(r.id) + '">ميتنج</button>'
       + '<button data-act="snooze" data-lead="' + esc(r.id) + '">تأجيل</button>'
-      + '<button data-act="transfer" data-lead="' + esc(r.id) + '">تحويل لسيلز</button>'
-      + '<button data-act="archive" data-lead="' + esc(r.id) + '">أرشيف</button>'
-      + '</div></div>';
-    return h;
+      + '</div>';
+    if (tab) {
+      h += '<div class="lc-tabs">' + TABS.map(function (t) {
+          return '<button data-tab="' + t[0] + '" data-lead="' + esc(r.id) + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
+        }).join('') + '</div>'
+        + '<div class="lc-pane">' + paneHTML(r, tab) + '</div>'
+        + '<div class="lc-acts">'
+        + '<button data-act="msg" data-lead="' + esc(r.id) + '">رسالة جاهزة</button>'
+        + '<button data-act="note" data-lead="' + esc(r.id) + '">ملاحظة</button>'
+        + '<button data-act="meet" data-lead="' + esc(r.id) + '">ميتنج</button>'
+        + '<button data-act="transfer" data-lead="' + esc(r.id) + '">تحويل</button>'
+        + '<button data-act="archive" data-lead="' + esc(r.id) + '">أرشيف</button>'
+        + '</div>';
+    }
+    return h + '</div>';
   }
   function paneHTML(r, tab) {
     if (tab === 'log') return '<div class="lc-log" id="log-' + esc(r.id) + '">بيحمّل…</div>';
@@ -581,6 +582,15 @@
     if (t.closest('[data-assign]')) { e.preventDefault(); return assignSel(); }
     var tl = t.closest('[data-tel]');
     if (tl) { e.preventDefault(); var ph = String(tl.getAttribute('data-tel') || '').replace(/[^0-9+]/g, ''); location.href = 'tel:' + ph; return; }
+    var op = t.closest('[data-open]');
+    if (op && !t.closest('[data-tel]') && !t.closest('[data-wa]') && !t.closest('[data-act]')) {
+      var oid = op.getAttribute('data-open');
+      OPEN_TAB[oid] = OPEN_TAB[oid] ? '' : (OPEN_TAB[oid] || 'ov');
+      var crd = op.closest('.lc');
+      var row = (window.__lxRows || {})[oid] || {};
+      if (crd) { var wrap = document.createElement('div'); wrap.innerHTML = cardHTML(row); crd.replaceWith(wrap.firstChild); }
+      return;
+    }
     var tb = t.closest('[data-tab]');
     if (tb) {
       var lid = tb.getAttribute('data-lead');
