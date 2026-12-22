@@ -236,6 +236,14 @@
   + 'border-radius:10px;padding:8px 12px;border:1px solid #33506E;background:#152537;color:#EAF1F8}'
   + '.lc-lk.fb{border-color:#2f5fa8}'
   + '.lc-lk.ig{border-color:#a8457a}'
+  + '.lx-rate{font-size:10.5px;font-weight:800;border:1px solid;border-radius:9px;padding:2px 8px}'
+  + '.lx-pstats{background:#16202e;border-radius:16px;padding:12px 13px;margin-bottom:12px}'
+  + '.lx-pstats-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}'
+  + '.lx-pstats-h b{flex:1;color:#fff;font-size:13.5px;font-weight:800}'
+  + '.lx-pstats .lx-strip{margin:0;background:transparent;padding:0}'
+  + '.lx-pstats .lx-strip>div b{color:#fff;font-size:15px}'
+  + '.lx-pstats .lx-strip>div span{color:#9fb2c8;font-size:10px}'
+  + '.lx-crow{margin-bottom:10px}'
   + '.lx-rowacts{display:flex;gap:6px;margin-top:8px}'
   + '.lx-rowacts button{flex:1;font-size:11px;padding:7px 8px;border-radius:9px}'
   + '.lc-acts button i{font-style:normal;margin-left:5px;font-size:13px}'
@@ -467,13 +475,17 @@
       + '</div>'
       + '<div class="lx-sec"><b>الفريق</b><span>دوس على أي حد تشوف أرقامه</span></div>'
       + '<div class="lx-people">';
+    loadPeopleStats();
     ps.forEach(function (p) {
+      var st = statsFor(p.person_id) || p;
+      var rt = ratingOf(st);
       html += '<div class="lx-prow" ' + (p.role_key === 'saleslead' ? 'data-team="' : 'data-person="') + esc(p.person_id) + '">'
         + '<div class="av' + (p.role_key === 'saleslead' ? ' gold' : '') + '">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
         + '<div class="b"><b>' + esc(p.name) + '</b><i>' + esc(roleAr(p.role_key)) + '</i>'
         + '<div class="tags"><span class="lx-tag a">اتبعت ' + num(p.sent) + '</span>'
         + '<span class="lx-tag g">رد ' + num(p.replied) + '</span>'
-        + '<span class="lx-tag r">متابعة ' + num(p.due) + '</span></div></div>'
+        + '<span class="lx-tag r">متابعة ' + num(p.due) + '</span>'
+        + '<span class="lx-rate" style="color:' + rt.color + ';border-color:' + rt.color + '55;background:' + rt.color + '18">' + esc(rt.label) + '</span></div></div>'
         + '<div class="n">' + num(p.assigned) + '<small>رقم</small></div>'
         + '<div class="chev">›</div></div>';
     });
@@ -875,21 +887,13 @@ var painted = 0;
     }, function () { NUMS.busy = false; });
   }
 
+  /* ===== كارت واحد في كل مكان =====
+     «كل الأرقام» كانت بترسم صف مختلف عن كارت الليدز. دلوقتي هي نفس الدالة بالظبط — نفس الشكل ونفس
+     الدوسة ونفس الأزرار. مفيش تنفيذ تاني. */
   function numRowHTML(r) {
-    var who = NAMEOF[r.assigned_to] || (r.assigned_to ? r.assigned_to : 'مش متعيّن');
-    var teams = (TEAMOF && TEAMOF[r.assigned_to]) ? TEAMOF[r.assigned_to].map(function (t) { return NAMEOF[t] || t; }).join(' · ') : '';
-    return '<div class="lx-row" data-lead="' + esc(r.id) + '" role="button" tabindex="0" style="cursor:pointer">'
-      + '<div class="t"><div><b>' + esc(r.name || '') + '</b>'
-      + '<div class="m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div></div></div>'
-      + '<div class="ph">' + esc(r.phone || '') + '</div>'
-      + '<div class="m">متعيّن: ' + esc(who) + (teams ? ' · تيم ' + esc(teams) : '') + '</div>'
-      + '<div class="m" id="la-' + esc(r.id) + '">آخر حركة: —</div>'
-      + '<div class="lx-rowacts"><button class="lx-btn line" data-tel="' + esc(r.phone || '') + '">اتصال</button>'
-      + '<button class="lx-btn gold" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">واتساب</button></div>'
-      + '</div>';
+    return '<div class="lx-crow">' + cardHTML(r, false)
+      + '<div class="m" id="la-' + esc(r.id) + '" style="font-size:11px;color:#7a8697;padding:0 15px 10px">آخر حركة: —</div></div>';
   }
-
-  var STATE_LABEL = [['', 'كل الحالات'], ['new', 'مش متكلم'], ['distributed', 'متوزّع ومش متكلم'], ['followup', 'محتاج متابعة'], ['done', 'اتكلم وخلص']];
   function opt(v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; }
   var BIZQ = '';
   function bizOptions() {
@@ -1158,6 +1162,145 @@ var painted = 0;
       }).join('') : '<div class="lx-empty">مفيش أعضاء في فريقه لسه</div>';
       box.innerHTML = html;
     }, function () { var b2 = el('lx-team'); if (b2) b2.innerHTML = '<div class="lx-empty">مش قادر أجيب الفريق</div>'; });
+  }
+
+  /* ===== تقييم الموظف من شغله، مش من رأي =====
+     القاعدة مكتوبة هنا مرة واحدة، فالشغل نفسه بياخد نفس التقييم دايمًا:
+       التواصل = contacted / assigned
+       الرد     = replied / contacted
+       التحويل  = converted / contacted
+       الالتزام = 1 - (late / due)
+       الدرجة = 0.35×التواصل + 0.30×الرد + 0.25×التحويل + 0.10×الالتزام
+     أقل من 0.35 ضعيف · أقل من 0.55 متوسط · أقل من 0.75 قوي · 0.75+ ممتاز
+     وأقل من ٢٠ ليد مسند = «بيانات قليلة» — مفيش تقييم على شغل مش موجود. */
+  function ratingOf(st) {
+    var assigned = Number(st.assigned || 0);
+    if (assigned < 20) return { key: 'na', label: 'بيانات قليلة', color: '#7a8697' };
+    var contacted = Number(st.contacted || 0);
+    var replied = Number(st.replied || 0);
+    var converted = Number(st.converted || 0);
+    var due = Number(st.due || 0), late = Number(st.late || 0);
+    var c = assigned ? contacted / assigned : 0;
+    var r = contacted ? replied / contacted : 0;
+    var v = contacted ? converted / contacted : 0;
+    var on = due ? Math.max(0, 1 - late / due) : 1;
+    var score = 0.35 * c + 0.30 * r + 0.25 * v + 0.10 * on;
+    if (score < 0.35) return { key: 'weak', label: 'ضعيف', color: '#d9756b', score: score };
+    if (score < 0.55) return { key: 'mid', label: 'متوسط', color: '#d9a94e', score: score };
+    if (score < 0.75) return { key: 'strong', label: 'قوي', color: '#63c48b', score: score };
+    return { key: 'top', label: 'ممتاز', color: '#3fae6f', score: score };
+  }
+  function statsFor(pid) {
+    var list = window.__lxPeopleStats || [];
+    for (var i = 0; i < list.length; i++) if (list[i].person_id === pid) return list[i];
+    return null;
+  }
+  function loadPeopleStats() {
+    if (window.__lxPeopleStats) return Promise.resolve(window.__lxPeopleStats);
+    return rpcOnce('leads_people_stats').then(function (r) {
+      window.__lxPeopleStats = (r && r.data) || [];
+      return window.__lxPeopleStats;
+    }, function () { window.__lxPeopleStats = []; return []; });
+  }
+  function statHeader(st, title) {
+    var rt = ratingOf(st);
+    var cells = [['مسند', st.assigned], ['اتواصل', st.contacted], ['رد', st.replied], ['مهتم', st.converted], ['متابعة', st.due], ['متأخر', st.late]];
+    return '<div class="lx-pstats">'
+      + '<div class="lx-pstats-h"><b>' + esc(title) + '</b><span style="background:' + rt.color + '22;color:' + rt.color + ';border-radius:9px;padding:3px 9px;font-size:11px;font-weight:800">' + esc(rt.label) + '</span></div>'
+      + '<div class="lx-strip">' + cells.map(function (c) {
+          return '<div><b>' + num(c[1]) + '</b><span>' + esc(c[0]) + '</span></div>';
+        }).join('') + '</div></div>';
+  }
+
+  function loadPerson(pid) {
+    var p = (HOME && (HOME.people || []).filter(function (x) { return x.person_id === pid; })[0]) || { name: 'الموظف' };
+    body(top('أرقام ' + (p.name || 'الموظف'), 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    loadPeopleStats().then(function () {
+      var st = statsFor(pid) || { assigned: p.assigned || 0, contacted: p.sent || 0, replied: p.replied || 0, converted: 0, due: p.due || 0, late: 0 };
+      return rpcOnce('leads_nums', { p_person: pid, p_limit: 50, p_offset: 0 }).then(function (r) {
+        var d = (r && r.data) || {};
+        var rows = (d.filter && d.filter.rows) || [];
+        var box = rows.length ? rows.map(function (x) { return cardHTML(x, false); }).join('')
+          : '<div class="lx-empty">مفيش أرقام مسندة له لسه</div>';
+        body(top('أرقام ' + (p.name || 'الموظف'), num(st.assigned || 0) + ' رقم مسند', true)
+          + '<div class="lx-wrap">' + statHeader(st, p.name || 'الموظف') + '<div id="lx-list">' + box + '</div></div>');
+        try { window.__lxRows = window.__lxRows || {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; }); } catch (e) {}
+      }, function (e) {
+        body(top('أرقام ' + (p.name || 'الموظف'), '', true) + '<div class="lx-wrap">' + statHeader(st, p.name || 'الموظف') + err(e) + '</div>');
+      });
+    });
+  }
+
+  function loadTeam(pid) {
+    var p = (HOME && (HOME.people || []).filter(function (x) { return x.person_id === pid; })[0]) || { name: 'التيم ليدر' };
+    body(top('فريق ' + p.name, 'اختار عضو تشوف أرقامه', true) + '<div class="lx-wrap"><div id="lx-team"><div class="lx-empty">بيحمّل…</div></div></div>');
+    db().rpc('leads_team_of', { p_lead: pid }).then(function (r) {
+      var box = el('lx-team'); if (!box) return;
+      if (r.error) return box.innerHTML = err(r.error);
+      var t = r.data || {}, ms = t.members || [];
+      var html = '<div class="lx-prow" data-person="' + esc(pid) + '">'
+        + '<div class="av gold">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
+        + '<div class="b"><b>أرقام ' + esc(p.name) + ' نفسه</b><i>كل أرقامه</i></div>'
+        + '<div class="n">' + num(t.own || 0) + '<small>رقم</small></div><div class="chev">›</div></div>'
+        + '<div class="lx-sec"><b>الفريق</b><span>' + num(ms.length) + ' عضو</span></div>';
+      html += ms.length ? ms.map(function (m) {
+        return '<div class="lx-prow" data-person="' + esc(m.person_id) + '">'
+          + '<div class="av">' + esc((m.name || '؟').slice(0, 1)) + '</div>'
+          + '<div class="b"><b>' + esc(m.name) + '</b><i>' + esc(roleAr(m.role_key)) + '</i>'
+          + '<div class="tags"><span class="lx-tag a">اتبعت ' + num(m.sent) + '</span>'
+          + '<span class="lx-tag r">متابعة ' + num(m.due) + '</span></div></div>'
+          + '<div class="n">' + num(m.assigned) + '<small>رقم</small></div><div class="chev">›</div></div>';
+      }).join('') : '<div class="lx-empty">مفيش أعضاء في فريقه لسه</div>';
+      box.innerHTML = html;
+    }, function () { var b2 = el('lx-team'); if (b2) b2.innerHTML = '<div class="lx-empty">مش قادر أجيب الفريق</div>'; });
+  }
+
+  /* ===== تقييم الموظف من شغله، مش من رأي =====
+     القاعدة مكتوبة هنا مرة واحدة، فالشغل نفسه بياخد نفس التقييم دايمًا:
+       التواصل = contacted / assigned
+       الرد     = replied / contacted
+       التحويل  = converted / contacted
+       الالتزام = 1 - (late / due)
+       الدرجة = 0.35×التواصل + 0.30×الرد + 0.25×التحويل + 0.10×الالتزام
+     أقل من 0.35 ضعيف · أقل من 0.55 متوسط · أقل من 0.75 قوي · 0.75+ ممتاز
+     وأقل من ٢٠ ليد مسند = «بيانات قليلة» — مفيش تقييم على شغل مش موجود. */
+  function ratingOf(st) {
+    var assigned = Number(st.assigned || 0);
+    if (assigned < 20) return { key: 'na', label: 'بيانات قليلة', color: '#7a8697' };
+    var contacted = Number(st.contacted || 0);
+    var replied = Number(st.replied || 0);
+    var converted = Number(st.converted || 0);
+    var due = Number(st.due || 0), late = Number(st.late || 0);
+    var c = assigned ? contacted / assigned : 0;
+    var r = contacted ? replied / contacted : 0;
+    var v = contacted ? converted / contacted : 0;
+    var on = due ? Math.max(0, 1 - late / due) : 1;
+    var score = 0.35 * c + 0.30 * r + 0.25 * v + 0.10 * on;
+    if (score < 0.35) return { key: 'weak', label: 'ضعيف', color: '#d9756b', score: score };
+    if (score < 0.55) return { key: 'mid', label: 'متوسط', color: '#d9a94e', score: score };
+    if (score < 0.75) return { key: 'strong', label: 'قوي', color: '#63c48b', score: score };
+    return { key: 'top', label: 'ممتاز', color: '#3fae6f', score: score };
+  }
+  function statsFor(pid) {
+    var list = window.__lxPeopleStats || [];
+    for (var i = 0; i < list.length; i++) if (list[i].person_id === pid) return list[i];
+    return null;
+  }
+  function loadPeopleStats() {
+    if (window.__lxPeopleStats) return Promise.resolve(window.__lxPeopleStats);
+    return rpcOnce('leads_people_stats').then(function (r) {
+      window.__lxPeopleStats = (r && r.data) || [];
+      return window.__lxPeopleStats;
+    }, function () { window.__lxPeopleStats = []; return []; });
+  }
+  function statHeader(st, title) {
+    var rt = ratingOf(st);
+    var cells = [['مسند', st.assigned], ['اتواصل', st.contacted], ['رد', st.replied], ['مهتم', st.converted], ['متابعة', st.due], ['متأخر', st.late]];
+    return '<div class="lx-pstats">'
+      + '<div class="lx-pstats-h"><b>' + esc(title) + '</b><span style="background:' + rt.color + '22;color:' + rt.color + ';border-radius:9px;padding:3px 9px;font-size:11px;font-weight:800">' + esc(rt.label) + '</span></div>'
+      + '<div class="lx-strip">' + cells.map(function (c) {
+          return '<div><b>' + num(c[1]) + '</b><span>' + esc(c[0]) + '</span></div>';
+        }).join('') + '</div></div>';
   }
 
   function loadPerson(pid) {
