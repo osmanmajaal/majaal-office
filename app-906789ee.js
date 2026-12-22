@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2135-v1.7.65';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2137-v1.7.66';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.65';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.66';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7859,7 +7859,7 @@ function enterZone(id){
 function leaveZone(){ zoneChip.style.display = 'none'; PRESETS.overview(); }
 /* the back button is gone with the chip */
 
-if ($('#cam-reset')) $('#cam-reset').addEventListener('click', () => { PRESETS.overview(); toast('رجعت للكاميرا الأصلية'); });
+if ($('#cam-reset')) ($('#cam-reset') || { addEventListener:function(){} }).addEventListener('click', () => { PRESETS.overview(); toast('رجعت للكاميرا الأصلية'); });
 /* HOLD AN ARROW TO MOVE. One press is one step; holding repeats until he lets go, and the step is in screen
    pixels so camPan scales it by the radius exactly as a drag does. */
 (function(){
@@ -30143,7 +30143,7 @@ $('#leadsheet').addEventListener('click', function(e){
   if (t.closest('[data-lecancel]')){ LS.compose = ''; LS.draft = { body:'', due:'' }; leadSheetRender(); return; }
   if (t.closest('[data-lesave]')){ leadEventSave(); return; }
 });
-$('#leads').addEventListener('click', e => {
+($('#leads') || { addEventListener:function(){} }).addEventListener('click', e => {
   const cp = e.target.closest('[data-cp]');
   if (cp){
     const l = (leadsState.rows || []).filter(function(x){ return x && x.id === cp.dataset.cp; })[0];
@@ -30314,7 +30314,7 @@ $('#leads').addEventListener('click', e => {
    which over one page of thirty answers a question about thirty leads. 220ms after the last keystroke the
    screen re-reads the filtered page; the field keeps its text and its focus while that happens. */
 let LEAD_Q_T = null;
-$('#ld-q').addEventListener('input', e => {
+($('#ld-q') || { addEventListener:function(){} }).addEventListener('input', e => {
   leadsState.q = e.target.value || '';
   clearTimeout(LEAD_Q_T);
   LEAD_Q_T = setTimeout(function(){
