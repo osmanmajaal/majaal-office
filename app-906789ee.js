@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1545-v1.7.11';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1548-v1.7.12';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.11';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.12';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -31933,7 +31933,12 @@ function tick(){
    القايمة كانت بتغطي المحادثة والليدز وبس. شاشات v5 (المحادثات · الفريق · التسليمات · النهاردة) مش
    مذكورة، فالمكتب التلاتي الأبعاد كان بيفضل بيرسم كل فريم تحت شاشة معتمة — وده اللي بيخلي المحادثات
    تتلخم على موبايل قديم. body.v5-panel بيتحط من onRoute على أي صفحة مش المشهد. */
-const OPAQUE_COVERS = ['#convo.open', '#leads.open', '#drawer.open', 'body.v5-panel'];
+/* ===== شاشة الليدز الجديدة مش في القايمة =====
+   الشاشة القديمة كانت #leads.open، والجديدة #ldx.open — والقايمة فضلت على القديمة. يعني المكتب
+   التلاتي الأبعاد كان بيفضل يرسم كل فريم تحت شاشة الليدز المعتمة، والرسم ده هو اللي بيخلي
+   فتحة الليدز تاخد ثواني على موبايل ضعيف: الـRPC بيرجع في ٣٢ مللي والصفوف مستنية الدور على
+   الـmain thread. ضفنا #ldx.on، فالمشهد بيتوقف لما الشاشة تكون فوق ويرجع لما تتقفل. */
+const OPAQUE_COVERS = ['#convo.open', '#leads.open', '#ldx.on', '#drawer.open', 'body.v5-panel'];
 function sceneHidden(){
   try {
     if (document.hidden) return true;
