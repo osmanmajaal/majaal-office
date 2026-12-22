@@ -173,8 +173,8 @@
     var t = Date.parse(v || ''); if (isNaN(t)) return 0;
     return Math.max(0, Math.floor((Date.now() - t) / 86400000));
   }
-  function cardHTML(r) {
-    var tab = OPEN_TAB[r.id] || '';
+  function cardHTML(r, full) {
+    var tab = full ? (OPEN_TAB[r.id] || 'ov') : (OPEN_TAB[r.id] || '');
     var late = daysLate(r.next_follow_up);
     /* الشيب مرحلة، مش «خلص» على كل كارت: فاتت متابعته = متابعة · اتبعتله = اتبعت · اتكلم بس = اتواصل · ولا حاجة = جديد */
     var st = late > 0 ? ['متابعة', 'r']
@@ -364,6 +364,7 @@
     if (scr === 'person') return loadPerson(arg);
     if (scr === 'team') return loadTeam(arg);
     if (scr === 'drafts') return loadDrafts();
+    if (scr === 'lead') return loadLead(arg);
     if (scr === 'board') return loadBoard();
     if (scr === 'mine') return loadMine();
     if (scr === 'researcher') return loadResearcher();
@@ -372,6 +373,7 @@
     if (CUR === 'home') { close(); try { var o = document.querySelector('[data-nav="office"]'); if (o) o.className = 'nav on'; var l2 = document.querySelector('[data-nav="leads"]'); if (l2) l2.className = 'nav'; } catch(e) {} return true; }
     if (CUR === 'person') { go('people'); return true; }
     if (CUR === 'team') { go('people'); return true; }
+    if (CUR === 'lead') { go(ARG && ARG.from ? ARG.from : 'home'); return true; }
     go('home'); return true;
   }
 
@@ -379,6 +381,7 @@
     body(top('الليدز', 'الأرقام والمتابعات', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
     db().rpc('leads_home').then(function (r) {
       if (r.error) return body(top('الليدز', 'الأرقام والمتابعات', true) + '<div class="lx-wrap">' + err(r.error) + '</div>');
+      if (CUR !== 'home') return;
       HOME = r.data; ME = r.data.me;
       if (HOME.me && HOME.me.scope !== 'all') {
         /* السيلز والتيم ليدرز: الشاشة القديمة هي شغلتهم — منتدخلش */
@@ -423,7 +426,16 @@
 
   function renderPeople() {
     if (!HOME) return loadHome();
-    body(top('الفريق', 'شاشة الإدارة') + peopleHTML(HOME));
+    body(top('الفريق', 'شاشة الإدارة', true) + peopleHTML(HOME));
+  }
+
+  function loadLead(id) {
+    var row = (window.__lxRows || {})[id];
+    if (!row) { body(top('الليد', '', true) + '<div class="lx-wrap"><div class="lx-empty">الليد مش موجود</div></div>'); return; }
+    OPEN_TAB[id] = OPEN_TAB[id] || 'ov';
+    var back = (CUR === 'lead' && ARG && ARG.from) ? ARG.from : 'home';
+    body(top(row.name || 'ليد', row.business_type || '', true) + '<div class="lx-wrap">' + cardHTML(row, true) + '</div>');
+    if (OPEN_TAB[id] === 'log') loadLog(id);
   }
 
   function loadDrafts() {
@@ -494,7 +506,7 @@
 
   var BOARD = [['new', 'جديدة مستنية توزيع'], ['distributed', 'موزعة'], ['followup', 'محتاجة متابعة'], ['done', 'خلصت']];
   function loadBoard() {
-    body(top('بورد التوزيع', 'اختر أرقام ووزّعها') + '<div class="lx-wrap"><div class="lx-cols" id="lx-cols">'
+    body(top('بورد التوزيع', 'اختر أرقام ووزّعها', true) + '<div class="lx-wrap"><div class="lx-cols" id="lx-cols">'
       + '<div class="lx-empty">بيحمّل…</div></div></div><div class="lx-bar" id="lx-bar" style="display:none"></div>');
     var out = '', pending = BOARD.length;
     BOARD.forEach(function (b) {
@@ -512,7 +524,7 @@
   }
 
   function loadMine() {
-    body(top('الليدز بتاعي', 'أرقامي أنا بس') + '<div class="lx-wrap"><div id="lx-list"><div class="lx-empty">بيحمّل…</div></div></div>');
+    body(top('الليدز بتاعي', 'أرقامي أنا بس', true) + '<div class="lx-wrap"><div id="lx-list"><div class="lx-empty">بيحمّل…</div></div></div>');
     db().rpc('leads_list', { p_bucket: 'all', p_limit: 60, p_offset: 0 }).then(function (r) {
       var box = el('lx-list'); if (!box) return;
       if (r.error) return box.innerHTML = err(r.error);
@@ -523,7 +535,7 @@
   }
 
   function loadResearcher() {
-    body(top('الأرقام اللي جبتها', 'شاشة الباحث') + '<div class="lx-wrap"><div id="lx-res"><div class="lx-empty">بيحمّل…</div></div></div>');
+    body(top('الأرقام اللي جبتها', 'شاشة الباحث', true) + '<div class="lx-wrap"><div id="lx-res"><div class="lx-empty">بيحمّل…</div></div></div>');
     db().rpc('leads_home').then(function (r) {
       var box = el('lx-res'); if (!box) return;
       if (r.error) return box.innerHTML = err(r.error);
@@ -679,6 +691,7 @@
     var tl = t.closest('[data-tel]');
     if (tl) { e.preventDefault(); var ph = String(tl.getAttribute('data-tel') || '').replace(/[^0-9+]/g, ''); location.href = 'tel:' + ph; return; }
     var op = t.closest('[data-open]');
+    if (op) { e.preventDefault(); return go('lead', op.getAttribute('data-open')); }
     if (op && !t.closest('[data-tel]') && !t.closest('[data-wa]') && !t.closest('[data-act]')) {
       var oid = op.getAttribute('data-open');
       OPEN_TAB[oid] = OPEN_TAB[oid] ? '' : (OPEN_TAB[oid] || 'ov');
