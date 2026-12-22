@@ -833,7 +833,7 @@ var painted = 0;
     rpcOnce('leads_nums', {
       p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
       p_person: NUMS.person || null, p_state: NUMS.state || null,
-      p_limit: 50, p_offset: NUMS.off }).then(function (r) {
+      p_limit: 30, p_offset: NUMS.off }).then(function (r) {
       if (r.error || !r.data || !r.data.filter) { NUMS.busy = false; return loadNumsLegacy(more); }
       var d = r.data, f = d.filter || {};
       NUMS.rows = NUMS.rows.concat(f.rows || []);
@@ -867,7 +867,7 @@ var painted = 0;
     jobs.push(db().rpc('leads_filter', {
       p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
       p_person: NUMS.person || null, p_state: NUMS.state || null,
-      p_limit: 50, p_offset: NUMS.off }).then(function (r) {
+      p_limit: 30, p_offset: NUMS.off }).then(function (r) {
       var d = (r && r.data) || {};
       NUMS.rows = NUMS.rows.concat(d.rows || []);
       NUMS.off += (d.rows || []).length;
@@ -1022,7 +1022,9 @@ var painted = 0;
       var cnt = document.querySelector('#ldx .lx-ttl p');
       if (cnt) cnt.textContent = num(NUMS.rows.length) + ' معروض من ' + num(NUMS.total);
     } catch (e) {}
-    paintActs(NUMS.rows.slice(-50));
+    /* ===== مش بنجيب «آخر حركة» في شاشة «كل الأرقام» =====
+       كل فتحة كانت بتضرب طلب على lead_events بيرجّع لحد ٣٠٠ صف — عشرات الكيلوبايت في كل مرة،
+       والنتيجة سطر رمادي صغير. اتشال. آخر حركة بتفضل في كارت الليد نفسه لما يتفتح. */
   }
 
   /* آخر حركة لكل صف معروض — طلب واحد للصفوف دي بس، مش طلب لكل ليد */
@@ -1226,7 +1228,7 @@ var painted = 0;
       var cli = (window.SB && window.SB.from) ? window.SB : db();
       var draftsP = cli.from('leads').select(LEAD_COLS).eq('assigned_to', pid).like('wa_state', 'مسودة%').limit(30);
       var dueP = cli.from('leads').select(LEAD_COLS).eq('assigned_to', pid).not('next_follow_up', 'is', null).lte('next_follow_up', new Date().toISOString()).limit(30);
-      return Promise.all([rpcOnce('leads_nums', { p_person: pid, p_limit: 50, p_offset: 0 }), draftsP, dueP]).then(function (res) {
+      return Promise.all([rpcOnce('leads_nums', { p_person: pid, p_limit: 30, p_offset: 0 }), draftsP, dueP]).then(function (res) {
         var r = res[0], dr = res[1], du = res[2];
         var d = (r && r.data) || {};
         var rows = (d.filter && d.filter.rows) || [];
