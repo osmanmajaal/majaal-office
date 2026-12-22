@@ -192,7 +192,7 @@
       + '<div><b class="green">' + num(t.contacted) + '</b><span>اتبعت واتساب</span></div>'
       + '</div>'
       + '<div class="lx-sec"><b>الفريق</b><span>دوس على أي حد تشوف أرقامه</span></div>'
-      + '<div class="lx-grid">';
+      + '<div class="lx-people">';
     ps.forEach(function (p) {
       html += '<div class="lx-prow" data-person="' + esc(p.person_id) + '">'
         + '<div class="av' + (p.role_key === 'saleslead' ? ' gold' : '') + '">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
