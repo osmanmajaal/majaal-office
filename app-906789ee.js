@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2121-v1.7.61';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2124-v1.7.62';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.61';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.62';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -2257,12 +2257,21 @@ async function loadAllOnce(){
   } catch(e){ try { window.__msgDiag = { err: String(e && e.message || e) }; } catch(e2){} }
   try { await loadReads(); } catch(e){}   /* per-person read state, before anything draws a count */
   try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
-  if (typeof v5Boot === 'function') v5Boot();
-  if (typeof paintBrand === 'function') paintBrand();
-  if (typeof rosterMark === 'function') rosterMark();
-  normalize();
-  SNAP = MajaalSync.toRows(DB);
-  LAST_SEEN = new Date().toISOString();
+  /* ===== خطأ في الرسم مش باب مقفول · A DRAWING ERROR IS NOT A LOCKED DOOR =====
+     The data was in and the office still refused to open, because these calls sit at the end of the same function
+     that returns the answer: anything they throw turns a finished load into a failure, and the lock screen says
+     «مش قادر أجيب بيانات المكتب» about data that arrived. Each one is guarded now and the one that throws is
+     recorded, so the sentence can name it instead of blaming the network. */
+  const _safeTail = function(name, fn){
+    try { fn(); }
+    catch(e){ try { window.__loadErr = { where: name, msg: String((e && e.message) || e), at: new Date().toISOString() }; } catch(_){} }
+  };
+  if (typeof v5Boot === 'function') _safeTail('v5Boot', v5Boot);
+  if (typeof paintBrand === 'function') _safeTail('paintBrand', paintBrand);
+  if (typeof rosterMark === 'function') _safeTail('rosterMark', rosterMark);
+  _safeTail('normalize', normalize);
+  try { SNAP = MajaalSync.toRows(DB); LAST_SEEN = new Date().toISOString(); }
+  catch(e){ try { window.__loadErr = { where: 'toRows', msg: String((e && e.message) || e), at: new Date().toISOString() }; } catch(_){} }
   /* the counters are a server number, fetched without rows; the menu repaints when they land so a list that
      was showing «—» fills in instead of showing a wrong total */
   try { loadServerCounts().then(function(){ try { leadsRender(); } catch(e){} }); } catch(e){}
@@ -12850,9 +12859,22 @@ async function afterAuth(){
      again the moment the profiles are in, and the room is redrawn from the answer. */
   try { if (typeof presencePull === 'function'){ presencePull().then(function(){ try { applyPresence(); } catch(e){} }, function(){}); } } catch(e){}
   if (!ok){
+    /* ===== البيانات وصلت، فالباب بيفتح · THE DATA IS IN, SO THE DOOR OPENS =====
+       `ok` is loadAll()'s answer, and loadAll() answers false when anything inside it throws — including a screen
+       that failed to draw after every table had already arrived. The office is measured by what landed, not by
+       whether the last drawing call was happy. */
+    try {
+      if (window.__mjReady && window.__mjReady.tables){
+        try { lkHide(); } catch(e){}
+        try { afterLogin(); } catch(e){}
+        try { document.body.setAttribute('data-boot', 'ready'); } catch(e){}
+        return true;
+      }
+    } catch(e){}
     CURRENT = null;
     /* the sentence carries the table that failed: he can read one line back to us, and we stop guessing */
     try { const f = window.__loadFail; if (f && f.tables && f.tables.length) return 'مش قادر أجيب: ' + f.tables.join(' · ') + ' — جرّب تاني'; } catch(e){}
+    try { const le = window.__loadErr; if (le && le.where) return 'المكتب اتقرا لكن ' + le.where + ' وقف — جرّب تاني'; } catch(e){}
     return 'مش قادر أجيب بيانات المكتب — جرّب تاني';
   }
   lkHide();
