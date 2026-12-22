@@ -389,7 +389,15 @@
       + '<button class="lx-btn gold" data-reply="' + esc(r.id) + '">سجّل الرد</button></div></div>';
   }
 
+  /* ===== الرجوع خطوة واحدة لورا، مش لأول صفحة =====
+     محمد: «لو دوست عليه بيجيب لي الصفحة الأولى». الشاشات كانت بتتنقل بحالة واحدة و`back()` بيرجّع
+     أب ثابت لكل شاشة. دلوقتي فيه ستاك حقيقي + history.pushState، فزرار الرجوع في الواجهة وزرار
+     الأندرويد بيرجعوا لنفس المكان اللي جه منه. */
+  var STACK = [], NAVING = false;
   function go(scr, arg) {
+    if (!NAVING && CUR && scr !== CUR) STACK.push({ scr: CUR, arg: ARG });
+    NAVING = false;
+    try { history.pushState({ lx: STACK.length }, ''); } catch (e) {}
     CUR = scr; ARG = arg || null;
     if (scr === 'home') return loadHome();
     if (scr === 'people') return renderPeople();
@@ -404,6 +412,7 @@
     if (scr === 'tree') return renderTree();
   }
   function back() {
+    if (STACK.length) { var prev = STACK.pop(); NAVING = true; go(prev.scr, prev.arg); return true; }
     if (CUR === 'home') { close(); try { var o = document.querySelector('[data-nav="office"]'); if (o) o.className = 'nav on'; var l2 = document.querySelector('[data-nav="leads"]'); if (l2) l2.className = 'nav'; } catch(e) {} return true; }
     if (CUR === 'person') { go('people'); return true; }
     if (CUR === 'team') { go('people'); return true; }
@@ -838,6 +847,11 @@
       toast('اتسجل'); loadMine();
     });
   }
+
+  /* زرار الباك بتاع الأندرويد */
+  window.addEventListener('popstate', function () {
+    try { if (document.getElementById('ldx')) { back(); } } catch (e) {}
+  });
 
   document.addEventListener('click', function (e) {
     var t = e.target;
