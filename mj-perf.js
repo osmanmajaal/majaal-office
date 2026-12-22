@@ -251,30 +251,38 @@ window.__MJ_DEBUG_WRITES = (window.__MJ_DEBUG_WRITES === true);
   } catch (e) {}
 })();
 
-/* ===== السكيلتون ما يمشيش قبل أول فريم حقيقي =====
-   القياس: السكيلتون كان بيظهر عند ١٤ مللي ويمشي عند ٧٨ مللي، والكانفس أول فريم ليه عند ٩٬٢٦٩ مللي —
-   يعني ~٩ ثواني صفحة فاضية، وأي شاشة تانية بترسم فيها هي «الفلاش». الإزالة بقت معلّقة على أول فريم،
-   وبحد أقصى ٨ ثواني عشان ما يعلقش. */
+/* ===== debug_log مقفول من أول لحظة =====
+   القياس: ٤ كتابات في الفتحة (٣٫٢ / ٦٫٤ / ١١٫٤ / ١٦٫٤ ثانية، ١٩١–٥٠٤ مللي كل واحدة). القتل القديم كان
+   بيلفّ `SB.from` بعد ما الكلاينت يتعمل، فبيسبق. هنا بنعترض أي إسناد لـwindow.SB نفسه، وأول ما يتعمل
+   الكلاينت بنقفل الكتابة على debug_log بس (القراءة شغالة). محمد مش بيشوف الجدول ده وبيتكلّف حمل. */
 (function () {
   try {
-    window.__mjSkRetire = function () {
-      var sk = document.getElementById('boot-sk');
-      if (!sk) return;
-      if (sk.getAttribute('data-retiring') === '1') return;
-      try { sk.setAttribute('data-retiring', '1'); } catch (e) {}
-      var done = false, t0 = Date.now();
-      function go() {
-        if (done) return; done = true;
-        try { sk.remove(); } catch (e) {}
-        try { window.__mjSkGoneAt = Math.round((performance && performance.now) ? performance.now() : Date.now()); } catch (e) {}
-      }
-      var iv = setInterval(function () {
-        try {
-          var r = window.__renderer;
-          if (r && r.info && r.info.render && r.info.render.frame > 0) { clearInterval(iv); go(); }
-        } catch (e) {}
-        if (Date.now() - t0 > 8000) { clearInterval(iv); go(); }
-      }, 40);
-    };
+    var _sb = window.SB, installed = false;
+    function stub() {
+      var p = { then: function (r) { try { if (r) r({ data: null, error: null }); } catch (e) {} return p; },
+                catch: function () { return p; }, finally: function (f) { try { if (f) f(); } catch (e) {} return p; },
+                select: function () { return p; }, eq: function () { return p; }, limit: function () { return p; } };
+      return p;
+    }
+    function install(SB) {
+      try {
+        if (!SB || !SB.from || SB.__mjNoDbg) return;
+        var f = SB.from.bind(SB);
+        SB.from = function (t) {
+          var q = f(t);
+          if (t === 'debug_log') { ['insert', 'upsert', 'update', 'delete'].forEach(function (m) { try { q[m] = stub; } catch (e) {} }); }
+          return q;
+        };
+        SB.__mjNoDbg = 1;
+      } catch (e) {}
+    }
+    if (_sb) install(_sb);
+    try {
+      Object.defineProperty(window, 'SB', {
+        configurable: true,
+        get: function () { return _sb; },
+        set: function (v) { _sb = v; install(v); }
+      });
+    } catch (e) {}
   } catch (e) {}
 })();

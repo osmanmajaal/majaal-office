@@ -2185,7 +2185,7 @@
 
   function mount(opts) {
     /* the first real paint takes the page's skeleton away */
-    try { if (window.__mjSkRetire) window.__mjSkRetire(); else { var _sk1 = document.getElementById('boot-sk'); if (_sk1) _sk1.remove(); } } catch(e){}
+    try { var _sk1 = document.getElementById('boot-sk'); if (_sk1) _sk1.remove(); } catch(e){}
     const o = opts || {};
     /* the app hands its own helpers in: they are closure-scoped on its side, not globals */
     EXT.db = typeof o.DB === 'function' ? o.DB : function () { return o.DB; };
