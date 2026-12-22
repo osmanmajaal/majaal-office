@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2210-v1.7.71';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2214-v1.7.72';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.71';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.72';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -33558,6 +33558,9 @@ function statusOf(pid){
 }
 
 function presenceOnline(pid){
+  /* diagnosis only: a page-local override so the car and the dot can be watched arriving and leaving without
+     writing a presence row. It lives on window, it is not read anywhere else, and it dies with the page. */
+  try { const f = window.__presForce; if (f && Object.prototype.hasOwnProperty.call(f, String(pid))) return !!f[String(pid)]; } catch(e){}
   const t = PP[String(pid || '')];
   if (!t) return false;
   /* ===== A PHONE WHOSE CLOCK RUNS FAST IS ONLINE FOR EVER =====
