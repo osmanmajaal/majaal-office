@@ -569,10 +569,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1455-v1.6.96';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1457-v1.6.97';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.96';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.97';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -10584,6 +10584,18 @@ function delivPrimaryHTML(d){
   return '';
 }
 
+/* أزرار «سلّم» و«نشر» — الحدود بتتحدد بالحالة نفسها: النشر مش بيظهر غير لما التسليم يبقى متسلّم ومعتمد */
+function mjDlButtons(d){
+  try {
+    const st = String(d.status || '');
+    const approved = String(d.reviewDecision || d.review_decision || '') === 'approved';
+    const delivered = !!d.deliveredAt || !!d.delivered_at || st === 'delivered' || st === 'published';
+    let h = '';
+    if (st === 'ready' && !delivered) h += '<button class="dv-act mj-dl" data-mjdl="deliver" data-dl="' + esc(d.id) + '">سلّم</button>';
+    if (delivered && approved && !d.publishedAt && !d.published_at && st !== 'published') h += '<button class="dv-act mj-pub" data-mjdl="publish" data-dl="' + esc(d.id) + '">نشر</button>';
+    return h;
+  } catch(e){ return ''; }
+}
 function delivCard(d){
   const st = delivStatus(d.status), a = A(d.accountId), p = P(d.personId);
   const gate = delivGate(d.note);
@@ -10598,7 +10610,7 @@ function delivCard(d){
     (when ? '<span>' + esc(when) + '</span>' : '') +
     '<span>' + esc(delivTypeLabel(d)) + '</span></div>';
   if (gate) h += '<div class="dv-gate ' + (gate.ok ? 'ok' : 'bad') + '">' + (gate.ok ? '✓ ' : '✕ ') + esc(gate.text) + '</div>';
-  h += '<div class="dv-acts">' + delivPrimaryHTML(d) +
+  h += '<div class="dv-acts">' + delivPrimaryHTML(d) + mjDlButtons(d) +
     '<button class="dv-more-btn" data-act="dv-more" data-dl="' + esc(d.id) + '">⋯</button></div>';
   h += '<div class="dv-detail hide" id="dvm-' + esc(d.id) + '">' +
     '<label class="dl">ملاحظة التسليم (بتتحفظ)</label>' +
