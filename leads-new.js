@@ -31,13 +31,13 @@
   + '#ldx{position:fixed;inset:0;z-index:2140;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
   + '#ldx.on{display:block}'
   + '#ldx *{box-sizing:border-box}'
-  + '.lx-top{position:fixed;top:0;left:0;right:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'
+  + '.lx-top{position:sticky;top:0;left:0;right:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'
   + '.lx-top .lx-ttl{flex:1;text-align:center}'
   + '.lx-top h1{margin:0;font-size:17px;font-weight:800;letter-spacing:.2px}'
   + '.lx-top p{margin:2px 0 0;font-size:11.5px;opacity:.72}'
   + '.lx-mark{width:34px;height:34px;border-radius:50%;background:#e0a93b;color:#16202e;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;flex:0 0 auto}'
   + '.lx-back{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:9px;padding:7px 11px;font:inherit;font-size:12px;font-weight:700;display:flex;align-items:center;gap:5px}'
-  + '.lx-wrap{padding:70px 12px 0;max-width:1180px;margin:0 auto}'
+  + '.lx-wrap{padding:10px 12px 0;max-width:1180px;margin:0 auto}'
   + '.lx-search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e3dcc9;border-radius:12px;padding:10px 12px;margin-bottom:10px}'
   + '.lx-search input{flex:1;border:0;outline:0;font:inherit;font-size:13px;background:transparent;color:#16202e}'
   + '.lx-chips{display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}'
@@ -56,7 +56,7 @@
   + '.lx-half .lx-card{margin:0;flex-direction:column;align-items:stretch;gap:6px;position:relative}'
   + '.lx-half .lx-card b{font-size:12.5px;font-weight:700;color:#3b4757}'
   + '.lx-half .lx-card .lx-num{font-size:30px;text-align:left;direction:ltr}'
-  + '.lx-tag{display:inline-block;border-radius:8px;padding:3px 8px;font-size:10.5px;font-weight:800}'
+  + '.lx-tag{display:inline-block;align-self:flex-start;border-radius:8px;padding:3px 8px;font-size:10.5px;font-weight:800}'
   + '.lx-tag.g{background:#e2f3e8;color:#1f7a4d}.lx-tag.a{background:#fdf0d6;color:#a9761a}'
   + '.lx-tag.r{background:#fde6e2;color:#c0392b}.lx-tag.n{background:#eceff4;color:#5b6879}'
   + '.lx-strip{background:#16202e;color:#fff;border-radius:14px;padding:14px 8px;display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:14px;text-align:center}'
@@ -389,15 +389,18 @@
     db().from('lead_events').select('id,kind,title,body,occurred_at,actor_name,person_id').order('occurred_at', { ascending: false }).limit(6).then(function (r) {
       var rows = (r && r.data) || [];
       if (!rows.length) { box.innerHTML = '<div class="lx-empty">مفيش حركة لسه</div>'; return; }
+      var painted = 0;
       box.innerHTML = rows.map(function (e) {
         var t = String(e.occurred_at || '').slice(11, 16);
         var k = e.kind === 'assignment' ? 'توزيع' : e.kind === 'whatsapp_out' ? 'إرسال' : e.kind === 'stage_change' ? 'مرحلة' : 'حركة';
         var who = e.actor_name || (NAMEOF[e.person_id] || '') || '';
         if (!who) return '';
+        painted++;
         var line = [who, e.title || k].filter(Boolean).join(' ');
         if (e.body) line += ' — ' + e.body;
         return '<div class="lx-act"><i>' + esc(t) + '</i><b>' + esc(line) + '</b></div>';
       }).join('');
+      if (!painted) box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
     }, function () { box.innerHTML = '<div class="lx-empty">مفيش حركة</div>'; });
   }
 
