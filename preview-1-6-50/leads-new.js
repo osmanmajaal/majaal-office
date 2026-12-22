@@ -1,0 +1,405 @@
+/* ==========================================================================
+   MJ_LEADS — صفحة الليدز الجديدة (٥ شاشات حسب الصلاحية)
+   مستقل تمامًا: ملفه لوحده، بيفتح على نفس عميل Supabase (SB) وبيرسم في
+   حاوية بيعملها بنفسه (#ldx). مش بيلمس #leads القديمة — بس بياخد مكانها
+   في زر الناف بار. أي RPC بيستخدمه موجود ومختبر: leads_home / leads_list /
+   lead_transfer / lead_wa_sent / lead_set_status.
+   ========================================================================== */
+(function () {
+  'use strict';
+  var URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
+  var KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
+  var ME = null, HOME = null, CUR = 'home', ARG = null, SEL = {};
+
+  function db() {
+    try { if (typeof SB !== 'undefined' && SB && SB.rpc) return SB; } catch (e) {}
+    if (!window.__mjLeadsClient) window.__mjLeadsClient = supabase.createClient(URL, KEY);
+    return window.__mjLeadsClient;
+  }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function ar(n) { return String(n == null ? 0 : n); }
+  function el(id) { return document.getElementById(id); }
+
+  var CSS = ''
+  + '#ldx{position:fixed;inset:0;z-index:2140;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
+  + '#ldx.on{display:block}'
+  + '#ldx *{box-sizing:border-box}'
+  + '.lx-top{position:sticky;top:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'
+  + '.lx-top .lx-ttl{flex:1;text-align:center}'
+  + '.lx-top h1{margin:0;font-size:17px;font-weight:800;letter-spacing:.2px}'
+  + '.lx-top p{margin:2px 0 0;font-size:11.5px;opacity:.72}'
+  + '.lx-mark{width:34px;height:34px;border-radius:50%;background:#e0a93b;color:#16202e;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;flex:0 0 auto}'
+  + '.lx-back{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:9px;padding:7px 11px;font:inherit;font-size:12px;font-weight:700;display:flex;align-items:center;gap:5px}'
+  + '.lx-wrap{padding:12px 12px 0;max-width:1180px;margin:0 auto}'
+  + '.lx-search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e3dcc9;border-radius:12px;padding:10px 12px;margin-bottom:10px}'
+  + '.lx-search input{flex:1;border:0;outline:0;font:inherit;font-size:13px;background:transparent;color:#16202e}'
+  + '.lx-chips{display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}'
+  + '.lx-chips::-webkit-scrollbar{display:none}'
+  + '.lx-chip{flex:0 0 auto;border:1px solid #e3dcc9;background:#fff;color:#3b4757;border-radius:999px;padding:7px 14px;font:inherit;font-size:12.5px;font-weight:700}'
+  + '.lx-chip.on{background:#16202e;color:#fff;border-color:#16202e}'
+  + '.lx-card{background:#fff;border:1px solid #eae3d1;border-radius:14px;padding:13px 14px;margin-bottom:10px;display:flex;align-items:center;gap:12px}'
+  + '.lx-card.tap{cursor:pointer}'
+  + '.lx-card .lx-ic{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;flex:0 0 auto;background:#16202e;color:#fff}'
+  + '.lx-card .lx-ic.gold{background:#e0a93b;color:#16202e}'
+  + '.lx-card .lx-b{flex:1;min-width:0}'
+  + '.lx-card .lx-b b{display:block;font-size:14.5px;font-weight:800}'
+  + '.lx-card .lx-b span{display:block;font-size:11.5px;color:#7a8697;margin-top:2px}'
+  + '.lx-num{font-size:26px;font-weight:900;line-height:1}'
+  + '.lx-half{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}'
+  + '.lx-half .lx-card{margin:0;flex-direction:column;align-items:stretch;gap:6px;position:relative}'
+  + '.lx-half .lx-card b{font-size:12.5px;font-weight:700;color:#3b4757}'
+  + '.lx-half .lx-card .lx-num{font-size:30px;text-align:left;direction:ltr}'
+  + '.lx-tag{display:inline-block;border-radius:8px;padding:3px 8px;font-size:10.5px;font-weight:800}'
+  + '.lx-tag.g{background:#e2f3e8;color:#1f7a4d}.lx-tag.a{background:#fdf0d6;color:#a9761a}'
+  + '.lx-tag.r{background:#fde6e2;color:#c0392b}.lx-tag.n{background:#eceff4;color:#5b6879}'
+  + '.lx-strip{background:#16202e;color:#fff;border-radius:14px;padding:14px 8px;display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:14px;text-align:center}'
+  + '.lx-strip div b{display:block;font-size:21px;font-weight:900;direction:ltr}'
+  + '.lx-strip div span{display:block;font-size:10.5px;opacity:.72;margin-top:3px}'
+  + '.lx-strip div b.gold{color:#e0a93b}.lx-strip div b.green{color:#4fd18b}'
+  + '.lx-sec{display:flex;align-items:baseline;justify-content:space-between;margin:16px 2px 9px}'
+  + '.lx-sec b{font-size:13.5px;font-weight:800}'
+  + '.lx-sec span{font-size:11px;color:#7a8697}'
+  + '.lx-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}'
+  + '.lx-p{background:#fff;border:1px solid #eae3d1;border-radius:14px;padding:12px 13px;cursor:pointer}'
+  + '.lx-p .h{display:flex;align-items:center;gap:9px}'
+  + '.lx-p .h .av{width:38px;height:38px;border-radius:50%;background:#16202e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900}'
+  + '.lx-p .h .av.gold{background:#e0a93b;color:#16202e}'
+  + '.lx-p .h b{font-size:13px;font-weight:800;display:block}'
+  + '.lx-p .h i{font-size:10.5px;color:#7a8697;font-style:normal;display:block}'
+  + '.lx-p .n{font-size:24px;font-weight:900;margin:8px 0 7px;display:flex;align-items:baseline;gap:5px}'
+  + '.lx-p .n small{font-size:11.5px;font-weight:700;color:#7a8697}'
+  + '.lx-p .tags{display:flex;flex-wrap:wrap;gap:5px}'
+  + '.lx-row{background:#fff;border:1px solid #eae3d1;border-radius:13px;padding:11px 13px;margin-bottom:9px}'
+  + '.lx-row .t{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}'
+  + '.lx-row .t b{font-size:13.5px;font-weight:800}'
+  + '.lx-row .m{font-size:11px;color:#7a8697;margin-top:2px}'
+  + '.lx-row .ph{font-size:12px;color:#3b4757;direction:ltr;text-align:right;margin-top:5px;font-weight:700}'
+  + '.lx-row .acts{display:flex;gap:8px;margin-top:9px}'
+  + '.lx-btn{flex:1;border:0;border-radius:10px;padding:10px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}'
+  + '.lx-btn.gold{background:#e0a93b;color:#16202e}'
+  + '.lx-btn.line{background:#fff;border:1px solid #d8cfb8;color:#16202e}'
+  + '.lx-btn.dark{background:#16202e;color:#fff}'
+  + '.lx-btn:disabled{opacity:.55}'
+  + '.lx-bar{position:fixed;left:0;right:0;bottom:0;z-index:2141;background:#16202e;color:#fff;padding:11px 14px;display:flex;align-items:center;gap:12px}'
+  + '.lx-bar b{flex:1;font-size:12.5px}'
+  + '.lx-bar button{background:#e0a93b;color:#16202e;border:0;border-radius:10px;padding:11px 20px;font:inherit;font-weight:900;font-size:13px}'
+  + '.lx-cols{display:grid;grid-template-columns:1fr;gap:12px}'
+  + '.lx-col{background:#fbf8ef;border:1px solid #eae3d1;border-radius:14px;padding:10px}'
+  + '.lx-col h4{margin:0 0 8px;font-size:12.5px;font-weight:800;display:flex;justify-content:space-between;align-items:center}'
+  + '.lx-col h4 em{font-style:normal;background:#fff;border:1px solid #eae3d1;border-radius:999px;padding:1px 8px;font-size:11px}'
+  + '.lx-col .c{background:#fff;border:1px solid #eae3d1;border-radius:11px;padding:9px 10px;margin-bottom:8px;cursor:pointer}'
+  + '.lx-col .c.sel{border-color:#e0a93b;box-shadow:0 0 0 2px #f6e2b8}'
+  + '.lx-col .c b{font-size:12.5px;font-weight:800;display:block}'
+  + '.lx-col .c span{font-size:10.5px;color:#7a8697;display:block;margin-top:2px}'
+  + '.lx-empty{text-align:center;color:#8a94a3;font-size:12.5px;padding:26px 10px}'
+  + '.lx-act{background:#fff;border:1px solid #eae3d1;border-radius:12px;padding:10px 12px;margin-bottom:7px;display:flex;gap:10px;align-items:center}'
+  + '.lx-act i{font-style:normal;font-size:11px;color:#7a8697;direction:ltr;min-width:40px}'
+  + '.lx-act b{font-size:12px;font-weight:700;flex:1}'
+  + '@media(min-width:820px){'
+  + ' .lx-grid{grid-template-columns:repeat(4,1fr)}'
+  + ' .lx-cols{grid-template-columns:repeat(4,1fr)}'
+  + ' .lx-wrap{padding:18px 22px 0}'
+  + '}';
+
+  function mount() {
+    if (el('ldx')) return;
+    var st = document.createElement('style'); st.id = 'ldx-css'; st.textContent = CSS;
+    document.head.appendChild(st);
+    var d = document.createElement('div'); d.id = 'ldx';
+    d.innerHTML = '<div id="ldx-body"></div>';
+    document.body.appendChild(d);
+  }
+  function open() { mount(); el('ldx').classList.add('on'); go('home'); }
+  function close() { var d = el('ldx'); if (d) d.classList.remove('on'); }
+
+  function top(title, sub, back) {
+    return '<div class="lx-top">'
+      + (back ? '<button class="lx-back" data-back="1">رجوع ›</button>' : '<span class="lx-mark">م</span>')
+      + '<div class="lx-ttl"><h1>' + esc(title) + '</h1>' + (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div>'
+      + (back ? '<span class="lx-mark">م</span>' : '<span style="width:34px"></span>')
+      + '</div>';
+  }
+  function body(html) { var b = el('ldx-body'); if (b) b.innerHTML = html; var d = el('ldx'); if (d) d.scrollTop = 0; }
+  function err(e) { return '<div class="lx-empty">مش قادر أجيب الأرقام دلوقتي — ' + esc(String((e && e.message) || e || '')) + '<br><br><button class="lx-btn line" data-close="1" style="max-width:220px;margin:0 auto">ارجع للمكتب</button></div>'; }
+
+  function homeHTML(h) {
+    var t = h.totals || {}, c = h.cards || {};
+    var scope = (h.me && h.me.scope) || 'own';
+    var gTeam = scope === 'own' ? 'mine' : 'people';
+    var gBoard = scope === 'own' ? 'mine' : 'board';
+    return '<div class="lx-wrap">'
+      + '<div class="lx-search"><input id="lx-q" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off"><span style="color:#9aa5b4">⌕</span></div>'
+      + '<div class="lx-card tap" data-go="'+gTeam+'"><div class="lx-ic gold">' + ar(c.team) + '</div>'
+      + '<div class="lx-b"><b>الفريق</b><span>مين معاه كام رقم</span></div><span style="color:#c3cbd6">›</span></div>'
+      + '<div class="lx-card tap" data-go="'+gTeam+'"><div class="lx-ic">#</div>'
+      + '<div class="lx-b"><b>الأرقام</b><span>منهم ' + ar(t.unassigned) + ' غير موزع</span></div>'
+      + '<div class="lx-num">' + ar(t.total) + '</div></div>'
+      + '<div class="lx-half">'
+      + '<div class="lx-card tap" data-go="'+gBoard+'"><b>ليدز جديدة</b><div class="lx-num">' + ar(c.new_leads) + '</div>'
+      + (c.new_leads ? '<span class="lx-tag a">' + ar(c.new_leads) + ' مستنية</span>' : '') + '</div>'
+      + '<div class="lx-card tap" data-go="'+gBoard+'"><b>متابعات النهاردة</b><div class="lx-num">' + ar(c.due_today) + '</div>'
+      + (c.due_today ? '<span class="lx-tag r">' + ar(c.due_today) + ' متأخرة</span>' : '<span class="lx-tag g">مفيش متأخر</span>') + '</div>'
+      + '</div>'
+      + '<div class="lx-card tap" data-go="'+gBoard+'"><div class="lx-ic">!</div>'
+      + '<div class="lx-b"><b>محتاج قرار منك</b><span>ليدز مستنية موافقة قبل التوزيع</span></div>'
+      + '<div class="lx-num">' + ar(c.needs_decision) + '</div></div>'
+      + '<div class="lx-sec"><b>آخر حركة</b><span>كل الحركة</span></div>'
+      + '<div id="lx-acts"><div class="lx-empty">بيحمّل…</div></div>'
+      + '</div>';
+  }
+
+  function peopleHTML(h) {
+    var t = h.totals || {}, ps = h.people || [];
+    var html = '<div class="lx-wrap">'
+      + '<div class="lx-strip">'
+      + '<div><b>' + ar(t.total) + '</b><span>إجمالي الأرقام</span></div>'
+      + '<div><b class="gold">' + ar(t.assigned) + '</b><span>موزع</span></div>'
+      + '<div><b>' + ar(t.unassigned) + '</b><span>غير موزع</span></div>'
+      + '<div><b class="green">' + ar(t.contacted) + '</b><span>اتبعت واتساب</span></div>'
+      + '</div>'
+      + '<div class="lx-sec"><b>الفريق</b><span>دوس على أي حد تشوف أرقامه</span></div>'
+      + '<div class="lx-grid">';
+    ps.forEach(function (p) {
+      html += '<div class="lx-p" data-person="' + esc(p.person_id) + '">'
+        + '<div class="h"><div class="av' + (p.role_key === 'saleslead' ? ' gold' : '') + '">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
+        + '<div><b>' + esc(p.name) + '</b><i>' + esc(p.role_key === 'saleslead' ? 'مدير مبيعات' : p.role_key === 'sales' ? 'سيلز' : p.role_key) + '</i></div></div>'
+        + '<div class="n">' + ar(p.assigned) + ' <small>رقم</small></div>'
+        + '<div class="tags"><span class="lx-tag a">اتبعت ' + ar(p.sent) + '</span>'
+        + '<span class="lx-tag g">رد ' + ar(p.replied) + '</span>'
+        + '<span class="lx-tag r">متابعة ' + ar(p.due) + '</span></div></div>';
+    });
+    html += '</div>';
+    if (t.unassigned > 0 && (h.me.scope === 'all' || h.me.scope === 'team')) {
+      html += '<div class="lx-card" style="margin-top:12px"><div class="lx-b"><b>' + ar(t.unassigned) + ' رقم لسه غير موزع</b>'
+        + '<span>مستني حد ياخدهم من الخزنة</span></div>'
+        + '<button class="lx-btn gold" style="flex:0 0 auto;padding:10px 18px" data-go="board">وزّع</button></div>';
+    }
+    html += '<div class="lx-card" style="margin-top:12px;flex-direction:column;align-items:stretch">'
+      + '<div style="display:flex;justify-content:space-between"><b style="font-size:12.5px">اتبعتها واتساب فعلًا</b>'
+      + '<span style="font-size:11.5px;color:#7a8697">' + ar(t.contacted) + ' من ' + ar(t.assigned) + '</span></div>'
+      + '<div style="height:8px;border-radius:99px;background:#eee7d6;margin-top:9px;overflow:hidden">'
+      + '<i style="display:block;height:100%;width:' + Math.round((t.contacted / Math.max(1, t.assigned)) * 100) + '%;background:#e0a93b"></i></div>'
+      + '<span style="font-size:11px;color:#c0392b;margin-top:7px">' + ar(Math.max(0, t.assigned - t.contacted)) + ' رقم متوزع ولسه ما اتبعتلوش</span></div>'
+      + '</div>';
+    return html;
+  }
+
+  function rowHTML(r) {
+    var st = r.outcome ? ['تم', 'g'] : (r.contacted_at ? ['اتبعت', 'a'] : ['جديد', 'n']);
+    if (r.next_follow_up && !r.outcome) st = ['متابعة', 'r'];
+    return '<div class="lx-row" data-lead="' + esc(r.id) + '">'
+      + '<div class="t"><div><b>' + esc(r.name) + '</b>'
+      + '<div class="m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div></div>'
+      + '<span class="lx-tag ' + st[1] + '">' + st[0] + '</span></div>'
+      + '<div class="ph">' + esc(r.phone || '') + '</div>'
+      + '<div class="m">' + (r.next_follow_up ? 'أخر متابعة: ' + esc(String(r.next_follow_up).slice(0, 10)) : 'لسه ما اتبعتش') + '</div>'
+      + '</div>';
+  }
+  function agentRowHTML(r) {
+    var st = r.outcome ? ['تم', 'g'] : (r.contacted_at ? ['اتبعت', 'a'] : ['جديد', 'n']);
+    if (r.next_follow_up && !r.outcome) st = ['متابعة', 'r'];
+    return '<div class="lx-row" data-lead="' + esc(r.id) + '">'
+      + '<div class="t"><div><b>' + esc(r.name) + '</b>'
+      + '<div class="m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div></div>'
+      + '<span class="lx-tag ' + st[1] + '">' + st[0] + '</span></div>'
+      + '<div class="ph">' + esc(r.phone || '') + '</div>'
+      + '<div class="acts"><button class="lx-btn line" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">افتح واتساب</button>'
+      + '<button class="lx-btn gold" data-reply="' + esc(r.id) + '">سجّل الرد</button></div></div>';
+  }
+
+  function go(scr, arg) {
+    CUR = scr; ARG = arg || null;
+    if (scr === 'home') return loadHome();
+    if (scr === 'people') return renderPeople();
+    if (scr === 'person') return loadPerson(arg);
+    if (scr === 'board') return loadBoard();
+    if (scr === 'mine') return loadMine();
+    if (scr === 'researcher') return loadResearcher();
+  }
+  function back() {
+    if (CUR === 'home') { close(); return true; }
+    if (CUR === 'person') { go('people'); return true; }
+    go('home'); return true;
+  }
+
+  function loadHome() {
+    body(top('الليدز', 'الأرقام والمتابعات') + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    db().rpc('leads_home').then(function (r) {
+      if (r.error) return body(top('الليدز', 'الأرقام والمتابعات') + '<div class="lx-wrap">' + err(r.error) + '</div>');
+      HOME = r.data; ME = r.data.me;
+      body(homeHTML(HOME));
+      loadActs();
+    }, function (e) { body(top('الليدز', '') + '<div class="lx-wrap">' + err(e) + '</div>'); });
+  }
+
+  function loadActs() {
+    var box = el('lx-acts'); if (!box) return;
+    db().from('lead_events').select('id,kind,title,body,occurred_at,actor_name').order('occurred_at', { ascending: false }).limit(6).then(function (r) {
+      var rows = (r && r.data) || [];
+      if (!rows.length) { box.innerHTML = '<div class="lx-empty">مفيش حركة لسه</div>'; return; }
+      box.innerHTML = rows.map(function (e) {
+        var t = String(e.occurred_at || '').slice(11, 16);
+        var k = e.kind === 'assignment' ? 'توزيع' : e.kind === 'whatsapp_out' ? 'إرسال' : e.kind === 'stage_change' ? 'مرحلة' : 'حركة';
+        return '<div class="lx-act"><i>' + esc(t) + '</i><b>' + esc((e.actor_name || '') + ' ' + (e.title || k) + (e.body ? ' — ' + e.body : '')) + '</b></div>';
+      }).join('');
+    }, function () { box.innerHTML = '<div class="lx-empty">مفيش حركة</div>'; });
+  }
+
+  function renderPeople() {
+    if (!HOME) return loadHome();
+    body(top('الفريق', 'شاشة الإدارة') + peopleHTML(HOME));
+  }
+
+  function loadPerson(pid) {
+    var p = (HOME && (HOME.people || []).filter(function (x) { return x.person_id === pid; })[0]) || { name: 'الموظف' };
+    body(top('أرقام ' + p.name, (p.assigned || 0) + ' رقم', true)
+      + '<div class="lx-wrap"><div class="lx-strip">'
+      + '<div><b>' + ar(p.assigned) + '</b><span>الكل</span></div>'
+      + '<div><b class="gold">' + ar(p.sent) + '</b><span>اتبعت</span></div>'
+      + '<div><b class="green">' + ar(p.replied) + '</b><span>رد</span></div>'
+      + '<div><b>' + ar(p.due) + '</b><span>متابعة</span></div>'
+      + '</div><div id="lx-list"><div class="lx-empty">بيحمّل…</div></div></div>');
+    db().rpc('leads_list', { p_bucket: 'all', p_person: pid, p_limit: 60, p_offset: 0 }).then(function (r) {
+      var box = el('lx-list'); if (!box) return;
+      if (r.error) return box.innerHTML = err(r.error);
+      var rows = (r.data && r.data.rows) || [];
+      box.innerHTML = rows.length ? rows.map(rowHTML).join('') : '<div class="lx-empty">مفيش أرقام معاه</div>';
+    });
+  }
+
+  var BOARD = [['new', 'جديدة مستنية توزيع'], ['distributed', 'موزعة'], ['followup', 'محتاجة متابعة'], ['done', 'خلصت']];
+  function loadBoard() {
+    body(top('بورد التوزيع', 'اختر أرقام ووزّعها') + '<div class="lx-wrap"><div class="lx-cols" id="lx-cols">'
+      + '<div class="lx-empty">بيحمّل…</div></div></div><div class="lx-bar" id="lx-bar" style="display:none"></div>');
+    var out = '', pending = BOARD.length;
+    BOARD.forEach(function (b) {
+      db().rpc('leads_list', { p_bucket: b[0], p_limit: 30, p_offset: 0 }).then(function (r) {
+        var rows = (r.data && r.data.rows) || [];
+        var tot = (r.data && r.data.total) || 0;
+        out += '<div class="lx-col" data-col="' + b[0] + '"><h4>' + b[1] + '<em>' + tot + '</em></h4>'
+          + (rows.length ? rows.map(function (x) {
+              return '<div class="c" data-pick="' + esc(x.id) + '"><b>' + esc(x.name) + '</b><span>' + esc(x.phone || '') + '</span></div>';
+            }).join('') : '<div class="lx-empty" style="padding:12px">فاضي</div>')
+          + '</div>';
+        if (--pending === 0) { var c = el('lx-cols'); if (c) c.innerHTML = out; }
+      }, function () { if (--pending === 0) { var c2 = el('lx-cols'); if (c2) c2.innerHTML = out; } });
+    });
+  }
+
+  function loadMine() {
+    body(top('الليدز بتاعي', 'أرقامي أنا بس') + '<div class="lx-wrap"><div id="lx-list"><div class="lx-empty">بيحمّل…</div></div></div>');
+    db().rpc('leads_list', { p_bucket: 'all', p_limit: 60, p_offset: 0 }).then(function (r) {
+      var box = el('lx-list'); if (!box) return;
+      if (r.error) return box.innerHTML = err(r.error);
+      var rows = (r.data && r.data.rows) || [];
+      box.innerHTML = rows.length ? rows.map(agentRowHTML).join('') : '<div class="lx-empty">مفيش أرقام معاك لسه — كلّم مدير المبيعات</div>';
+    });
+  }
+
+  function loadResearcher() {
+    body(top('الأرقام اللي جبتها', 'شاشة الباحث') + '<div class="lx-wrap"><div id="lx-res"><div class="lx-empty">بيحمّل…</div></div></div>');
+    db().rpc('leads_home').then(function (r) {
+      var box = el('lx-res'); if (!box) return;
+      if (r.error) return box.innerHTML = err(r.error);
+      var h = r.data, t = h.totals || {}, ps = (h.people || []).filter(function (p) { return p.assigned > 0; });
+      box.innerHTML = '<div class="lx-strip"><div><b>' + ar(t.total) + '</b><span>جبتها</span></div>'
+        + '<div><b class="gold">' + ar(t.assigned) + '</b><span>اتوزعت</span></div>'
+        + '<div><b>' + ar(t.unassigned) + '</b><span>لسه في الخزنة</span></div>'
+        + '<div><b class="green">' + ar(t.contacted) + '</b><span>اتبعت واتساب</span></div></div>'
+        + '<div class="lx-sec"><b>مين خد الأرقام</b><span>' + ps.length + ' شخص</span></div>'
+        + ps.map(function (p) {
+            return '<div class="lx-card"><div class="lx-ic">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
+              + '<div class="lx-b"><b>' + esc(p.name) + '</b><span>اتبعت ' + ar(p.sent) + ' · رد ' + ar(p.replied) + '</span></div>'
+              + '<div class="lx-num">' + ar(p.assigned) + '</div></div>';
+          }).join('');
+    });
+  }
+
+  function toast(msg) {
+    var t = document.createElement('div');
+    t.textContent = msg;
+    t.style.cssText = 'position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#16202e;color:#fff;padding:10px 16px;border-radius:11px;font-size:12.5px;font-weight:700;z-index:2143;direction:rtl';
+    document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 2600);
+  }
+
+  function assignSel() {
+    var ids = Object.keys(SEL).filter(function (k) { return SEL[k]; });
+    if (!ids.length) return toast('اختار رقم الأول');
+    db().from('employees').select('id,name').eq('role_key', 'saleslead').eq('active', true).then(function (r) {
+      var ls = (r && r.data) || [];
+      if (!ls.length) return toast('مفيش تيم ليدر');
+      var pick = ls.length === 1 ? ls[0].id : (window.prompt('وزّع على مين؟\n' + ls.map(function (x, i) { return (i + 1) + ') ' + x.name; }).join('\n')) || '');
+      var pid = ls.length === 1 ? pick : ls[parseInt(pick, 10) - 1] && ls[parseInt(pick, 10) - 1].id;
+      if (!pid) return;
+      db().rpc('lead_transfer', { p_lead_ids: ids, p_to: pid }).then(function (rr) {
+        if (rr.error) return toast('مش اتوزع: ' + (rr.error.message || ''));
+        SEL = {}; toast('اتوزع ' + rr.data + ' رقم'); loadBoard();
+      });
+    });
+  }
+
+  function openWa(id, phone) {
+    var p = String(phone || '').replace(/[^0-9]/g, '');
+    if (p.indexOf('0') === 0) p = '20' + p.slice(1);
+    try { window.open('https://wa.me/' + p, '_blank'); } catch (e) {}
+    db().rpc('lead_wa_sent', { p_lead_id: id, p_body: null, p_angle: null, p_source: 'manual' }).then(function () { toast('اتسجل إرسال'); }, function () {});
+  }
+  function reply(id) {
+    var opts = ['رد — مهتم', 'رد — مش مهتم', 'مفيش رد', 'متابعة بكرة'];
+    var pick = window.prompt('الرد؟\n1) مهتم\n2) مش مهتم\n3) مفيش رد\n4) متابعة بكرة', '1');
+    if (!pick) return;
+    var i = parseInt(pick, 10);
+    var outcome = i === 1 ? 'مهتم' : i === 2 ? 'مش مهتم' : i === 3 ? 'مفيش رد' : null;
+    var nf = i === 4 ? new Date(Date.now() + 86400000).toISOString().slice(0, 10) : null;
+    db().rpc('lead_set_status', { p_lead_id: id, p_status: null, p_outcome: outcome, p_note: opts[i - 1] || null, p_next_follow_up: nf }).then(function (r) {
+      if (r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+      toast('اتسجل'); loadMine();
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var root = el('ldx');
+    if (!root) return;
+    if (t.closest('[data-close]')) { e.preventDefault(); return close(); }
+    if (t.closest('[data-back]')) { e.preventDefault(); return back(); }
+    var g = t.closest('[data-go]');
+    if (g && root.contains(g)) { e.preventDefault(); return go(g.getAttribute('data-go')); }
+    var pp = t.closest('[data-person]');
+    if (pp && root.contains(pp)) { e.preventDefault(); return go('person', pp.getAttribute('data-person')); }
+    var pk = t.closest('[data-pick]');
+    if (pk) {
+      var id = pk.getAttribute('data-pick');
+      SEL[id] = !SEL[id];
+      pk.classList.toggle('sel', !!SEL[id]);
+      var n = Object.keys(SEL).filter(function (k) { return SEL[k]; }).length;
+      var bar = el('lx-bar');
+      if (bar) {
+        bar.style.display = n ? 'flex' : 'none';
+        bar.innerHTML = '<b>' + n + ' رقم محدد</b><button data-assign="1">وزّع المحدد</button>';
+      }
+      return;
+    }
+    if (t.closest('[data-assign]')) { e.preventDefault(); return assignSel(); }
+    var wa = t.closest('[data-wa]');
+    if (wa) { e.preventDefault(); return openWa(wa.getAttribute('data-wa'), wa.getAttribute('data-phone')); }
+    var rp = t.closest('[data-reply]');
+    if (rp) { e.preventDefault(); return reply(rp.getAttribute('data-reply')); }
+  }, true);
+
+  /* زر الناف بار بتاع الليدز يفتح الشاشة الجديدة بدل القديمة */
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var nav = t.closest('[data-nav="leads"]');
+    if (nav) { e.preventDefault(); e.stopPropagation(); return open(); }
+  }, true);
+
+  window.MJ_LEADS = { open: open, close: close, go: go, back: back, reload: loadHome };
+})();
