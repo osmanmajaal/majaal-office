@@ -1,5 +1,5 @@
 {
-  "build": "mj-20261222-1304-v1.6.71",
-  "force": true,
-  "public": "1.6.71"
+  "build": "mj-20261222-2210-v1.7.71",
+  "force": false,
+  "public": "1.7.71"
 }
