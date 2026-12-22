@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1644-v1.7.25';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1646-v1.7.26';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.25';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.26';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -29995,6 +29995,12 @@ $('#leads').addEventListener('click', e => {
      that button's job, because those are excluded here. */
   const cardEl = e.target.closest('[data-lead]');
   if (cardEl && !e.target.closest('a,button,input,select,textarea,label,[data-lsel],[data-lbulk],[data-lchk]')){
+    /* ===== كارت واحد، مش اتنين =====
+       ده كان بيفتح `#leadsheet` القديم — يعني نفس الليد بيطلع بشكلين حسب هو دخل منين. دلوقتي أي
+       دوسة على كارت ليد بتروح لكارت الليدز (MJ_LEADS)، والقديم بيفضل fallback لو الشاشة مش موجودة. */
+    try {
+      if (window.MJ_LEADS && typeof window.MJ_LEADS.openLead === 'function'){ window.MJ_LEADS.openLead(cardEl.getAttribute('data-lead')); return; }
+    } catch(x){}
     leadSheetOpen(cardEl.getAttribute('data-lead')); return;
   }
   if (e.target.closest('[data-nbx]')){

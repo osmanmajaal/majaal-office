@@ -2,6 +2,29 @@
    محمد: «التطبيق بيفتح على صفحة الرسايل لحظة قبل المكتب». السبب إن الراوت المحفوظ بيترسم
    قبل ما الكانفس يرسم أول فريم. الحل: غطاء بهوية مجال يستر أي حاجة قبل أول فريم للمكتب،
    ويشيل نفسه أول ما `__sceneReady` يبقى true — أو بعد ٢.٥ ثانية كحد أقصى، عشان مايبقاش حاجب. */
+/* ===== أول شاشة بعد الفتح = المكتب، مش المحادثات =====
+   محمد: «بيفتح على الرسايل وبعدين يروح المكتب». الافتراضي في الشل هو المشهد، فحاجة بتروح للمحادثات
+   في أول ثانية (ذاكرة تاب أو استرجاع). القاعدة هنا: في أول ٤ ثواني من الفتحة، ولو هو ما دوسش حاجة،
+   أي شاشة محادثات بتترد والمشهد بيرجع. بعد أول دوسة بنسيبه حر — ده رجوع تلقائي مش تنقل بيوزر. */
+(function () {
+  var TOUCHED = false;
+  ['pointerdown','keydown','touchstart'].forEach(function (ev) {
+    document.addEventListener(ev, function () { TOUCHED = true; }, { passive: true, once: true });
+  });
+  /* أسماء الراوت في الشل: 'chats' هو المحادثات (شوف v5-ui سطر ٩٥٤)، ومعاه أي اسم تاني بيتقال عليه */
+  var CONVO = { chats: 1, chat: 1, messages: 1, conversations: 1, thread: 1, inbox: 1 };
+  var t0 = Date.now();
+  var iv = setInterval(function () {
+    try {
+      if (TOUCHED || Date.now() - t0 > 4000) { clearInterval(iv); return; }
+      var V = window.__V5;
+      if (!V || typeof V.go !== 'function') return;
+      var cur = String(V.route || '');
+      if (CONVO[cur]) { V.go('scene'); }
+    } catch (e) {}
+  }, 250);
+})();
+
 (function () {
   if (window.__mjBootCover) return;
   var css = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;'

@@ -1590,5 +1590,12 @@ var painted = 0;
   setTimeout(function () { try { prefetchScreen(); } catch (e) {} }, 4000);
   try { document.addEventListener('majaal:late', function () { try { prefetchScreen(); } catch (e) {} }); } catch (e) {}
 
-  window.MJ_LEADS = { open: open, close: close, go: go, back: back, reload: loadHome };
+  /* ===== كارت واحد لكل المداخل =====
+     الباندل عنده كارت ليد تاني (`#leadsheet`) وماسك أي عنصر فيه `data-lead`. دلوقتي أي دوسة على أي
+     كارت ليد — من الشريط أو من «الكل» أو من الفريق — بتيجي هنا: نفس الكارت، نفس الهاندلر. */
+  function openLead(id) {
+    try { if (!el('ldx')) open(); } catch (e) {}
+    go('lead', id);
+  }
+  window.MJ_LEADS = { open: open, close: close, go: go, back: back, reload: loadHome, openLead: openLead };
 })();
