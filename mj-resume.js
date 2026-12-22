@@ -43,13 +43,52 @@
     } catch (e) {}
     return out;
   }
+  /* أرقام المشهد: كام فريم عدى، وكام draw call وكام مثلث — عشان نعرف التقيل بكام مش إنه تقيل وبس */
+  function glStats() {
+    var o = { fps15: null, since_frame_ms: null, calls: null, tris: null, pr: null, shadows: null };
+    try {
+      var now = Date.now();
+      o.since_frame_ms = now - LAST;
+      o.fps15 = Math.round(((window.__mjResumeFrames || 0) - (window.__mjResumeFramesAt15 || 0)));
+    } catch (e) {}
+    try {
+      var r = window.__renderer;
+      if (r) {
+        o.pr = (r.getPixelRatio ? Math.round(r.getPixelRatio() * 100) / 100 : null);
+        o.shadows = !!(r.shadowMap && r.shadowMap.enabled);
+        if (r.info && r.info.render) { o.calls = r.info.render.calls; o.tris = r.info.render.triangles; }
+      }
+    } catch (e) {}
+    try { window.__mjResumeFramesAt15 = window.__mjResumeFrames || 0; } catch (e) {}
+    return o;
+  }
+  /* ===== سويتش طوارئ من غير نشرة =====
+     mj_lowfx=1 في التخزين أو ?lowfx=1 في العنوان: يقفل الظل ويخلي كثافة البكسل ١.
+     الافتراضي مش متغير — ده مخرج لو الجهاز اتخنق. */
+  function applyLowFx() {
+    var on = false;
+    try { on = localStorage.getItem('mj_lowfx') === '1' || /[?&]lowfx=1/.test(location.search); } catch (e) {}
+    if (!on) return;
+    try {
+      var r = window.__renderer;
+      if (r) {
+        if (r.shadowMap) r.shadowMap.enabled = false;
+        if (r.setPixelRatio) r.setPixelRatio(1);
+        if (window.__scene && window.__scene.traverse) window.__scene.traverse(function (o) { if (o.isLight) o.castShadow = false; });
+        log('lowfx-on', snap('lowfx'));
+      }
+    } catch (e) {}
+  }
+  window.__mjLowFx = applyLowFx;
+
   function snap(evt) {
     return {
       evt: evt, hid: HID_AT ? Math.round((Date.now() - HID_AT) / 1000) : 0,
       ctx: ctxState(), ready: !!window.__sceneReady, sess: sess(),
       canvas: (function () { var c = document.getElementById('scene'); return c ? (c.width + 'x' + c.height) : 'none'; })(),
       ver: window.__mjServedVersion || '', build: (window.__mjBuild || ''), stall: STALL,
-      auth: authInfo()
+      auth: authInfo(),
+      gl: glStats()
     };
   }
   function resume(evt) {
@@ -86,6 +125,7 @@
     }, 350);
     HID_AT = 0;
   }
+  setTimeout(applyLowFx, 1500);
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { HID_AT = Date.now(); VIS = false; return; }
     VIS = true; resume('visibility');
