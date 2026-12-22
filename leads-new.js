@@ -206,6 +206,21 @@
   + '.lc-tabs button{flex:1;background:transparent;border:0;color:#9FB2C7;font:inherit;font-size:11.5px;font-weight:700;padding:10px 4px}'
   + '.lc-tabs button.on{color:#D9A94E;box-shadow:inset 0 -2px 0 #D9A94E}'
   + '.lc-pane{padding:12px 15px;font-size:12.5px;color:#C7D5E4;line-height:1.8}'
+  /* ===== لمحة الكارت: اللي كان ناقص =====
+     اللقطة قالت «٤ سطور بس». الداتا كانت موجودة في الجدول: فيسبوك ٧٤٪ من الليدز، والعنوان والمتابعين.
+     اللمحة بتعرضهم فوق، واللينكات أزرار بتفتح، مش نص يتنسخ. */
+  + '.lc-glance{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-top:10px}'
+  + '.lc-glance div{font-size:11.5px;color:#C7D5E4}'
+  + '.lc-glance b{display:block;font-size:10px;color:#7d92ad;font-weight:700;margin-bottom:1px}'
+  + '.lc-links{display:flex;gap:8px;padding:0 15px 10px;flex-wrap:wrap}'
+  + '.lc-lk{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:11.5px;font-weight:800;'
+  + 'border-radius:10px;padding:8px 12px;border:1px solid #33506E;background:#152537;color:#EAF1F8}'
+  + '.lc-lk.fb{border-color:#2f5fa8}'
+  + '.lc-lk.ig{border-color:#a8457a}'
+  + '.lx-rowacts{display:flex;gap:6px;margin-top:8px}'
+  + '.lx-rowacts button{flex:1;font-size:11px;padding:7px 8px;border-radius:9px}'
+  + '.lc-acts button i{font-style:normal;margin-left:5px;font-size:13px}'
+  + '.lc-pane div b.k{color:#7d92ad;font-weight:700}'
   + '.lc-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 15px 14px}'
   + '.lc-acts.three{grid-template-columns:1fr 1fr 1fr;padding-top:12px}'
   + '.lc-done{display:block;width:calc(100% - 30px);margin:0 15px 14px;background:transparent;border:1px dashed #33506E;color:#D9A94E;border-radius:10px;padding:9px;font:inherit;font-size:11.5px;font-weight:800}'
@@ -224,6 +239,36 @@
     var t = Date.parse(v || ''); if (isNaN(t)) return 0;
     return Math.max(0, Math.floor((Date.now() - t) / 86400000));
   }
+  /* لمحة: النوع · المنطقة · الحالة · الأولوية · آخر تواصل · المتابعة الجاية */
+  function glanceHTML(r) {
+    var cells = [];
+    if (r.business_type) cells.push(['النوع', r.business_type]);
+    if (r.city || r.address) cells.push(['المنطقة', r.address && r.address !== r.city ? (r.city ? r.city + ' · ' + r.address : r.address) : (r.city || r.address)]);
+    cells.push(['الحالة', r.outcome || (r.contacted_at ? 'اتبعت' : 'جديد')]);
+    if (r.priority) cells.push(['الأولوية', ({A:'أ',B:'ب',C:'ج'})[String(r.priority).toUpperCase()] || r.priority]);
+    if (r.contacted_at) cells.push(['آخر تواصل', String(r.contacted_at).slice(0, 10)]);
+    if (r.next_follow_up) cells.push(['المتابعة الجاية', String(r.next_follow_up).slice(0, 10)]);
+    return '<div class="lc-glance">' + cells.map(function (c) {
+      return '<div><b>' + esc(c[0]) + '</b>' + esc(c[1]) + '</div>';
+    }).join('') + '</div>';
+  }
+  /* اللينكات أزرار بتفتح — مش نص */
+  function linksHTML(r) {
+    var out = '';
+    if (r.facebook_url) out += '<a class="lc-lk fb" href="' + esc(r.facebook_url) + '" target="_blank" rel="noopener">فيسبوك</a>';
+    if (r.instagram_url) out += '<a class="lc-lk ig" href="' + esc(r.instagram_url) + '" target="_blank" rel="noopener">انستجرام</a>';
+    if (r.phone) out += '<a class="lc-lk" href="https://wa.me/' + esc(String(r.phone).replace(/[^0-9]/g, '')) + '" target="_blank" rel="noopener">واتساب</a>';
+    return out ? '<div class="lc-links">' + out + '</div>' : '';
+  }
+  /* التابات اللي مالهاش داتا متتعرضش أصلًا */
+  function tabsFor(r) {
+    var t = [['ov', 'نظرة']];
+    var n = (window.__lxLogN || {})[r.id];
+    if (n !== 0) t.push(['log', 'السجل']);
+    t.push(['lnk', 'اللينكات']);
+    if (r.next_follow_up || r.wa_message) t.push(['fu', 'المتابعة']);
+    return t;
+  }
   function cardHTML(r, full) {
     /* A CARD IN A LIST IS A ROW, NEVER A PANEL. The list used to keep the last opened tab on the row, so after
        he opened a lead and came back, that lead rendered expanded inside the list — the old inline behaviour he
@@ -241,7 +286,10 @@
       + '<div class="lc-m">' + (r.next_follow_up
           ? 'المتابعة الجاية: ' + esc(String(r.next_follow_up).slice(0, 10)) + (late ? ' · متأخر ' + (late === 1 ? 'يوم' : late + ' يوم') : '')
           : 'مفيش متابعة محددة') + '</div>'
-      + '<div class="lc-ph">' + esc(r.phone || '') + '</div></div>'
+      + '<div class="lc-ph">' + esc(r.phone || '') + '</div>'
+      + (full ? glanceHTML(r) : '')
+      + '</div>'
+      + (full ? linksHTML(r) : '')
       + '<div class="lc-acts three">'
       + '<button class="primary" data-tel="' + esc(r.phone || '') + '">اتصال</button>'
       + '<button class="primary" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">واتساب</button>'
@@ -249,28 +297,41 @@
       + '</div>'
       + (String(r.wa_state || '') === 'sent' ? '' : '<button class="lc-done" data-sent="' + esc(r.id) + '">تم الإرسال ✓</button>');
     if (tab) {
-      h += '<div class="lc-tabs">' + TABS.map(function (t) {
+      var tabs = tabsFor(r);
+      if (tabs.map(function (x) { return x[0]; }).indexOf(tab) < 0) tab = 'ov';
+      h += '<div class="lc-tabs">' + tabs.map(function (t) {
           return '<button data-tab="' + t[0] + '" data-lead="' + esc(r.id) + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
         }).join('') + '</div>'
         + '<div class="lc-pane">' + paneHTML(r, tab) + '</div>'
         + '<div class="lc-acts">'
-        + '<button data-act="msg" data-lead="' + esc(r.id) + '">رسالة جاهزة</button>'
-        + '<button data-act="note" data-lead="' + esc(r.id) + '">ملاحظة</button>'
-        + '<button data-act="meet" data-lead="' + esc(r.id) + '">ميتنج</button>'
-        + '<button data-act="transfer" data-lead="' + esc(r.id) + '">تحويل</button>'
-        + '<button data-act="archive" data-lead="' + esc(r.id) + '">أرشيف</button>'
+        + '<button data-act="msg" data-lead="' + esc(r.id) + '"><i>💬</i>رسالة جاهزة</button>'
+        + '<button data-act="note" data-lead="' + esc(r.id) + '"><i>📝</i>ملاحظة</button>'
+        + '<button data-act="meet" data-lead="' + esc(r.id) + '"><i>📅</i>ميتنج</button>'
+        + '<button data-act="transfer" data-lead="' + esc(r.id) + '"><i>🔀</i>تحويل</button>'
+        + '<button data-act="archive" data-lead="' + esc(r.id) + '"><i>🗄</i>أرشيف</button>'
         + '</div>';
     }
     return h + '</div>';
   }
   function paneHTML(r, tab) {
     if (tab === 'log') return '<div class="lc-log" id="log-' + esc(r.id) + '">بيحمّل…</div>';
-    if (tab === 'lnk') return '<div>الرقم: ' + esc(r.phone || '') + '<br>واتساب: wa.me/' + esc(String(r.phone || '').replace(/[^0-9]/g, '')) + '</div>';
+    if (tab === 'lnk') return '<div>الرقم: ' + esc(r.phone || '') + '<br>واتساب: wa.me/' + esc(String(r.phone || '').replace(/[^0-9]/g, ''))
+      + (r.facebook_url ? '<br>فيسبوك: <a href="' + esc(r.facebook_url) + '" target="_blank" rel="noopener" style="color:#8fc0ff">' + esc(String(r.facebook_url).replace(/^https?:\/\/(www\.)?/, '')) + '</a>' : '<br>فيسبوك: مش متسجل')
+      + (r.instagram_url ? '<br>انستجرام: <a href="' + esc(r.instagram_url) + '" target="_blank" rel="noopener" style="color:#e79ac6">' + esc(String(r.instagram_url).replace(/^https?:\/\/(www\.)?/, '')) + '</a>' : '<br>انستجرام: مش متسجل')
+      + '</div>';
     if (tab === 'fu') return '<div>' + (r.next_follow_up ? 'المتابعة: ' + esc(String(r.next_follow_up).slice(0, 10)) + (daysLate(r.next_follow_up) ? ' · متأخر ' + daysLate(r.next_follow_up) + ' يوم' : '') : 'مفيش متابعة محددة')
       + (r.wa_message ? '<br><br><b style="color:#D9A94E">الرسالة الجاهزة:</b><br>' + esc(r.wa_message) : '') + '</div>';
-    return '<div>' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '')
-      + '<br>الحالة: ' + (r.outcome ? esc(r.outcome) : r.contacted_at ? 'اتبعت' : 'جديد')
-      + (r.priority ? '<br>الأولوية: ' + esc(({A:'أ',B:'ب',C:'ج'})[String(r.priority).toUpperCase()] || r.priority) : '') + '</div>';
+    var rows = [];
+    if (r.business_type) rows.push(['النوع', r.business_type]);
+    if (r.address) rows.push(['العنوان', r.address]);
+    if (r.city) rows.push(['المنطقة', r.city]);
+    rows.push(['الحالة', r.outcome || (r.contacted_at ? 'اتبعت' : 'جديد')]);
+    if (r.priority) rows.push(['الأولوية', ({A:'أ',B:'ب',C:'ج'})[String(r.priority).toUpperCase()] || r.priority]);
+    if (r.contacted_at) rows.push(['آخر تواصل', String(r.contacted_at).slice(0, 10)]);
+    if (r.next_follow_up) rows.push(['المتابعة الجاية', String(r.next_follow_up).slice(0, 10)]);
+    if (r.followers) rows.push(['المتابعين', num(r.followers)]);
+    if (r.google_rating) rows.push(['تقييم جوجل', String(r.google_rating)]);
+    return '<div>' + rows.map(function (x) { return '<div><b class="k">' + esc(x[0]) + ':</b> ' + esc(x[1]) + '</div>'; }).join('') + '</div>';
   }
   function loadLog(id) {
     var box = el('log-' + id); if (!box) return;
@@ -762,6 +823,8 @@ var painted = 0;
       + '<div class="ph">' + esc(r.phone || '') + '</div>'
       + '<div class="m">متعيّن: ' + esc(who) + (teams ? ' · تيم ' + esc(teams) : '') + '</div>'
       + '<div class="m" id="la-' + esc(r.id) + '">آخر حركة: —</div>'
+      + '<div class="lx-rowacts"><button class="lx-btn line" data-tel="' + esc(r.phone || '') + '">اتصال</button>'
+      + '<button class="lx-btn gold" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">واتساب</button></div>'
       + '</div>';
   }
 
@@ -906,7 +969,7 @@ var painted = 0;
   }
 
   /* الأعمدة اللي الكارت بيقراها. نفس اللي شاشة «أرقامي» بتجيبه، عشان الكارت يطلع كامل مش ناقص. */
-  var LEAD_COLS = 'id,name,phone,business_type,city,wa_state,wa_message,next_follow_up,contacted_at,contact_outcome,assigned_to,google_rating,followers,priority';
+  var LEAD_COLS = 'id,name,phone,business_type,city,address,wa_state,wa_message,next_follow_up,contacted_at,contact_outcome,assigned_to,google_rating,followers,priority,facebook_url,instagram_url';
   function paintLead(id, row) {
     OPEN_TAB[id] = OPEN_TAB[id] || 'ov';
     body(top(row.name || 'ليد', row.business_type || '', true) + '<div class="lx-wrap">' + cardHTML(row, true) + '</div>');
@@ -934,6 +997,14 @@ var painted = 0;
       if (!x.outcome && x.contact_outcome) x.outcome = x.contact_outcome;
       window.__lxRows = window.__lxRows || {}; window.__lxRows[id] = x;
       leadOpenLog(id, true, perfNow() - t0, 'fetch');
+      /* كام حركة على الليد ده؟ عشان تاب «السجل» يختفي لو مفيش، مش يفتح فاضي */
+      try {
+        db().from('lead_events').select('id', { count: 'exact', head: true }).eq('lead_id', id).then(function (c) {
+          window.__lxLogN = window.__lxLogN || {};
+          window.__lxLogN[id] = (c && typeof c.count === 'number') ? c.count : null;
+          if (window.__lxLogN[id] === 0) paintLead(id, x);
+        }, function () {});
+      } catch (e) {}
       paintLead(id, x);
     }, function (e) {
       done = true;
@@ -1160,7 +1231,7 @@ var painted = 0;
     if (t.closest('[data-back]')) { e.preventDefault(); return back(); }
     /* صف في قايمة «كل الأرقام» يفتح كارت الليد — كان مالوش handler خالص */
     var lr = t.closest('#lx-nrows .lx-row[data-lead]') || t.closest('#lx-acts .lx-act[data-lead]');
-    if (lr) { e.preventDefault(); return go('lead', lr.getAttribute('data-lead')); }
+    if (lr && !t.closest('[data-tel],[data-wa],[data-act],[data-sent]')) { e.preventDefault(); return go('lead', lr.getAttribute('data-lead')); }
     var g = t.closest('[data-go]');
     if (g && root.contains(g)) { e.preventDefault(); return go(g.getAttribute('data-go')); }
     var tm = t.closest('[data-team]');
