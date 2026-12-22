@@ -937,6 +937,15 @@ var painted = 0;
     });
     var clr = el('lx-f-clear');
     if (clr) clr.onclick = function () { NUMS.q = ''; NUMS.city = ''; NUMS.biz = ''; NUMS.person = ''; NUMS.state = ''; saveFilters(); loadNums(false); };
+    /* ===== الصف اللي على الشاشة هو الكارت =====
+       «كل الأرقام» بترجع صف كامل لكل ليد. بنحطه في الكاش، فلما محمد يدوس على صف الكارت بيفتح
+       فورًا من غير أي رحلة شبكة — وبنقرا الصف الكامل في الخلفية ونحدّث الكارت لو وصل.
+       قبل كده الدوسة كانت بتستنى قراءة من السيرفر، ومرة واحدة قعدت ٣٦ ثانية، فالشاشة قالت
+       «القراءة اتأخرت» وهو شايف إن الزرار مش شغال. */
+    try {
+      window.__lxRows = window.__lxRows || {};
+      NUMS.rows.forEach(function (r) { if (r && r.id) window.__lxRows[r.id] = r; });
+    } catch (e) {}
     /* العدّاد بيتكتب من نفس الأرقام اللي اترسمت، ومحدّث بعد كل تحميل */
     try {
       var cnt = document.querySelector('#ldx .lx-ttl p');
@@ -980,15 +989,27 @@ var painted = 0;
      وكلهم موجودين في leads — اتأكدنا منهم واحد واحد). بس الشاشة كانت بتدور على الليد في __lxRows،
      والكاش ده بيتملي من شاشة «أرقامي» والمسودات بس. يعني الدوسة كانت صح والليد كان موجود، والقايمة
      مكانت بتعرفه. دلوقتي لو مش في الكاش بنقراه من leads بالـid، ونحطه في الكاش للمرة الجاية. */
+  /* الصف الكامل من السيرفر: بيوصل بعد ما الكارت يفتح، وبيحدّثه لو لسه مفتوح على نفس الليد */
+  function refreshLead(id) {
+    db().from('leads').select(LEAD_COLS).eq('id', id).limit(1).then(function (r) {
+      var x = (r && r.data && r.data[0]);
+      if (!x) return;
+      if (!x.outcome && x.contact_outcome) x.outcome = x.contact_outcome;
+      window.__lxRows = window.__lxRows || {}; window.__lxRows[id] = x;
+      if (CUR === 'lead' && ARG === id) paintLead(id, x);
+    }, function () {});
+  }
   function loadLead(id) {
     var row = (window.__lxRows || {})[id];
-    if (row) { leadOpenLog(id, true, 0, 'cache'); return paintLead(id, row); }
+    if (row) { leadOpenLog(id, true, 0, 'cache'); paintLead(id, row); refreshLead(id); return; }
     var t0 = perfNow(), done = false;
     body(top('الليد', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
     setTimeout(function () {
       if (done) return;
       var b = el('ldx-body');
-      if (b && /بيحمّل/.test(b.textContent)) b.innerHTML = top('الليد', '', true) + '<div class="lx-wrap"><div class="lx-empty">القراءة اتأخرت — جرّب تاني</div></div>';
+      if (b && /بيحمّل/.test(b.textContent)) b.innerHTML = top('الليد', '', true) + '<div class="lx-wrap"><div class="lx-empty">القراءة بطيئة — جرّب تاني<br><br><button class="lx-btn line" id="lx-lead-retry" style="max-width:200px;margin:0 auto">حاول تاني</button></div></div>';
+      var rb = el('lx-lead-retry');
+      if (rb) rb.onclick = function () { loadLead(id); };
     }, 8000);
     db().from('leads').select(LEAD_COLS).eq('id', id).limit(1).then(function (r) {
       done = true;
