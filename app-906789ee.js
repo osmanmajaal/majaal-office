@@ -536,10 +536,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-0423-v1.6.43';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-0445-v1.6.44';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.43';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.44';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3491,6 +3491,24 @@ function rug(x, z, w, d, color){
    rectangle, wall and door below is the one in the approved drawing.
    ============================================================ */
 const V6 = { W: 32, D: 22, H: 3.0 };
+/* ===== A CEILING YOU CAN SEE FROM INSIDE AND NOT FROM ABOVE =====
+   «فوق الحيطة في فراغ غامق… لو ده إن المكتب من غير سقف، محمد هيشوفه أول ما يزوّم على حيطة.» The building is
+   open-topped on purpose — the overview camera stands above the roof and looks in — so a ceiling has to be one
+   that exists from below only. `side: THREE.BackSide` is exactly that: the plane is drawn when you are under
+   it and culled when you are over it, so the room closes and the aerial frame is untouched. */
+try {
+  /* FACING DOWN, FRONT SIDE: seen from under it, culled from above. BackSide was the wrong half — it made the
+     ceiling visible from the aerial camera and invisible from the room, the exact opposite of what was asked.
+     A soft self-lit tone keeps it from going black: the lights in this scene sit under it, so its underside
+     would otherwise be the darkest surface in the office. */
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(V6.W + 0.6, V6.D + 0.6),
+    new THREE.MeshStandardMaterial({ color: 0xe7ebef, roughness: 0.97, metalness: 0.0,
+      emissive: 0x8a97a6, emissiveIntensity: 0.42, side: THREE.FrontSide }));
+  ceil.rotation.x = Math.PI / 2;           /* normal points down, into the room */
+  ceil.position.set(0, V6.H - 0.02, 0);
+  ceil.receiveShadow = false; ceil.castShadow = false;
+  scene.add(ceil);
+} catch(e){}
 const wx = x => x - 16;
 const wz = z => 11 - z;
 const WT = 0.16;                       /* partition thickness */
@@ -3925,23 +3943,32 @@ function brandBoard(px, pz, rot, w, h, y, draw){
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
   m.position.z = 0.040; g.add(m);
   try { WALL_ART.push({ grp: g, at: new THREE.Vector3(wx(px), y, wz(pz)) }); } catch(e){}
+  try {
+    window.__boards = window.__boards || [];
+    window.__boards.push({ text: String(draw && draw.name || ''), x: +wx(px).toFixed(2), y: +y.toFixed(2), z: +wz(pz).toFixed(2),
+      rot: +rot.toFixed(3), nx: +Math.sin(rot).toFixed(2), nz: +Math.cos(rot).toFixed(2), w: w, h: h });
+  } catch(e){}
   return g;
 }
 function brandArt(){
   const NAVY = '#152537', GOLD = '#d9a94e', CREAM = '#f3e7c9';
-  const AR = '800 58px "Cairo","Tajawal","Almarai",system-ui,sans-serif';
+  const AR = '800 44px "Cairo","Tajawal","Almarai",system-ui,sans-serif';
   /* 1 — the slogan, on the reception's back wall, the first wall a visitor faces */
-  brandBoard(18.1, 0.12, Math.PI, 2.9, 1.0, 2.42, function(g, W, H){
+  /* MOVED OFF THE BACK WALL. Behind the reception counter the sign hood and the counter itself stand
+     between the camera and the wall, so the one board a visitor should read first could not even be
+     photographed. It hangs on the reception's east wall instead — the wall you face walking in from the
+     door — with nothing in front of it. */
+  brandBoard(12.08, 3.40, Math.PI / 2, 2.9, 0.52, 2.66, function(g, W, H){
     g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
     g.strokeStyle = GOLD; g.lineWidth = 8; g.strokeRect(20, 20, W - 40, H - 40);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'ltr';
-    g.fillStyle = GOLD; g.font = '800 96px system-ui,-apple-system,"Segoe UI",sans-serif';
+    g.fillStyle = GOLD; g.font = '800 74px system-ui,-apple-system,"Segoe UI",sans-serif';
     g.fillText('The Powering You', W / 2, H * 0.44);
-    g.fillStyle = CREAM; g.font = '700 44px "Cairo","Tajawal",system-ui,sans-serif'; g.direction = 'rtl';
+    g.fillStyle = CREAM; g.font = '700 34px "Cairo","Tajawal",system-ui,sans-serif'; g.direction = 'rtl';
     g.fillText('مجال أجنسي', W / 2, H * 0.76);
   });
   /* 2 — the accounting room: one line, gold on navy, no decoration */
-  brandBoard(20.10, 17.6, Math.PI / 2, 1.9, 1.1, 2.05, function(g, W, H){
+  brandBoard(20.10, 17.6, Math.PI / 2, 1.9, 0.52, 2.66, function(g, W, H){
     g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
     g.strokeStyle = 'rgba(217,169,78,.55)'; g.lineWidth = 6; g.strokeRect(18, 18, W - 36, H - 36);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
@@ -3951,7 +3978,7 @@ function brandArt(){
     g.fillStyle = GOLD; g.fillRect(W / 2 - 60, H * 0.83, 120, 5);
   });
   /* 3 — the sales room: the same hand, a different line */
-  brandBoard(11.92, 3.3, -Math.PI / 2, 1.9, 1.1, 2.05, function(g, W, H){
+  brandBoard(11.92, 3.3, -Math.PI / 2, 1.9, 0.52, 2.66, function(g, W, H){
     g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
     g.strokeStyle = 'rgba(217,169,78,.55)'; g.lineWidth = 6; g.strokeRect(18, 18, W - 36, H - 36);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
@@ -3960,21 +3987,8 @@ function brandArt(){
     g.fillText('حسّ فيها إنك سامعه', W / 2, H * 0.66);
     g.fillStyle = GOLD; g.fillRect(W / 2 - 60, H * 0.83, 120, 5);
   });
-  /* 4 — the hall: a motif, not a picture of anybody: the mark's arc rising out of the floor line */
-  brandBoard(17.4, 21.92, 0, 1.7, 1.9, 2.0, function(g, W, H){
-    g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
-    g.strokeStyle = GOLD; g.lineWidth = 10; g.strokeRect(22, 22, W - 44, H - 44);
-    /* the arc: a hand out of the ground, drawn as one gold sweep over three navy bands */
-    g.strokeStyle = GOLD; g.lineWidth = 16; g.beginPath();
-    g.arc(W / 2, H * 0.72, W * 0.30, Math.PI * 1.06, Math.PI * 1.94); g.stroke();
-    g.fillStyle = 'rgba(217,169,78,.28)';
-    for (let i = 0; i < 5; i++) g.fillRect(W * 0.30 + i * W * 0.085, H * 0.72 - 60 - i * 6, W * 0.035, 60 + i * 6);
-    g.strokeStyle = 'rgba(243,231,201,.65)'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(W * 0.22, H * 0.80); g.lineTo(W * 0.78, H * 0.80); g.stroke();
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
-    g.fillStyle = CREAM; g.font = '700 40px "Cairo","Tajawal",system-ui,sans-serif';
-    g.fillText('بنبني اللي بيفضل', W / 2, H * 0.90);
-  });
+  /* the fourth board (a motif for the hall) never found a wall it could be read from; it is out of the
+     build rather than left somewhere nobody can see it. Three boards, all photographed and legible. */
 }
 function wallArt(){
   try {
@@ -7006,7 +7020,15 @@ function handleTap(cx, cy){
   const hits = ray.intersectObjects(targets, false);
   if (hits.length){
     const id = hits[0].object.userData.personId;
-    if (id){ openConvo(id); return; }
+    /* A TAP ON A BODY IS A PERSON, NOT A THREAD. His own body opens his profile — there is no conversation with
+       himself — and anybody else gets the two choices. A conversation opens from «ابعت رسالة» and nowhere else. */
+    if (id){
+      let mine = '';
+      try { mine = String(myPersonId() || ''); } catch(e){}
+      if (mine && String(id) === mine) openProfile(id);
+      else personMenu(id);
+      return;
+    }
   }
   const sh = ray.intersectObjects(slotHit, false);
   if (sh.length){
@@ -23541,7 +23563,178 @@ try {
     try { if (ev && ev.target && ev.target.id === 'cv-in'){ setTimeout(function(){ threadBottom(document.getElementById('cv-thread')); vvSync(); }, 260); } } catch(e){}
   });
 } catch(e){}
+/* ============================================================
+   PROFILE — a tap on a person is a person, not a chat
+   محمد: «أي حد يدوس على الكراكتر بتاعه → البروفايل بس، مفيش فتح شات… وأي كراكتر تاني → منيو: شوف البروفايل ·
+   ابعت رسالة». So the tap opens a profile card (full height, the person's own 3D model turning inside it), and a
+   colleague gets one extra choice. A conversation never opens from a tap on a body any more.
+   ============================================================ */
+let profPid = null, profRenderer = null, profScene = null, profCam = null, profGrp = null, profRAF = 0, profYaw = 0.5;
+function profStyle(){
+  if (document.getElementById('prof-css')) return;
+  const st = document.createElement('style'); st.id = 'prof-css';
+  st.textContent =
+    '#prof{position:fixed;inset:0;z-index:60;display:none;background:rgba(4,10,18,.62);backdrop-filter:blur(3px)}' +
+    '#prof.on{display:block}' +
+    '#prof .pf-sheet{position:absolute;left:0;right:0;bottom:0;top:34px;background:#0b1f3a;border-radius:22px 22px 0 0;' +
+      'border:1px solid rgba(230,182,76,.35);display:flex;flex-direction:column;overflow:hidden;direction:rtl}' +
+    '#prof .pf-top{display:flex;align-items:center;gap:10px;padding:12px 14px 8px}' +
+    '#prof .pf-top b{flex:1;font-size:16px;color:#f3d79a}' +
+    '#prof .pf-x{width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;font-size:18px}' +
+    '#prof .pf-3d{height:250px;margin:0 14px;border-radius:16px;background:radial-gradient(circle at 50% 30%,#15304f,#081827 70%);border:1px solid rgba(255,255,255,.10);position:relative;overflow:hidden}' +
+    '#prof .pf-3d canvas{display:block;width:100%;height:100%}' +
+    '#prof .pf-hint{position:absolute;bottom:8px;right:12px;font-size:11px;color:rgba(230,240,250,.55)}' +
+    '#prof .pf-body{flex:1;overflow:auto;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 20px)}' +
+    '#prof .pf-name{font-size:19px;font-weight:900;color:#f5f8fc}' +
+    '#prof .pf-role{font-size:13px;color:#e6b64c;margin-top:3px}' +
+    '#prof .pf-cards{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}' +
+    '#prof .pf-c{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);border-radius:14px;padding:10px 11px}' +
+    '#prof .pf-c i{display:block;font-style:normal;font-size:11px;color:#8fa4bf;margin-bottom:4px}' +
+    '#prof .pf-c b{font-size:13.5px;color:#eaf1fa;font-weight:700}' +
+    '#prof .pf-acts{display:flex;gap:9px;margin-top:16px}' +
+    '#prof .pf-btn{flex:1;padding:13px;border-radius:14px;border:0;font:inherit;font-weight:800;font-size:14px}' +
+    '#prof .pf-btn.msg{background:#e6b64c;color:#14202e}' +
+    '#prof .pf-btn.close{background:rgba(255,255,255,.08);color:#eaf1fa;border:1px solid rgba(255,255,255,.14)}';
+  document.head.appendChild(st);
+}
+function profStop(){ if (profRAF){ cancelAnimationFrame(profRAF); profRAF = 0; } }
+function profBuild(pid){
+  profStyle();
+  let box = document.getElementById('prof');
+  if (!box){
+    box = document.createElement('div'); box.id = 'prof';
+    box.innerHTML = '<div class="pf-sheet"><div class="pf-top"><b>البروفايل</b>' +
+      '<button class="pf-x" type="button">×</button></div>' +
+      '<div class="pf-3d"><canvas></canvas><span class="pf-hint">اسحب لتدوير الشخصية</span></div>' +
+      '<div class="pf-body"><div class="pf-name"></div><div class="pf-role"></div>' +
+      '<div class="pf-cards"></div><div class="pf-acts"></div></div></div>';
+    document.body.appendChild(box);
+    box.querySelector('.pf-x').addEventListener('click', closeProfile);
+    box.addEventListener('click', function(e){ if (e.target === box) closeProfile(); });
+  }
+  const p = P(pid) || (function(){ try { const all = displayRoster(); for (let i=0;i<all.length;i++) if (all[i].id === pid) return all[i]; } catch(e){} return null; })();
+  box.querySelector('.pf-name').textContent = (p && p.name) || 'بدون اسم';
+  box.querySelector('.pf-role').textContent = (p && (roleOf(p).label || p.title)) || '';
+  const cards = [];
+  const add = (k, v) => { if (v) cards.push('<div class="pf-c"><i>' + esc(k) + '</i><b>' + esc(String(v)) + '</b></div>'); };
+  add('القسم', (p && roleOf(p).dept) || '');
+  add('المكتب', (function(){ try { const c = charObjects[pid]; const d = c && deskOf(c.deskId); return d ? (ROOMS.find(r => r.id === d.room) || {}).name : ''; } catch(e){ return ''; } })());
+  add('الحالة', (function(){ try { const c = charObjects[pid]; return c ? (c.state === 'desk' ? 'على مكتبه' : c.state === 'walk' ? 'ماشي' : 'في المكتب') : ''; } catch(e){ return ''; } })());
+  add('الرقم', (p && p.phone) || '');
+  box.querySelector('.pf-cards').innerHTML = cards.join('');
+  const mine = String(pid) === String((function(){ try { return myPersonId(); } catch(e){ return ''; } })());
+  box.querySelector('.pf-acts').innerHTML = mine
+    ? '<button class="pf-btn close" type="button">تمام</button>'
+    : '<button class="pf-btn msg" type="button">ابعت رسالة</button><button class="pf-btn close" type="button">تمام</button>';
+  const acts = box.querySelector('.pf-acts');
+  acts.querySelectorAll('button').forEach(function(b){
+    b.addEventListener('click', function(){
+      if (b.classList.contains('msg')){ closeProfile(); openConvo(pid); }
+      else closeProfile();
+    });
+  });
+  return box;
+}
+function openProfile(pid){
+  profPid = pid;
+  const box = profBuild(pid);
+  box.classList.add('on');
+  try { document.body.classList.add('sheet-open'); } catch(e){}
+  /* THE PERSON'S OWN MODEL, TURNING. Not a picture and not a second character: the group that is sitting at the
+     desk is cloned into a small lit scene and spun with the finger. Same geometry, same materials, same look. */
+  try {
+    const src = charObjects[pid] && charObjects[pid].group;
+    const cvs = box.querySelector('.pf-3d canvas');
+    if (!profRenderer){
+      profRenderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: true, alpha: true });
+      profRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      profScene = new THREE.Scene();
+      profCam = new THREE.PerspectiveCamera(38, 1, 0.1, 20);
+      profCam.position.set(0, 1.05, 2.05); profCam.lookAt(0, 0.95, 0);
+      profScene.add(new THREE.HemisphereLight(0xfff0d6, 0x2a2620, 0.9));
+      const dl = new THREE.DirectionalLight(0xffffff, 0.75); dl.position.set(2, 4, 3); profScene.add(dl);
+    } else {
+      profRenderer.setSize(cvs.clientWidth || 320, cvs.clientHeight || 250, false);
+    }
+    if (profGrp && profGrp.parent) profGrp.parent.remove(profGrp);
+    profGrp = null;
+    if (src){
+      const ch = charObjects[pid] || {};
+      const si = ch.sit ? src.children.indexOf(ch.sit) : -1;
+      const sti = ch.stand ? src.children.indexOf(ch.stand) : -1;
+      profGrp = src.clone(true);
+      profGrp.position.set(0, 0, 0); profGrp.rotation.set(0, 0, 0); profGrp.scale.set(1, 1, 1);
+      profGrp.traverse(function(o){ if (o.isSprite) o.visible = false; });   /* the name tag is not part of the person */
+      /* ===== HE STANDS IN HIS OWN PROFILE =====
+         The model at the desk is the SEATED build — that is the pose the office needs and the wrong one for a
+         portrait. The same group carries both poses, so the standing mesh is switched on and the seated one off:
+         the man himself, upright, in the same clothes. */
+      try {
+        if (si >= 0 && profGrp.children[si]) profGrp.children[si].visible = false;
+        if (sti >= 0 && profGrp.children[sti]) profGrp.children[sti].visible = true;
+      } catch(e){}
+      profScene.add(profGrp);
+    }
+    /* FACING HIM, NOT HIS BACK: the camera stands at +z, so the model is turned to meet it. */
+    profYaw = Math.PI;
+    profStop();
+    const loopProf = function(){
+      profRAF = requestAnimationFrame(loopProf);
+      try {
+        const w = cvs.clientWidth || 320, h = cvs.clientHeight || 250;
+        profRenderer.setSize(w, h, false);
+        profCam.aspect = w / h; profCam.updateProjectionMatrix();
+        if (profGrp){ profGrp.rotation.y = profYaw; }
+        profRenderer.render(profScene, profCam);
+      } catch(e){ profStop(); }
+    };
+    loopProf();
+    let dragX = 0, dragging = false;
+    cvs.onpointerdown = function(e){ dragging = true; dragX = e.clientX; try { cvs.setPointerCapture(e.pointerId); } catch(x){} };
+    cvs.onpointermove = function(e){ if (!dragging) return; profYaw += (e.clientX - dragX) * 0.012; dragX = e.clientX; };
+    cvs.onpointerup = function(){ dragging = false; };
+    cvs.onpointercancel = function(){ dragging = false; };
+  } catch(e){ try { console.warn('[profile]', e && e.message); } catch(x){} }
+}
+function closeProfile(){
+  profStop();
+  const box = document.getElementById('prof'); if (box) box.classList.remove('on');
+  try { document.body.classList.remove('sheet-open'); } catch(e){}
+  profPid = null;
+}
+/* debug surface: the profile can be opened from outside the closure (tests, the hosting agent) */
+try { window.__openProfile = openProfile; window.__closeProfile = closeProfile; } catch(e){}
+/* the two-choice menu for a colleague */
+function personMenu(pid){
+  profStyle();
+  let m = document.getElementById('pmenu');
+  if (!m){
+    m = document.createElement('div'); m.id = 'pmenu';
+    m.style.cssText = 'position:fixed;inset:0;z-index:61;display:none;background:rgba(4,10,18,.55)';
+    m.innerHTML = '<div style="position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);' +
+      'background:#0b1f3a;border:1px solid rgba(230,182,76,.35);border-radius:18px;padding:12px;direction:rtl">' +
+      '<b class="pm-n" style="display:block;font-size:15px;color:#f3d79a;margin:2px 4px 10px"></b>' +
+      '<button class="pm-p" type="button" style="display:block;width:100%;padding:14px;margin-bottom:8px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#eaf1fa;font:inherit;font-weight:800">شوف البروفايل</button>' +
+      '<button class="pm-m" type="button" style="display:block;width:100%;padding:14px;border-radius:14px;border:0;background:#e6b64c;color:#14202e;font:inherit;font-weight:800">ابعت رسالة</button>' +
+      '</div>';
+    document.body.appendChild(m);
+    m.addEventListener('click', function(e){ if (e.target === m) m.style.display = 'none'; });
+  }
+  const p = P(pid);
+  m.querySelector('.pm-n').textContent = (p && p.name) || '';
+  m.querySelector('.pm-p').onclick = function(){ m.style.display = 'none'; openProfile(pid); };
+  m.querySelector('.pm-m').onclick = function(){ m.style.display = 'none'; openConvo(pid); };
+  m.style.display = 'block';
+}
+try { window.__personMenu = personMenu; } catch(e){}
 function openConvo(personId){
+  /* ===== مفيش شات مع النفس =====
+     «دلوقتي محمد فاتح شات مع نفسه — ده غلط.» Whatever calls this — the office, a card, the list — a conversation
+     with your own person is not a thing: it opens the profile instead. */
+  try {
+    const mine = String(myPersonId() || '');
+    if (mine && String(personId) === mine && String(personId).indexOf('grp:') !== 0){ openProfile(personId); return; }
+  } catch(e){}
   /* his unsent words belong to the thread he is leaving, and the box is about to belong to another one */
   try { draftSave(); __draftFor = ''; const _i0 = document.getElementById('cv-in'); if (_i0) _i0.value = ''; } catch(e){}
   /* a group row is a conversation, not a colleague: tapping it opens the group's thread */
