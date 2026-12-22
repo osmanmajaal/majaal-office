@@ -10,7 +10,7 @@
    from another origin (Supabase, the auth endpoints), and anything under /auth/ or /rest/. A cached token or a
    cached POST answer would break signing in, which is worse than being offline.
    ============================================================ */
-self.SW_VERSION = 'mj-20261222-1145-v1.6.53';   /* informational: the real key is the ?v= the page registers with */
+self.SW_VERSION = 'mj-20261222-1150-v1.6.54';   /* informational: the real key is the ?v= the page registers with */
 const SW_BUILD = (function(){
   try { return new URL(self.location.href).searchParams.get('v') || ''; } catch(e){ return ''; }
 })();

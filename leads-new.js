@@ -31,13 +31,13 @@
   + '#ldx{position:fixed;inset:0;z-index:2140;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
   + '#ldx.on{display:block}'
   + '#ldx *{box-sizing:border-box}'
-  + '.lx-top{position:sticky;top:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'
+  + '.lx-top{position:fixed;top:0;left:0;right:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'
   + '.lx-top .lx-ttl{flex:1;text-align:center}'
   + '.lx-top h1{margin:0;font-size:17px;font-weight:800;letter-spacing:.2px}'
   + '.lx-top p{margin:2px 0 0;font-size:11.5px;opacity:.72}'
   + '.lx-mark{width:34px;height:34px;border-radius:50%;background:#e0a93b;color:#16202e;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;flex:0 0 auto}'
   + '.lx-back{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:9px;padding:7px 11px;font:inherit;font-size:12px;font-weight:700;display:flex;align-items:center;gap:5px}'
-  + '.lx-wrap{padding:12px 12px 0;max-width:1180px;margin:0 auto}'
+  + '.lx-wrap{padding:70px 12px 0;max-width:1180px;margin:0 auto}'
   + '.lx-search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e3dcc9;border-radius:12px;padding:10px 12px;margin-bottom:10px}'
   + '.lx-search input{flex:1;border:0;outline:0;font:inherit;font-size:13px;background:transparent;color:#16202e}'
   + '.lx-chips{display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}'
@@ -105,7 +105,7 @@
   + '@media(min-width:820px){'
   + ' .lx-grid{grid-template-columns:repeat(4,1fr)}'
   + ' .lx-cols{grid-template-columns:repeat(4,1fr)}'
-  + ' .lx-wrap{padding:18px 22px 0}'
+  + ' .lx-wrap{padding:80px 22px 0}'
   + '}';
 
   function mount() {
@@ -248,6 +248,13 @@
       if (r.error) return body(top('الليدز', 'الأرقام والمتابعات') + '<div class="lx-wrap">' + err(r.error) + '</div>');
       HOME = r.data; ME = r.data.me;
       NAMEOF = {}; (r.data.people || []).forEach(function (p) { NAMEOF[p.person_id] = p.name; });
+      if (!window.__lxNames) {
+        window.__lxNames = 1;
+        db().from('employees').select('id,name').then(function (e) {
+          ((e && e.data) || []).forEach(function (x) { if (!NAMEOF[x.id]) NAMEOF[x.id] = x.name; });
+          loadActs();
+        }, function () {});
+      }
       body(homeHTML(HOME));
       loadActs();
     }, function (e) { body(top('الليدز', '') + '<div class="lx-wrap">' + err(e) + '</div>'); });
