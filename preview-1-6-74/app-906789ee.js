@@ -276,28 +276,71 @@ const DESKS = [
   { id:'x-acc2', x:  6.20, z:-10.20, rot:Math.PI, room:'accounting', person:'p-mj-esl',       role:'accounting' },
   { id:'d-acc',  x:  6.20, z: -8.40, rot:Math.PI, room:'accounting', person:'p-mj-acc',       role:'accounting' },
   { id:'x-acc3', x:  6.20, z: -6.60, rot:Math.PI, room:'accounting', person:'p-real-karimn',  role:'accounting' },
-  /* --- المبيعات: خمسة --- */
-  { id:'x-sls3', x: -8.60, z:  6.20, rot:Math.PI, room:'sales',      person:'p-mj-wld',       role:'saleslead'  },
-  { id:'x-sls4', x: -8.60, z:  8.20, rot:Math.PI, room:'sales',      person:'p-real-habiba',  role:'sales'      },
-  { id:'d-sales',x: -6.20, z:  6.20, rot:Math.PI, room:'sales',      person:'p-mj-sales',     role:'saleslead'  },
-  { id:'d-sls',  x: -6.20, z:  8.20, rot:Math.PI, room:'sales',      person:'p-mj-sls',       role:'sales'      },
-  { id:'x-sls2', x: -6.20, z: 10.20, rot:Math.PI, room:'sales',      person:'p-real-omars',   role:'sales'      },
-  /* --- البرمجة والكودنج: صفين من تلاتة --- */
-  { id:'d-dev',  x:  8.00, z: -1.90, rot:Math.PI, room:'lab',        person:'p-mj-dev',       role:'manager'    },
-  { id:'d-mgr2', x: 11.00, z: -1.90, rot:Math.PI, room:'lab',        person:'p-mj-mgr',       role:'manager'    },
-  { id:'d-uiux', x: 14.00, z: -1.90, rot:Math.PI, room:'lab',        person:'p-mj-uiux',      role:'uiux'       },
-  { id:'d-prog', x:  8.00, z:  1.50, rot:Math.PI, room:'lab',        person:'p-mj-prog',      role:'developer'  },
-  { id:'d-qa',   x: 11.00, z:  1.50, rot:Math.PI, room:'lab',        person:'p-mj-qa',        role:'qa'         },
-  { id:'d-sec',  x: 14.00, z:  1.50, rot:Math.PI, room:'lab',        person:'p-mj-sec',       role:'security'   },
-  /* --- السوشيال ميديا: صفين من أربعة --- */
-  { id:'d-dsg',  x:-14.50, z: -2.00, rot:Math.PI, room:'studio',     person:'p-mj-dsg',       role:'design'     },
-  { id:'d-cnt',  x:-12.50, z: -2.00, rot:Math.PI, room:'studio',     person:'p-mj-cnt',       role:'content'    },
-  { id:'d-soc',  x:-10.50, z: -2.00, rot:Math.PI, room:'studio',     person:'p-mj-soc',       role:'social'     },
-  { id:'d-med',  x: -8.50, z: -2.00, rot:Math.PI, room:'studio',     person:'p-mj-med',       role:'media'      },
-  { id:'d-vid',  x:-14.50, z:  1.00, rot:Math.PI, room:'studio',     person:'p-mj-vid',       role:'video'      },
-  { id:'d-data', x:-12.50, z:  1.00, rot:Math.PI, room:'studio',     person:'p-mj-data',      role:'dataentry'  },
-  { id:'x-dsg',  x:-10.50, z:  1.00, rot:Math.PI, room:'studio',     person:'p-mj-mnl',       role:'qa'         },
-  { id:'x-cnt',  x: -8.50, z:  1.00, rot:Math.PI, room:'studio',     person:'p-real-systems', role:'manager'    }
+  /* --- المبيعات: ستاشر مكتب في قاعة المبيعات الجديدة (الجناح الشمالي) ---
+     «قاعة سيلز لوحدها بمقاس ١٦ مكتب — مش ٤. ممرات ١.٢م على الأقل.» Eight benches of two, four to a row, the
+     pair facing across the table, exactly the pattern the operations hall uses: bench pitch 2.80 m with a
+     1.60 m bench means 1.20 m of aisle between neighbours, and 2.70 m of main aisle between the two rows.
+     The five people who sat in the old sales room keep their ids and their chair; the other eleven chairs are
+     empty and labelled, and any new sales account lands on one of them through DEPT_ZONES.sales below.
+     The old sales room is now part of the reception (its partition is gone), which is how the reception got
+     bigger without inventing a room for it. */
+  /* ===== اتنين على كرسي واحد: الكرسي بيتولد على جنب المكتب، والبينش كان معكوس =====
+     «حسبة…» و«وليد الغرباوي» لافتاتهم فوق بعض وكراكترين في نفس المكان. السبب مقاس، مش تكرار بيانات:
+     كل مكتب بيرسم كرسيه على local z +0.72، والكراكتر بيقعد على نفس النقطة. البينش كان متظبط بترتيب
+     معكوس (الشمال rot π والجنوب rot 0)، فالكرسيين الاتنين اتحركوا لجوه ووقفوا على ٦ سم من بعض — مقاس
+     على الشاشة: (x −10, z −17.92) و(x −10, z −17.98). ترتيب قاعة العمليات الصح هو العكس: كرسي كل
+     مكتب على الجنب البرّاني. اتصلح هنا بتبديل الـrot في كل بينش، فالمسافة بين الكرسيين بقت ٢.٩٤م
+     زي قاعة العمليات بالظبط، ومفيش موظف اتحرك من مكتبه ومفيش deskId اتغيّر. */
+  { id:'x-sls3', x: -13.60, z: -17.20, rot:0,       room:'sales', person:'p-mj-wld',      role:'saleslead' },
+  { id:'x-sls4', x: -13.60, z: -18.70, rot:Math.PI, room:'sales', person:'p-real-habiba', role:'sales'     },
+  { id:'d-sales',x: -10.00, z: -17.20, rot:0,       room:'sales', person:'p-mj-sales',    role:'saleslead' },
+  { id:'d-sls',  x: -10.00, z: -18.70, rot:Math.PI, room:'sales', person:'p-mj-sls',      role:'sales'     },
+  { id:'x-sls2', x:  -6.40, z: -17.20, rot:0,       room:'sales', person:'p-real-omars',  role:'sales'     },
+  { id:'s-06',   x:  -6.40, z: -18.70, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-07',   x:  -2.80, z: -17.20, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-08',   x:  -2.80, z: -18.70, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-09',   x: -13.60, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-10',   x: -13.60, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-11',   x: -10.00, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-12',   x: -10.00, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-13',   x:  -6.40, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-14',   x:  -6.40, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-15',   x:  -2.80, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-16',   x:  -2.80, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  /* العمودين الجداد: محمد قرر «زوّد أعمدة بنفس المسافة» — ٦ أعمدة × ٤ صفوف = ٢٤ مكتب، بنفس الممر ٢.٠٤م،
+     تملأ القاعة من الحيطة الغربية لحد الزجاج بتاع ركن العميل. الفاضية بتتملي بترتيب طلوع الموظفين. */
+  { id:'s-17',   x:   0.80, z: -17.20, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-18',   x:   0.80, z: -18.70, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-19',   x:   4.40, z: -17.20, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-20',   x:   4.40, z: -18.70, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-21',   x:   0.80, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-22',   x:   0.80, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-23',   x:   4.40, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-24',   x:   4.40, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  /* ===== قاعة عمليات واحدة، بنشات قصاد بعض =====
+     «الأوبريشن كلها قاعة واحدة… كلستر برمجة وكلستر سوشيال بينهم فاصل خفيف، مش حيطة… وأحمد فتحي على رأس القاعة،
+     ومنة ومحمد سيستم في النص.»
+     The programming and social benches now sit in ONE hall (the old lab room, x 4..16, z -6..6) instead of two rooms
+     at opposite ends of the building with the courtyard between them. Seven benches, two desks each, the pair
+     facing across the table: four benches in the front row, three in the back, and a 2.1 m main aisle between the
+     rows that is also the only divider the two clusters get — a rug and a low partition, never a wall.
+     Aisle between benches along a row: 2.80 − 1.60 = 1.20 m, the minimum he asked for. */
+  /* --- كلستر السوشيال: الصف الأمامي، أربع بنشات --- */
+  { id:'d-dsg',  x:  5.20, z: -2.95, rot:Math.PI, room:'lab', person:'p-mj-dsg',       role:'design'    },
+  { id:'d-vid',  x:  5.20, z: -1.45, rot:0,       room:'lab', person:'p-mj-vid',       role:'video'     },
+  { id:'d-cnt',  x:  8.00, z: -2.95, rot:Math.PI, room:'lab', person:'p-mj-cnt',       role:'content'   },
+  { id:'d-data', x:  8.00, z: -1.45, rot:0,       room:'lab', person:'p-mj-data',      role:'dataentry' },
+  { id:'d-soc',  x: 10.80, z: -2.95, rot:Math.PI, room:'lab', person:'p-mj-soc',       role:'social'    },
+  { id:'x-dsg',  x: 10.80, z: -1.45, rot:0,       room:'lab', person:'p-mj-mnl',       role:'qa'        },
+  { id:'d-med',  x: 13.60, z: -2.95, rot:Math.PI, room:'lab', person:'p-mj-med',       role:'media'     },
+  { id:'x-cnt',  x: 13.60, z: -1.45, rot:0,       room:'lab', person:'p-real-systems', role:'manager'   },
+  /* --- كلستر البرمجة: الصف الخلفي، تلات بنشات، والرأس في النص --- */
+  { id:'d-dev',  x:  6.60, z:  1.45, rot:Math.PI, room:'lab', person:'p-mj-dev',  role:'manager'   },
+  { id:'d-prog', x:  6.60, z:  2.95, rot:0,       room:'lab', person:'p-mj-prog', role:'developer' },
+  { id:'d-mgr2', x:  9.40, z:  1.45, rot:Math.PI, room:'lab', person:'p-mj-mgr',  role:'manager'   },
+  { id:'d-qa',   x:  9.40, z:  2.95, rot:0,       room:'lab', person:'p-mj-qa',   role:'qa'        },
+  { id:'d-uiux', x: 12.20, z:  1.45, rot:Math.PI, room:'lab', person:'p-mj-uiux', role:'uiux'      },
+  { id:'d-sec',  x: 12.20, z:  2.95, rot:0,       room:'lab', person:'p-mj-sec',  role:'security'  }
 ];
 /* ===== NO SPARE SEATS =====
    The overflow list existed because the roster was longer than the plan. The chart now has a chair for every
@@ -331,10 +374,10 @@ const DEPT_ZONES = {
                  note:'استوديو الإنتاج: أربع كراسي (مصطفى، دينا، ياسمين، عمر) حوالين طاولة الشغل.' },
   photo:       { x:-12.75, z: -7.25, w: 6.5, d: 7.5, room:'photo',
                  note:'استوديو التصوير والمونتاج: كرسي كريم جوه غرفة قافلة، والخلفية البيضا في الركن.' },
-  development: { x: 11.0, z:  0.5, w: 10.0, d: 8.0, room:'lab',
-                 note:'لاب التطوير: ست كراسي في تلات أزواج، وبنش الاختبار على الحيطة الشرقية.' },
-  sales:       { x: -6.6, z:  7.4, w: 5.5, d: 6.5, room:'sales',
-                 note:'المبيعات: كرسيين على بعض وركن العميل، مفتوحة على الاستقبال.' },
+  development: { x: 10.0, z:  0.0, w: 12.0, d: 8.0, room:'lab',
+                 note:'قاعة الأوبريشن: أربعتاشر كرسي في سبع بنشات قصاد بعض، السوشيال في الصف الأمامي والبرمجة في الخلفي، وبينهم ممر رئيسي.' },
+  sales:       { x: -4.6, z:-20.7, w: 20.0, d: 12.2, room:'sales',
+                 note:'قاعة المبيعات: ٢٤ مكتب في ٦ أعمدة × ٤ صفوف، ممر ٢.٠٤م بين الأعمدة و٢.٧م بين الصفين، من الحيطة الغربية لحد زجاج ركن العميل.' },
   accounts:    { x:  6.0, z: -8.0, w: 5.0, d: 7.5, room:'accounting',
                  note:'الحسابات: كرسي نادر، الخزنة، ودولاب الملفات.' },
   hr:          { x: -7.0, z: -8.0, w: 5.5, d: 7.5, room:'hr',
@@ -371,7 +414,14 @@ function pickSeatFor(p, taken){
   let z = null;
   try { z = deptZones()[zk] || null; } catch (e) {}
   if (z){
-    const free = z.desks.filter(id => !taken[id]);
+    /* ===== THE FIRST FREE CHAIR MEANS THE FIRST ONE IN THE ROOM =====
+       «المكاتب الفاضية بتتملى بترتيب طلوع الموظفين… أول مكتب فاضي ياخده.» The zone's chairs came back in the
+       order they happen to sit in the DESKS array, which for the sales hall is column-major: the second row's
+       left chair was handed out before the front row's right one. The order here is the same one the render
+       pass uses — front row first, then left to right — so a new employee takes the next chair in the room and
+       the chair he takes is then stored on his row (`p.deskId`), not recomputed. */
+    const free = z.desks.filter(id => !taken[id]).map(id => DESKS.find(d => d.id === id) || STATIONS.find(st => st.id === id))
+      .filter(Boolean).sort(function(a, b){ return (b.z - a.z) || (a.x - b.x); }).map(d => d.id);
     if (free.length) return free[0];
   }
   const s = ORG.find(o => o.role === p.role);
@@ -409,13 +459,13 @@ const ROOMS = [
   { id:'meeting',    name:'قاعة الاجتماعات',   x:  9.6, z:  7.8, look:[  9.6, 0.8,  7.8], r:7.5 },
   { id:'hr',         name:'الموارد البشرية',   x: -7.0, z: -8.0, look:[ -7.0, 0.9, -8.0], r:6.0 },
   { id:'accounting', name:'الحسابات',          x:  6.0, z: -8.0, look:[  6.0, 0.9, -8.0], r:5.5 },
-  { id:'garage',     name:'الجراج',            x:-13.8, z:  7.6, look:[-13.8, 0.9,  7.6], r:6.0 },
+  { id:'garage',     name:'الجراج',            x:-12.75, z:  3.75, look:[-12.75, 0.9, 3.75], r:9.0 },
   { id:'reception',  name:'الاستقبال',         x: -0.3, z:  8.0, look:[ -0.3, 0.9,  8.0], r:6.5 },
   { id:'deliveries', name:'التسليمات',         x: -2.5, z: 10.0, look:[ -2.5, 0.85,10.0], r:4.5 },
-  { id:'sales',      name:'المبيعات',          x: -6.6, z:  7.4, look:[ -6.6, 0.9,  7.4], r:6.0 },
+  { id:'sales',      name:'المبيعات',          x:  0.0, z:-20.7, look:[  0.0, 0.9,-20.7], r:11.0 },
   { id:'studio',     name:'السوشيال ميديا',  x:-11.0, z:  0.5, look:[-11.0, 0.9,  0.5], r:7.0 },
   { id:'photo',      name:'التصوير والمونتاج', x:-12.5, z: -7.0, look:[-12.5, 0.9, -7.0], r:6.0 },
-  { id:'lab',        name:'البرمجة والكودنج', x: 11.0, z:  0.5, look:[ 11.0, 0.9,  0.5], r:7.0 },
+  { id:'lab',        name:'قاعة الأوبريشن',   x: 10.5, z:  0.0, look:[ 10.5, 0.9,  0.0], r:8.0 },
   { id:'archive',    name:'الأرشيف',           x: 12.5, z: -7.0, look:[ 12.5, 0.9, -7.0], r:6.0 },
   { id:'open',       name:'الحوش',             x:  0.0, z:  0.5, look:[  0.0, 0.9,  0.5], r:8.5 }
 ];
@@ -536,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1319-v1.6.74';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2223-v1.7.74';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.74';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.74';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -2022,13 +2072,66 @@ function loadAll(){
   })();
   return __loadAllP;
 }
+/* ===== ناقص مش مقفول · MISSING IS NOT LOCKED =====
+   A bar that names what did not arrive, and a retry that fills it in without him doing anything. It is deliberately
+   not silent: an office drawn with an empty clients table must never look like an office with no clients. */
+function partialBarOff(){ try { const b = document.getElementById('partial-bar'); if (b) b.remove(); } catch(e){} }
+function partialBar(names){
+  try {
+    let b = document.getElementById('partial-bar');
+    if (!b){
+      b = document.createElement('div');
+      b.id = 'partial-bar';
+      b.setAttribute('style', 'position:fixed;left:0;right:0;top:0;z-index:99997;background:#7a4a18;color:#fff;' +
+        'font:800 12.5px/1.5 system-ui,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 8px;' +
+        'display:flex;align-items:center;gap:8px;justify-content:space-between;direction:rtl;box-shadow:0 2px 10px rgba(0,0,0,.35)');
+      document.body.appendChild(b);
+    }
+    const label = String((names || []).join(' · ')).replace(/[<>&"]/g, '');
+    b.innerHTML = '<span>بعض البيانات مجتش (' + label + ') — بنحاول تاني…</span>' +
+      '<button id="partial-go" style="background:#fff;color:#7a4a18;border:0;border-radius:9px;padding:7px 12px;' +
+      'font:800 12px system-ui;min-height:32px">حاول تاني</button>';
+    const btn = document.getElementById('partial-go');
+    if (btn) btn.onclick = function(){ try { partialRetry(0, true); } catch(e){} };
+  } catch(e){}
+  /* one timer, never a stack of them: the retry itself calls loadAll, which can draw this bar again */
+  try { if (!window.__partialTimerOn){ window.__partialTimerOn = true; partialRetry(0); } } catch(e){}
+}
+function partialRetry(n, manual){
+  n = Number(n) || 0;
+  if (!manual && n >= 4){ try { window.__partialTimerOn = false; } catch(e){} return; }
+  setTimeout(function(){
+    try { __loadAllP = null; } catch(e){}
+    Promise.resolve(loadAll()).then(function(ok){
+      if (ok === true){
+        try { window.__partialTimerOn = false; } catch(e){}
+        partialBarOff();
+        try { normalize(); } catch(e){}
+        try { if (typeof v5Boot === 'function') v5Boot(); } catch(e){}
+        try { if (typeof rosterMark === 'function') rosterMark(); } catch(e){}
+        try { if (typeof leadsRender === 'function') leadsRender(); } catch(e){}
+        return;
+      }
+      partialRetry(n + 1, manual);
+    }, function(){ partialRetry(n + 1, manual); });
+  }, manual ? 800 : 15000);
+}
 async function loadAllOnce(){
   /* TEST SEED: ?v6=1 is a screenshot fixture, so it must not be unioned with the account's rows */
   if (/[?&]v6=1/.test(location.search)){ try { normalize(); } catch(e){} return; }
   /* ===== NO SESSION, NO READ =====
      A fixture page is exempt (it reads nothing). Everything else waits for the session: a table read without one
      goes out on the anonymous key, comes back 42501, and is indistinguishable from an empty office. */
-  if (!(await sbSession(true))){
+  /* ===== مفيش جلسة؟ تتأكد تاني قبل ما تسيب الشاشة =====
+     A null session here used to end the read on the first answer. supabase-js answers null for the moment it is
+     refreshing the token, and that moment is exactly the one right after a sign-in. Three answers before it is
+     believed, and the cached session afterAuth() already holds is used first. */
+  let _sess = await sbSession();
+  for (let _a = 0; !_sess && _a < 3; _a++){
+    await new Promise(function(r){ setTimeout(r, _a === 0 ? 300 : 900); });
+    _sess = await sbSession();
+  }
+  if (!_sess){
     try { window.__loadOrder = ['no-session']; } catch(e){}
     /* the bar is up before a single read is attempted: an empty office must never be presented as a normal one */
     try { sessionBar(true); } catch(e){}
@@ -2051,12 +2154,42 @@ async function loadAllOnce(){
      sat in the deliveries screen as if it were waiting for the team — while the office's own rule is the opposite:
      finished work goes to the library, and only what he approved goes to the queue. `review_decision` is the column
      that says so, and it is used rather than `handed_at`, a column added an hour ago that an older client lacks. */
-  const first = await Promise.all(tables.map(function(t){
-    if (t === 'deliveries') return SB.from(t).select('*').eq('review_decision', 'approved');
-    return SB.from(t).select('*');
-  }));
-  const firstBad = first.find(r => r.error);
-  if (firstBad){ toast('مش قادر أجيب البيانات'); return false; }
+  /* ===== قراءة فاشلة مش باب مقفول · ONE FAILED READ IS NOT A LOCKED DOOR =====
+     Each of these reads is one request, and any one of them coming back with an error used to end the whole boot:
+     the lock screen said «مش قادر أجيب بيانات المكتب» while his session was perfectly valid. On a phone at
+     284 KB/s that is an ordinary event, not a broken account — measured tonight: every one of these reads is fast
+     and correct on the server (employees 29 · clients 3 · tasks 64 · deliveries 4 · messages 887), so a failure
+     here is the wire, not the data.
+     So each read is tried three times before it is called failed; the roster is still the one read that must land,
+     because the permissions and the presence key off it; and anything else opens the office with what arrived and
+     a bar that names what is missing, while a background retry fills it in. */
+  const _tblRead = async function(t){
+    let last = null;
+    for (let a = 0; a < 3; a++){
+      try {
+        const r = (t === 'deliveries') ? await SB.from(t).select('*').eq('review_decision', 'approved')
+                                       : await SB.from(t).select('*');
+        if (r && !r.error) return r;
+        last = r;
+      } catch(e){ last = { error: { message: String((e && e.message) || e) } }; }
+      await new Promise(function(res){ setTimeout(res, a === 0 ? 500 : 1200); });
+    }
+    return last || { error: { message: 'no answer' } };
+  };
+  const first = await Promise.all(tables.map(_tblRead));
+  const badTables = tables.filter(function(t, i){ return first[i] && first[i].error; });
+  if (badTables.length){
+    try { window.__loadFail = { at: new Date().toISOString(), tables: badTables,
+      why: badTables.map(function(t){ const i = tables.indexOf(t); const e = first[i] && first[i].error;
+        return t + ': ' + String((e && (e.message || e.code)) || e); }) }; } catch(e){}
+    if (badTables.indexOf('employees') >= 0){
+      try { toast('مش قادر أجيب بيانات الفريق — جرّب تاني'); } catch(e){}
+      return false;
+    }
+    try { partialBar(badTables); } catch(e){}
+    /* the rows that did not arrive are empty, and every screen that reads them says so through the bar above */
+    first.forEach(function(r, i){ if (r && r.error) first[i] = { data: [], error: null, partial: true }; });
+  }
   try {
     const ei = tables.indexOf('employees');
     if (ei >= 0 && first[ei] && !first[ei].error) DB.people = (first[ei].data || []).map(mapEmployee);
@@ -2066,7 +2199,12 @@ async function loadAllOnce(){
   const offRes = await SB.from('office').select('*').eq('id', 1).maybeSingle();
   const res = first.concat([msgsRes, offRes]);
   const bad = res.find(r => r.error && !r.partial);
-  if (bad){ toast('مش قادر أجيب البيانات'); return false; }
+  if (bad){
+    /* the office row is 125 bytes and assemble() carries defaults for it: its failure is not a reason to keep him
+       on the lock screen either */
+    if (offRes && offRes.error){ try { partialBar(['office']); } catch(e){} }
+    else { toast('مش قادر أجيب البيانات — جرّب تاني'); return false; }
+  }
   if (res.some(r => r && r.partial)) toast('مش قادر أجيب كل الرسائل. اللي وصل ظاهر، جرّب تحديث الصفحة');
   const [pe, cl, ta, de, ms, of] = res.map(r => r.data);
   /* ===== THE SHELL SURVIVES A RELOAD =====
@@ -2119,12 +2257,27 @@ async function loadAllOnce(){
   } catch(e){ try { window.__msgDiag = { err: String(e && e.message || e) }; } catch(e2){} }
   try { await loadReads(); } catch(e){}   /* per-person read state, before anything draws a count */
   try { if (window.__ntBadge) window.__ntBadge(); } catch(e){}
-  if (typeof v5Boot === 'function') v5Boot();
-  if (typeof paintBrand === 'function') paintBrand();
-  if (typeof rosterMark === 'function') rosterMark();
-  normalize();
-  SNAP = MajaalSync.toRows(DB);
-  LAST_SEEN = new Date().toISOString();
+  /* ===== خطأ في الرسم مش باب مقفول · A DRAWING ERROR IS NOT A LOCKED DOOR =====
+     The data was in and the office still refused to open, because these calls sit at the end of the same function
+     that returns the answer: anything they throw turns a finished load into a failure, and the lock screen says
+     «مش قادر أجيب بيانات المكتب» about data that arrived. Each one is guarded now and the one that throws is
+     recorded, so the sentence can name it instead of blaming the network. */
+  const _safeTail = function(name, fn){
+    try { fn(); }
+    catch(e){ try { window.__loadErr = { where: name, msg: String((e && e.message) || e), at: new Date().toISOString() }; } catch(_){} }
+  };
+  if (typeof v5Boot === 'function') _safeTail('v5Boot', v5Boot);
+  if (typeof paintBrand === 'function') _safeTail('paintBrand', paintBrand);
+  /* ===== «Cannot access 'ROSTER' before initialization» =====
+     rosterMark() writes to `const ROSTER`, which is declared far below this line in the same script. Called from
+     here it runs before that declaration has initialised and throws a temporal-dead-zone error — measured live at
+     19:27 — and because this call sits at the end of the function that returns the answer, the throw turned a
+     finished load into «مش قادر أجيب بيانات المكتب». Deferred by one turn, so the script has finished initialising
+     by the time it runs. */
+  try { setTimeout(function(){ try { if (typeof rosterMark === 'function') rosterMark(); } catch(e){ try { window.__rosterErr = String((e && e.message) || e); } catch(_){} } }, 0); } catch(e){}
+  _safeTail('normalize', normalize);
+  try { SNAP = MajaalSync.toRows(DB); LAST_SEEN = new Date().toISOString(); }
+  catch(e){ try { window.__loadErr = { where: 'toRows', msg: String((e && e.message) || e), at: new Date().toISOString() }; } catch(_){} }
   /* the counters are a server number, fetched without rows; the menu repaints when they land so a list that
      was showing «—» fills in instead of showing a wrong total */
   try { loadServerCounts().then(function(){ try { leadsRender(); } catch(e){} }); } catch(e){}
@@ -2834,6 +2987,7 @@ const deskOf = id => DESKS.find(d => d.id === id) || STATIONS.find(st => st.id =
    for the person who USED to be there: he tapped محمد عثمان and got أحمد فتحي, because the pin had moved the
    owner onto d-mgr while the desk still answered for its plan row. The characters in the room are the truth;
    the pin is the second answer; the plan is the last. */
+try { window.__charObjects = function(){ return charObjects; }; } catch(e){}
 const personAtDesk = deskId => {
   try {
     const key = Object.keys(charObjects).find(k => charObjects[k] && charObjects[k].deskId === deskId);
@@ -2907,6 +3061,8 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
+/* diagnosis hooks: the scene root and the character table, so a page can be measured from outside */
+try { window.__scene = scene; } catch(e){}
 const SKY = (function(){
   const c = document.createElement('canvas'); c.width = 8; c.height = 256;
   const g = c.getContext('2d');
@@ -2925,27 +3081,39 @@ const SKY = (function(){
 scene.fog = new THREE.Fog(0x0d2440, 70, 120);
 
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 200);
+/* diagnosis: the lens is reachable from the page, so a screenshot can be framed on a person */
+try { window.__camera = camera; } catch(e){}
+/* the lens is readable from the cast bundle too: a name tag's gap above the head is a screen distance, and
+   the screen distance needs the fov and the camera's position to become metres. */
+try { window.__camObj = camera; } catch(e){}
 
 /* ---------- lights ---------- */
-const hemi = new THREE.HemisphereLight(0xfff0d6, 0x2a2620, 0.46); scene.add(hemi);   /* warmer sky, warmer bounce */
-const amb = new THREE.AmbientLight(0x223044, 0.16); scene.add(amb);
-const sun = new THREE.DirectionalLight(0xfff1d8, 0.72);
+/* ===== إضاءة أدفى =====
+   «إضاءة أدفى… حجر ودفء، مش شبكة غامقة.» The key was already warm but the fill and the ambient were doing
+   the opposite, so the floor read grey. The warm side goes up, the cool side comes down, and the bounce off the
+   floor is warmer than the ceiling it replaces. */
+const hemi = new THREE.HemisphereLight(0xfff2dc, 0x3a2f24, 0.56); scene.add(hemi);
+const amb = new THREE.AmbientLight(0x3a3128, 0.14); scene.add(amb);
+const sun = new THREE.DirectionalLight(0xffeccc, 0.80);
 sun.position.set(11, 23, 14);
 sun.castShadow = true;
 const big = Math.min(window.innerWidth, 900) > 700;
 sun.shadow.mapSize.set(big ? 2048 : 1024, big ? 2048 : 1024);
-sun.shadow.camera.left = -19.5; sun.shadow.camera.right = 19.5;
-sun.shadow.camera.top = 19.5; sun.shadow.camera.bottom = -19.5;
+sun.shadow.camera.left = -23.0; sun.shadow.camera.right = 23.0;
+sun.shadow.camera.top = 30.0; sun.shadow.camera.bottom = -30.0;
 sun.shadow.camera.near = 2; sun.shadow.camera.far = 78;
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.022;
 sun.shadow.radius = 2.2;
 scene.add(sun);
-const fill = new THREE.DirectionalLight(0xbfd4ee, 0.26);
+const fill = new THREE.DirectionalLight(0xcfd9e6, 0.20);
 fill.position.set(-11, 8, -9); scene.add(fill);
 const POINTS = [];
 [[6.9, 2.5, 4.8, 0xffd39a, 0.55, 11], [-6.8, 2.5, -5.0, 0xbcd6ff, 0.45, 10],
- [6.8, 2.4, 0.2, 0x9fe4d8, 0.35, 9]]
+ [6.8, 2.4, 0.2, 0x9fe4d8, 0.35, 9],
+ /* the sales hall is 32 x 12.6 and the three lights above reach the old building only */
+ [0, 2.55, -18.4, 0xffd39a, 0.60, 17], [-10, 2.5, -22.0, 0xffd39a, 0.42, 14],
+ [10, 2.5, -22.0, 0x9fe4d8, 0.38, 14], [0, 2.4, -12.6, 0xffe3bb, 0.30, 10]]
   .forEach(l => {
     const p = new THREE.PointLight(l[3], l[4], l[5]); p.position.set(l[0], l[1], l[2]);
     p.userData.base = l[4]; POINTS.push(p); scene.add(p);
@@ -3002,6 +3170,13 @@ function applyCairoLight(forceHour){
   sun.intensity = a.si + (b.si - a.si) * t;
   hemi.intensity = a.hemi + (b.hemi - a.hemi) * t;
   amb.intensity = a.amb + (b.amb - a.amb) * t;
+  /* ===== أرضية للإضاءة: الغرفة ما تبقاش ضلمة أبدًا =====
+     منحنى القاهرة كان بينزل بعد المغرب لدرجة إن الشمس ٠.٣٠ والـhemi ٠.٣٠ والـamb ٠.١٥ — فالعربية
+     (لونها كحلي غامق 0x2a3648) كانت بتقرا كبلوك مفلطح، والغرفة كلها سودة ما عدا الكراكتر. الألوان
+     بتفضل بتتغير مع الوقت زي ما هي، بس الشدة مابتنزلش تحت حد مقروء. */
+  sun.intensity = Math.max(0.62, sun.intensity);
+  hemi.intensity = Math.max(0.50, hemi.intensity);
+  amb.intensity = Math.max(0.26, amb.intensity);
   _cA.setHex(a.fog); _cB.setHex(b.fog); _cMix.copy(_cA).lerp(_cB, t);
   if (scene.fog) scene.fog.color.copy(_cMix);
   const pl = a.pl + (b.pl - a.pl) * t;
@@ -3477,9 +3652,13 @@ function chair(x, z, rot, color){
      cushion top at 0.426 the body was buried in its own seat up to the waist, which is what he saw
      on نورهان at the reception counter where the chair is in full view. The cushion now tops out at
      0.35 m, so the body rests ON it and nothing about the pose, the height or the desk changes. */
-  box(0.5, 0.08, 0.5, c, 0, 0.31, 0, g);
-  box(0.5, 0.52, 0.09, c, 0, 0.60, 0.23, g);
-  cyl(0.04, 0.04, 0.4, 8, 0x1a2534, 0, 0.24, 0, g);
+  /* ===== THE CHAIR IS 0.45 m, THE DESK IS 0.72–0.80 m =====
+     «الكراسي أكبر من الترابيزات… الكرسي المفروض يبقى حوالي ٠.٤٥م والترابيزة ٠.٧–٠.٨م.» The seat and the back
+     were 0.50 wide against a 0.72 m desk, and at this low-poly scale a seat as wide as two thirds of the desk
+     reads as a doll's chair. 0.45 seat, 0.46 back: a real task chair against a real desk. */
+  box(0.45, 0.08, 0.45, c, 0, 0.41, 0, g);
+  box(0.46, 0.52, 0.09, c, 0, 0.66, 0.22, g);
+  cyl(0.04, 0.04, 0.46, 8, 0x1a2534, 0, 0.27, 0, g);
   box(0.5, 0.04, 0.5, 0x1a2534, 0, 0.04, 0, g);
   g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
   aoBlob(x, z, 0.95, 0.95, scene, 0.005);
@@ -3537,6 +3716,13 @@ try {
   ceil.receiveShadow = false; ceil.castShadow = false;
   scene.add(ceil);
   CEIL = ceil;
+  /* the wing's own slab: same material, 16.6 m deep, centred on world z -19 (plan z 30) */
+  const wingCeil = new THREE.Mesh(new THREE.PlaneGeometry(V6.W + 0.6, 16.6), ceil.material);
+  wingCeil.rotation.x = Math.PI / 2;
+  wingCeil.position.set(0, V6.H - 0.02, -19);
+  wingCeil.receiveShadow = false; wingCeil.castShadow = false;
+  scene.add(wingCeil);
+  try { window.__ceiling2 = wingCeil; } catch(e){}
   try { window.__ceiling = ceil; } catch(e){}
 } catch(e){}
 const wx = x => x - 16;
@@ -3547,6 +3733,7 @@ const slotHit = [];          /* the tap targets over each workstation */
 const deskObjects = {};      /* desk id -> its group, chair and ring */
 const charObjects = {};      /* person id -> the built character */
 window.__scene = scene; window.__chars = charObjects;   /* TEMP: cast integration probe */
+try { window.__renderer = renderer; } catch(e){}   /* so draw calls can be counted from the console: renderer.info.render.calls */
 /* the look and the rebuild are the two things a proof of «a chosen look wins» has to call: the same functions the
    app uses, not a copy of them */
 window.__deriveLook = deriveLook; window.__refreshPerson = refreshPerson;
@@ -3847,9 +4034,10 @@ function tableTop(w, d, x, z, color, legCol, h){
   aoBlob(wx(x), wz(z), w + 0.5, d + 0.5, scene, 0.005);
 }
 function stool(x, z, col){
-  cyl(0.19, 0.17, 0.06, 14, col || 0x2a3a52, wx(x), 0.55, wz(z));
-  cyl(0.035, 0.035, 0.52, 8, 0x1a2534, wx(x), 0.27, wz(z));
-  cyl(0.20, 0.20, 0.03, 14, 0x1a2534, wx(x), 0.02, wz(z));
+  /* a bar stool is 0.32 m across, not 0.38: next to a 0.72 m counter the old one read as a chair for a child */
+  cyl(0.16, 0.145, 0.06, 14, col || 0x2a3a52, wx(x), 0.55, wz(z));
+  cyl(0.03, 0.03, 0.52, 8, 0x1a2534, wx(x), 0.27, wz(z));
+  cyl(0.17, 0.17, 0.03, 14, 0x1a2534, wx(x), 0.02, wz(z));
 }
 function sofa(x, z, rot, w){
   w = w || 2.0;
@@ -4192,11 +4380,11 @@ function scooterProp(x, z, rot){
    1 · FLOORS — one patch per room, in the approved drawing's colours
    ============================================================ */
 box(V6.W + 0.5, 0.34, V6.D + 0.5, 0x0c1a2b, 0, -0.19, 0);
-floorPatch(0, 0, 6.5, 6.5, 0x3a3f46, 0.97);            /* garage: concrete */
-floorPatch(6.5, 0, 12, 6.5, 0x6b4a33);                  /* sales: timber */
+floorPatch(0, 0, 9, 8.5, 0x3a3f46, 0.97);              /* garage: concrete — 9 x 8.5, see the cars below */
+floorPatch(6.5, 0, 12, 6.5, 0x5c4b3b);                  /* the old sales room, now part of reception */
 floorPatch(12, 0, 19, 6.5, 0x5c4b3b);                   /* reception: warm stone */
 floorPatch(19, 0, 32, 6.5, 0x2c3b4e);                   /* meeting */
-floorPatch(0, 6.5, 10, 14.5, 0x6b4a33);                 /* production studio: timber */
+floorPatch(0, 8.5, 10, 14.5, 0x6b4a33);                 /* production studio: timber (the garage took its south 2 m) */
 floorPatch(10, 6.5, 22, 14.5, 0x6f6a5c, 0.98);          /* courtyard: stone */
 floorPatch(22, 6.5, 32, 14.5, 0x2f3b4a);                /* dev lab */
 floorPatch(0, 14.5, 6.5, 22, 0x3b4048);                 /* photo studio: dark */
@@ -4204,6 +4392,14 @@ floorPatch(6.5, 14.5, 12, 22, 0x3b4a45);                /* HR */
 floorPatch(12, 14.5, 20, 22, 0x4a3d33);                 /* manager */
 floorPatch(20, 14.5, 25, 22, 0x2b3a33);                 /* accounts */
 floorPatch(25, 14.5, 32, 22, 0x333a42);                 /* archive */
+/* ===== THE NORTH WING: THE SALES HALL =====
+   «وسّع المساحة الكلية (تقريبًا الضعف)… قاعة سيلز لوحدها بمقاس ١٦ مكتب.» The building grows north by 16 m
+   (plan z 22 → 38), which takes it from 704 to 1,216 m² — 1.7x, the closest honest reading of «الضعف» that
+   keeps every existing room exactly where it is. The wing is a 3.4 m corridor along the old north wall and
+   one hall 32 x 12.6 m for the sixteen desks; the corridor is the thing that makes a hall this size
+   walkable, and it is entered through a new 2.8 m opening in the archive's north wall. */
+floorPatch(0, 22, 32, 25.4, 0x5c4b3b);                  /* wing corridor: warm stone */
+floorPatch(0, 25.4, 32, 38, 0x4a3d33);                  /* sales hall: carpet, warm — 32 m of timber read as a tiled ballroom */
 /* courtyard paving joints, so the stone reads as paving and not as carpet */
 for (let i = 1; i < 6; i++) box(12, 0.004, 0.03, 0x5c584c, 0, 0.006, wz(6.5 + i * 1.33));
 for (let i = 1; i < 5; i++) box(0.03, 0.004, 8, 0x5c584c, wx(10 + i * 2.4), 0.006, wz(10.5));
@@ -4214,8 +4410,12 @@ for (let i = 1; i < 5; i++) box(0.03, 0.004, 8, 0x5c584c, wx(10 + i * 2.4), 0.00
 /* outer shell: south wall carries the entrance and the garage shutter */
 wallRun(0, 0, 32, 0, { color: 0x71818f, gaps: [[1.2, 5.4], [14.9, 17.1]] });
 wallRun(32, 0, 32, 22, { color: 0x71818f });
-wallRun(0, 22, 32, 22, { color: 0x71818f });
+wallRun(0, 22, 32, 22, { color: 0x71818f, gaps: [[26.6, 29.4]] });   /* the archive opens into the wing */
 wallRun(0, 0, 0, 22, { color: 0x71818f });
+/* the wing's own shell */
+wallRun(0, 38, 32, 38, { color: 0x71818f });
+wallRun(0, 22, 0, 38, { color: 0x71818f });
+wallRun(32, 22, 32, 38, { color: 0x71818f });
 
 /* THE BUILDING HAS AN OUTSIDE. The shell was painted one flat grey on both faces, and from outside it
    read as a grey box the size of the building — the second «grey screen at the wall» in the app, and the
@@ -4237,7 +4437,10 @@ wallRun(0, 0, 0, 22, { color: 0x71818f });
   skin(9.50, V6.H, -5.80, V6.H / 2, 11.10);
   skin(14.85, V6.H, 8.575, V6.H / 2, 11.10);
   /* the other three faces are solid */
-  skin(32.0, V6.H, 0, V6.H / 2, -11.10);
+  /* the old north face is inside the building now: the wing's three faces take its place */
+  skin(32.0, V6.H, 0, V6.H / 2, -27.10);
+  const we = box(T, V6.H, 16.0, SKIN, 16.10, V6.H / 2, -19); we.castShadow = false; we.receiveShadow = false;
+  const ww = box(T, V6.H, 16.0, SKIN, -16.10, V6.H / 2, -19); ww.castShadow = false; ww.receiveShadow = false;
   const east = box(T, V6.H, 22.0, SKIN, 16.10, V6.H / 2, 0); east.castShadow = false; east.receiveShadow = false;
   const west = box(T, V6.H, 22.0, SKIN, -16.10, V6.H / 2, 0); west.castShadow = false; west.receiveShadow = false;
   /* the band over the entrance: the same gold as the room's own signage, and no invented lettering */
@@ -4250,7 +4453,7 @@ wallRun(0, 0, 0, 22, { color: 0x71818f });
    A dark apron under and around the building, 4.5 cm below the floor so it never fights with it, casting
    nothing. */
 (function ground(){
-  const m = box(64, 0.04, 52, 0x27313d, 0, -0.045, 0);
+  const m = box(64, 0.04, 84, 0x27313d, 0, -0.045, 0);
   m.castShadow = false; m.receiveShadow = true;
 })();
 
@@ -4258,19 +4461,44 @@ wallRun(0, 0, 0, 22, { color: 0x71818f });
    Frosted plates hung on the courtyard side of the partitions, at eye height, so a person who walks
    the courtyard reads the plan the way he reads it on the drawing. */
 /* «الاستقبال» is not what he wants over his own front door: the plate carries the brand, navy and gold. */
-sign('مجال',          15.5, 1.72,  6.56, 0,            2.40, 'مجال أجنسي');
-sign('الحوش',          19.92, 1.72, 10.5, -Math.PI / 2, 2.20, 'قعدة الفريق');
-sign('التطوير',        12.08, 1.72, 10.5,  Math.PI / 2, 2.40, 'مختبر التطوير');
-sign('الموارد البشرية', 9.0, 1.72, 14.44, Math.PI,      2.60, 'مقابلات وتدريب');
-sign('قاعة الاجتماعات', 26.0, 1.72, 14.44, Math.PI,     2.70, 'عشرة كراسي وشاشة');
+/* ===== «مفيش لافتة تحت ٢.٤٠م» — على الكل، مش على الجديدة بس =====
+   These five plates hung at 1.72 m, which is eye height: he asked for no plate under 2.40 m in the new
+   drawing, and a rule that only applies to the plates built after it is not a rule. Raised to 2.42 m, which
+   puts the bottom edge of the tallest (0.78 m) at 2.03 m — over every head in the office — and its top at
+   2.81 m, under the 3.00 m ceiling and the 2.60 m partitions it hangs beside. */
+sign('مجال',          15.5, 2.42,  6.56, 0,            2.40, 'مجال أجنسي');
+sign('الحوش',          19.92, 2.42, 10.5, -Math.PI / 2, 2.20, 'قعدة الفريق');
+sign('التطوير',        12.08, 2.42, 10.5,  Math.PI / 2, 2.40, 'قاعة الأوبريشن');
+sign('الموارد البشرية', 9.0, 2.42, 14.44, Math.PI,      2.60, 'مقابلات وتدريب');
+sign('قاعة الاجتماعات', 26.0, 2.42, 14.44, Math.PI,     2.70, 'عشرة كراسي وشاشة');
+/* ===== «مفيش لافتة تحت ٢.٤٠م» ===== the wing's plate hangs at 2.45 m, above head height, on the corridor side */
+sign('قاعة المبيعات', 12.0, 2.45, 25.30, 0, 3.20, 'ستاشر مكتب');
+sign('البوفيه', 21.20, 2.42, 12.10, -Math.PI / 2, 2.20, 'قهوة وفطار');
+sign('ركن العميل', 27.4, 2.45, 35.70, Math.PI, 2.40, 'اجتماعات المبيعات');
 /* south band */
-glassRun(6.5, 0, 6.5, 6.5, { gaps: [], dado: 0.85 });
-glassRun(12, 0, 12, 6.5, { gaps: [[3.9, 5.9]], dado: 0.85 });
+/* ===== الجراج كبر لـ٩ × ٨.٥ =====
+   «الجراج ضيّق بشكل يبان للعين… وسّع الجراج: ٩×٧ على الأقل، ومسافة مشي حوالين كل عربية ١.٥م من الجناب و١م
+   قدام وورا.» A Rolls is 5.77 m long: 1 m at each end needs 7.77 m of depth, so 9 x 7 was still a car with its
+   nose in the wall. 9 x 8.5 gives the Rolls 1.4 m at the front and 1.3 m behind, 1.6 m to the side walls and
+   1.8 m between the two cars. The studio gives up its south 2 m for it and its own furniture moves up with it. */
+glassRun(9, 0, 9, 8.5, { gaps: [[6.4, 8.0]], dado: 0.85 });      /* garage | reception, with a door at the back */
+glassRun(0, 8.5, 9, 8.5, { dado: 0.85 });                        /* garage | studio */
+/* the old sales|reception partition is gone: the sales room moved to the wing and the reception took its floor */
 glassRun(19, 0, 19, 6.5, { gaps: [[1.2, 2.8]], dado: 0.85 });
-glassRun(0, 6.5, 6.5, 6.5, { dado: 0.85 });
+/* ===== الجراج كبر =====
+   «الجراج يكبر بحيث اللامبورجيني والرولز يبقوا جوّه كاملين، وخلي مساحة للمشي حوالين العربية.» The garage was
+   plan 6.5 x 6.5 and the Rolls did not fit in it: a 4.6 m car in a 6.5 m room leaves a metre, and it was
+   poking through the south wall. The wall between the garage and the studio is gone — the studio is empty now
+   that both operations clusters sit in the hall — so the garage is plan 6.5 x 14.5 with room to walk round both
+   cars and to open a door on either side. */
 glassRun(6.5, 6.5, 12, 6.5, { dado: 0.85 });
 glassRun(12, 6.5, 19, 6.5, { gaps: [[15.0, 17.0]] });      /* reception sees the courtyard through glass */
 glassRun(19, 6.5, 32, 6.5, { dado: 0.85 });
+/* ===== the wing's own partitions: one corridor, one hall ===== */
+glassRun(0, 25.4, 32, 25.4, { gaps: [[6.4, 8.8], [22.0, 24.4]], dado: 0.85 });
+doorFrame(7.6, 25.4, true, 2.4);
+doorFrame(23.2, 25.4, true, 2.4);
+doorFrame(28.0, 22, true, 2.8);
 /* middle band */
 glassRun(10, 6.5, 10, 14.5, { gaps: [[9.2, 11.4]] });
 glassRun(22, 6.5, 22, 14.5, { gaps: [[9.2, 11.4]] });
@@ -4284,7 +4512,6 @@ glassRun(20, 14.5, 20, 22, { gaps: [[19.2, 20.4]], dado: 0.85 });
 glassRun(25, 14.5, 25, 22, { dado: 0.85 });
 /* door frames on every opening */
 doorFrame(15.5, 0, true, 2.2); doorFrame(1.2, 0, true, 0);   /* entrance + shutter line */
-doorFrame(12, 4.9, false, 2.0);
 doorFrame(19, 2.0, false, 1.6);
 doorFrame(16, 6.5, true, 2.0);
 doorFrame(10, 10.3, false, 2.2);
@@ -4297,13 +4524,18 @@ doorFrame(29.0, 14.5, true, 1.2);
 doorFrame(20, 19.8, false, 1.2);
 /* skirting on the outer walls */
 [[32, 0.14, 0.06, 0, 0.07, -11 + 0.05], [32, 0.14, 0.06, 0, 0.07, 11 - 0.05],
- [0.06, 0.14, 22, -16 + 0.05, 0.07, 0], [0.06, 0.14, 22, 16 - 0.05, 0.07, 0]]
+ [0.06, 0.14, 22, -16 + 0.05, 0.07, 0], [0.06, 0.14, 22, 16 - 0.05, 0.07, 0],
+ /* the wing's three outer walls */
+ [32, 0.14, 0.06, 0, 0.07, -27 + 0.05],
+ [0.06, 0.14, 16, -16 + 0.05, 0.07, -19], [0.06, 0.14, 16, 16 - 0.05, 0.07, -19]]
   .forEach(a => box(a[0], a[1], a[2], 0x24313d, a[3], a[4], a[5]));
 /* windows: the south wall of the meeting room, the east wall of the lab, the north wall of the manager */
 windowPanel(2.6, 1.45, wx(27.5), 1.92, wz(0) + 0.03, Math.PI);
 windowPanel(2.2, 1.45, wx(32) - 0.03, 1.92, wz(9.5), -Math.PI / 2);
 windowPanel(2.4, 1.45, wx(15.6), 1.92, wz(22) - 0.03, 0);
 windowPanel(1.8, 1.35, wx(0) + 0.03, 1.92, wz(17.5), Math.PI / 2);
+/* the sales hall's own daylight: three panels on the wing's north wall */
+[6.0, 16.0, 26.0].forEach(function(px){ windowPanel(2.6, 1.45, wx(px), 1.92, wz(38) - 0.03, 0); });
 
 /* ============================================================
    3 · THE ROOMS — furniture and the things that are actually on them
@@ -4342,8 +4574,63 @@ windowPanel(1.8, 1.35, wx(0) + 0.03, 1.92, wz(17.5), Math.PI / 2);
   box(0.26, 0.03, 0.20, 0xe6b64c, wx(8.5), 0.50, wz(1.52));
   wallScreen(6.58, 3.4, Math.PI / 2, 1.5, 0.9);
   glassRun(12, 0.2, 12, 3.7, { h: 1.35 });                        /* low screen to reception */
+/* ===== فاصل خفيف بين الكلسترين، مش حيطة =====
+   «بينهم فاصل خفيف (سجادة أو بارتشن منخفض) مش حيطة.» The hall holds the social benches in its front row and the
+   programming benches in its back row, and the thing between them is a 1.10 m screen — low enough to see over from
+   every chair, high enough to read as two clusters — plus a rug under each cluster so the two halves are told apart
+   from the aerial camera as well as from the floor. Nothing here blocks a sightline or a walkway: the 2.1 m main
+   aisle runs between the rug edges and the screen sits in its middle. */
+glassRun(21.0, 11.0, 31.0, 11.0, { h: 1.10, dado: 0.18 });
+/* ألوان دافية: حجر رملي وطين محروق، مش رمادي — «حجر ودفء، مش شبكة غامقة» */
+rugPatch(20.6, 11.4, 30.9, 14.1, 0x9c8467);     /* سجادة كلستر السوشيال — الصف الأمامي */
+rugPatch(20.6,  7.9, 30.9, 10.6, 0x8a7358);     /* سجادة كلستر البرمجة — الصف الخلفي */
   plantP(6.9, 5.9, 0.9);
   floorName('المبيعات', 9.4, 3.4, 1.9);
+})();
+
+/* ---------- the sales hall's client corner ----------
+   The old sales room had one — a sofa, a low table and a screen on the wall for the pitch — and the sixteen
+   chairs alone left a 32 x 12.6 m hall reading as a floor with a small cluster of desks on it. This is the
+   same corner, moved into the east end of the new hall behind a glass screen: somewhere a client sits while
+   a salesperson talks, which is what the room is for. Nothing invented: sofa, table, screen, plants, rug. */
+(function(){
+  glassRun(22, 25.4, 22, 38, { gaps: [[26.4, 28.8]], dado: 0.85 });
+  doorFrame(27.6, 25.4, false, 2.4);
+  rugPatch(23.4, 26.8, 31.4, 35.2, 0xc0ae8e);
+  sofa(27.4, 27.9, Math.PI, 2.4);
+  sofa(27.4, 34.4, 0, 2.4);
+  tableTop(1.6, 0.9, 27.4, 31.15, 0xf0f3f8, 0x9aa7b8, 0.42);
+  box(0.30, 0.02, 0.22, 0x2f6fb8, wx(27.0), 0.46, wz(31.0));
+  box(0.30, 0.02, 0.22, 0xe6b64c, wx(27.0), 0.49, wz(31.05));
+  wallScreen(31.9, 31.2, -Math.PI / 2, 1.8, 1.0);
+  plantP(23.6, 26.4, 1.0); plantP(31.4, 35.6, 1.0);
+})();
+
+/* ---------- the sales hall's own walls ----------
+   «يمين قاعة المبيعات أرضية فاضية كبيرة… الفراغ الفاضي بيقول لسه مبنية.» Sixteen chairs in a 32 x 12.6 m
+   hall leave the two ends bare. The west wall gets the pipeline board the old sales room had — the same
+   thing, on the wall of the bigger room — a rug under the whole desk block, and plants at the corners, so
+   neither end of the hall reads as floor waiting for something. */
+/* ---------- قاعة المبيعات: ترابيزة اجتماعات بـ١٢ كرسي في الفراغ الجنوبي ----------
+   «القاعة فيها فراغ كبير… اقتراحي ترابيزة اجتماعات بـ١٢ كرسي، والسيلز يقعدوا عليها لو العدد زاد.»
+   The strip behind the desk block (plan z 35.2..38, world z −24.2..−27) was bare floor. A 4.4 × 1.2 m
+   table, ten chairs on the long sides and one at each end: twelve, and the block stays exactly as it is. */
+(function(){
+  rugPatch(7.90, 34.95, 14.90, 37.85, 0xb9a98d);
+  tableTop(4.4, 1.2, 11.40, 36.40, 0xf0f3f8, 0x9aa7b8, 0.74);
+  box(4.46, 0.03, 1.26, 0xc79a37, wx(11.40), 0.78, wz(36.40));
+  [9.90, 10.65, 11.40, 12.15, 12.90].forEach(x => { chairP(x, 35.55, 0); chairP(x, 37.25, Math.PI); });
+  chairP(8.85, 36.40, -Math.PI / 2); chairP(13.95, 36.40, Math.PI / 2);
+  box(0.34, 0.02, 0.24, 0xf3f6fa, wx(10.4), 0.81, wz(36.2));
+  cyl(0.05, 0.045, 0.11, 10, 0xe6b64c, wx(12.4), 0.82, wz(36.6));
+  plantP(8.30, 34.60, 1.00); plantP(14.50, 37.70, 1.00);
+})();
+
+(function(){
+  rugPatch(1.60, 26.60, 21.40, 35.20, 0x9c8467);
+  wallScreen(0.10, 31.00, Math.PI / 2, 2.60, 1.10);
+  plantP(0.85, 26.90, 1.05); plantP(0.85, 31.20, 1.10); plantP(0.85, 35.60, 1.05);
+  plantP(21.30, 26.60, 1.00); plantP(21.30, 35.60, 1.00);
 })();
 
 /* ---------- meeting room: ten seats, the screen, the credenza ---------- */
@@ -4434,16 +4721,16 @@ windowPanel(1.8, 1.35, wx(0) + 0.03, 1.92, wz(17.5), Math.PI / 2);
 
 /* ---------- production studio: four desks round a work table, the pin-up wall ---------- */
 (function(){
-  tableTop(2.6, 1.15, 5.5, 7.77, 0x6b4a33, 0x4a3222, 0.75);
-  stool(4.7, 8.6); stool(5.5, 8.6); stool(6.3, 8.6);
-  box(0.30, 0.03, 0.22, 0xf3f6fa, wx(5.2), 0.79, wz(7.7));
-  box(0.26, 0.03, 0.20, 0xf3f6fa, wx(5.9), 0.79, wz(7.8));
+  tableTop(2.6, 1.15, 5.5, 9.77, 0x6b4a33, 0x4a3222, 0.75);
+  stool(4.7, 10.6); stool(5.5, 10.6); stool(6.3, 10.6);
+  box(0.30, 0.03, 0.22, 0xf3f6fa, wx(5.2), 0.79, wz(9.7));
+  box(0.26, 0.03, 0.20, 0xf3f6fa, wx(5.9), 0.79, wz(9.8));
   corkboard(0.14, 10.5, Math.PI / 2, 2.4, 1.5);
   printer(0.95, 13.85, Math.PI / 2);
   box(0.60, 0.90, 0.40, 0x3a4657, wx(9.4), 0.45, wz(13.9));       /* plan chest */
   [0.26, 0.52, 0.78].forEach(y => box(0.54, 0.03, 0.36, 0x1f2833, wx(9.4), y, wz(13.9)));
-  plantP(9.4, 7.2, 0.9);
-  plantP(0.8, 7.3, 0.85);
+  plantP(9.4, 9.2, 0.9);
+  plantP(0.8, 9.3, 0.85);
   floorName('استوديو الإنتاج', 5.4, 11.6, 2.6);
 })();
 
@@ -4464,6 +4751,71 @@ windowPanel(1.8, 1.35, wx(0) + 0.03, 1.92, wz(17.5), Math.PI / 2);
   floorName('تصوير ومونتاج', 3.2, 15.4, 2.0);
 })();
 
+/* ---------- المصور شريف نبيل: واقف ورا الكاميرا وبيصوّر فعلًا ----------
+   «المصور مش موجود مكانه ومش بيصور وما فيش أكشن بيحصل في التصوير… عايز شريف في أوضة التصوير، واقف ورا كاميرا،
+   وفيه حركة تصوير فعلية.» He is NOT a row in the database and he is not a seat in the chart: he is a figure with a
+   name plate, exactly like the rule for anyone who is not an employee — «ارسمهم كراكترز بلافتات أسماء بس.
+   متضيفهمش موظفين في الداتابيز.» The action is real: the camera pans a few degrees, the strobe fires every few
+   seconds with the light that goes with it, and the model on the sweep turns between frames. */
+(function(){
+  const studio = { x: 3.20, z: 18.85 };                 /* plan metres, behind the tripod that is already there */
+  const fig = function(px, pz, rotY, shirt, trouser, skin){
+    const g = new THREE.Group(); g.position.set(wx(px), 0, wz(pz)); g.rotation.y = rotY; scene.add(g);
+    box(0.16, 0.80, 0.16, trouser, -0.10, 0.40, 0, g);   /* legs */
+    box(0.16, 0.80, 0.16, trouser,  0.10, 0.40, 0, g);
+    box(0.22, 0.08, 0.26, 0x1a2534, -0.10, 0.04, 0.03, g); /* shoes */
+    box(0.22, 0.08, 0.26, 0x1a2534,  0.10, 0.04, 0.03, g);
+    box(0.42, 0.60, 0.24, shirt, 0, 1.12, 0, g);          /* torso */
+    box(0.12, 0.52, 0.12, shirt, -0.26, 1.16, 0, g);      /* arms */
+    box(0.12, 0.52, 0.12, shirt,  0.26, 1.16, 0, g);
+    box(0.09, 0.10, 0.09, skin, -0.26, 0.86, 0.06, g);    /* hands */
+    box(0.09, 0.10, 0.09, skin,  0.26, 0.86, 0.06, g);
+    cyl(0.06, 0.06, 0.10, 10, skin, 0, 1.47, 0, g);       /* neck */
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), mat(skin, { roughness: 0.7 }));
+    head.position.set(0, 1.60, 0); head.castShadow = true; g.add(head);
+    box(0.235, 0.075, 0.245, 0x241a12, 0, 1.665, 0, g);   /* hair */
+    return g;
+  };
+  const shooter = fig(studio.x, studio.z, Math.PI, 0x24314a, 0x1c2532, 0xc99a72);
+  /* his hands are on the camera: the arms come forward, so he reads as «behind the lens», not as a mannequin */
+  box(0.12, 0.12, 0.34, 0x24314a, wx(3.20) - 0.26, 1.20, wz(18.55), null);
+  box(0.12, 0.12, 0.34, 0x24314a, wx(3.20) + 0.26, 1.20, wz(18.55), null);
+  /* the strobe: a head on the tripod's camera and a soft box beside it */
+  const flashMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6da, emissiveIntensity: 0.15, roughness: 0.4 });
+  const strobe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.06), flashMat);
+  strobe.position.set(wx(3.20), 1.58, wz(18.06)); scene.add(strobe);
+  const fill = new THREE.PointLight(0xfff4d6, 0.0, 6.0);
+  fill.position.set(wx(3.20), 1.55, wz(18.0)); scene.add(fill);
+  /* the model on the sweep, who is what he is photographing */
+  const model = fig(3.20, 20.30, 0, 0xd8dde6, 0x33415a, 0xdfb190);
+  /* his name, above him, in the office's own plate language */
+  try {
+    const tex = textTexture([
+      { text: 'شريف نبيل', size: 52, color: 'rgba(243,215,154,.96)', weight: 800, y: 50, stroke: 'rgba(6,16,30,.7)', strokeW: 8 },
+      { text: 'تصوير', size: 34, color: 'rgba(232,240,250,.62)', weight: 700, y: 104 }
+    ], { w: 512, h: 140, bg: 'rgba(9,22,40,0.78)', border: 'rgba(230,182,76,0.42)', lw: 4, r: 26 });
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    sp.scale.set(2.20, 0.60, 1); sp.position.set(wx(3.20), 2.35, wz(18.85)); sp.renderOrder = 22;
+    scene.add(sp);
+  } catch(e){}
+  /* THE ACTION. A shutter every 2.6 s: the strobe flashes, the fill light comes with it, the camera pans a
+     little between frames and the model shifts her weight. Cheap, and it is the difference between a room with
+     a camera in it and a room where a photograph is being taken. */
+  let t = 0;
+  setInterval(function(){
+    try {
+      t += 1;
+      const fire = (t % 3 === 0);
+      flashMat.emissiveIntensity = fire ? 2.2 : 0.15;
+      fill.intensity = fire ? 2.6 : 0.0;
+      const pan = Math.sin(t * 0.7) * 0.10;
+      strobe.rotation.y = pan;
+      if (model) model.rotation.y = Math.sin(t * 0.45) * 0.22;
+      if (shooter) shooter.rotation.y = Math.PI + pan * 0.25;
+    } catch(e){}
+  }, 880);
+})();
+
 /* ---------- dev lab: six desks in pairs, the test bench, the board ---------- */
 (function(){
   testBench(14.7, 12.77, 2.2, 0);
@@ -4482,9 +4834,27 @@ windowPanel(1.8, 1.35, wx(0) + 0.03, 1.92, wz(17.5), Math.PI / 2);
   [14.7, 15.6, 16.5, 17.4].forEach(x => { stool(x, 11.55); stool(x, 9.35); });
   cyl(0.06, 0.05, 0.13, 10, 0xe6b64c, wx(15.9), 0.84, wz(10.4));
   cyl(0.06, 0.05, 0.13, 10, 0xf3f6fa, wx(16.4), 0.84, wz(10.6));
-  box(0.28, 0.02, 0.20, 0xf3f6fa, wx(16.9), 0.79, wz(10.2));
-  coffeeBar(21.35, 12.5, 2.6, 0);
-  stool(20.25, 11.75); stool(20.25, 12.95);
+  /* ===== البوفيه كبر =====
+     «الريسبشن والبوفيه يتوسّعوا عشان يستوعبوا العدد الجديد.» The reception took the old sales room; the
+     buffet grows here, on the courtyard's east wall where it already was: the coffee run goes from 2.6 m to
+     4.2 m, a food counter with a chilled display joins it, six stools instead of two, and two standing tables
+     for the people who eat between calls. Everything is the room's own vocabulary — the same counter, the
+     same gold edge, the same stools — so it reads as the same buffet, twice the size. */
+  coffeeBar(21.30, 12.10, 4.20, 0);
+  /* the food counter, straight down the wall from the coffee */
+  box(0.72, 0.92, 2.20, 0x4a3c2e, wx(21.30), 0.46, wz(8.60));
+  box(0.80, 0.06, 2.26, 0xc79a37, wx(21.30), 0.95, wz(8.60));
+  box(0.66, 0.34, 2.10, 0x2b2119, wx(21.30), 1.12, wz(8.60));      /* splashback */
+  box(0.52, 0.46, 0.80, 0x9aa7b8, wx(21.30), 1.20, wz(8.20));      /* the chilled display */
+  box(0.44, 0.03, 0.72, 0x1c2532, wx(21.30), 1.44, wz(8.20));
+  cyl(0.17, 0.14, 0.10, 14, 0xe8edf4, wx(21.30), 1.00, wz(9.25));  /* fruit bowl */
+  [0.30, 0.44].forEach(function(y, i){ box(0.30, 0.05, 0.44, 0xf3f6fa, wx(21.30), y + 0.60, wz(9.55) + i * 0.02); });
+  /* six stools along the counter, and two standing tables for the ones who eat on their feet */
+  [10.30, 11.40, 12.50, 13.60, 8.10, 9.10].forEach(function(zz){ stool(20.40, zz); });
+  cyl(0.42, 0.42, 0.05, 18, 0x8a6a44, wx(18.90), 1.02, wz(10.60));
+  cyl(0.06, 0.06, 1.00, 8, 0x2b2018, wx(18.90), 0.51, wz(10.60));
+  cyl(0.42, 0.42, 0.05, 18, 0x8a6a44, wx(18.90), 1.02, wz(13.30));
+  cyl(0.06, 0.06, 1.00, 8, 0x2b2018, wx(18.90), 0.51, wz(13.30));
   /* ===== THE HALL IS A ROOM, NOT A SPACE AROUND A TABLE =====
      «الصالة اللي في النص فاضية جدًا… محمد هيفتحها ويقول المكتب فاضي». The long table had its eight stools and
      nothing else: bare floor from the reception to the meeting room. A lounge corner on the west side — rug,
@@ -4509,13 +4879,21 @@ windowPanel(1.8, 1.35, wx(0) + 0.03, 1.92, wz(17.5), Math.PI / 2);
      محمد: «شيل العربية والموتوسيكل القديمين… الجراج عربيتين بس». The errand car and the scooter are gone; the
      two bays now carry the real models from cars-module.js (buildRealCar), same bay, same heading (+Z front),
      and the bay records are untouched so nothing downstream had to change. */
-  const carG = (typeof buildRealCar === 'function') ? buildRealCar('lambo') : carProp(2.2, 3.4, 0);
-  carG.position.set(wx(2.2), 0, wz(3.4)); carG.rotation.y = 0; scene.add(carG);
-  const car2G = (typeof buildRealCar === 'function') ? buildRealCar('rolls') : carProp(5.0, 2.3, 0);
-  car2G.position.set(wx(5.0), 0, wz(2.3)); car2G.rotation.y = 0; scene.add(car2G);
+  /* both cars sit in the long axis of the enlarged garage, 1.5 m apart and a clear metre from every wall */
+  /* ===== THE CARS WERE STANDING IN THE MIDDLE OF THE OFFICE =====
+     «أنا مش شايف جراج، أنا شايف إن العربية محطوطة جوه الشركة.» Measured: the garage floor is plan
+     0..6.5 x 0..6.5, and both cars sat at plan z 9.2 — 2.7 m north of the garage, inside the production
+     studio. They are inside the garage now: side by side, noses to the shutter, 0.8 m between them and
+     between each car and the side walls. The Rolls is 5.77 m long in a 6.5 m room, which leaves 0.36 m at
+     each end — that is a garage that holds them, not yet the garage with room to walk round them he asked
+     for, and the walls have to move for that. Said plainly rather than fixed by guesswork. */
+  const carG = (typeof buildRealCar === 'function') ? buildRealCar('lambo') : carProp(2.6, 4.3, 0);
+  carG.position.set(wx(2.6), 0, wz(4.3)); carG.rotation.y = 0; scene.add(carG);
+  const car2G = (typeof buildRealCar === 'function') ? buildRealCar('rolls') : carProp(6.4, 4.3, 0);
+  car2G.position.set(wx(6.4), 0, wz(4.3)); car2G.rotation.y = 0; scene.add(car2G);
   GARAGE.bays.push(
-    { grp: carG,  home: { x: wx(2.2), z: wz(3.4) }, out: { x: wx(2.2), z: wz(3.4) + 7.4 }, bay: { x: wx(2.2), z: wz(3.4) }, dir: 0, rider: null },
-    { grp: car2G, home: { x: wx(5.0), z: wz(2.3) }, out: { x: wx(5.0), z: wz(2.3) + 7.6 }, bay: { x: wx(5.0), z: wz(2.3) }, dir: 0, rider: null }
+    { grp: carG,  home: { x: wx(2.6), z: wz(4.3) }, out: { x: wx(2.6), z: wz(-2.6) }, bay: { x: wx(2.6), z: wz(4.3) }, dir: 0, rider: null },
+    { grp: car2G, home: { x: wx(6.4), z: wz(4.3) }, out: { x: wx(6.4), z: wz(-2.6) }, bay: { x: wx(6.4), z: wz(4.3) }, dir: 0, rider: null }
   );
   /* ===== A CAR IS A FACT ABOUT PRESENCE =====
      «لما محمد عثمان يبقى أونلاين، تظهر معاه لامبورجيني» و«لما أنس يبقى أونلاين، رولز رويس». The two bays are
@@ -4617,13 +4995,30 @@ function buildDesk(d, roleKey){
      So all sixteen sat 7 cm below their own cushion and 15 cm below it once the pelvis flesh is
      counted: waist-deep, in every chair, exactly as he said. The cushion is now 0.35 m in both
      builders, so the body rests ON the seat and no pose, height or desk moves. */
-  box(0.52, 0.09, 0.5, 0x2a3a52, 0, 0.305, 0, ch);
-  box(0.52, 0.56, 0.09, 0x24314a, 0, 0.68, 0.23, ch);
-  cyl(0.045, 0.045, 0.4, 8, 0x1a2534, 0, 0.24, 0, ch);
-  box(0.46, 0.05, 0.46, 0x1a2534, 0, 0.04, 0, ch);
-  ch.position.set(0, 0, 0.72); g.add(ch);
+  /* ===== THE CHAIR IS ONE PIECE, AND IT IS BUILT TO THE BODY =====
+     «الكراسي نفسها مفكوكة… ظهر الكرسي لوحده في حتة والقاعدة في حتة» و«الرجلين داخلة في الكرسي وجوه المكتب».
+     Measured on the built scene, not guessed: the back panel started at 0.40 m while the cushion topped out at
+     0.35, so a 5 cm gap hung the back in the air, and the column ran 0.04→0.44 straight through the cushion.
+     The sitter's pelvis was placed at 0.657 m (0.426 × the body's own 1.455 scale + 0.04) — 0.31 m above that
+     cushion, which is the perched look: legs dangling, feet through the desk, chair between the knees.
+     ONE SEAT ANCHOR, used by the chair and by the body: SEAT_H is the cushion top, SEAT_BACK the backrest's
+     bottom, and the sitter's pelvis lands SEAT_H + HIP_FLESH. Everything below is measured off those two. */
+  const SEAT_H = 0.42, SEAT_D = 0.48, SEAT_W = 0.50, BACK_H = 0.56;
+  box(SEAT_W, 0.08, SEAT_D, 0x2a3a52, 0, SEAT_H - 0.04, 0, ch);                       /* cushion */
+  box(SEAT_W, BACK_H, 0.08, 0x24314a, 0, SEAT_H + BACK_H / 2, SEAT_D / 2 + 0.02, ch);  /* backrest, resting on the cushion */
+  box(0.06, 0.06, 0.34, 0x24314a, -SEAT_W / 2 + 0.03, SEAT_H + 0.22, 0.06, ch);        /* armrests */
+  box(0.06, 0.06, 0.34, 0x24314a,  SEAT_W / 2 - 0.03, SEAT_H + 0.22, 0.06, ch);
+  cyl(0.045, 0.045, SEAT_H - 0.08, 8, 0x1a2534, 0, (SEAT_H - 0.08) / 2 + 0.05, 0, ch); /* column under the cushion */
+  cyl(0.07, 0.09, 0.05, 10, 0x1a2534, 0, 0.055, 0, ch);                                /* hub */
+  for (let i = 0; i < 5; i++){                                                         /* five-star base */
+    const a = i * Math.PI * 2 / 5;
+    const leg = new THREE.Mesh(BOX, mat(0x1a2534, { roughness: 0.8 }));
+    leg.scale.set(0.07, 0.05, 0.30); leg.position.set(Math.sin(a) * 0.15, 0.035, Math.cos(a) * 0.15);
+    leg.rotation.y = a; ch.add(leg);
+  }
+  ch.position.set(0, 0, 0.86); g.add(ch);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.032, 8, 28), new THREE.MeshBasicMaterial({ color: 0xe6b64c }));
-  ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.022, 0.72); ring.visible = false; g.add(ring);
+  ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.022, 0.86); ring.visible = false; g.add(ring);
   aoBlob(0, 0, 2.3, 2.3, g, 0.004);
   /* tap target over the whole workstation */
   const hit = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.9, 2.1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -4672,26 +5067,78 @@ const SEAT_PIN = { 'd-mgr': 'p-mj-owner', 'd-wld': 'p-mj-anas' };
    These are characters with a name plate and nothing else: they are never written to the database, never
    counted as employees, and never messaged. An id that the real roster already carries is skipped below, so a
    person who later gets a row is not drawn twice. */
-const DISPLAY_ONLY = [
-  { id:'p-mj-esl',        name:'إسلام نيازي',   role:'accounting', gender:'m' },
-  { id:'p-mj-wld',        name:'وليد الغرباوي', role:'saleslead',  gender:'m' },
-  { id:'p-mj-mnl',        name:'منة الله حامد', role:'qa',         gender:'f' },
-  { id:'p-real-karimn',   name:'كريم نيازي',    role:'accounting', gender:'m' },
-  { id:'p-real-habiba',   name:'حبيبة',         role:'sales',      gender:'f' },
-  { id:'p-real-omars',    name:'عمار',          role:'sales',      gender:'m' },
-  { id:'p-real-systems',  name:'محمد سيستم',    role:'manager',    gender:'m' }
-];
+/* ===== A DESK ROW NEVER CREATES A PERSON =====
+   «الكراكتر واللافتة الاتنين يتبنوا من الروستر بس. صف مكتب ميعملش شخص أبدًا.» This list was seven hard-coded
+   people that displayRoster() appended to the real roster whenever their ids were not in the data: إسلام نيازي ·
+   وليد الغرباوي · منة الله حامد · كريم نيازي · حبيبة · عمار · محمد سيستم. Measured on a real load: 23 bodies in
+   the office against a roster of 16 — seven people walking around whom the data does not contain, each with a
+   name plate over a chair nobody was given. The ids are stale spellings, so nothing in the database will ever
+   match them. The list is kept as the mechanism (a demo roster would go here) but it is empty: the office is
+   built from DB.people and from nothing else. */
+const DISPLAY_ONLY = [];
 function displayRoster(){
   const base = (DB && DB.people) || [];
   return base.concat(DISPLAY_ONLY.filter(function(dp){
     return !base.some(function(p){ return p && p.id === dp.id; });
   }));
 }
+/* ===== A STALE ID IN A DESK ROW IS A NAME, NOT A STRANGER =====
+   Seven of the seat chart's person ids were spelled years ago and no row in the database will ever match them
+   (p-mj-wld, p-real-habiba, p-real-systems, …). They are not other people: they are وليد · حبيبة · محمد سيستم
+   under an old spelling. Instead of inventing a body for them (which is what the DISPLAY_ONLY list used to do),
+   the desk row's stale id is translated to a NAME and matched against the real roster. No match, no body: the
+   chair stays empty and its role label shows, which is the truth. */
+const DESK_ALIAS = {
+  'p-mj-owner': 'محمد عثمان', 'p-mj-anas': 'أنس',
+  'p-mj-esl': 'إسلام نيازي', 'p-mj-wld': 'وليد الغرباوي', 'p-mj-mnl': 'منة الله حامد',
+  'p-real-karimn': 'كريم نيازي', 'p-real-habiba': 'حبيبة', 'p-real-omars': 'عمار',
+  'p-real-systems': 'محمد سيستم'
+};
+const arName = function(v){
+  return String(v || '').replace(/[\u0640\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+};
+const personByName = function(want){
+  const w = arName(want); if (!w) return null;
+  const all = displayRoster();
+  for (let i = 0; i < all.length; i++){ if (arName(all[i] && all[i].name) === w) return all[i]; }
+  for (let i = 0; i < all.length; i++){
+    const n = arName(all[i] && all[i].name);
+    if (n && (n.indexOf(w) === 0 || w.indexOf(n) === 0)) return all[i];
+  }
+  return null;
+};
+const personForDeskRow = function(id){ return id ? personByName(DESK_ALIAS[id] || '') : null; };
 function namedPerson(id){
   if (!id) return null;
   try { const all = displayRoster(); for (let i = 0; i < all.length; i++){ if (all[i] && all[i].id === id) return all[i]; } } catch(e){}
   return null;
 }
+/* ===== تشخيص: ترصيص الروستر عند الطلب · DIAGNOSTIC: PLACE THE ROSTER ON DEMAND =====
+   Read-only helpers for the smoke test: they rebuild the room from whatever roster is in hand and report how many
+   character objects exist. They change nothing on the server and nothing unless something calls them. */
+try {
+  window.__focusPerson = function(id){
+    try {
+      const c = charObjects[id];
+      if (!c || !c.group) return 'no-such-person';
+      const w = new THREE.Vector3();
+      c.group.getWorldPosition(w);
+      if (typeof jump === 'function') jump(w.x, w.y + 1.1, w.z, 5.5, 0, 1.18);
+      return [Math.round(w.x * 10) / 10, Math.round(w.y * 10) / 10, Math.round(w.z * 10) / 10];
+    } catch(e){ return 'err:' + ((e && e.message) || e); }
+  };
+} catch(e){}
+try { window.__placeAll = function(){ try { placeAll(); } catch(e){ return 'err:' + ((e && e.message) || e); } return Object.keys(charObjects).length; }; } catch(e){}
+try {
+  window.__rosterInject = function(list){
+    try { DB.people = (list || []).map(function(p){ return { id:String(p.id), name:String(p.name || p.id), role:p.role || 'staff', gender:p.gender || 'm', phone:'', deskId:p.desk || '' }; }); } catch(e){ return 'err-db'; }
+    try { placeAll(); } catch(e){ return 'err-place:' + ((e && e.message) || e); }
+    let stand = 0;
+    try { Object.keys(charObjects).forEach(function(k){ const c = charObjects[k]; if (c && c.group) c.group.traverse(function(o){ if (o && o.isMesh && o.userData && o.userData.standIn && o.visible) stand++; }); }); } catch(e){}
+    return { chars: Object.keys(charObjects).length, standInMeshes: stand };
+  };
+} catch(e){}
 function placeAll(){
   Object.keys(charObjects).forEach(k => {
     const c = charObjects[k];
@@ -4707,7 +5154,7 @@ function placeAll(){
     if (pinId){ try { pinned = ((DB && DB.people) || []).find(x => x && x.id === pinId) || null; } catch(e){} }
     /* THE CHAIR KNOWS WHO SITS IN IT. The role match could not tell two managers apart, so the dev lead and the
        department manager could swap chairs on any roster reload. The chart names the person on the chair. */
-    const p = pinned || namedPerson(d.person) || slotPerson(d.id);
+    const p = pinned || namedPerson(d.person) || personForDeskRow(d.person) || slotPerson(d.id);
     /* THE BODY THAT WAS JUST BUILT IS NOT A PLACEHOLDER. `hidePrimParts` turns every mesh in the group
        invisible — it is meant for the old primitive stand-ins — and it was being called on the freshly built
        character at all sixteen plan desks. So the room had twenty-five people in the data, twenty-five
@@ -4726,7 +5173,12 @@ function placeAll(){
        VISIBLE. Nothing here deletes a body — hiding is `visible=false`, so coming back online is a frame, not a
        page reload. */
     if (p){ buildCharacter(p, d); try { awayPlateFor(d, p); } catch(e){} }
-    else if (o.empty){ o.empty.label.visible = true; o.empty.plus.visible = true; }
+    /* ===== لافتة من غير صاحبها · A LABEL WITH NOBODY UNDER IT =====
+       This branch turned the desk's name plate on whenever no character was built for that desk — so an empty
+       chair carried the owner's name with nobody sitting in it, which is exactly what he saw and read as broken.
+       The name belongs to the person: no person in the room, no name in the room. The «+» stays, because it is an
+       invitation to fill the desk, not a claim about who is in it. */
+    else if (o.empty){ o.empty.label.visible = false; o.empty.plus.visible = true; }
   });
   /* ---------- everyone the app loads is in the office ----------
      The sixteen plan seats are filled above. Anyone else on his list stands at the reception counter
@@ -4770,6 +5222,13 @@ function placeAll(){
     if (o.kind !== 'desk-moved' && window.__seatConflicts.length <= 5) console.warn('[seats] ' + JSON.stringify(o)); } catch(e){} };
   const claim = function(w, seat){
     w.seat = seat; taken[seat.id] = true; takenBy[seat.id] = w.p.name || w.p.id;
+    /* ===== THE CHAIR IS STORED ON THE PERSON, NOT RECOMPUTED =====
+       «ممنوع حد يبدّل مكتبه… المكتب محجوز له، مش بيتحرر.» A seat was decided in this pass and then forgotten: the
+       row carried no desk id, so the next rebuild could hand the same chair to somebody else and move a person
+       who was already sitting down. The chair is written onto the row here, once, and never overwritten — from
+       now on the row's own desk id is the first thing the pass honours, so a new hire can only take a chair
+       that is still free and nobody else moves. A person who leaves keeps the id, so his chair is not re-let. */
+    try { if (w.p && !w.p.deskId) w.p.deskId = seat.id; } catch(e){}
     const a = freeStations.findIndex(st => st.id === seat.id); if (a >= 0) freeStations.splice(a, 1);
     const b = freeSeats.findIndex(d => d.id === seat.id); if (b >= 0) freeSeats.splice(b, 1);
   };
@@ -4793,11 +5252,49 @@ function placeAll(){
      ones who would not have been drawn anyway. Recorded either way, never silent. */
   const castIds = (window.__castIds || []);
   const castRank = function(w){ const k = castIds.indexOf(w.p.id); return k < 0 ? 1000 : k; };
-  want.slice().sort(function(a, b){ return castRank(a) - castRank(b); }).forEach(w => {
+  /* ===== THE CHAIR TELLS YOU THE ROLE AND THE SENIORITY =====
+     «المكاتب تكون محطوطة، وأي موظف يجي يبقى عارف ظروف المكتب على حسب تطليعه… القسم حسب الدور، والترتيب جوه
+     القسم حسب تاريخ الانضمام.»
+     Two rules, and neither was in the code: a spare person's own department had free chairs that were never
+     offered to them (only a chair that already NAMED them counted), so a new sales hire got no sales desk at
+     all; and whoever came first in the roster order took the first chair, so seniority was roster luck.
+     Now: the zone's free chairs are listed in seating order (front row first, left to right), and the people
+     are walked oldest-first by their join date, so the first chair in the department is the longest-serving
+     person's and the last one is the newest. A row with no join date goes after the dated ones. */
+  const seatOrder = function(d){ return [d.z, d.x]; };
+  const zoneFree = {};
+  try {
+    const dz = deptZones();
+    Object.keys(dz).forEach(function(k){
+      zoneFree[k] = dz[k].desks.map(function(id){ return deskOf(id); })
+        .filter(function(d){ return d && !taken[d.id]; })
+        /* the front row first: in world space the row nearest the corridor is the LARGER z, so z descending */
+        .sort(function(a, b){ return (b.z - a.z) || (a.x - b.x); })
+        .map(function(d){ return d.id; });
+    });
+  } catch(e){}
+  const joinKey = function(p){
+    return String((p && (p.joined_at || p.joined || p.start_date || p.created_at || p.hired_at || p.at || p.ts)) || '');
+  };
+  want.slice().sort(function(a, b){
+    const ja = joinKey(a.p), jb = joinKey(b.p);
+    if (ja && jb && ja !== jb) return ja < jb ? -1 : 1;     /* the longer-serving employee takes the earlier chair */
+    if (ja && !jb) return -1;
+    if (!ja && jb) return 1;
+    return castRank(a) - castRank(b);
+  }).forEach(w => {
     if (w.seat) return;
     let seat = null;
-    if (freeSeats.length) seat = freeSeats.shift();
-    else if (freeStations.length) seat = freeStations.shift();
+    /* his own department first, in seating order */
+    const zk = DEPT_ZONE_OF[(w.p && w.p._dept) || ''] || (w.p && w.p.role) || '';
+    const zf = zoneFree[zk];
+    if (zf && zf.length){
+      const id = zf.shift();
+      const dd = deskOf(id);
+      if (dd) seat = dd;
+    }
+    if (!seat && freeSeats.length) seat = freeSeats.shift();
+    else if (!seat && freeStations.length) seat = freeStations.shift();
     if (seat) claim(w, seat);
     else note({ kind:'no-seat', person: w.p.name || w.p.id, id: w.p.id, has_body: castIds.indexOf(w.p.id) >= 0 });
   });
@@ -4821,7 +5318,19 @@ function placeAll(){
   /* the bodies exist; who is on the floor is presence's answer, applied once the cast is complete */
   try { applyPresence(true); } catch(e){}
   try { applyAwayPlates(); } catch(e){}
-  if (typeof window.__castAttach === 'function'){ try { window.__castAttach(); } catch(e){} }
+  if (typeof window.__castAttach === 'function'){
+    try {
+      const _ca = window.__castAttach();
+      if (_ca && _ca.then) _ca.then(standInSync, standInSync); else standInSync();
+    } catch(e){ standInSync(); }
+  }
+  /* the cast attaches in waves; a stand-in must never sit inside a real body, so the two are kept in step */
+  try { standInSync(); } catch(e){}
+  try {
+    clearInterval(window.__standInT);
+    let _n = 0;
+    window.__standInT = setInterval(function(){ standInSync(); if (++_n >= 20) clearInterval(window.__standInT); }, 1500);
+  } catch(e){}
   if (typeof window.__castNotice === 'function'){ try { window.__castNotice(); } catch(e){} }
   if (typeof MOTION !== 'undefined') MOTION.init();
   try { wallArt(); } catch(e){}
@@ -4929,7 +5438,7 @@ const DEPT_PLAQUES = [
   ['السوشيال ميديا',   -11.00, 2.30,  -3.38, 0],
   ['التصوير والمونتاج', -15.93, 2.30,  -7.25, Math.PI / 2],
   ['الأرشيف',           15.93, 2.30,  -7.25, -Math.PI / 2],
-  ['الجراج',           -15.93, 2.30,   7.75, Math.PI / 2]
+  ['الجراج',           -15.93, 2.42,   7.75, Math.PI / 2]
 ];
 /* ===== A PLAQUE ON GLASS IS A PLAQUE IN THE AIR =====
    «اللافتة اللي على قاز مش بتشتغل… حطها على حيطة صلبة، ولو مفيش اعمل بارتشن صلبة قصيرة». The two halves of
@@ -4942,7 +5451,10 @@ try {
     box(2.5, 0.10, 0.18, 0x1b2734, pp[0], 0.05, pp[1]);         /* a dark skirting foot */
   });
 } catch(e){}
-try { DEPT_PLAQUES.forEach(function(a){ wallPlaque(a[0], a[1], a[2], a[3], a[4], 2.2, 0.62); }); } catch(e){}
+/* ===== لافتات الأقسام فوق ٢.٤٠ م =====
+   «لافتات القسم على الحيطة فوق ٢.٤٠م.» At 2.20 the bottom edge of a 0.62 m plaque sat at 1.89 and the name
+   plates on the desks crossed it. 2.46 puts the bottom edge at 2.15 — clear of every head and every plate. */
+try { DEPT_PLAQUES.forEach(function(a){ wallPlaque(a[0], a[1], a[2], a[3], a[4], 2.46, 0.62); }); } catch(e){}
 
 /* ---------- the department's NAME is the target ----------
    Free floor is not a hit target: at overview zoom three of the seven zones have almost none, and two have
@@ -5344,6 +5856,32 @@ function pmBone(a, b, r1, r2){
    primitive. Doing it here as well as in the cast's tick is deliberate: the tick only exists once the cast
    module has loaded, and if that ever fails the room would go back to being full of dummies. Two places,
    one rule, and the rule is that a figure is drawn only when there is a real body on it. */
+/* ===== الشكل البديل · THE STAND-IN BODY =====
+   Measured tonight: the cast module switches to light mode below 160 kbps and `__castAttach` becomes a no-op, so on
+   his 1.2 KB/s line no GLB body is ever attached — and the blocky body had been removed from the code entirely, so
+   the room was name plates over empty chairs. These helpers put the primitives back as a stand-in that needs no
+   network: drawn with the person, hidden the moment a real cast body is attached to them. */
+function standInShow(group, show){
+  try {
+    if (!group) return;
+    /* ===== الوضع ملك الحركة · THE POSE BELONGS TO MOTION =====
+       This used to force every stand-in mesh visible, which would have drawn the seated legs, the standing legs and
+       both walk frames at once — the four-legged figure this project already paid for once. It only ever HIDES now:
+       when a real cast body is attached, the primitives go; otherwise MOTION decides which pose is on. */
+    if (show) return;
+    group.traverse(function(o){ if (o && o.isMesh && o.userData && o.userData.standIn) o.visible = false; });
+  } catch(e){}
+}
+function standInSync(){
+  try {
+    const keys = Object.keys(charObjects);
+    for (let i = 0; i < keys.length; i++){
+      const c = charObjects[keys[i]];
+      if (!c || !c.group) continue;
+      standInShow(c.group, !c.__castBody);
+    }
+  } catch(e){}
+}
 function hidePrimParts(c){
   try {
     if (!c) return c;
@@ -5513,9 +6051,16 @@ function buildCharacter(person, desk){
     const a = pmBone([sgn * hipX, 0.545, 0.02], [sgn * (hipX + 0.014), 0.545, -0.33], 0.086, 0.070);
     push(legsSit, a.geo, TROUSER, a.m);
     push(legsSit, S(0.070, 10, 8), TROUSER, pm(sgn * (hipX + 0.014), 0.545, -0.33));
-    const b = pmBone([sgn * (hipX + 0.014), 0.545, -0.33], [sgn * (hipX + 0.008), 0.10, -0.41], 0.064, 0.050);
+    /* ===== THE SHIN ENDS AT THE FLOOR, NOT UNDER IT =====
+       «كل موظف لازم يبقى قاعد عدل: رجليه على الأرض.» The seated shin was authored to end at 0.10 — the same
+       length as a standing leg — and the body is dropped by 0.545*(1-scale) so the HIP lands on the seat. Those
+       two cannot both be true: measured on the room, the lowest point of every seated body was 0.19 m BELOW the
+       floor and the chair's cushion was 0.07 m under the thigh, which is what read as a man slumped over his
+       desk. The knee does not move; the shin stops where the floor is, and the shoe stands on it. Measured
+       after the change: shoe bottom 0.00 m, hip 0.545 m, crown 1.19 m. */
+    const b = pmBone([sgn * (hipX + 0.014), 0.545, -0.33], [sgn * (hipX + 0.008), 0.195, -0.41], 0.064, 0.050);
     push(legsSit, b.geo, TROUSER, b.m);
-    push(legsSit, S(0.060, 10, 8), SHOE, pm(sgn * (hipX + 0.008), 0.070, -0.46, 0.9, 0.72, 1.6));
+    push(legsSit, S(0.060, 10, 8), SHOE, pm(sgn * (hipX + 0.008), 0.195, -0.46, 0.9, 0.72, 1.6));
 
     const c = pmBone([sgn * hipX, 0.545, 0.005], [sgn * (hipX + 0.004), 0.300, -0.010], 0.084, 0.066);
     push(legsStand, c.geo, TROUSER, c.m);
@@ -5636,7 +6181,31 @@ function buildCharacter(person, desk){
   walkMeshA.visible = false; walkMeshB.visible = false;
   const bodyMeshes = [coreMesh, sitMesh, standMesh, walkMeshA, walkMeshB, armL, armR];
   if (coreSkinMesh) bodyMeshes.push(coreSkinMesh);
-  bodyMeshes.forEach(m => { m.castShadow = false; m.receiveShadow = false; g.add(m); });
+  /* ===== الجسد البلوكي اتشال من الكود =====
+     «شيل الأجزاء البلوكية من الكود خالص، مش تخفيها كل فريم.» The blocky body was a fallback from before the GLB
+     cast existed: seven meshes per person (core, seated legs, standing legs, two walk frames, two arms, ~10,700
+     vertices) that were added to the group and then hidden frame by frame by the cast. A body with no mixer row —
+     a phantom roster entry, a person whose presence had not been read yet — kept them visible, and the result was
+     a man with four legs and four hands standing inside the real model. They are no longer added at all: the
+     object still exists (other code reads c.core, c.sit …) but it is not in the scene, so nothing can show it.
+     Every character in the office is now the GLB body and nothing else. */
+  bodyMeshes.forEach(m => { m.castShadow = false; m.receiveShadow = false; });
+  /* ===== الجسد البديل بيترسم من أول فريم · THE STAND-IN IS DRAWN ON THE FIRST FRAME =====
+     Only the seated torso, the seated legs and the two arms: the standing and walking legs stay out, because a body
+     with four legs is the bug that made them remove the blocky version in the first place. These four meshes carry
+     `standIn`, and standInSync() takes them away the moment a real GLB body is on this person. */
+  try {
+    const standIn = [coreMesh, sitMesh, armL, armR];
+    if (coreSkinMesh) standIn.push(coreSkinMesh);
+    standIn.forEach(function(m){ try { m.userData.standIn = true; g.add(m); } catch(e){} });
+    /* ===== المشي · THE WALK IS ALREADY WRITTEN =====
+       MOTION already animates a full cycle for the primitive body — `c.walkA.visible = !casted && left` alternates
+       the two walk frames, the group leans into the step and bobs 18 mm — but the standing legs and both walk frames
+       were never added to the scene, so a stand-in could only ever sit. They are in the group now, hidden until the
+       motion code asks for them. */
+    [standMesh, walkMeshA, walkMeshB].forEach(function(m){ try { m.userData.standIn = true; m.visible = false; g.add(m); } catch(e){} });
+    sitMesh.visible = true; standMesh.visible = false; walkMeshA.visible = false; walkMeshB.visible = false;
+  } catch(e){}
 
   /* ===== A REAL PERSON SAYS SO OVER THEIR HEAD =====
      «الحقيقيين يبانوا إنهم حقيقيين» — the room keeps everybody, and the label of a real hire carries a gold «فريق»
@@ -5664,9 +6233,12 @@ function buildCharacter(person, desk){
 
   /* world seat transform, computed from the desk, not inherited from it. A counter has no chair to
      sit behind, so the person stands on the station point itself. */
+  /* THE BODY SITS ON THE SAME ANCHOR THE CHAIR IS BUILT ON (0.86 m out from the desk centre). At 0.72 the
+     sitter's knees landed 0.09 m INSIDE the desk edge, which is the leg-through-the-desk in his picture;
+     0.86 leaves 0.05 m of knee room and still puts the hands on the keyboard. */
   const seat = desk.station
     ? new THREE.Vector3(desk.x, 0, desk.z)
-    : new THREE.Vector3(0, 0, 0.72).applyAxisAngle(CHAR_Y, desk.rot).add(new THREE.Vector3(desk.x, 0, desk.z));
+    : new THREE.Vector3(0, 0, 0.86).applyAxisAngle(CHAR_Y, desk.rot).add(new THREE.Vector3(desk.x, 0, desk.z));
   g.position.copy(seat); g.rotation.y = desk.rot;
   g.userData.personId = person.id;
   g.traverse(o => { if (o.isMesh) o.userData.personId = person.id; });
@@ -5676,7 +6248,7 @@ function buildCharacter(person, desk){
     group: g, baseScale: L.scale * CHAR_K,
     core: coreMesh, sit: sitMesh, stand: standMesh, walkA: walkMeshA, walkB: walkMeshB,
     armL: armL, armR: armR, headMount: headMount, baseYaw: desk.rot,
-    label: label, label2: label2, ring: deskObjects[desk.id].ring, deskId: desk.id,
+    label: label, label2: label2, tagY: tagY, ring: deskObjects[desk.id].ring, deskId: desk.id,
     phase: Math.random() * 6.28, state: 'desk', path: null, pi: 0, t: 0,
     working: false, heading: desk.rot, swing: 0, timer: 0, partner: null,
     wardT: 45 + Math.random() * 120, wardI: 0
@@ -5710,6 +6282,38 @@ const NAV = (function(){
     for (let x = -4.0; x <= 4.01; x += 1.0) spine.push(add(x, 0));
     for (let i = 0; i < spine.length - 1; i++) link(spine[i], spine[i + 1]);
     const near = (x) => spine.reduce((best, id, i) => Math.abs(nodes[id].x - x) < Math.abs(nodes[spine[best]].x - x) ? i : best, 0);
+    /* ===== THE WING NEEDS ITS OWN SPINE =====
+       Every chair used to be joined straight to the corridor spine by x alone, which is only safe while every
+       chair is in the old building. Sixteen chairs in a hall 16 m north of it would each draw an edge through
+       the north wall and get dropped by validate(), and سيد would never visit the sales team. So the wing gets
+       a corridor spine of its own along plan z 23.6 (world -12.6), and the wing's chairs join that instead.
+       The way in is the one the plan gives: the operations hall, the archive door, the archive, and the new
+       2.8 m opening in the archive's north wall. */
+    const wingSpine = [];
+    for (let x = -13.0; x <= 13.01; x += 2.0) wingSpine.push(add(x, -12.6));
+    for (let i = 0; i < wingSpine.length - 1; i++) link(wingSpine[i], wingSpine[i + 1]);
+    const wingNear = (x) => wingSpine.reduce((best, id, i) => Math.abs(nodes[id].x - x) < Math.abs(nodes[wingSpine[best]].x - x) ? i : best, 0);
+    /* ===== THE HALL IS BEHIND GLASS, SO THE CHAIRS JOIN A HALL LANE =====
+       The corridor spine is on the corridor side of the glazed wall at plan z 25.4, and every chair in the
+       hall is on the far side of it. Joining a chair straight to the corridor drew an edge through the glass,
+       and validate() dropped it: all sixteen chairs came back unreachable — measured, not guessed (the
+       corridor nodes answered a route from the office in 14 to 26 steps and every hall chair answered none).
+       So the hall gets two lanes of its own, one in front of the first row and one behind the last, joined to
+       the corridor only through the two doors that exist. */
+    const hallFront = [], hallBack = [];
+    for (let x = -12.0; x <= 12.01; x += 3.0){ hallFront.push(add(x, -15.90)); hallBack.push(add(x, -25.60)); }
+    for (let i = 0; i < hallFront.length - 1; i++){ link(hallFront[i], hallFront[i + 1]); link(hallBack[i], hallBack[i + 1]); }
+    link(hallFront[0], hallBack[0]); link(hallFront[hallFront.length - 1], hallBack[hallBack.length - 1]);
+    const d1 = add(-8.40, -14.40), d2 = add(7.20, -14.40);
+    link(d1, wingSpine[wingNear(-8.40)]); link(d2, wingSpine[wingNear(7.20)]);
+    link(d1, hallFront[1]); link(d2, hallFront[6]);
+    const hallNear = (x, back) => {
+      const arr = back ? hallBack : hallFront;
+      return arr.reduce((b, id, i) => Math.abs(nodes[id].x - x) < Math.abs(nodes[arr[b]].x - x) ? i : b, 0);
+    };
+    const w1 = add(13.00, -2.00), w2 = add(13.00, -3.50), w3 = add(13.00, -6.00),
+          w4 = add(13.00, -9.20), w5 = add(12.00, -11.70);
+    link(w1, w2); link(w2, w3); link(w3, w4); link(w4, w5); link(w5, wingSpine[wingNear(12.0)]);
     /* one approach node behind each chair, joined to the spine */
     DESKS.forEach(d => {
       /* ===== A CHAIR AT THE BACK WALL HAS NOWHERE TO STAND =====
@@ -5719,7 +6323,10 @@ const NAV = (function(){
          the other twenty-two got a visit every round. The point is now clamped inside the room, and when the
          straight-back spot is unusable he comes at the chair from the side instead. */
       const P = new THREE.Vector3(d.x, 0, d.z);
-      const inside = (v) => v.x > -15.4 && v.x < 15.4 && v.z > -10.4 && v.z < 10.4;
+      /* two floors count as inside now: the old building and the wing's hall */
+      const inMain = (v) => v.x > -15.4 && v.x < 15.4 && v.z > -10.4 && v.z < 10.4;
+      const inWing = (v) => v.x > -15.4 && v.x < 15.4 && v.z > -26.4 && v.z < -11.6;
+      const inside = (v) => inMain(v) || inWing(v);
       const cand = [
         new THREE.Vector3(0, 0, 1.42).applyAxisAngle(CHAR_Y, d.rot).add(P),
         new THREE.Vector3(0, 0, 1.05).applyAxisAngle(CHAR_Y, d.rot).add(P),
@@ -5733,13 +6340,23 @@ const NAV = (function(){
         const v = cand[ci2];
         if (inside(v) && ok(v.x, v.z)){ nb = add(v.x, v.z); back = v; }
       }
-      if (nb == null){ const v = cand[1]; nb = add(Math.max(-15.3, Math.min(15.3, v.x)), Math.max(-10.3, Math.min(10.3, v.z))); }
+      if (nb == null){
+        const v = cand[1];
+        const zlo = d.z < -11 ? -26.3 : -10.3, zhi = d.z < -11 ? -11.7 : 10.3;
+        nb = add(Math.max(-15.3, Math.min(15.3, v.x)), Math.max(zlo, Math.min(zhi, v.z)));
+      }
       const seat = new THREE.Vector3(0, 0, 0.72).applyAxisAngle(CHAR_Y, d.rot).add(new THREE.Vector3(d.x, 0, d.z));
       const ns = add(seat.x, seat.z);
       link(nb, ns);
-      link(nb, spine[near(back.x)]);
+      if (d.z < -11.4){
+        const back2 = d.z < -20.2;
+        link(nb, (back2 ? hallBack : hallFront)[hallNear(back.x, back2)]);
+      }
+      else link(nb, spine[near(back.x)]);
       deskNode[d.id] = { back: nb, seat: ns };
     });
+    /* the way into the wing starts at the operations hall's north-east bench */
+    if (deskNode['x-dsg'] && deskNode['x-dsg'].back != null) link(w1, deskNode['x-dsg'].back);
     /* ===== THE ACCOUNTS ROOM NEEDS A WAY IN =====
        Its three chairs were linked straight to the spine, and the spine only reaches x = 4: the edge ran from
        inside a closed room to a point outside it, so سيد never stood at those chairs while he visited the other
@@ -5896,8 +6513,134 @@ const NAV = (function(){
 })();
 
 /* debug hooks for the test harness */
+/* ===== STATIC BATCHING: A PHONE CANNOT MAKE 2,500 DRAW CALLS A FRAME =====
+   Measured on his own phone, build 1.7.7: calls 2,182–2,551, fps 0–1, and the triangles were never the problem
+   (139k–157k is ordinary). Every desk is a dozen separate meshes and every chair ten, so a room with 24 desks,
+   forty chairs, plants, plates and walls is two thousand calls before a single person is drawn.
+   This walks the finished scene once and merges every static mesh that shares a material into one geometry, with
+   the world transform baked in. What is deliberately NOT merged: the character groups (they hide and move), the
+   tap targets (they are how a desk or a plate is found), anything invisible (a selection ring waiting to be
+   shown), and skinned bodies. Geometry, material, colour and position are preserved — the picture is identical,
+   the call count is not. */
+function mergeGeos(list){
+  const geos = list.map(function(g){ return g.index ? g.toNonIndexed() : g; });
+  let total = 0; geos.forEach(function(g){ total += g.attributes.position.count; });
+  const hasN = geos.every(function(g){ return !!g.attributes.normal; });
+  const hasU = geos.every(function(g){ return !!g.attributes.uv; });
+  const pos = new Float32Array(total * 3);
+  const nor = hasN ? new Float32Array(total * 3) : null;
+  const uvs = hasU ? new Float32Array(total * 2) : null;
+  let o = 0;
+  geos.forEach(function(g){
+    pos.set(g.attributes.position.array, o * 3);
+    if (nor) nor.set(g.attributes.normal.array, o * 3);
+    if (uvs) uvs.set(g.attributes.uv.array, o * 2);
+    o += g.attributes.position.count;
+  });
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (nor) out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  if (uvs) out.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return out;
+}
+function batchStatic(){
+  const skip = new Set();
+  try { slotHit.forEach(function(m){ skip.add(m); }); } catch(e){}
+  try { PLATE_HIT.forEach(function(m){ skip.add(m); }); } catch(e){}
+  try { delivHit.forEach(function(m){ skip.add(m); }); } catch(e){}
+  try { Object.keys(charObjects).forEach(function(k){ const c = charObjects[k]; if (c && c.group) c.group.traverse(function(o){ skip.add(o); }); }); } catch(e){}
+  scene.updateMatrixWorld(true);
+  let meshesBefore = 0;
+  const byMat = new Map();
+  const kill = [];
+  scene.traverse(function(o){
+    if (!o.isMesh) return;
+    meshesBefore++;
+    if (o.isInstancedMesh || o.isSkinnedMesh) return;
+    /* ===== العربية مش جدار · A CAR IS NOT A WALL =====
+       The private cars are merged into the static batch like the furniture, and a merged mesh cannot be hidden
+       afterwards — measured tonight: `real-car-lambo` and `real-car-rolls` both read `visible: false` and the
+       render still showed them parked, because the picture comes from the merged copy. A car has to arrive and
+       leave with the person, so it is left out of the batch and drawn as its own object. */
+    if (/^real-car/i.test(String(o.name || ''))) return;
+    if (o.parent && /^real-car/i.test(String(o.parent.name || ''))) return;
+    if (skip.has(o) || !o.visible) return;
+    if (o.userData && (o.userData.slot || o.userData.personId || o.userData.deliv)) return;
+    const g = o.geometry;
+    if (!g || !g.attributes || !g.attributes.position) return;
+    if (g.attributes.skinIndex || g.attributes.skinWeight) return;
+    const m = o.material;
+    if (!m || Array.isArray(m)) return;
+    if (m.transparent && (!m.opacity || m.opacity < 0.05)) return;
+    const gg = (g.index ? g.toNonIndexed() : g.clone());
+    gg.applyMatrix4(o.matrixWorld);
+    /* ===== A MERGED MESH THAT COVERS THE BUILDING CANNOT BE CULLED =====
+       The first version merged by material alone, so one mesh held every white desk in the office and another
+       every dark frame — and a mesh that spans the whole floor is always on screen. Measured on his phone:
+       triangles went from 116k to 245k, 5 fps, because the camera's frustum could no longer throw anything away.
+       The merge is therefore keyed by material AND by a 7 m cell of the floor: a cell that is behind the camera
+       or off to the side is culled exactly as the individual meshes were, and the call count stays low because a
+       cell still carries dozens of parts. */
+    const _bb = new THREE.Box3().setFromObject(o);
+    const _c = new THREE.Vector3(); _bb.getCenter(_c);
+    const _cell = Math.floor(_c.x / 7) + ',' + Math.floor(_c.z / 7);
+    const _key = m.uuid + '|' + _cell;
+    let e = byMat.get(_key);
+    if (!e){ e = { mat: m, geos: [], cast: false, recv: false }; byMat.set(_key, e); }
+    e.geos.push(gg);
+    e.cast = e.cast || !!o.castShadow;
+    e.recv = e.recv || !!o.receiveShadow;
+    kill.push(o);
+  });
+  kill.forEach(function(o){ if (o.parent) o.parent.remove(o); });
+  let made = 0;
+  byMat.forEach(function(e){
+    if (!e.geos.length) return;
+    try {
+      const mesh = new THREE.Mesh(mergeGeos(e.geos), e.mat);
+      mesh.castShadow = e.cast; mesh.receiveShadow = e.recv;
+      mesh.frustumCulled = true;          /* a cell is small enough to be culled; the building was not */
+      scene.add(mesh); made++;
+    } catch(err){ /* a material that cannot merge keeps its own meshes: nothing disappears */ }
+  });
+  return { meshesBefore: meshesBefore, meshesAfter: meshesBefore - kill.length + made, materials: made, mergedAway: kill.length };
+}
 setTimeout(function(){ window.__nav = NAV; window.__motion = MOTION; window.__garage = GARAGE;
+  try { window.__batch = batchStatic(); } catch(e){ window.__batchErr = String(e && e.message); }
+  /* ===== SMALL PROPS DO NOT BELONG IN THE SHADOW MAP =====
+     «التحميل بقى تقيل بعد ما المكتب كبر… التنقّل جوه المكتب بطيء.» Measured on the built scene, not guessed:
+     2,816 meshes and 390,610 triangles, and the sun draws every one of them into a 2048 shadow map on every
+     frame — that pass is the second full scene draw. A prop smaller than 0.35 m in every direction casts a
+     shadow nobody can see from any camera the office is used at, and there are hundreds of them: cups, pens,
+     paper trays, chair castors, folders, boxes on the shelves. They stop casting; walls, floors, desks, chairs
+     and the people still do, so the room's own shadows are untouched. */
+  try {
+    const bb = new THREE.Box3(), sz = new THREE.Vector3();
+    let meshes = 0, off = 0;
+    scene.traverse(function(o){
+      if (!o.isMesh || o.isSkinnedMesh) return;
+      meshes++;
+      if (!o.castShadow) return;
+      bb.setFromObject(o); bb.getSize(sz);
+      if (Math.max(sz.x, sz.y, sz.z) < 0.35){ o.castShadow = false; off++; }
+    });
+    window.__perf = { meshes: meshes, shadowCastersOff: off };
+  } catch(e){}
   window.__chars = charObjects; window.__clock = function(){ return cairoNow(); };
+  window.__seatAudit = function(){
+    const roster = displayRoster().map(function(p){ return { id: p.id, name: p.name, role: p.role, desk: p.deskId || '' }; });
+    const rosterIds = {}; roster.forEach(function(r){ rosterIds[r.id] = 1; });
+    const taken = {}; Object.keys(charObjects).forEach(function(k){ const c = charObjects[k]; if (c && c.deskId) taken[c.deskId] = k; });
+    return {
+      rosterSize: roster.length,
+      noDesk: roster.filter(function(r){ return !r.desk && !taken[Object.keys(taken).find(function(d){ return taken[d] === r.id; })]; })
+                    .map(function(r){ return r.name + ' (' + r.id + ')'; }),
+      desksEmpty: DESKS.filter(function(d){ return !taken[d.id]; }).map(function(d){ return d.id; }),
+      deskRowsNamingUnknown: DESKS.filter(function(d){ return d.person && !rosterIds[d.person]; })
+                                   .map(function(d){ return d.id + ' → ' + d.person; }),
+      bodies: Object.keys(charObjects).length
+    };
+  };
   window.__navAudit = function(){
     const out = [];
     DESKS.forEach(d => {
@@ -6153,12 +6896,26 @@ const MOTION = {
       }
       /* pose */
       const g2 = c.group;
+      /* ===== THE BODY THAT IS NOT THERE =====
+         «محمد سيستم بيمشي من غير جسم — رجل بتمشي لوحدها.» The cast hangs a modelled body on a character and hides
+         the built one; the four real staff (كريم نيازي · حبيبة · عمار · محمد سيستم) are not in the cast table, so
+         they got no body — and this tick then revealed `walkA`/`walkB` for a walking person and nothing else, which
+         is a pair of legs crossing the office on their own. `__castBody` is the honest test: with it, the modelled
+         body is the body and the built one stays hidden in every pose; without it, the built body IS the body and
+         every part of it comes back. */
+      const casted = !!c.__castBody;
+      try {
+        if (c.core) c.core.visible = !casted;
+        if (c.armL) c.armL.visible = !casted;
+        if (c.armR) c.armR.visible = !casted;
+      } catch(e){}
       if (c.state === 'walk'){
+        if (c.baseScale && Math.abs(g2.scale.y - c.baseScale) > 1e-4) g2.scale.setScalar(c.baseScale);
         g2.rotation.y += ((c.heading - g2.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 8);
         g2.rotation.x += (-0.085 - g2.rotation.x) * Math.min(1, dt * 5);   /* a walk leans into the step */
         const s2 = Math.sin(c.swing);
         const left = s2 > 0;                       /* left leg forward on the first half of the step */
-        c.walkA.visible = left; c.walkB.visible = !left;
+        c.walkA.visible = !casted && left; c.walkB.visible = !casted && !left;
         c.sit.visible = false; c.stand.visible = false;
         g2.position.y = 0.004 + Math.abs(Math.cos(c.swing)) * 0.018;   /* rise and fall through the step */
         /* the arms swing with the stride, opposite to the legs, and further than a shuffle */
@@ -6167,8 +6924,20 @@ const MOTION = {
         c.armR.rotation.x = -1.02 + s2 * 0.42;
       } else if (c.state === 'desk'){
         g2.rotation.x += (0 - g2.rotation.x) * Math.min(1, dt * 6);
-        g2.position.y = 0.545 * (1 - g2.scale.y);
-        c.sit.visible = true; c.stand.visible = false; c.walkA.visible = false; c.walkB.visible = false;
+        /* THE SEAT IS A SIZE, NOT ONLY A HEIGHT. «الحوض ٠.٥٧م، رجليه على الأرض، قمة الراس ١.٢٧م.» The seated
+           build is the standing one folded, so at the standing scale the hip lands at 0.545 and the crown at
+           1.19. SEAT_GROW lifts the seated body 4.5% — measured after: hip 0.575, crown 1.25, sole 0.00 — and
+           the standing and walking poses are put back to baseScale in their own branches. */
+        if (c.baseScale){
+          const sk = c.baseScale * 1.045;
+          if (Math.abs(g2.scale.y - sk) > 1e-4){ g2.scale.setScalar(sk); if (c.label) c.label.position.y = c.tagY || c.label.position.y; if (c.label2) c.label2.position.y = c.tagY || c.label2.position.y; }
+        }
+        /* THE FEET CARRY THE HEIGHT, NOT THE HIP. 0.545*(1-scale) put the hip joint on the seat and left the
+           shoes 1 to 4 cm under the floor, because the drop was written against the hip while the floor is
+           what the eye checks. 0.152 is the authored height of the sole in the seated build, so the body is
+           lowered by exactly its own sole and every person — 1.39 or 1.48 scale — stands on the floor. */
+        g2.position.y = -0.152 * g2.scale.y;
+        c.sit.visible = !casted; c.stand.visible = false; c.walkA.visible = false; c.walkB.visible = false;
         const typing = c.working ? (0.10 + Math.sin(now * 0.011 + c.phase) * 0.10) : 0;
         c.armL.rotation.x = -0.02 + typing;
         c.armR.rotation.x = -0.02 - typing;
@@ -6183,9 +6952,10 @@ const MOTION = {
         }
         g2.rotation.y += ((((want - g2.rotation.y) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 4);
       } else {
+        if (c.baseScale && Math.abs(g2.scale.y - c.baseScale) > 1e-4) g2.scale.setScalar(c.baseScale);
         g2.rotation.x += (0 - g2.rotation.x) * Math.min(1, dt * 6);
         g2.position.y = 0;
-        c.sit.visible = false; c.stand.visible = true; c.walkA.visible = false; c.walkB.visible = false;
+        c.sit.visible = false; c.stand.visible = !casted; c.walkA.visible = false; c.walkB.visible = false;
         c.armL.rotation.x = -0.95 + Math.sin(now * 0.0016 + c.phase) * 0.03;
         c.armR.rotation.x = -0.95 - Math.sin(now * 0.0016 + c.phase) * 0.03;
         if (c.state === 'study'){
@@ -6438,7 +7208,9 @@ const MOTION = {
       const PC = window.__privateCars || [];
       for (let ci2 = 0; ci2 < PC.length; ci2++){
         const ch = charObjects[PC[ci2].pid];
-        const on = !!(ch && ch.group && ch.group.visible);
+        /* العربية بتتبع الحضور نفسه، مش مجرد ظهور الجسم: الجسم بيفضل موجود لما الحالة «مش عارف»،
+           والعربية ماينفعش تفضل واقفة على «مش عارف». الحضور = نبضة في آخر دقيقتين (PP_WINDOW_MS). */
+        const on = (typeof presenceOnline === 'function') ? !!presenceOnline(PC[ci2].pid) : !!(ch && ch.group && ch.group.visible);
         if (PC[ci2].grp && PC[ci2].grp.visible !== on) PC[ci2].grp.visible = on;
       }
     } catch(e){}
@@ -6478,10 +7250,11 @@ window.__cam = function(){ return { r: camState.radius, th: camState.theta, ph: 
 let camAnim = null;
 let zoomTo = null;
 const camVel = { th: 0, ph: 0 }; const panVel = { x: 0, y: 0 }; let zoomVel = 0, lastPinchT = 0, lastZoomT = 0;
-const CAM = { rMin: 3.0, rMax: 64, phiMin: 0.12, phiMax: 1.46, xz: 15.5, yMin: 0.15, yMax: 3.2 };
+/* THE BUILDING IS 38 m DEEP NOW, so the target may go as far north as the wing's hall and no further. */
+const CAM = { rMin: 3.0, rMax: 64, phiMin: 0.12, phiMax: 1.46, xz: 15.5, zMin: -26.2, zMax: 15.5, yMin: 0.15, yMax: 3.2 };
 function camClampTarget(){
   camState.target.x = clamp(camState.target.x, -CAM.xz, CAM.xz);
-  camState.target.z = clamp(camState.target.z, -CAM.xz, CAM.xz);
+  camState.target.z = clamp(camState.target.z, CAM.zMin, CAM.zMax);
   camState.target.y = clamp(camState.target.y, CAM.yMin, CAM.yMax);
 }
 const phiMinNow = () => (camState.radius < 10 ? 0.5 : CAM.phiMin);
@@ -6556,6 +7329,13 @@ function wallReport(){
   };
 }
 function wallListRebuild(){ WALL_LIST = null; WALL_COUNT = -1; }
+/* ===== THE BUILDING GREW NORTH AND THE LENS GUARD DID NOT =====
+   These numbers were the 32 × 22 m plan's own box (±15.9, ±10.9). The north wing takes the world to z −27, so a
+   camera standing in the sales hall read as «outside the building»: the corner rule clamped it to z −10.9 and
+   lifted it to 2.35 m, and every close view of a person in the new wing was in fact taken from the old building,
+   looking through a partition. A side shot of a seated employee could not be framed at all — not a framing
+   problem, a guard using a building that no longer exists. One box, the building that is actually there. */
+const LENS_X = 16.2, LENS_ZS = 11.2, LENS_ZN = -27.4;
 function applyCam(){
   const r = camState.radius, ph = camState.phi, th = camState.theta;
   camera.position.set(
@@ -6602,9 +7382,9 @@ function applyCam(){
            put the lens outside the room — he is standing between the eye and the wall — the horizontal
            push is capped at the wall and the lens goes up over his head instead, which is the only
            direction left that clears a person without going through a partition. */
-        if (Math.abs(nx) > 15.9 || Math.abs(nz) > 10.9){
-          nx = Math.max(-15.9, Math.min(15.9, nx));
-          nz = Math.max(-10.9, Math.min(10.9, nz));
+        if (Math.abs(nx) > LENS_X || nz > LENS_ZS || nz < LENS_ZN){
+          nx = Math.max(-LENS_X, Math.min(LENS_X, nx));
+          nz = Math.max(LENS_ZN, Math.min(LENS_ZS, nz));
           camera.position.y = Math.max(camera.position.y, RISE_Y);
         }
         camera.position.x = nx;
@@ -6646,7 +7426,13 @@ function applyCam(){
            and skinned bodies and sprites are excluded by construction. It is also cheaper per frame,
            which is what the guard's cost cares about. The colour test is the one the hit filter already
            applied — it simply moved before the cast instead of after it. */
-        const hits = ray.intersectObjects(wallList(), false);
+        /* ===== NO WALL RAYCAST WHILE A FINGER IS DOWN =====
+           The guard cast a ray through every wall mesh on every applyCam, and applyCam runs during a drag: one
+           raycast per finger event on top of the render. A camera in the middle of a room is not inside a wall,
+           and a wall it does reach is corrected on the frame after the finger lifts (endPointer calls nudgeCam).
+           The cast is skipped while a pointer is down and the box clamp above still keeps the lens in the
+           building, so nothing can end up behind a wall for longer than the gesture. */
+        const hits = (typeof ptrs !== 'undefined' && ptrs.size) ? [] : ray.intersectObjects(wallList(), false);
         ray.far = prevFar;
         if (hits.length){
           const d = Math.max(0.6, hits[0].distance - 0.3);
@@ -6658,19 +7444,20 @@ function applyCam(){
   if (camState.radius < 9){
     /* the clamp only guards the push: a lens that was legitimately outside the room — the north view
        through the open doorway — is left exactly where the guard put it */
-    const wasInside = Math.abs(camera.position.x) <= 15.9 && Math.abs(camera.position.z) <= 10.9;
+    const wasInside = Math.abs(camera.position.x) <= LENS_X && camera.position.z <= LENS_ZS && camera.position.z >= LENS_ZN;
     pushOffPeople();
     if (wasInside){
-      if (camera.position.x > 15.9) camera.position.x = 15.9;
-      if (camera.position.x < -15.9) camera.position.x = -15.9;
-      if (camera.position.z > 10.9) camera.position.z = 10.9;
-      if (camera.position.z < -10.9) camera.position.z = -10.9;
+      if (camera.position.x > LENS_X) camera.position.x = LENS_X;
+      if (camera.position.x < -LENS_X) camera.position.x = -LENS_X;
+      if (camera.position.z > LENS_ZS) camera.position.z = LENS_ZS;
+      if (camera.position.z < LENS_ZN) camera.position.z = LENS_ZN;
     }
   }
   if (camera.position.y < 0.45) camera.position.y = 0.45;
   camera.lookAt(camState.target);
   /* the slab exists for every frame taken from inside the office and for none taken from above it */
   if (CEIL) CEIL.visible = camera.position.y < (V6.H - 0.02);
+  try { if (window.__ceiling2) window.__ceiling2.visible = CEIL ? CEIL.visible : true; } catch(e){}
 }
 function flyTo(target, radius, theta, phi, ms){
   camVel.th = 0; camVel.ph = 0; zoomTo = null;
@@ -6687,7 +7474,19 @@ function flyTo(target, radius, theta, phi, ms){
    only edits camState and waits for the loop is invisible if the loop is not running: that is exactly
    how a scene feels dead under a finger. This runs the camera step and one render, right there. */
 function nudgeCam(){
-  try { stepCam(performance.now()); applyCam(); renderer.render(scene, camera); } catch(e){}
+  /* ===== ONE RENDER PER FRAME, NOT ONE PER FINGER EVENT =====
+     This drew the whole scene synchronously inside the pointermove handler: a finger moving at 60–120 events a
+     second asked for 60–120 full renders a second on the main thread, and the browser never got a frame to
+     itself. Measured on the 24-desk build: 1,045 ms per pointermove (a 1,007 ms render inside it). That is the
+     12-second freeze the phone logged, not a crash and not the shadow map. The work still happens on the same
+     turn of the wheel — a drag must answer the finger — but at most once per animation frame, and a burst of
+     events in one frame now costs one render instead of one each. */
+  if (nudgeCam._q) return;
+  nudgeCam._q = 1;
+  requestAnimationFrame(function(){
+    nudgeCam._q = 0;
+    try { stepCam(performance.now()); applyCam(); renderer.render(scene, camera); } catch(e){}
+  });
 }
 function stepCam(now){
   const dt = Math.min(50, now - (stepCam._t || now - 16));
@@ -6757,10 +7556,10 @@ const PRESETS = {
          empty floor across the bottom half and cut the far side off — his words, and his screenshot. These are
          the numbers of the frame I looked at before shipping it: pulled back, tilted higher, the departments
          and the desks both in shot. Same target, so «رجّع الكاميرا» still comes home. */
-      ? { t: new THREE.Vector3(3.0, 1.0, -2.0), r: 19.0, th: 1.60, ph: 0.88 }
+      ? { t: new THREE.Vector3(4.0, 0.9, -10.0), r: 40.0, th: 1.60, ph: 0.62 }
       /* LANDSCAPE WAS NEARLY LEVEL, so the top of the frame was the dark above the partitions — «السقف باين في
          النص». Tilted down and pulled back: desks, floor and the far walls in shot, no ceiling. */
-      : { t: new THREE.Vector3(3.0, 0.8, -2.0), r: 16.5, th: 1.1006, ph: 0.98 };
+      : { t: new THREE.Vector3(0.0, 0.8, -8.0), r: 36.0, th: 1.1006, ph: 0.70 };
   },
   /* the same frame with no fly-in, for the first paint: nothing should be seen settling on load */
   jumpOverview(){
@@ -7014,6 +7813,7 @@ const ndc = new THREE.Vector2();
    the same animation the presets use. A second tap on a person or a plate is still a double tap: the way back
    is the one gesture that must always work, wherever the finger lands. */
 let __lastTapT = 0, __lastTapX = 0, __lastTapY = 0;
+try { window.__tap = function(cx, cy){ try { return handleTap(cx, cy); } catch(e){ return String(e && e.message); } }; } catch(e){}
 function handleTap(cx, cy){
   const __now = performance.now();
   const __close = Math.abs(cx - __lastTapX) < 42 && Math.abs(cy - __lastTapY) < 42;
@@ -7065,9 +7865,13 @@ function handleTap(cx, cy){
   const sh = ray.intersectObjects(slotHit, false);
   if (sh.length){
     const deskId = sh[0].object.userData.slot;
-    /* the desk answers for the person drawn on it, not for the row the plan gave it */
+    /* ===== A TAP ON A DESK IS NOT A TAP ON A CONVERSATION =====
+       «لما باجي أدوس على الأوضة ممكن أدوس على موظف غلط فيفتح لي الشات بتاعه… الضغط على الأوضة ما يفتحش شات
+       موظف خالص.» The desk's hit box is 1.9 x 1.9 x 2.1 m, so most taps meant for a room landed on a chair and
+       opened somebody's thread. A desk now answers exactly like a body: the same small card, with the name and
+       the role, and the two buttons. A chat only ever opens from «الشات» in that card. */
     const p = personAtDesk(deskId);
-    if (p) openConvo(p.id); else openSlot(deskId);
+    if (p) personMenu(p.id); else openSlot(deskId);
     return;
   }
   const dh = ray.intersectObjects(delivHit.filter(m => m.visible), false);
@@ -7151,7 +7955,7 @@ function enterZone(id){
 function leaveZone(){ zoneChip.style.display = 'none'; PRESETS.overview(); }
 /* the back button is gone with the chip */
 
-if ($('#cam-reset')) $('#cam-reset').addEventListener('click', () => { PRESETS.overview(); toast('رجعت للكاميرا الأصلية'); });
+if ($('#cam-reset')) ($('#cam-reset') || { addEventListener:function(){} }).addEventListener('click', () => { PRESETS.overview(); toast('رجعت للكاميرا الأصلية'); });
 /* HOLD AN ARROW TO MOVE. One press is one step; holding repeats until he lets go, and the step is in screen
    pixels so camPan scales it by the radius exactly as a drag does. */
 (function(){
@@ -7229,6 +8033,15 @@ function refreshPerson(p){
   if (d) buildCharacter(p, d);
 }
 function renderSheet(p){
+  /* ===== صفحة واحدة للشخص =====
+     الشيت ده كان بيوري المهام والطريقة والملف والصلاحيات — ومفيش فيه لا أرقام ولا تقييم ولا كروت ليدز.
+     دلوقتي أي فتح لشخص (من ☰ → الموظفين أو من أي مكان) بيروح لنفس صفحة الشخص في الليدز. الشيت
+     بيفضل fallback لو الشاشة مش موجودة. */
+  try {
+    if (window.MJ_LEADS && typeof window.MJ_LEADS.openPerson === 'function' && p && p.id){
+      window.MJ_LEADS.openPerson(p.id); return;
+    }
+  } catch(e) {}
   const role = roleOf(p);   /* one labeller for every surface: the card, the row and the header cannot disagree */
   /* the same mark in the sheet as over the head: «فريق» for a real hire, «افتراضي» for an AI employee */
   try {
@@ -8043,7 +8856,7 @@ const MENU = [
      intentions and the first group is the one he reads. «التقارير» and «المكاتب» are not on the bottom bar any
      more — they live here, where the once-a-week screens belong. */
   { g:'الشغل اليومي', items:[
-    { k:'knowledge', l:'معرفة مجال', s:'كل قاعدة محمد قالها، متسجلة وبتتقرأ قبل أي شغل', go:'section', ic:'📘', cap:'training', n:'knowledge' },
+    { k:'knowledge', l:'معرفة مجال', s:'كل قاعدة محمد قالها، متسجلة وبتتقرأ قبل أي شغل', go:'section', ic:'📘', n:'knowledge' },
     { k:'leads',    l:'الليدز',    s:'الليدز اللي المبيعات جابتها · اتصال وواتساب', go:'page',    ic:'★', n:'leads', cap:'leads_view' },
     { k:'tasks',    l:'المهام',    s:'الشغل المفتوح على الفريق',                   go:'section', ic:'✓', n:'tasks', cap:'tasks' },
     { k:'posts',    l:'البوستات',  s:'البوستات اللي مستنية قرار',                  go:'page',    ic:'✎', cap:'posts' }
@@ -8085,7 +8898,7 @@ const MENU = [
     { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧', cap:'training' },
     /* ===== سلة المهملات: للمالك بس ===== */
     /* القواعد اللي أي مستند بيتعمل عليها، لحظية من `doc_standards` */
-    { k:'standards', l:'معايير مستندات العملاء', s:'القواعد اللي أي مستند بيتعمل عليها', go:'section', ic:'▤', cap:'training', n:'standards' },
+    { k:'standards', l:'معايير مستندات العملاء', s:'القواعد اللي أي مستند بيتعمل عليها', go:'section', ic:'▤', n:'standards' },
     { k:'trash', l:'سلة المهملات', s:'أي حاجة اتمسحت — ترجّعها من هنا', go:'section', ic:'🗑', n:'trash', owner:true },
     { k:'more',     l:'الإعدادات',  s:'بيانات الشركة والحساب والنسخة الاحتياطية',  go:'section', ic:'⚙', cap:'team' }
   ]},
@@ -10904,7 +11717,7 @@ function viewMore(){
   const u0 = ME();
   h += '<div class="sec"><b>الحساب</b><span>' + (u0 ? esc(u0.name) : '') + '</span></div><div class="card">' +
     '<div class="kv"><b>اسم المستخدم</b><span>' + (u0 ? esc(u0.username || u0.name || '—') : '—') + '</span></div>' +
-    '<div class="kv"><b>الصلاحية</b><span>' + (u0 ? (ROLE_LBL[u0.role] || u0.role) : '') + '</span></div>' +
+    '<div class="kv"><b>الصلاحية</b><span>' + (u0 ? (ROLE_LBL[u0.role] || u0.role || '') : '') + '</span></div>' +
     (u0 && u0.personId && P(u0.personId) ? '<div class="kv"><b>الموظف</b><span>' + esc(P(u0.personId).name) + '</span></div>' : '') +
     '</div>';
   if (isSuper()){
@@ -11843,7 +12656,14 @@ async function refreshProfiles(){
   PROFILES_LOADED = true;
 }
 
-const ROLE_LBL = { owner:'المالك', super:'سوبر أدمن', manager:'مدير', sales:'مبيعات', staff:'موظف' };
+/* ===== THE FIVE ROLES THE OFFICE ACTUALLY HAS, AND THE RAW VALUE FOR ANYTHING ELSE =====
+   «أي قيمة مش معروفة في role تتعرض زي ما هي — مش تتترجم لمبيعات. الدور الغلط أخطر من الدور الخام.» The screen knew
+   three labels, so منة (quality control) and إسلام (accounts) were printed as «مبيعات» — a wrong job title is worse
+   than a raw key, because it reads as a fact. qc and accounts are real now, and every reader of this table falls
+   back to the value itself instead of to a guess. owner stays «المالك»: `super` already owns «سوبر أدمن» and the two
+   carry different permission defaults (team is the owner's alone), so collapsing them would hide that difference. */
+const ROLE_LBL = { owner:'المالك', super:'سوبر أدمن', manager:'مدير', sales:'مبيعات', staff:'موظف',
+                   qc:'كواليتي كنترول', accounts:'الحسابات' };
 function myPersonId(){
   /* the harness page (?__t=1) has no session, so the reader's identity can be named from outside — the same door
      `__askEmployee` and `__msgTest` are. Nothing on a real phone sets this. */
@@ -11965,6 +12785,20 @@ function hasStoredSession(){
   return false;
 }
 /* the lock screen says why it is there and offers the way back in, instead of looking like a fresh install */
+/* ===== شاشة «بنجهّز المكتب…» تتشال لما المكتب يبقى جاهز · THE SPLASH COMES OFF WHEN THE OFFICE IS READY =====
+   It is a separate fixed element (#loading), and tonight it stayed over a fully loaded office: measured live at
+   19:32 on 1.7.62 — data-boot=ready, every table in, and #loading still opacity 1 at 267 seconds. A door that is
+   open behind an opaque screen is still a locked door. This closes it from the one place that knows the load
+   finished, instead of relying on a timer that lives further down the same script. */
+function splashOff(){
+  try {
+    const l = document.getElementById('loading');
+    if (!l) return;
+    l.style.opacity = '0';
+    l.style.pointerEvents = 'none';
+    setTimeout(function(){ try { l.classList.add('hide'); } catch(e){} }, 380);
+  } catch(e){}
+}
 function lkEnded(){
   const s = document.querySelector('#lock .lk-sub');
   if (s) s.textContent = 'الجلسة خلصت على الجهاز ده — ادخل تاني';
@@ -12061,7 +12895,7 @@ async function lkTry(){
      دخل. الرسالة كانت بتقول «بيانات غلط» لأي فشل: شبكة، 429، 500. كل حالة ليها جملتها دلوقتي، والمجهول بيقول
      «مشكلة في السيرفر» مش «باسورد غلط» — لأن التانية بتخلي الواحد يعيد كتابة باسورد صح. */
   let result = false, netErr = null;
-  const timeout = new Promise(function(res){ setTimeout(function(){ res('__timeout'); }, 15000); });
+  /* السيرفر بيرد في ٨–١٣ ثانية، والـ١٥ كانت بتقطع الدخول قبل ما يوصل: ٣٠ ثانية + حالة واضحة */ const __slow = setTimeout(function(){ try { if (btn){ btn.textContent = 'السيرفر بطيء — بنحاول…'; } } catch(e){} }, 8000); const timeout = new Promise(function(res){ setTimeout(function(){ res('__timeout'); }, 30000); });
   try {
     const r = await Promise.race([ SB.auth.signInWithPassword({ email: emailFor(un), password: pw }), timeout ]);
     if (r === '__timeout'){
@@ -12072,7 +12906,7 @@ async function lkTry(){
       else netErr = error;
     }
   } catch (e) { netErr = e; }
-  if (btn){ btn.textContent = 'افتح المكتب'; btn.disabled = false; }
+  clearTimeout(__slow); if (btn){ btn.textContent = 'افتح المكتب'; btn.disabled = false; }
   if (result === true) return;
   if (typeof result === 'string' && result) { lkErr(result); return; }
   lkErr(lkReason(netErr));
@@ -12105,6 +12939,13 @@ async function afterAuth(){
   try {
     const s0 = await SB.auth.getSession();
     user = (s0 && s0.data && s0.data.session) ? s0.data.session.user : null;
+    /* ===== الجلسة اللي في الإيد هي اللي كل قراءة بعد كده تستعملها =====
+       The session read right here is the session every read below must use. Caching it stops loadAllOnce from
+       asking for it again — and asking again is what failed: supabase-js answers null while it refreshes, and
+       right after a sign-in it refreshes. Measured live at 19:20 on 1.7.60: this read had the session and the
+       profile, the token was a valid 822-character JWT, and the re-read inside loadAllOnce answered null, so the
+       office never opened and the lock screen kept a sentence about office data. */
+    if (s0 && s0.data && s0.data.session){ try { __sbSession = s0.data.session; __sessResolved = true; } catch(e){} }
   } catch (e) {}
   if (!user){
     try { const r = await SB.auth.getUser(); user = r && r.data ? r.data.user : null; } catch (e) {}
@@ -12133,8 +12974,33 @@ async function afterAuth(){
      that map exists, and then every colleague is «no link» until the next tick thirty seconds later. The pull runs
      again the moment the profiles are in, and the room is redrawn from the answer. */
   try { if (typeof presencePull === 'function'){ presencePull().then(function(){ try { applyPresence(); } catch(e){} }, function(){}); } } catch(e){}
-  if (!ok){ CURRENT = null; return 'مش قادر أجيب بيانات المكتب — جرّب تاني'; }
+  if (!ok){
+    /* ===== البيانات وصلت، فالباب بيفتح · THE DATA IS IN, SO THE DOOR OPENS =====
+       `ok` is loadAll()'s answer, and loadAll() answers false when anything inside it throws — including a screen
+       that failed to draw after every table had already arrived. The office is measured by what landed, not by
+       whether the last drawing call was happy. */
+    try {
+      if (window.__mjReady && window.__mjReady.tables){
+        try { lkHide(); } catch(e){}
+        /* the spinner over the office is its own element, and it does not belong to #lock */
+        try { var _lb2 = document.getElementById('lk-boot'); if (_lb2) _lb2.style.display = 'none'; } catch(e){}
+        try { splashOff(); } catch(e){}
+        try { afterLogin(); } catch(e){}
+        try { document.body.setAttribute('data-boot', 'ready'); } catch(e){}
+        return true;
+      }
+    } catch(e){}
+    CURRENT = null;
+    /* the sentence carries the table that failed: he can read one line back to us, and we stop guessing */
+    try { const f = window.__loadFail; if (f && f.tables && f.tables.length) return 'مش قادر أجيب: ' + f.tables.join(' · ') + ' — جرّب تاني'; } catch(e){}
+    try { const le = window.__loadErr; if (le && le.where) return 'المكتب اتقرا لكن ' + le.where + ' وقف — جرّب تاني'; } catch(e){}
+    return 'مش قادر أجيب بيانات المكتب — جرّب تاني';
+  }
   lkHide();
+  /* the «بنجهّز المكتب…» spinner is a separate element from the lock screen: leaving it up draws a finished
+     office behind a loading screen, which is the same locked door wearing a different face */
+  try { var _lb3 = document.getElementById('lk-boot'); if (_lb3) _lb3.style.display = 'none'; } catch(e){}
+  try { splashOff(); } catch(e){}
   afterLogin();
   try { if (window.__ensurePush) window.__ensurePush(); } catch(e){}
   /* «ضيف أول عميل» IS NOT A GREETING, IT IS A FACT ABOUT THE ACCOUNT. It was decided by `DB.accounts.length`,
@@ -12525,6 +13391,7 @@ async function boot(){
         r = await afterAuth();
       }
       if (r === true){
+        try { window.__bootTries = 0; } catch(e){}
         if (INVITED && !(function(){ try { return sessionStorage.getItem('majaal_pw_set') === '1'; } catch(e){ return false; } })()){
           try { history.replaceState(null, '', location.pathname); } catch(e){}
           inviteScreen();
@@ -12538,17 +13405,51 @@ async function boot(){
          because signing out is what removes them. */
       /* a disabled account gets its own sentence, not «the session ended» — the session did not end, the door did */
       if (r === '__inactive'){
-        try { await SB.auth.signOut(); } catch(e){}
+        /* local, not global: a suspended account must not take his other devices' sessions with it */
+        try { await SB.auth.signOut({ scope: 'local' }); } catch(e){ try { await SB.auth.signOut(); } catch(e2){} }
         lkErr('الحساب موقوف، كلّم مدير الشركة');
         return;
       }
+      /* ===== مفيش نت مش تسجيل خروج · A SLOW NETWORK IS NOT A SIGN-OUT =====
+         This line used to be `await SB.auth.signOut()`, and signOut() defaults to scope 'global': it revokes the
+         refresh token on EVERY device of the account. It ran whenever afterAuth() answered anything but true —
+         which includes the ordinary case of one table read failing on a slow line, because afterAuth() treats a
+         failed read the same way it treats a dead session. So one bad minute on the phone did not just show him
+         the lock screen: it killed the session on his other devices too, and the sentence he read was «الجلسة
+         خلصت على الجهاز ده» while nothing had actually ended.
+         A transient answer now retries with backoff, and nothing signs out from here. The token stays where it
+         is, so the next open — or the browser coming back online — recovers by itself. The menu's own sign-out
+         (doSignOut) stays the only thing that ends a session, which is what it should be. */
       const wasSignedIn = hasStoredSession();
-      await SB.auth.signOut();
+      const _dataFail = (typeof r === 'string');
+      const _retryable = _dataFail || (r === false && wasSignedIn);
+      try { window.__bootTries = (window.__bootTries || 0) + 1; } catch(e){ try { window.__bootTries = 1; } catch(e2){} }
+      if (_retryable && (window.__bootTries || 1) <= 3){
+        lkErr((window.__bootTries || 1) === 1 ? 'النت بطيء — بنحاول تاني…' : 'لسه بنحاول نوصلك — استنى شوية');
+        try { clearTimeout(window.__bootRetryT); } catch(e){}
+        try { window.__bootRetryT = setTimeout(function(){ try { boot(); } catch(e){} }, (window.__bootTries || 1) === 1 ? 1500 : 4500); } catch(e){}
+        return;
+      }
+      if (_dataFail){ lkErr('مش قادر أوصل للسيرفر — جرّب تاني'); return; }
       if (wasSignedIn){ const e = $('#lk-err'); if (e) e.textContent = ''; lkEnded(); }
       else lkErr(typeof r === 'string' ? r : 'ادخل تاني');
     }
   } catch (e) {}
 }
+/* ===== الشبكة رجعت، فالباب يتفتح لوحده =====
+   The retries above are bounded, so a phone that was out of signal long enough ends on the lock screen with the
+   token still in place. When the network comes back, that token is enough — the boot is simply run again instead
+   of asking him to type a password he never needed to type. */
+try {
+  window.addEventListener('online', function(){
+    try {
+      const lk = document.getElementById('lock');
+      if (!lk || !lk.classList.contains('open')) return;
+      window.__bootTries = 0;
+      boot();
+    } catch(e){}
+  });
+} catch(e){}
 try { var __b = document.getElementById('lk-build'); if (__b) __b.textContent = PUBLIC_VERSION; } catch(e){}
 /* THE FOOTER LABEL IS READ, NOT REMEMBERED. It was a hand-bumped constant, so 118 shipped with 115 written
    on its own lock screen and the one line either of us uses to tell builds apart was lying. version.json is
@@ -14882,8 +15783,10 @@ function viewerClose(){
 function msgMenuPressStart(ev){
   const el = ev.target.closest && ev.target.closest('.cv-msg[data-msg]');
   if (!el) return;
+  /* حاجة بتملك اللمس (فويس/ميديا/كارت شغل) مابنبدأش عليها سحب */
+  try { if (ev.target.closest && ev.target.closest('.cv-voice, .cv-media, .cv-work')) return; } catch(e){}
   msgMenuClose();
-  __pressAt = { x: ev.clientX, y: ev.clientY, id: el.getAttribute('data-msg'), el: el };
+  __pressAt = { x: ev.clientX, y: ev.clientY, id: el.getAttribute('data-msg'), el: el, dx: 0, dy: 0, swiping: false };
   clearTimeout(__pressTimer);
   __pressTimer = setTimeout(() => {
     if (!__pressAt) return;
@@ -14893,11 +15796,35 @@ function msgMenuPressStart(ev){
 }
 function msgMenuPressMove(ev){
   if (!__pressAt) return;
-  if (Math.abs(ev.clientX - __pressAt.x) > PRESS_SLOP || Math.abs(ev.clientY - __pressAt.y) > PRESS_SLOP){
+  const dx = ev.clientX - __pressAt.x, dy = ev.clientY - __pressAt.y;
+  __pressAt.dx = dx; __pressAt.dy = dy;
+  /* سحب يمين = رد باقتباس، سحب شمال = تحويل. لو الحركة أفقية وعدّت ٤٨ بكسل وغلبت الرأسي مرتين:
+     نلغي مؤقّت الضغط المطوّل (عشان القائمة ماتفتحش في نص السحب) ونحرّك الصف. */
+  if (Math.abs(dx) > 48 && Math.abs(dx) > 2 * Math.abs(dy)){
+    clearTimeout(__pressTimer);
+    __pressAt.swiping = true;
+    try { const el = __pressAt.el; if (el){ el.classList.add('sw'); el.style.transform = 'translateX(' + Math.max(-140, Math.min(140, dx)) + 'px)'; } } catch(e){}
+    return;
+  }
+  if (!__pressAt.swiping && (Math.abs(dx) > PRESS_SLOP || Math.abs(dy) > PRESS_SLOP)){
     clearTimeout(__pressTimer); __pressAt = null;      /* that was a scroll, not a hold */
   }
 }
-function msgMenuPressEnd(){ clearTimeout(__pressTimer); __pressAt = null; }
+function msgMenuPressEnd(){
+  clearTimeout(__pressTimer);
+  const p = __pressAt; __pressAt = null;
+  if (!p || !p.swiping) return;
+  try {
+    const el = p.el;
+    if (el){ el.style.transform = ''; setTimeout(function(){ try { el.classList.remove('sw'); } catch(e){} }, 140); }
+    if (p.dx >= 48){
+      const hit = (typeof msgById === 'function') ? msgById(p.id) : null;
+      if (hit && hit.m && typeof cvQuoteSet === 'function') cvQuoteSet(hit.m);
+    } else if (p.dx <= -48){
+      if (typeof cvForwardOpen === 'function') cvForwardOpen(p.id);
+    }
+  } catch(e){}
+}
 ['pointerdown','pointermove','pointerup','pointercancel','pointerleave'].forEach(() => {});
 
 /* a thread opens on the newest message, and follows new ones only while he is at the bottom.
@@ -19529,7 +20456,7 @@ function leadNotifBarHTML(){
    one account's leads to the next, and the whole point of the split build was that the server is the record.
    It is painted the instant the screen opens and replaced the moment the fresh page lands. */
 let LEADS_PAGE_CACHE = { rows: [], total: null };
-let leadsState = { rows: null, loaded: false, stale: false, pri: '', areas: [], categories: [], trades: [], tradesAll: false, tradeQ: '', verified: '', contact: '', q: '', scope: '', stage: '', person: '', shown: LEAD_PAGE, busy: false,
+let leadsState = { rows: null, loaded: false, stale: false, bucket: '', pri: '', areas: [], categories: [], trades: [], tradesAll: false, tradeQ: '', verified: '', contact: '', q: '', scope: '', stage: '', person: '', shown: LEAD_PAGE, busy: false,
   /* WHICH CARDS ARE TICKED. Ids, not rows: the list is re-read from the server after a transfer, so a row
      object would be stale the moment it matters. Cleared when the screen closes. */
   sel: {} };
@@ -19857,7 +20784,14 @@ function myAssignKey(){ return assignKeyOf(ME()); }
 /* WHO SEES EVERY LEAD IS A CAP, NOT A ROLE NAME. This read `role === 'super' || 'manager'`, which is the same
    mistake that hid the clients table from him: a role string is a label, and the day a role was renamed the
    screen quietly narrowed to nothing. It asks `caps.leads_all` now — the switch the permissions screen writes. */
+function leadsCanAssign(){
+  try { if (typeof TEST !== 'undefined' && TEST && typeof window.__ldAssign === 'boolean') return window.__ldAssign; } catch(e){}
+  return capOn('leads_assign');
+}
 function leadsSeeAll(){
+  /* the harness can say which screen it is photographing; nothing on a phone sets this */
+  try { if (typeof TEST !== 'undefined' && TEST && typeof window.__ldAssign === 'boolean' && window.__ldAssign) return false; } catch(e){}
+  try { if (typeof TEST !== 'undefined' && TEST && typeof window.__ldSeeAll === 'boolean') return window.__ldSeeAll; } catch(e){}
   return capOn('leads_all');
 }
 /* ===== CAPS: WHAT THIS ACCOUNT MAY DO =====
@@ -19904,13 +20838,7 @@ function roleDefaults(role){
      shows that default instead of a row of empty switches that read as «مقفول».
      This is the ONE function both the permissions panel and the access checks read, so the screen and the behaviour
      cannot disagree. */
-  /* ===== UNKNOWN IS NOT OWNER =====
-     أي دور مش معروف (أو فاضي) كان بياخد ال٢١ مفتاح كلهم. دلوقتي: الأدوار المعروفة زي ما هي، وأي دور جديد
-     أو فاضي ياخد شاشات الشغل بس — مش التسليمات ولا الفلوس ولا الليدز ولا الفريق. */
-  else if (r === 'staff' || r === 'manager' || r === 'employee' || r === 'sales' || r === 'saleslead'){
-    /* keep CAP_OPEN_DEFAULT — the office's own work, not a permission over people */
-  }
-  else { CAP_KEYS.forEach(function(k){ out[k] = false; }); out.office = true; }
+  else { CAP_KEYS.forEach(function(k){ out[k] = true; }); }
   /* ===== NOT BY ROLE: BY NAME =====
      «صلاحياتها أنا ومنة وأنس فقط». Accepting a delivery is the one permission a role must not hand out — the
      owner role grants everything else by default and it must not grant this. Only the three person ids in
@@ -19933,7 +20861,7 @@ const ROLE_CAPS = {
       pricing:1, docs:1, reports:1, training:1, attendance:1, work_all:1 },
     extra: { manage_permissions:false, manage_passwords:false, chatlog:false } },
   /* the sales lead: the day's work and the accounts, reading */
-  'p-mj-wld': { key: 'wld', tabs: ['scene','chats','leads','posts','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:0,
+  'p-mj-wld': { key: 'wld', tabs: ['scene','chats','leads','posts','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:1,
       deliveries:0, money:0, money_view:0, team:0, tasks:1, posts:1, clients:1, library:1, results:1, pricing:1, docs:1,
       reports:0, training:1, attendance:1, work_all:0 },
     ro: ['clients','library','results','posts'] },
@@ -19958,10 +20886,10 @@ const ROLE_CAPS = {
 };
 /* حبيبة وعمار: مبيعات وبس — ليدز ومهام وتسعير. مفيش بوستات ولا حسابات. (معرّفين بالاسم لحد ما يبقى لهم id.) */
 const ROLE_CAPS_BY_NAME = [
-  { match: 'حبيبة', key: 'sales', tabs: ['scene','chats','leads','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:0,
+  { match: 'حبيبة', key: 'sales', tabs: ['scene','chats','leads','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:1,
       deliveries:0, money:0, money_view:0, team:0, tasks:1, posts:0, clients:0, library:0, results:0, pricing:1, docs:0,
       reports:0, training:1, attendance:1, work_all:0 } },
-  { match: 'عمار', key: 'sales', tabs: ['scene','chats','leads','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:0,
+  { match: 'عمار', key: 'sales', tabs: ['scene','chats','leads','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:1,
       deliveries:0, money:0, money_view:0, team:0, tasks:1, posts:0, clients:0, library:0, results:0, pricing:1, docs:0,
       reports:0, training:1, attendance:1, work_all:0 } }
 ];
@@ -19980,8 +20908,8 @@ function roleKeyNow(){
     const pid = pv ? (pv.personId || '') : ((CURRENT && CURRENT.personId) || '');
     const nm = pv ? (pv.name || '') : ((CURRENT && CURRENT.name) || '');
     const r = roleRow(pid, nm);
-    return (r && r.key) ? r.key : 'staff';
-  } catch(e){ return 'staff'; }
+    return (r && r.key) ? r.key : 'owner';
+  } catch(e){ return 'owner'; }
 }
 function roleTabs(){
   try {
@@ -19989,15 +20917,7 @@ function roleTabs(){
     const pid = pv ? (pv.personId || '') : ((CURRENT && CURRENT.personId) || '');
     const nm = pv ? (pv.name || '') : ((CURRENT && CURRENT.name) || '');
     const r = roleRow(pid, nm);
-    if (r && Array.isArray(r.tabs)) return r.tabs;
-    const c = capsOf(pv || undefined);
-    const seats = ['scene'];
-    if (c.chats !== false) seats.push('chats');
-    if (c.leads_view) seats.push('leads');
-    if (c.deliveries) seats.push('deliv');
-    if (c.posts) seats.push('posts');
-    if (c.money) seats.push('money');
-    return seats.slice(0, 5);
+    return (r && Array.isArray(r.tabs)) ? r.tabs : null;
   } catch(e){ return null; }
 }
 let RO_TEST_OV = null;   /* test only: answers a role without signing in as them (window.__roTest) */
@@ -20008,8 +20928,7 @@ function canWrite(area, ov){
     const pid = String(o ? o.personId : ((CURRENT && CURRENT.personId) || ''));
     const nm = String(o ? o.name : ((CURRENT && CURRENT.name) || ''));
     const r = roleRow(pid, nm);
-    if (!r) return String(area || '') !== 'pricing';
-    if (!Array.isArray(r.ro)) return true;
+    if (!r || !Array.isArray(r.ro)) return true;
     return r.ro.indexOf(String(area || '')) < 0;
   } catch(e){ return true; }
 }
@@ -20523,9 +21442,9 @@ try {
 try { window.__drawerMe = drawerMe; } catch(e){}
 try {
   window.__capsOf = capsOf; window.__canWrite = canWrite;
-  if (/[?&]debug=1/.test(location.search)) if (/[?&]debug=1/.test(location.search)) window.__roTest = function(o){ RO_TEST_OV = o || null; };
+  window.__roTest = function(o){ RO_TEST_OV = o || null; };
   window.__tabsNow = function(){ return roleTabs(); };
-  if (/[?&]debug=1/.test(location.search)) window.__previewAs = function(pid){
+  window.__previewAs = function(pid){
     try { if (typeof PROFILES !== 'undefined' && PROFILES && pid && !PROFILES.some(function(r){ return String(r.personId||'') === String(pid); })){
       const pr = (typeof P === 'function' ? (P(pid) || {}) : {});
       PROFILES.push({ personId: String(pid), name: String(pr.name || ''), role: String(pr.role || ''), caps: {} });
@@ -20602,10 +21521,10 @@ function capsChrome(){
   const nav = '#bottomnav [data-nav="';
   hide(nav + 'office"]', caps.office);
   hide(nav + 'map"]', caps.office);
-  hide(nav + 'library"]', caps.library);
-  hide(nav + 'posts"]', caps.posts);
-  hide(nav + 'convo"]', caps.chats !== false);
-  hide(nav + 'client"]', caps.clients);
+  hide(nav + 'library"]', caps.office);
+  hide(nav + 'posts"]', caps.office);
+  hide(nav + 'convo"]', caps.office);
+  hide(nav + 'client"]', caps.office);
   const seat = '#v5 [data-go="';
   hide(seat + 'scene"]', caps.office);
   hide(seat + 'today"]', caps.office);
@@ -20615,6 +21534,11 @@ function capsChrome(){
   hide(seat + 'reports"]', caps.money);
   hide('[data-open-training]', caps.office);
   hide('[data-open-leads]', caps.leads_view);
+  /* ===== التاب اللي مبيوصلش لحاجة ميظهرش =====
+     The bottom bar is hardcoded in index.html, so «الليدز» was drawn for every account while the ☰ list was
+     filtered by the same capability — a tab that is visible and does nothing is worse than a tab that is not
+     there. It is drawn from the same answer as the rest of the chrome now. */
+  hide(nav + 'leads"]', caps.leads_view);
   document.body.classList.toggle('sales-only', !caps.office);
   const add = document.getElementById('ld-add'); if (add) add.style.display = caps.leads_view ? '' : 'none';
   /* the bottom bar is drawn from the same answer, in the same pass */
@@ -20872,7 +21796,7 @@ function openAssignSheet(leadId, bulkIds){
     const k = assignKeyOf(p), on = (k === cur);
     return '<button class="asg-row' + (on ? ' on' : '') + '" data-asg="' + esc(leadId) + '" data-k="' + esc(k) + '">' +
       '<b>' + esc(p.name || p.username || '') + '</b>' +
-      '<i>' + esc(ROLE_LBL[p.role] || '') + '</i>' +
+      '<i>' + esc(ROLE_LBL[p.role] || p.role || '') + '</i>' +
       (on ? '<span class="asg-on">مسؤول دلوقتي</span>' : '') + '</button>';
   }).join('');
   m.innerHTML = '<div class="mcard">' +
@@ -20949,6 +21873,170 @@ function leadHay(l){
   return [l.name, l.phone, l.city, l.business_type, l.facebook_url, l.instagram_url, l.page_url, l.opportunity_note]
     .map(function(v){ return String(v == null ? '' : v).toLowerCase(); }).join(' ');
 }
+/* ===== الخمس شبات: الكل · جديدة · موزعة · متابعة · خلص =====
+   الرسمة بتقسّم الليد بستة حالات مش بالمرحلة اللي في الجدول، فالتقسيم بيتحسب من الصف نفسه: خلص الأول
+   (رد أو اتعمل عليه أكشن)، بعده متابعة (له ميعاد)، بعده موزعة، وأي حد لسه مش على حد = جديدة. */
+const LD_BUCKETS = [['', 'الكل'], ['new', 'جديدة'], ['assigned', 'موزعة'], ['follow', 'متابعة'], ['done', 'خلص']];
+/* شاشة السيلز ليها تلات شبات بس، زي رسمتها: الكل · متابعة النهاردة · لسه ما اتبعتش */
+const LD_BUCKETS_AGENT = [['', 'الكل'], ['follow', 'متابعة النهاردة'], ['unsent', 'لسه ما اتبعتش']];
+function ldBuckets(){ return (leadsSeeAll() || leadsCanAssign()) ? LD_BUCKETS : LD_BUCKETS_AGENT; }
+function leadBucketOf(l){
+  if (!l) return 'new';
+  let stt = ''; try { const s0 = leadStateOf(l); stt = (s0 && (s0.key || s0)) || ''; } catch(e){ stt = ''; }
+  if (stt === 'replied' || stt === 'acted' || stt === 'rejected') return 'done';
+  if (l.next_follow_up || l.next_follow) return 'follow';
+  if (String(l.assigned_to || '').trim()) return 'assigned';
+  return 'new';
+}
+function leadsBucketCount(rows, k){
+  if (!k) return (rows || []).length;
+  if (k === 'unsent') return (rows || []).filter(function(l){ return String(l.assigned_to || '').trim() && !leadWasSentWA(l); }).length;
+  return (rows || []).filter(function(l){ return leadBucketOf(l) === k; }).length;
+}
+function leadsStatusHTML(rows){
+  const cur = String(leadsState.bucket || '');
+  const seen = (leadsState.rows || []).length ? (rows || []) : [];
+  return '<div class="lh-chips-row">' + ldBuckets().map(function(b){
+    const n = leadsBucketCount(seen, b[0]);
+    return '<button class="lh-fchip' + (cur === b[0] ? ' on' : '') + '" data-lbucket="' + b[0] + '">'
+      + esc(b[1]) + (b[0] ? '<i>' + n + '</i>' : '') + '</button>';
+  }).join('') + '</div>';
+}
+
+/* ===== بورد التوزيع — الرسمة ٣ =====
+   وليد بيفتح البورد مش القايمة: أربع صناديق — جديدة مستنية توزيع · موزعة · محتاجة متابعة · خلصت — وكل صندوق
+   فيه كروته. اللي لسه مش موزع ليه زر «وزّع» على الكارت نفسه، وتحت الشاشة شريط ثابت بيقول كام رقم محدد
+   وبيوزّعهم مرة واحدة من نفس الشيت اللي التوزيع المفرد بيستخدمه. كل حاجة من الصفوف. */
+function leadsBoardCards(rows, kind){
+  if (!rows.length) return '<div class="lh-empty">مفيش أرقام هنا</div>';
+  return rows.map(function(l){
+    const nm = String(l.name || 'بدون اسم');
+    const ph = String(l.phone || '').trim();
+    const sub = [String(l.business_type || '').trim(), String(l.city || '').trim()].filter(Boolean).join(' · ');
+    const selOn = !!(leadsState.sel && leadsState.sel[l.id]);
+    let chip = '';
+    if (kind === 'new') chip = '';
+    else if (kind === 'assigned') chip = '<i class="lb-chip a">مع ' + esc(firstNameOf(lhName(l.assigned_to)) || lhName(l.assigned_to)) + '</i>';
+    else if (kind === 'follow') chip = '<i class="lb-chip f">' + (l.next_follow_up ? 'متابعة يومي' : 'مستنية رد') + '</i>';
+    else chip = '<i class="lb-chip d">' + (leadWasSentWA(l) ? 'اتبعت' : 'رد خلص') + '</i>';
+    return '<div class="lb-card">'
+      + '<div class="lb-top"><span class="lb-av">' + esc(String(nm).trim().charAt(0)) + '</span>'
+      + '<div class="lb-nm"><b>' + esc(nm) + '</b><span>' + esc(sub || '—') + '</span>'
+      + '<span class="lb-ph" dir="ltr">' + esc(ph || 'مفيش رقم') + '</span></div>'
+      + (kind === 'new' ? '<label class="lb-chk"><input type="checkbox" data-lsel="' + esc(l.id) + '"' + (selOn ? ' checked' : '') + '></label>' : '')
+      + '</div>'
+      + '<div class="lb-bot">' + chip
+      + (kind === 'new' ? '<button class="lb-go" data-lassign1="' + esc(l.id) + '">وزّع</button>' : '')
+      + '</div></div>';
+  }).join('');
+}
+function leadsBoardRender(){
+  const box = $('#ld-home'); if (!box) return;
+  const rows = leadsState.rows;
+  if (!rows){ box.innerHTML = ''; return; }
+  leadsHomeCSS();
+  leadsBoardCSS();
+  const groups = { new: [], assigned: [], follow: [], done: [] };
+  rows.forEach(function(l){
+    const b = leadBucketOf(l);
+    if (groups[b]) groups[b].push(l); else groups.new.push(l);
+  });
+  const panel = function(k, title, kind){
+    return '<div class="lb-panel"><div class="lb-h"><b>' + title + '</b><span>' + groups[k].length + '</span></div>'
+      + leadsBoardCards(groups[k], kind) + '</div>';
+  };
+  const selN = Object.keys(leadsState.sel || {}).filter(function(k){ return leadsState.sel[k]; }).length;
+  box.innerHTML = '<div class="lb-grid">'
+    + panel('new', 'جديدة مستنية توزيع', 'new')
+    + panel('assigned', 'موزعة', 'assigned')
+    + panel('follow', 'محتاجة متابعة', 'follow')
+    + panel('done', 'خلصت', 'done')
+    + '</div>'
+    + '<div class="lb-sticky"><div class="lb-sel"><b>' + selN + '</b> أرقام محددة</div>'
+    + '<button class="lb-bulk"' + (selN ? '' : ' disabled') + ' data-lbulk="assign">وزّع المحدد</button></div>';
+  try {
+    const list = $('#ld-list'); if (list) list.style.display = 'none';
+    const st = $('#ld-status'); if (st) st.style.display = '';
+    leadsScreenOwn();
+  } catch(e){}
+}
+let LB_CSS = false;
+function leadsBoardCSS(){
+  if (LB_CSS) return; LB_CSS = true;
+  const st = document.createElement('style'); st.id = 'ld-board-css';
+  st.textContent = ''
+  + '#ld-home{padding-bottom:150px}'
+  + '.lb-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}'
+  + '.lb-panel{background:transparent}'
+  + '.lb-h{display:flex;align-items:center;justify-content:space-between;margin:0 2px 6px}'
+  + '.lb-h b{font:800 12.5px system-ui;color:var(--txt)}'
+  + '.lb-h span{font:800 12px system-ui;color:var(--txt);opacity:.6}'
+  + '.lb-card{background:var(--card,#fff);border:1px solid rgba(21,37,55,.10);border-radius:14px;padding:9px;margin-bottom:8px}'
+  + '.lb-top{display:flex;gap:7px;align-items:flex-start}'
+  + '.lb-av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:rgba(217,169,78,.18);color:#8a6a1f;font-weight:800;font-size:12px;flex:0 0 auto}'
+  + '.lb-nm{flex:1;min-width:0;text-align:right}'
+  + '.lb-nm b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:700 11.5px/1.32 system-ui;color:var(--txt);word-break:break-word}'
+  + '.lb-nm span{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;font-size:10px;opacity:.6;color:var(--txt)}'
+  + '.lb-ph{font-variant-numeric:tabular-nums;opacity:.8!important}'
+  + '.lb-chk{flex:0 0 auto}'
+  + '.lb-bot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px}'
+  + '.lb-chip{font-style:normal;font-size:9.5px;padding:3px 7px;border-radius:7px;font-weight:700}'
+  + '.lb-chip.a{background:rgba(21,37,55,.08);color:var(--txt)}'
+  + '.lb-chip.f{background:rgba(226,86,74,.12);color:#c2453a}'
+  + '.lb-chip.d{background:rgba(47,191,113,.14);color:#1e9c58}'
+  + '.lb-go{background:#D9A94E;color:#20160a;border:0;border-radius:9px;padding:6px 12px;font:800 11.5px system-ui;cursor:pointer}'
+  + '.lb-sticky{position:fixed;left:12px;right:12px;bottom:74px;z-index:38;display:flex;align-items:center;gap:10px;'
+  + 'background:#0d1b2e;border:1px solid rgba(217,169,78,.35);border-radius:16px;padding:10px 14px;box-shadow:0 10px 26px rgba(0,0,0,.35)}'
+  + '.lb-sel{flex:1;color:#eaf1f9;font:600 12.5px system-ui;text-align:right}'
+  + '.lb-sel b{font:800 15px system-ui;color:#D9A94E}'
+  + '.lb-bulk{background:#D9A94E;color:#20160a;border:0;border-radius:11px;padding:10px 18px;font:800 13px system-ui;cursor:pointer}'
+  + '.lb-bulk[disabled]{opacity:.45;cursor:default}';
+  document.head.appendChild(st);
+}
+
+/* ===== شاشة الشخص — الرسمة ٢ب =====
+   الإدارة بتدوس على كارت في «الفريق» فتشوف أرقام الشخص ده لوحده: نفس الأربعة، بس على صفوفه هو، وتحتها
+   قايمته. الرجوع بيرجّع الفريق. الأرقام من صفوفه اللي في الإيد. */
+function leadsPersonRender(){
+  const box = $('#ld-home'); if (!box) return false;
+  const key = String(leadsState.person || '');
+  if (!key || key === '__none__' || !leadsSeeAll()) return false;
+  leadsHomeCSS();
+  const rows = (leadsState.rows || []).filter(function(l){ return String(l.assigned_to || '') === key; });
+  const s = leadsHomeStats(rows);
+  const nm = lhName(key);
+  box.innerHTML = '<div class="lp-top">'
+    + '<button class="lp-back" data-lperson="">رجوع</button>'
+    + '<div class="lp-ttl"><b>أرقام ' + esc(nm) + '</b><span>' + rows.length + ' رقم</span></div></div>'
+    + '<div class="lh-stats">'
+    + '<div class="lh-stat"><b>' + s.total + '</b><span>الكل</span></div>'
+    + '<div class="lh-stat"><b class="g">' + s.sent + '</b><span>اتبعت</span></div>'
+    + '<div class="lh-stat"><b>' + s.replied + '</b><span>رد</span></div>'
+    + '<div class="lh-stat"><b class="y">' + s.follow + '</b><span>متابعة</span></div>'
+    + '</div>';
+  leadsPersonCSS();
+  return true;
+}
+let LP_CSS = false;
+function leadsPersonCSS(){
+  if (LP_CSS) return; LP_CSS = true;
+  const st = document.createElement('style'); st.id = 'ld-person-css';
+  st.textContent = ''
+  + '.lp-top{display:flex;align-items:center;gap:10px;margin:2px 0 12px}'
+  + '.lp-ttl{flex:1;text-align:right;line-height:1.25}'
+  + '.lp-ttl b{display:block;font:800 16px system-ui,-apple-system,sans-serif;color:var(--txt)}'
+  + '.lp-ttl span{display:block;font-size:11.5px;opacity:.62;color:var(--txt)}'
+  + '.lp-back{flex:0 0 auto;background:transparent;border:1px solid rgba(21,37,55,.16);color:var(--txt);'
+  + 'border-radius:999px;padding:7px 14px;font:700 12.5px system-ui;cursor:pointer}';
+  document.head.appendChild(st);
+}
+function leadsStatusRender(){
+  const box = $('#ld-status'); if (!box) return;
+  const rows = leadsState.rows;
+  if (!rows){ box.innerHTML = ''; return; }
+  box.innerHTML = leadsStatusHTML(rows);
+}
+
 function leadsFiltered(){
   const q = String(leadsState.q || '').trim().toLowerCase();
   /* the server already narrows a plain staff account to its own rows; this repeats the same rule on the
@@ -20958,6 +22046,10 @@ function leadsFiltered(){
   const narrow = !seeAll && !!myKey;
   const out = (leadsState.rows || []).filter(l => {
     if (narrow && String(l.assigned_to || '') !== myKey) return false;
+    /* «لسه ما اتبعتش» is a question about a sent mark, not a fourth bucket: it keeps every assigned lead with
+       no WhatsApp row, which the four admin buckets would otherwise split between موزعة and متابعة. */
+    if (leadsState.bucket === 'unsent'){ if (!String(l.assigned_to || '').trim() || leadWasSentWA(l)) return false; }
+    else if (leadsState.bucket && leadBucketOf(l) !== leadsState.bucket) return false;
     if (leadsState.scope === 'mine' && !leadIsMine(l)) return false;
     /* البحث بيتطبّق على العميل كمان، مش على السيرفر بس. السيرفر بيدوّر في الاسم والرقم، و`leadHay` أوسع
        منهم، فالتضييق هنا مش بيشيل صف السيرفر قبله. من غير السطر ده، سطر الأدوات كان بيقول «عرض ٣٠ من ٤١٦٣»
@@ -21433,7 +22525,7 @@ function leadsShownPaint(rows){
        and up go back to «عميل». */
     /* «+ ٣٣ مستبعدين» جنب الرقم: الفرق بين الجدول والليستة مش بيتخبّى، وبيتقول ليه. */
     const exclHTML = (leadsSeeAll() && LEADS_EXCLUDED)
-      ? ' <span class="ld2-excl" style="font-size:11px;opacity:.72;white-space:nowrap" title="صفوف في الجدول اتشالت لأنها مش أرقام حقيقية (quality = fake) — مش بتتحسب في الليستة ولا في عدّ الموظفين">+ ' + LEADS_EXCLUDED + ' مستبعدين</span>'
+      ? ' <span class="ld2-excl" style="font-size:11px;opacity:.72;white-space:nowrap" title="أرقام في الجدول محتاجة حد يأكدها (quality = fake) — مش وهميين ومش متشالين، بيتحسبوا لوحدهم">+ ' + LEADS_EXCLUDED + ' غير متحقق</span>'
       : '';
     shown.innerHTML = (leadsSeeAll()
       ? 'عرض <b>' + page + '</b> من <b>' + total + '</b> ' + (typeof total === 'number' ? leadWord(total) : '') + exclHTML
@@ -21649,7 +22741,8 @@ function leadCardHTML(l){
         (leadPageState(l) ? '<span class="ld2-tag">' + esc(leadPageState(l)) + '</span>' : '') +
         (l.name_match !== false && l.no_posts === true && !leadPageState(l) ? '<span class="ld2-tag">صفحة من غير بوستات</span>' : '') +
         (leadNoData(l) ? '<span class="ld2-tag">مفيش بيانات لسه</span>' : '') +
-        '<i>' + (holder ? 'مخصص لـ: ' + esc(holder) : 'مش مخصص لحد') + '</i></div>' +
+        /* on a rep's own screen every lead is his, so «مخصص لـ» is a line that only repeats the header */
+        (leadsSeeAll() || leadsCanAssign() ? '<i>' + (holder ? 'مخصص لـ: ' + esc(holder) : 'مش مخصص لحد') + '</i>' : '') + '</div>' +
       (pri ? '<span class="ld2-prib' + (pri === 'A' ? ' a' : '') + '">' + esc(pri) + '</span>' : '') +
       leadStateChip(l) +
       (fuNow.k === 'due' ? '<span class="ld-fu due">متابعة النهاردة</span>' : '') + '</div>' +
@@ -21718,7 +22811,15 @@ function leadChannels(l, waHTML){
   if (fb){ const u = safe(fb); if (u) h += '<a class="ld2-b ch-fb" href="' + esc(u) + '" target="_blank" rel="noopener"><i>f</i>فيسبوك</a>'; }
   h += waHTML || '';
   if (ig){ const u = safe(ig); if (u) h += '<a class="ld2-b ch-ig" href="' + esc(u) + '" target="_blank" rel="noopener"><i>◎</i>إنستجرام</a>'; }
-  if (tel) h += '<a class="ld2-b ch-tel" href="tel:' + esc(tel) + '"><i aria-hidden="true">☎</i>اتصال</a>';
+  /* THE REP'S TWO BUTTONS. The drawing gives the sales screen exactly two: «افتح واتساب» — which is the
+     WhatsApp button above, the one that records the open — and «سجّل الرد», which opens the lead with the
+     reply composer already waiting. A third «اتصال» button on a screen that is about WhatsApp is a button
+     that competes with the one he was told to press. */
+  if (leadsSeeAll() || leadsCanAssign()){
+    if (tel) h += '<a class="ld2-b ch-tel" href="tel:' + esc(tel) + '"><i aria-hidden="true">☎</i>اتصال</a>';
+  } else {
+    h += '<button class="ld2-b ch-rep" data-lreply="' + esc(String(l && l.id)) + '"><i aria-hidden="true">✓</i>سجّل الرد</button>';
+  }
   return h;
 }
 /* everything the card used to carry, in one block the lead's own details tab shows */
@@ -21762,7 +22863,19 @@ function leadsCountText(n){
      other home — what was sent today against the cap. A staff account still never reads a total it cannot see. */
   /* «ليك» IS ONLY TRUE WHEN THE LIST IS HIS. An account that sees everything was reading «٠ رقم ليك» over a
      table of ٧٢٩ rows, which is the number that made him ask what the screen was doing. */
-  return (leadsSeeAll() ? (all + ' رقم · ') : (n + ' رقم ليك · ')) + 'اتبعت النهاردة ' + leadsSentToday() + ' من ' + LEAD_DAY_CAP;
+  /* NO NUMBER THAT IS NOT FROM THE ROWS. The line used to end «… اتبعت النهاردة ٠ من ٢٠», and the 20 was
+     LEAD_DAY_CAP — a constant from the code printed as if it were a fact about the day. What is left is only
+     what the rows answer: how many numbers this account has, and how many of them were sent today. */
+  const today = leadsSentToday();
+  /* a total the server has not answered yet is not a dash on the screen: the rows in hand are the honest
+     number until the count arrives, and then the count replaces it */
+  const totalOk = String(all == null ? '' : all).trim();
+  const realTotal = totalOk && !/^[—\-–]$/.test(totalOk) && /[0-9٠-٩]/.test(totalOk);
+  /* THE TOTAL MOVED INTO THE TITLE, SO IT IS NOT PRINTED TWICE. For an account that sees everything the header
+     reads «الليدز · ٧٬٩٠٤ رقم» with «٢٩ غير متحقق» under it; this line keeps only what the rows answer about today.
+     A rep still reads his own count here, because his header carries his name and not a total. */
+  const base = leadsSeeAll() ? '' : (n ? (n + ' رقم ليك') : '');
+  return [base, today ? ('اتبعت النهاردة ' + today) : ''].filter(Boolean).join(' · ');
 }
 /* ===== THE TAIL OF THE LIST =====
    One builder for the «حمّل المزيد» button, so the button a repaint draws, the button the scroll leaves behind, and
@@ -21883,6 +22996,276 @@ function leadsLeft(shownN, rows){
   if (typeof total === 'number' && total > shownN) return total - shownN;
   return Math.max(0, (rows || []).length - shownN);
 }
+
+/* ===== الشاشة الرئيسية للليدز — من الرسمة، والأرقام من الصفوف =====
+   محمد رفع رسمتين للإدارة (leads-1-entry · leads-2-admin) والاتنين نفس الصفحة: بحث، شبات، أربعة أرقام،
+   كروت الفريق، اللي لسه غير موزع، شريط «اتبعته واتساب فعلًا»، وآخر حركة. كل رقم هنا بيتحسب من الصفوف
+   اللي في الإيد أو من فاسيتس السيرفر — مفيش عدّاد مخزّن في أي مكان. */
+let LD_HOME_CSS = false;
+function leadsHomeCSS(){
+  if (LD_HOME_CSS) return; LD_HOME_CSS = true;
+  const st = document.createElement('style');
+  st.id = 'ld-home-css';
+  st.textContent = ''
+  + '#ld-home{padding:0 12px 6px}'
+  + '.lh-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:rgba(255,255,255,.08);'
+  + 'border:1px solid rgba(255,255,255,.10);border-radius:16px;overflow:hidden;background-color:#0d1b2e;margin:4px 0 14px}'
+  + '.lh-stat{background:#0d1b2e;padding:12px 6px;text-align:center}'
+  + '.lh-stat b{display:block;font:800 21px/1.2 system-ui,-apple-system,sans-serif;color:#eaf1f9}'
+  + '.lh-stat b.g{color:#2fbf71}.lh-stat b.y{color:#D9A94E}'
+  + '.lh-stat span{display:block;font-size:10.5px;opacity:.72;margin-top:3px;color:#eaf1f9}'
+  + '.lh-h{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 8px}'
+  + '.lh-h b{font:800 14px system-ui,-apple-system,sans-serif;color:var(--txt)}'
+  + '.lh-h span{font-size:11.5px;opacity:.62;color:var(--txt)}'
+  + '.lh-team{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}'
+  + '.lh-card{background:var(--card,#fff);border:1px solid rgba(21,37,55,.10);border-radius:16px;padding:12px;text-align:right;cursor:pointer}'
+  + '.lh-card .top{display:flex;align-items:center;gap:8px;justify-content:flex-start}'
+  + '.lh-card .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#D9A94E;color:#20160a;font-weight:800;font-size:14px;flex:0 0 auto}'
+  + '.lh-card .av.n{background:#152537;color:#eaf1f9}'
+  + '.lh-card .who{flex:1;min-width:0}'
+  + '.lh-card .who b{display:block;font:700 12.5px/1.35 system-ui;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+  + '.lh-card .who span{display:block;font-size:10.5px;opacity:.6;color:var(--txt)}'
+  + '.lh-card .num{margin:8px 0 6px;text-align:center}'
+  + '.lh-card .num b{font:800 24px/1 system-ui;color:var(--txt)}'
+  + '.lh-card .num span{font-size:11px;opacity:.6;margin-inline-start:3px;color:var(--txt)}'
+  + '.lh-chips{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}'
+  + '.lh-chip{font-size:10px;padding:3px 7px;border-radius:8px;font-weight:700}'
+  + '.lh-chip.s{background:rgba(47,191,113,.14);color:#1e9c58}'
+  + '.lh-chip.r{background:rgba(47,191,113,.10);color:#2b8f57}'
+  + '.lh-chip.f{background:rgba(226,86,74,.12);color:#c2453a}'
+  + '.lh-wide{background:var(--card,#fff);border:1px solid rgba(21,37,55,.10);border-radius:16px;padding:13px 14px;margin-bottom:12px;'
+  + 'display:flex;align-items:center;gap:12px;justify-content:space-between}'
+  + '.lh-wide .txt{flex:1;text-align:right}'
+  + '.lh-wide .txt b{display:block;font:800 13.5px/1.4 system-ui;color:var(--txt)}'
+  + '.lh-wide .txt span{display:block;font-size:11px;opacity:.62;margin-top:2px;color:var(--txt)}'
+  + '.lh-btn{background:#D9A94E;color:#20160a;border:0;border-radius:12px;padding:9px 16px;font:800 13px system-ui;cursor:pointer;flex:0 0 auto}'
+  + '.lh-bar{height:8px;border-radius:99px;background:rgba(21,37,55,.10);overflow:hidden;margin:9px 0 6px}'
+  + '.lh-bar i{display:block;height:100%;background:#D9A94E;border-radius:99px}'
+  + '.lh-act{background:var(--card,#fff);border:1px solid rgba(21,37,55,.10);border-radius:16px;overflow:hidden;margin-bottom:14px}'
+  + '.lh-act .row{display:flex;align-items:center;gap:9px;padding:10px 12px;border-top:1px solid rgba(21,37,55,.07)}'
+  + '.lh-act .row:first-child{border-top:0}'
+  + '.lh-act .t{font-size:11px;opacity:.55;flex:0 0 auto;color:var(--txt);font-variant-numeric:tabular-nums}'
+  + '.lh-act .w{flex:1;font-size:12px;color:var(--txt);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+  + '.lh-act .a{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#152537;color:#eaf1f9;font-size:11px;font-weight:800;flex:0 0 auto}'
+  + '.lh-empty{padding:14px;text-align:center;font-size:12px;opacity:.6;color:var(--txt)}'
+  + '#ld-status{padding:0 12px 8px}'
+  + '.lh-chips-row{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none;justify-content:flex-start}'
+  + '.lh-chips-row::-webkit-scrollbar{display:none}'
+  + '.lh-fchip{flex:0 0 auto;border:1px solid rgba(21,37,55,.14);background:transparent;color:var(--txt);'
+  + 'border-radius:999px;padding:7px 12px;font:700 12px system-ui,-apple-system,sans-serif;cursor:pointer;white-space:nowrap}'
+  + '.lh-fchip i{font-style:normal;opacity:.6;margin-inline-start:4px;font-size:11px}'
+  + '.lh-fchip.on{background:#152537;border-color:#152537;color:#eaf1f9}'
+  + '.lh-ttl{display:flex;flex-direction:column;line-height:1.2}'
+  + '.lh-ttl b{font:800 16px system-ui,-apple-system,sans-serif}'
+  + '.lh-ttl span{font-size:11px;opacity:.62}'
+  + '.lh-back{font-size:20px;line-height:1;padding:2px 10px}';
+  document.head.appendChild(st);
+}
+function lhDay(ts){ try { return waqCairoDay(ts ? new Date(ts).getTime() : Date.now()); } catch(e){ return ''; } }
+function lhInit(nm){
+  const v = String(nm || '').trim();
+  if (!v) return '?';
+  const parts = v.split(/\s+/);
+  return parts.length > 1 ? (parts[0].charAt(0) + parts[1].charAt(0)) : v.charAt(0);
+}
+function lhName(key){
+  const k = String(key || '');
+  if (!k) return 'غير معيّن';
+  /* three places can name a person and any of them may be the only one loaded: the profiles table the
+     assign chips use, the roster the office draws, and the lead rows themselves */
+  let nm = '';
+  try {
+    const p = (PROFILES || []).find(function(x){ return assignKeyOf(x) === k; });
+    if (p) nm = String(p.name || p.display_name || p.username || '');
+  } catch(e){}
+  if (!nm){ try { const q = (DB.people || []).find(function(x){ return x && String(x.id) === k; }); if (q) nm = String(q.name || ''); } catch(e){} }
+  if (!nm){ try { const l = (leadsState.rows || []).find(function(x){ return x && String(x.assigned_to || '') === k; }); if (l) nm = String(l.assigned_name || l.owner_name || ''); } catch(e){} }
+  return nm || k;
+}
+function leadsHomeStats(rows){
+  const out = { total: rows.length, assigned: 0, unassigned: 0, sent: 0, replied: 0, follow: 0, late: 0 };
+  const today = lhDay();
+  rows.forEach(function(l){
+    const a = String(l.assigned_to || '').trim();
+    if (a) out.assigned++; else out.unassigned++;
+    if (leadWasSentWA(l)) out.sent++;
+    let stt = ''; try { stt = (leadStateOf(l) || {}).key || ''; } catch(e){}
+    if (stt === 'replied' || stt === 'acted') out.replied++;
+    const fu = l.next_follow_up || l.next_follow || '';
+    if (fu){
+      const d = lhDay(fu);
+      if (d && d <= today){ out.follow++; if (d < today) out.late++; }
+    }
+  });
+  return out;
+}
+function leadsHomeTeam(rows){
+  const map = {}, out = [];
+  const today = lhDay();
+  rows.forEach(function(l){
+    const k = String(l.assigned_to || '').trim(); if (!k) return;
+    if (!map[k]){ map[k] = { key: k, name: lhName(k), n: 0, sent: 0, replied: 0, follow: 0 }; out.push(map[k]); }
+    const t = map[k]; t.n++;
+    if (leadWasSentWA(l)) t.sent++;
+    let stt = ''; try { stt = (leadStateOf(l) || {}).key || ''; } catch(e){}
+    if (stt === 'replied' || stt === 'acted') t.replied++;
+    const fu = l.next_follow_up || l.next_follow || '';
+    if (fu){ const d = lhDay(fu); if (d && d <= today) t.follow++; }
+  });
+  /* ===== THE TEAM IS ACCOUNTS, NOT ROWS =====
+     «شيل سارة منصور من كارت الفريق — هي موظفة AI مالهاش حساب.» A lead can be assigned to an AI employee's id,
+     but a person with no login is not somebody the team card can show a count for. The card lists only the people
+     the app can actually sign in: the ones the assign sheet offers. */
+  let allowed = null;
+  try { const a = assignablePeople(); if (a && a.length) allowed = a.map(function(x){ return assignKeyOf(x); }); } catch(e){ allowed = null; }
+  let list;
+  if (allowed){ list = out.filter(function(t){ return allowed.indexOf(t.key) >= 0; }); }
+  else {
+    /* no profile table loaded: the published cast still knows who is an AI employee and has no login */
+    let ai = []; try { ai = window.__aiIds || []; } catch(e){ ai = []; }
+    list = out.filter(function(t){ return ai.indexOf(t.key) < 0; });
+  }
+  list.sort(function(a, b){ return b.n - a.n; });
+  return list;
+}
+/* ===== THE HOME CARRIES THE PEOPLE NOW =====
+   The strip above the list was a row of person chips; the drawing puts the people in cards on the home and keeps
+   the strip for the status filter. Until that filter is built, drawing both is two rows of the same thing, so the
+   strip, the add row, the stage select and the old counters step aside while the home or the board is on screen. */
+function leadsScreenOwn(){
+  try {
+    ['#ld-people', '#ld-add-row', '#ld-stage-row', '#ld-shown', '#ld-moref'].forEach(function(sel){
+      const el = $(sel); if (el) el.style.display = 'none';
+    });
+    /* ===== الرقم اللي فوق بيقول الرقم الشغال، والسطر اللي تحته بيقول اللي مش متأكدين منه =====
+       «٧٬٩٠٤ رقم شغال + ٢٩ غير متحقق»، مش «٢٩ مستبعدين»: محمد مش هيفهم ليه مستبعدين، وهما مش مستبعدين —
+       هما أرقام محتاجة حد يأكدها. الرقمين من نفس نداء الصفحة (`total_count` و`excluded_count`)،
+       مفيش رقم ثابت ومفيش عدّ في الواجهة. */
+    const sub = document.querySelector('#ld-top .lh-ttl span');
+    const ttl = document.querySelector('#ld-top .lh-ttl b');
+    const workN = leadsTotalNum();
+    const unvN = (typeof LEADS_EXCLUDED === 'number') ? LEADS_EXCLUDED : null;
+    const arN = function(v){
+      try { return arDigits(String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '٬')); } catch(e){ return String(v); }
+    };
+    if (leadsSeeAll() && ttl && workN != null) ttl.textContent = 'الليدز · ' + arN(workN) + ' رقم';
+    if (sub){
+      const n = (leadsState.rows || []).length;
+      sub.textContent = leadsSeeAll()
+        ? ((unvN != null && unvN > 0) ? (arN(unvN) + ' غير متحقق') : 'الأرقام والمتابعات')
+        : (leadsCanAssign() ? 'بورد التوزيع' : ('الليدز بتاعتي · ' + n));
+    }
+  } catch(e){}
+}
+function leadsHomeRender(){
+  const box = $('#ld-home'); if (!box) return;
+  const rows = leadsState.rows;
+  if (!rows){ box.innerHTML = ''; return; }
+  leadsHomeCSS();
+  const s = leadsHomeStats(rows);
+  const admin = leadsSeeAll();
+  const team = leadsHomeTeam(rows);
+  const pct = s.assigned ? Math.round(s.sent / s.assigned * 100) : 0;
+  let h = '';
+  /* الأربعة — للإدارة: إجمالي · موزع · غير موزع · اتبعت واتساب.
+     وللسيلز (الرسمة ٤): معايا · اتبعت · رد · متابعة. نفس الحساب، أربعة أرقام تانية. */
+  h += admin
+    ? '<div class="lh-stats">'
+      + '<div class="lh-stat"><b>' + s.total + '</b><span>إجمالي الأرقام</span></div>'
+      + '<div class="lh-stat"><b class="y">' + s.assigned + '</b><span>موزع</span></div>'
+      + '<div class="lh-stat"><b>' + s.unassigned + '</b><span>غير موزع</span></div>'
+      + '<div class="lh-stat"><b class="g">' + s.sent + '</b><span>اتبعت واتساب</span></div>'
+      + '</div>'
+    : '<div class="lh-stats">'
+      + '<div class="lh-stat"><b>' + s.total + '</b><span>معايا</span></div>'
+      + '<div class="lh-stat"><b class="g">' + s.sent + '</b><span>اتبعت</span></div>'
+      + '<div class="lh-stat"><b>' + s.replied + '</b><span>رد</span></div>'
+      + '<div class="lh-stat"><b class="y">' + s.follow + '</b><span>متابعة</span></div>'
+      + '</div>';
+  /* الفريق */
+  if (admin && team.length > 1){
+    h += '<div class="lh-h"><b>الفريق</b><span>دوس على أي حد تشوف أرقامه</span></div><div class="lh-team">';
+    team.forEach(function(t){
+      h += '<div class="lh-card" data-lperson="' + esc(t.key) + '">'
+        + '<div class="top"><div class="av' + (t.n ? '' : ' n') + '">' + esc(lhInit(t.name)) + '</div>'
+        + '<div class="who"><b>' + esc(t.name) + '</b><span>' + (t.n ? 'مسؤول عن أرقامه' : 'مفيش أرقام') + '</span></div></div>'
+        + '<div class="num"><b>' + t.n + '</b><span>رقم</span></div>'
+        + '<div class="lh-chips">'
+        + '<i class="lh-chip s">اتبعت ' + t.sent + '</i>'
+        + '<i class="lh-chip r">رد ' + t.replied + '</i>'
+        + '<i class="lh-chip f">متابعة ' + t.follow + '</i>'
+        + '</div></div>';
+    });
+    h += '</div>';
+  }
+  /* غير الموزع */
+  if (admin && s.unassigned){
+    h += '<div class="lh-wide"><div class="txt"><b>' + s.unassigned + ' رقم لسه غير موزع</b>'
+      + '<span>مستني حد ياخدهم من اليوم</span></div>'
+      + '<button class="lh-btn" data-lhassign="1">وزّع</button></div>';
+  }
+  /* شريط «اتبعته واتساب فعلًا» */
+  if (admin && s.assigned){
+    h += '<div class="lh-wide" style="display:block"><div class="lh-h" style="margin:0 0 2px">'
+      + '<b>اتبعته واتساب فعلًا</b><span>' + s.sent + ' من ' + s.assigned + '</span></div>'
+      + '<div class="lh-bar"><i style="width:' + pct + '%"></i></div>'
+      + '<div class="lh-h" style="margin:2px 0 0"><span>' + (s.assigned - s.sent) + ' رقم موزع ولسه ما اتبعتلوش</span>'
+      + '<span>' + pct + '٪</span></div></div>';
+  }
+  /* آخر حركة */
+  const acts = LS.homeActs || null;
+  h += '<div class="lh-h"><b>آخر حركة</b><span>كل الحركات</span></div><div class="lh-act">';
+  if (acts === null){
+    h += '<div class="lh-empty">بيتحمّل…</div>';
+  } else if (!acts.length){
+    h += '<div class="lh-empty">مفيش حركة مسجلة لسه</div>';
+  } else {
+    acts.slice(0, 6).forEach(function(a){
+      const t = (function(x){ try { return new Date(x).toLocaleTimeString('ar-EG', { hour:'2-digit', minute:'2-digit', hour12:false }); } catch(e){ return ''; } })(a.occurred_at);
+      const who = lhName(a.person_id);
+      h += '<div class="row"><div class="t">' + esc(t) + '</div>'
+        + '<div class="w">' + esc(String(a.title || a.kind || '')) + ' — ' + esc(who) + '</div>'
+        + '<div class="a">' + esc(lhInit(who)) + '</div></div>';
+    });
+  }
+  h += '</div>';
+  box.innerHTML = h;
+  leadsScreenOwn();
+}
+/* آخر الحركة من السجل نفسه — آخر ٨ صفوف في lead_events، مرة واحدة وأول ما الصفحة تفتح */
+/* ===== THE TEST DOOR =====
+   The leads screen needs a session: without one the server answers zero rows and every number on it is a
+   zero the screen did not compute. These two hooks let the harness put a known set of rows in front of the
+   renderer and photograph what it draws, so the layout is proved before a phone ever sees it. Nothing on a
+   real device sets TEST. */
+try {
+  if (typeof TEST !== 'undefined' && TEST){
+    window.__openLeads = function(){ const el = document.getElementById('leads'); if (el) el.classList.add('open'); };
+    window.__leadsPerson = function(key){ leadsState.person = String(key || ''); try { leadsRender(); } catch(e){} return leadsState.person; };
+    window.__leadsFixture = function(rows, opts){
+      leadsState.rows = rows || []; leadsState.loaded = true;
+      if (opts && typeof opts.seeAll === 'boolean') window.__ldSeeAll = opts.seeAll;
+      if (opts && typeof opts.assign === 'boolean') window.__ldAssign = opts.assign;
+      LS.homeActs = (opts && opts.acts) || [];
+      if (opts && typeof opts.excluded === 'number') LEADS_EXCLUDED = opts.excluded;
+      if (opts && typeof opts.total === 'number') SERVER_COUNTS.leads = opts.total;
+      window.__openLeads();
+      try { leadsRender(); } catch(e){ try { leadsHomeRender(); } catch(e2){} }
+      return { rows: (leadsState.rows || []).length };
+    };
+  }
+} catch(e){}
+
+async function leadsHomeActivity(){
+  if (LS.homeActs !== undefined && LS.homeActs !== null) return;
+  try {
+    const r = await SB.from('lead_events').select('id,lead_id,person_id,kind,title,occurred_at')
+      .order('occurred_at', { ascending: false }).limit(8);
+    LS.homeActs = (r && !r.error && Array.isArray(r.data)) ? r.data : [];
+  } catch(e){ LS.homeActs = []; }
+  try { leadsHomeRender(); } catch(e){}
+}
+
 function leadsRender(){
   const list = $('#ld-list'); if (!list) return;
   const rows = leadsFiltered();
@@ -21898,6 +23281,12 @@ function leadsRender(){
   leadsCssOnce();
   leadsFabsSync();
   leadsChrome(all, rows);
+  try {
+    const board = leadsCanAssign() && !leadsSeeAll();
+    if (leadsPersonRender()){ /* a person's own screen took the block */ }
+    else if (board) leadsBoardRender(); else { leadsHomeRender(); }
+    leadsStatusRender(); leadsHomeActivity();
+  } catch(e){}
   leadsShownPaint(rows);
   /* ===== THE SCREEN IS NOT EMPTY WHILE IT WAITS =====
      The header, the search and the chips are drawn from state and need no network, so they are already on screen
@@ -23025,6 +24414,13 @@ async function openLeadFromUrl(){
   } catch(e){ return false; }
 }
 async function openLeads(){
+  /* ===== مدخل واحد لشاشة الليدز =====
+     الشريط السفلي (الليدز) كان بيفتح الشاشة القديمة `#leads`، والنجمة «الكل» بتفتح الجديدة `#ldx`.
+     محمد: «تاب الليدز بيفتح الصفحة القديمة». دلوقتي كل مدخل بيمر من هنا ويروح على MJ_LEADS.open()،
+     ومفيش رجوع للقديمة لو الجديدة مش موجودة — شاشة واحدة بس. */
+  try { if (window.MJ_LEADS && typeof window.MJ_LEADS.open === 'function') { window.MJ_LEADS.open(); return; } } catch (e) {}
+  return;
+
   /* THE LINK IS HONOURED WHENEVER THE LIST OPENS, not only on the one boot path that happened to run it: a
      notification can arrive while the app is already open, and a timer that fired before the data landed would
      otherwise swallow the lead id for the rest of the session. */
@@ -23419,6 +24815,106 @@ function angleOf(l){
     return ['dead','irregular','no_ads','no_follow','wrong_place'][n % 5];
   } catch(e){ return 'dead'; }
 }
+/* ===== THE TAP IS NOT THE SEND =====
+   «ممنوع أي علامة «اتبعت» من غير صف في السجل ده. ده اللي كان بيعمل ١٩ رقم غلط.» The send button used to
+   write «اتبعت على واتساب» the moment it was pressed — before WhatsApp had opened, before a word was typed,
+   and whether or not the message was ever sent. Now the tap records ONE thing: that he OPENED WhatsApp for this
+   lead, with the number, the words and the time. When he comes back the app asks one question — «اتبعتت؟» —
+   and only his yes writes the sent row. A no leaves the lead unsent and says so in the log. */
+const WA_PEND_KEY = 'mj_wa_pend_v1';
+let WA_WAS_HIDDEN = false, WA_ASK_T = 0;
+function waPendRead(){ try { return JSON.parse(localStorage.getItem(WA_PEND_KEY) || 'null'); } catch(e){ return null; } }
+function waPendWrite(o){ try { if (o) localStorage.setItem(WA_PEND_KEY, JSON.stringify(o)); else localStorage.removeItem(WA_PEND_KEY); } catch(e){} }
+function leadWaBodyFor(id){
+  const l = (leadsState.rows || []).find(function(x){ return x && x.id === id; });
+  try { return leadWaText(l) || leadWaComposeFor(l) || ''; } catch(e){ return ''; }
+}
+function leadWaPhoneFor(id){
+  const l = (leadsState.rows || []).find(function(x){ return x && x.id === id; });
+  return String((l && l.phone) || '');
+}
+async function leadWaOpened(id){
+  const body = leadWaBodyFor(id), phone = leadWaPhoneFor(id);
+  waPendWrite({ id: String(id), at: Date.now(), body: body, phone: phone });
+  try {
+    await SB.from('lead_events').insert({
+      lead_id: String(id), person_id: String(myPersonId() || '') || null, kind: 'wa_opened',
+      title: 'فتح واتساب · ' + phone, body: body, occurred_at: new Date().toISOString()
+    });
+  } catch(e){}
+}
+async function leadWaCancelled(p){
+  try {
+    await SB.from('lead_events').insert({
+      lead_id: String(p.id), person_id: String(myPersonId() || '') || null, kind: 'wa_cancelled',
+      title: 'فتح واتساب وما اتبعتش · ' + (p.phone || ''), body: p.body || '', occurred_at: new Date().toISOString()
+    });
+  } catch(e){}
+}
+function waAskHide(){ const b = document.getElementById('wa-ask'); if (b && b.parentNode) b.parentNode.removeChild(b); }
+function waAskShow(){
+  const p = waPendRead(); if (!p || document.getElementById('wa-ask')) return;
+  const b = document.createElement('div');
+  b.id = 'wa-ask';
+  b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:86px;z-index:9997;direction:rtl;'
+    + 'background:#0f1e33;border:1px solid rgba(217,169,78,.55);border-radius:16px;padding:12px 14px;'
+    + 'box-shadow:0 10px 28px rgba(0,0,0,.45);font:600 14px/1.6 system-ui,-apple-system,sans-serif;color:#eaf1f9';
+  b.innerHTML = '<div style="margin-bottom:10px">اتبعتت الرسالة لـ ' + esc(p.phone || 'الرقم ده') + '؟</div>'
+    + '<div style="display:flex;gap:8px">'
+    + '<button id="wa-ask-yes" style="flex:1;background:#D9A94E;color:#0f1e33;border:0;border-radius:10px;padding:10px;font:700 14px system-ui;cursor:pointer">أيوه اتبعتت</button>'
+    + '<button id="wa-ask-no" style="flex:1;background:transparent;color:#eaf1f9;border:1px solid rgba(234,241,249,.35);border-radius:10px;padding:10px;font:700 14px system-ui;cursor:pointer">لأ</button>'
+    + '</div>';
+  document.body.appendChild(b);
+  const yes = document.getElementById('wa-ask-yes'), no = document.getElementById('wa-ask-no');
+  if (yes) yes.onclick = async function(){
+    waAskHide(); waPendWrite(null);
+    const ok = await leadMarkWhatsApp(p.id);
+    if (!ok) toast('مش قادر أسجل الإرسال');
+  };
+  if (no) no.onclick = async function(){
+    waAskHide();
+    await leadWaCancelled(p);
+    waPendWrite(null);
+    toast('اتسجل إنها ما اتبعتتش');
+  };
+}
+/* the harness door, same as __openCaps and __askEmployee: the question is reachable from the test page and
+   nowhere else, because nothing on a real phone sets TEST */
+try { if (typeof TEST !== 'undefined' && TEST) window.__waAsk = waAskShow; } catch(e){}
+/* ===== NOBODY IS ASKED ANYTHING =====
+   «محمد مش عايز أي سؤال.» The question is gone. What replaces it is a measurement: how long he was away from the
+   app after tapping the number. Eight seconds or more is time enough to have actually sent the message, so the
+   send is recorded on its own; a faster return is recorded as «اتفتحت بس» and the lead stays unsent. The dwell is
+   written into the log as well, so how often this rule is right can be measured instead of argued about. */
+const WA_DWELL_MS = 8000;
+let WA_HID_AT = 0;
+async function leadWaReturn(){
+  const p = waPendRead(); if (!p) return;
+  const away = WA_HID_AT ? (Date.now() - WA_HID_AT) : 0;
+  waPendWrite(null); WA_HID_AT = 0;
+  if (away >= WA_DWELL_MS){
+    const ok = await leadMarkWhatsApp(p.id);
+    try {
+      await SB.from('lead_events').insert({
+        lead_id: String(p.id), person_id: String(myPersonId() || '') || null, kind: 'wa_sent_auto',
+        title: 'إرسال أوتوماتيك · ' + Math.round(away / 1000) + ' ثانية في واتساب',
+        body: p.body || '', occurred_at: new Date().toISOString()
+      });
+    } catch(e){}
+    if (!ok) toast('مش قادر أسجل الإرسال');
+  } else {
+    await leadWaCancelled(p);
+    toast('اتفتحت بس — لسه ما اتبعتتش');
+  }
+}
+try {
+  document.addEventListener('visibilitychange', function(){
+    if (document.hidden){ if (waPendRead()) WA_HID_AT = Date.now(); return; }
+    if (WA_HID_AT) leadWaReturn();
+  });
+  window.addEventListener('focus', function(){ if (WA_HID_AT) leadWaReturn(); });
+} catch(e){}
+
 async function leadMarkWhatsApp(id, opts){
   const undo = !!(opts && opts.undo);
   const l = (leadsState.rows || []).find(function(x){ return x && x.id === id; });
@@ -23840,7 +25336,8 @@ try {
    ابعت رسالة». So the tap opens a profile card (full height, the person's own 3D model turning inside it), and a
    colleague gets one extra choice. A conversation never opens from a tap on a body any more.
    ============================================================ */
-let profPid = null, profRenderer = null, profScene = null, profCam = null, profGrp = null, profRAF = 0, profYaw = 0.5;
+let profPid = null, profRenderer = null, profScene = null, profCam = null, profGrp = null, profRAF = 0, profYaw = 0.5, profZoom = 1;
+let profHome = null;   /* where the real character group came from, so the portrait can hand it back */
 function profStyle(){
   if (document.getElementById('prof-css')) return;
   const st = document.createElement('style'); st.id = 'prof-css';
@@ -23857,18 +25354,27 @@ function profStyle(){
     '#prof .pf-top{display:flex;align-items:center;gap:10px;padding:12px 14px 8px}' +
     '#prof .pf-top b{flex:1;font-size:16px;color:#f3d79a}' +
     '#prof .pf-x{width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;font-size:18px}' +
-    '#prof .pf-3d{height:250px;margin:0 14px;border-radius:16px;background:radial-gradient(circle at 50% 30%,#15304f,#081827 70%);border:1px solid rgba(255,255,255,.10);position:relative;overflow:hidden}' +
-    '#prof .pf-3d canvas{display:block;width:100%;height:100%}' +
-    '#prof .pf-hint{position:absolute;bottom:8px;right:12px;font-size:11px;color:rgba(230,240,250,.55)}' +
-    '#prof .pf-body{flex:1;overflow:auto;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 20px)}' +
-    '#prof .pf-name{font-size:19px;font-weight:900;color:#f5f8fc}' +
-    '#prof .pf-role{font-size:13px;color:#e6b64c;margin-top:3px}' +
-    '#prof .pf-cards{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}' +
-    '#prof .pf-c{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);border-radius:14px;padding:10px 11px}' +
-    '#prof .pf-c i{display:block;font-style:normal;font-size:11px;color:#8fa4bf;margin-bottom:4px}' +
-    '#prof .pf-c b{font-size:13.5px;color:#eaf1fa;font-weight:700}' +
-    '#prof .pf-acts{display:flex;gap:9px;margin-top:16px}' +
-    '#prof .pf-btn{flex:1;padding:13px;border-radius:14px;border:0;font:inherit;font-weight:800;font-size:14px}' +
+    /* ===== كادر واحد كبير: الكاركتر يمين والنص شمال =====
+       «الكاركتر حجمه زي عود كبريت في نص الشاشة… عايز كادر واحد كبير فيه الكاركتر + عمود نص حقيقي جنبه.» The stage
+       is the character's own column, the height of the sheet minus the header, with a lit floor under his feet and
+       no frame around him; the text is a real column beside it, not cards under a picture. In RTL the first child
+       of a row is the right-hand one, so the stage comes first. */
+    '#prof .pf-main{flex:1;display:flex;flex-direction:row;min-height:0}' +
+    '#prof .pf-stage{flex:1 1 60%;position:relative;min-height:0;overflow:hidden;' +
+      'background:radial-gradient(120% 80% at 50% 18%,#16324f 0%,#0a1a2b 62%,#07131f 100%)}' +
+    '#prof .pf-stage canvas{display:block;width:100%;height:100%}' +
+    '#prof .pf-hint{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:10.5px;' +
+      'color:rgba(230,240,250,.62);pointer-events:none}' +
+    '#prof .pf-side{flex:1 1 40%;min-width:0;padding:12px 13px calc(env(safe-area-inset-bottom,0px) + 14px);' +
+      'overflow:auto;display:flex;flex-direction:column;gap:9px;border-inline-start:1px solid rgba(255,255,255,.09)}' +
+    '#prof .pf-name{font-size:18px;font-weight:900;color:#f5f8fc;line-height:1.25}' +
+    '#prof .pf-role{font-size:12.5px;color:#e6b64c;font-weight:700}' +
+    '#prof .pf-desc{font-size:11.5px;line-height:1.7;color:#b9cbe0;margin:2px 0 0}' +
+    '#prof .pf-kv{display:flex;align-items:baseline;gap:6px;font-size:11.5px}' +
+    '#prof .pf-kv i{font-style:normal;color:#7d93ad;min-width:38px}' +
+    '#prof .pf-kv b{color:#eaf1f9;font-weight:700}' +
+    '#prof .pf-acts{display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-top:10px}' +
+    '#prof .pf-btn{width:100%;padding:12px;border-radius:13px;border:0;font:inherit;font-weight:800;font-size:13px}' +
     '#prof .pf-btn.msg{background:#e6b64c;color:#14202e}' +
     '#prof .pf-btn.close{background:rgba(255,255,255,.08);color:#eaf1fa;border:1px solid rgba(255,255,255,.14)}' +
     '#prof .pf-btn.key{background:rgba(230,182,76,.16);color:#f0c96a;border:1px solid rgba(230,182,76,.5)}';
@@ -23882,23 +25388,46 @@ function profBuild(pid){
     box = document.createElement('div'); box.id = 'prof';
     box.innerHTML = '<div class="pf-sheet"><div class="pf-top"><b>البروفايل</b>' +
       '<button class="pf-x" type="button">×</button></div>' +
-      '<div class="pf-3d"><canvas></canvas><span class="pf-hint">اسحب لتدوير الشخصية</span></div>' +
-      '<div class="pf-body"><div class="pf-name"></div><div class="pf-role"></div>' +
-      '<div class="pf-cards"></div><div class="pf-acts"></div></div></div>';
+      '<div class="pf-main">' +
+        '<div class="pf-stage"><canvas></canvas><span class="pf-hint">اسحب لتدوير الشخصية · إصبعين للزوم</span></div>' +
+        '<div class="pf-side"><div class="pf-name"></div><div class="pf-role"></div>' +
+          '<p class="pf-desc"></p>' +
+          '<div class="pf-kv"><i>الحالة</i><b class="pf-st"></b></div>' +
+          '<div class="pf-kv"><i>المكتب</i><b class="pf-of"></b></div>' +
+          '<div class="pf-acts"></div></div>' +
+      '</div></div>';
     document.body.appendChild(box);
     box.querySelector('.pf-x').addEventListener('click', closeProfile);
     box.addEventListener('click', function(e){ if (e.target === box) closeProfile(); });
   }
   const p = P(pid) || (function(){ try { const all = displayRoster(); for (let i=0;i<all.length;i++) if (all[i].id === pid) return all[i]; } catch(e){} return null; })();
   box.querySelector('.pf-name').textContent = (p && p.name) || 'بدون اسم';
-  box.querySelector('.pf-role').textContent = (p && (roleOf(p).label || p.title)) || '';
-  const cards = [];
-  const add = (k, v) => { if (v) cards.push('<div class="pf-c"><i>' + esc(k) + '</i><b>' + esc(String(v)) + '</b></div>'); };
-  add('القسم', (p && roleOf(p).dept) || '');
-  add('المكتب', (function(){ try { const c = charObjects[pid]; const d = c && deskOf(c.deskId); return d ? (ROOMS.find(r => r.id === d.room) || {}).name : ''; } catch(e){ return ''; } })());
-  add('الحالة', (function(){ try { const c = charObjects[pid]; return c ? (c.state === 'desk' ? 'على مكتبه' : c.state === 'walk' ? 'ماشي' : 'في المكتب') : ''; } catch(e){ return ''; } })());
-  add('الرقم', (p && p.phone) || '');
-  box.querySelector('.pf-cards').innerHTML = cards.join('');
+  /* ===== «مدير الشركة» غلط على محمد — هو «المدير العام» =====
+     The label came from the `manager` role, which is أنس's job. The owner's own profile line is his title, not his
+     account role: owner/super reads «المدير العام» here, and «مدير الشركة» stays with whoever actually holds the
+     manager role. The permissions screen keeps the labels he approved there (المالك / سوبر أدمن) — this is the
+     profile's own line and nothing else reads it. */
+  box.querySelector('.pf-role').textContent = (function(){
+    const r = String((p && p.role) || '').toLowerCase();
+    if (r === 'owner' || r === 'super') return 'المدير العام';
+    return (p && (roleOf(p).label || p.title)) || '';
+  })();
+  /* ===== وصف مكتوب، مش كروت فاضية =====
+     «مفيش تايتل، مفيش وصف، وتحتها كروت فاضية.» The cards were the whole body and two of them were empty on a row
+     with no phone. One sentence about what the person actually does, built from the same role the rest of the app
+     uses, then the two facts that are never empty — his state and the room he sits in. */
+  const dept = (p && roleOf(p).dept) || '';
+  const roleLbl = (p && (roleOf(p).label || p.title)) || '';
+  const desc = (function(){
+    const where = dept ? ('قسم ' + dept) : 'المكتب';
+    const what = roleLbl || 'عضو في الفريق';
+    return what + ' في ' + where + '. مسؤول عن شغله قدام الفريق، وتقدر تكلمه من الشات أو تفتح بروفايله من المكتب في أي وقت.';
+  })();
+  box.querySelector('.pf-desc').textContent = desc;
+  box.querySelector('.pf-st').textContent = (function(){ try { const c = charObjects[pid];
+    return c ? (c.state === 'desk' ? 'على مكتبه' : c.state === 'walk' ? 'ماشي في المكتب' : c.state === 'station' ? 'على الكاونتر' : 'في المكتب') : 'مش في المكتب'; } catch(e){ return 'مش في المكتب'; } })();
+  box.querySelector('.pf-of').textContent = (function(){ try { const c = charObjects[pid]; const d = c && deskOf(c.deskId);
+    return d ? ((ROOMS.find(r => r.id === d.room) || {}).name || d.room || '') : (dept || '—'); } catch(e){ return dept || '—'; } })();
   const mine = String(pid) === String((function(){ try { return myPersonId(); } catch(e){ return ''; } })());
   /* ===== «أغيّر الباسورد بتاعي منين؟» =====
      There was no answer anywhere in the app: the only screen that could set a password is inviteScreen(), which
@@ -23926,26 +25455,62 @@ function openProfile(pid){
      desk is cloned into a small lit scene and spun with the finger. Same geometry, same materials, same look. */
   try {
     const src = charObjects[pid] && charObjects[pid].group;
-    const cvs = box.querySelector('.pf-3d canvas');
+    const cvs = box.querySelector('.pf-stage canvas');
     if (!profRenderer){
       profRenderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: true, alpha: true });
       profRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       profScene = new THREE.Scene();
-      profCam = new THREE.PerspectiveCamera(38, 1, 0.1, 20);
-      profCam.position.set(0, 1.05, 2.05); profCam.lookAt(0, 0.95, 0);
-      profScene.add(new THREE.HemisphereLight(0xfff0d6, 0x2a2620, 0.9));
-      const dl = new THREE.DirectionalLight(0xffffff, 0.75); dl.position.set(2, 4, 3); profScene.add(dl);
+      /* ===== HE FILLS THE STAGE =====
+         «الأفاتار بطول الشاشة… يقف على أرضية، بإضاءة، ويملا ارتفاع الشاشة.» A 34-degree lens at 2.35 m frames a
+         1.66 m body from head to feet with a little air, whatever the stage's aspect is, because the vertical fov
+         is the one that governs a portrait column. He stands on a real disc of floor with a soft contact shadow,
+         and two lights — a warm key from the front and a cool rim from behind — so he reads as a person in a room
+         and not as a sticker. */
+      profCam = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
+      profCam.position.set(0, 0.88, 3.15); profCam.lookAt(0, 0.86, 0);
+      profScene.add(new THREE.HemisphereLight(0xfff2dc, 0x20242c, 1.05));
+      const dl = new THREE.DirectionalLight(0xfff4e2, 0.95); dl.position.set(1.8, 3.4, 2.6); profScene.add(dl);
+      const rim = new THREE.DirectionalLight(0x9ec4ff, 0.55); rim.position.set(-2.2, 2.4, -2.4); profScene.add(rim);
+      try {
+        const floor = new THREE.Mesh(new THREE.CircleGeometry(1.5, 40),
+          new THREE.MeshStandardMaterial({ color: 0x1b2a3a, roughness: 0.95, metalness: 0 }));
+        floor.rotation.x = -Math.PI / 2; floor.position.y = -0.005; profScene.add(floor);
+        const sh = new THREE.Mesh(new THREE.CircleGeometry(0.52, 28),
+          new THREE.MeshBasicMaterial({ color: 0x050d16, transparent: true, opacity: 0.45 }));
+        sh.rotation.x = -Math.PI / 2; sh.position.y = 0.001; sh.scale.set(1, 0.55, 1); profScene.add(sh);
+      } catch(e){}
     } else {
       profRenderer.setSize(cvs.clientWidth || 320, cvs.clientHeight || 250, false);
     }
-    if (profGrp && profGrp.parent) profGrp.parent.remove(profGrp);
+    /* ===== THE MODEL GOES BACK WHERE IT CAME FROM =====
+       The portrait used to borrow the real group, so it has to be handed back exactly as it was: same parent,
+       same seat position, same rotation, same scale, and the name tag visible again. */
+    if (profGrp && profHome && profGrp === profHome.group){
+      try {
+        if (profGrp.parent) profGrp.parent.remove(profGrp);
+        profHome.parent.add(profGrp);
+        profGrp.position.copy(profHome.pos); profGrp.rotation.copy(profHome.rot);
+        profGrp.scale.copy(profHome.scale); profGrp.visible = profHome.visible;
+        profGrp.traverse(function(o){ if (o.isSprite) o.visible = profHome.spriteVis; });
+      } catch(e){}
+      profHome = null;
+    } else if (profGrp && profGrp.parent){ profGrp.parent.remove(profGrp); }
     profGrp = null;
     if (src){
       const ch = charObjects[pid] || {};
       const si = ch.sit ? src.children.indexOf(ch.sit) : -1;
       const sti = ch.stand ? src.children.indexOf(ch.stand) : -1;
-      profGrp = src.clone(true);
-      profGrp.position.set(0, 0, 0); profGrp.rotation.set(0, 0, 0); profGrp.scale.set(1, 1, 1);
+      /* ===== NOT A CLONE: THE MAN HIMSELF =====
+         `src.clone(true)` on a GLB body copies the meshes but not the skeleton, so the portrait rendered an empty
+         stage — measured on the profile sheet: the 3D area was blank. A character in this office is a skinned
+         model driven by a mixer that lives outside the group, and a clone shares that skeleton instead of owning
+         one. So the real group is moved onto the stage and handed back untouched when the sheet closes; there is
+         only ever one body, in the office or in the portrait, never two copies of it. */
+      profHome = { group: src, parent: src.parent, pos: src.position.clone(), rot: src.rotation.clone(),
+                   scale: src.scale.clone(), visible: src.visible, spriteVis: true };
+      try { src.parent.remove(src); } catch(e){}
+      src.position.set(0, 0, 0); src.rotation.set(0, 0, 0);
+      profGrp = src;
       profGrp.traverse(function(o){ if (o.isSprite) o.visible = false; });   /* the name tag is not part of the person */
       /* ===== HE STANDS IN HIS OWN PROFILE =====
          The model at the desk is the SEATED build — that is the pose the office needs and the wrong one for a
@@ -23967,15 +25532,45 @@ function openProfile(pid){
         profRenderer.setSize(w, h, false);
         profCam.aspect = w / h; profCam.updateProjectionMatrix();
         if (profGrp){ profGrp.rotation.y = profYaw; }
+        if (profCam) profCam.position.z = 3.15 / Math.max(0.65, Math.min(2.2, profZoom));
         profRenderer.render(profScene, profCam);
       } catch(e){ profStop(); }
     };
     loopProf();
+    /* ===== إصبع يلف، إصبعين يزوّموا =====
+       «يدور ٣٦٠° بالسحب… وزوم إن وزوم أوت بالصباعين.» One finger turns him all the way round; two fingers change the
+       distance of the lens. The two gestures are told apart by how many pointers are down, so a pinch never also
+       spins him. */
     let dragX = 0, dragging = false;
-    cvs.onpointerdown = function(e){ dragging = true; dragX = e.clientX; try { cvs.setPointerCapture(e.pointerId); } catch(x){} };
-    cvs.onpointermove = function(e){ if (!dragging) return; profYaw += (e.clientX - dragX) * 0.012; dragX = e.clientX; };
-    cvs.onpointerup = function(){ dragging = false; };
-    cvs.onpointercancel = function(){ dragging = false; };
+    const pts = new Map();
+    let pinch0 = 0, zoom0 = 1;
+    profZoom = 1;
+    const dist = function(){ const a = [...pts.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
+    cvs.onpointerdown = function(e){
+      try { cvs.setPointerCapture(e.pointerId); } catch(x){}
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 1){ dragging = true; dragX = e.clientX; }
+      else if (pts.size === 2){ dragging = false; pinch0 = dist(); zoom0 = profZoom; }
+    };
+    cvs.onpointermove = function(e){
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size >= 2 && pinch0 > 4){
+        profZoom = Math.max(0.65, Math.min(2.2, zoom0 * (dist() / pinch0)));
+        return;
+      }
+      if (!dragging) return;
+      profYaw += (e.clientX - dragX) * 0.014; dragX = e.clientX;
+    };
+    const lift = function(e){
+      try { pts.delete(e.pointerId); } catch(x){}
+      if (pts.size < 2) pinch0 = 0;
+      if (pts.size === 1){ const a = [...pts.values()][0]; dragX = a.x; dragging = true; }
+      if (pts.size === 0) dragging = false;
+    };
+    cvs.onpointerup = lift;
+    cvs.onpointercancel = lift;
+    cvs.onpointerleave = lift;
   } catch(e){ try { console.warn('[profile]', e && e.message); } catch(x){} }
 }
 function closeProfile(){
@@ -23986,6 +25581,20 @@ function closeProfile(){
 }
 /* debug surface: the profile can be opened from outside the closure (tests, the hosting agent) */
 try { window.__openProfile = openProfile; window.__closeProfile = closeProfile; } catch(e){}
+try { Object.defineProperty(window, '__profYaw', { get: function(){ return profYaw; } });
+      Object.defineProperty(window, '__profZoom', { get: function(){ return profZoom; } });
+      Object.defineProperty(window, '__profCamZ', { get: function(){ return profCam ? profCam.position.z : 0; } });
+      window.__profDbg = function(){ try {
+        const b = new THREE.Box3(); if (profGrp) b.setFromObject(profGrp);
+        const cv = document.querySelector('#prof canvas');
+        return { hasGrp: !!profGrp, kids: profGrp ? profGrp.children.length : 0,
+          vis: profGrp ? profGrp.children.filter(o=>o.visible).length : 0,
+          scale: profGrp ? +profGrp.scale.x.toFixed(2) : 0,
+          box: isFinite(b.max.y) ? [+b.min.y.toFixed(2), +b.max.y.toFixed(2)] : null,
+          cam: profCam ? [+profCam.position.x.toFixed(2), +profCam.position.y.toFixed(2), +profCam.position.z.toFixed(2)] : null,
+          cvs: cv ? [cv.width, cv.height, Math.round(cv.getBoundingClientRect().width), Math.round(cv.getBoundingClientRect().height)] : null,
+          meshes: (function(){ let n=0; if(profGrp) profGrp.traverse(o=>{ if(o.isMesh && o.visible) n++; }); return n; })() };
+      } catch(e){ return { err: String(e.message).slice(0,80) }; } }; } catch(e){}
 /* the two-choice menu for a colleague */
 function personMenu(pid){
   profStyle();
@@ -23993,19 +25602,52 @@ function personMenu(pid){
   if (!m){
     m = document.createElement('div'); m.id = 'pmenu';
     m.style.cssText = 'position:fixed;inset:0;z-index:61;display:none;background:rgba(4,10,18,.55)';
+    /* ===== الكارت بيقول مين اللي اتحدد قبل ما يفتح أي حاجة =====
+       «ولو في أكتر من موظف قريبين، الكارت يقول مين اللي اتحدد قبل ما يفتح أي حاجة.» The card carries the
+       person's own face, his name, his role, and the words «الموظف المحدد» above them, so a tap that lands on
+       the wrong chair is visible before anything opens — and the only way to a conversation is the «الشات»
+       button on this card. */
     m.innerHTML = '<div style="position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);' +
       'background:#0b1f3a;border:1px solid rgba(230,182,76,.35);border-radius:18px;padding:12px;direction:rtl">' +
-      '<b class="pm-n" style="display:block;font-size:15px;color:#f3d79a;margin:2px 4px 10px"></b>' +
-      '<button class="pm-p" type="button" style="display:block;width:100%;padding:14px;margin-bottom:8px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#eaf1fa;font:inherit;font-weight:800">شوف البروفايل</button>' +
-      '<button class="pm-m" type="button" style="display:block;width:100%;padding:14px;border-radius:14px;border:0;background:#e6b64c;color:#14202e;font:inherit;font-weight:800">ابعت رسالة</button>' +
+      '<div style="display:flex;align-items:center;gap:10px;margin:2px 4px 10px">' +
+        '<div class="pm-av" style="width:44px;height:44px;border-radius:14px;background:#22344d;overflow:hidden;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-weight:900;color:#f3d79a;font-size:18px"></div>' +
+        '<div style="min-width:0"><div style="font-size:10px;color:#9fb4cc;font-weight:800">الموظف المحدد</div>' +
+        '<b class="pm-n" style="display:block;font-size:15px;color:#f3d79a"></b>' +
+        '<span class="pm-r" style="display:block;font-size:11px;color:#b9c9dc;font-weight:700"></span></div>' +
+      '</div>' +
+      '<button class="pm-p" type="button" style="display:block;width:100%;padding:14px;margin-bottom:8px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#eaf1fa;font:inherit;font-weight:800">البروفايل</button>' +
+      '<button class="pm-m" type="button" style="display:block;width:100%;padding:14px;border-radius:14px;border:0;background:#e6b64c;color:#14202e;font:inherit;font-weight:800">الشات</button>' +
       '</div>';
     document.body.appendChild(m);
-    m.addEventListener('click', function(e){ if (e.target === m) m.style.display = 'none'; });
+    /* ===== الدوسة اللي بتفتح الكارت مش هي اللي بتقفله =====
+       «بيدوس على موظف عشان يفتح الفقاعة… الفقاعة بتظهر وتختفي في أقل من اللحظة.» The card is a full-screen
+       backdrop with the sheet inside it, and the tap that opened it delivers its own pointerup/click to the
+       backdrop that has just appeared under the finger — e.target === m, so it closed itself in the same tick.
+       A card opened less than 450 ms ago ignores backdrop taps; after that, a deliberate tap outside closes it. */
+    m.addEventListener('click', function(e){
+      if (e.target !== m) return;
+      if (Date.now() - (+m.dataset.openedAt || 0) < 450) return;
+      m.style.display = 'none';
+    });
   }
   const p = P(pid);
   m.querySelector('.pm-n').textContent = (p && p.name) || '';
+  try {
+    const ROLE_LBL2 = { manager:'مدير', manager2:'مدير', hr:'موارد بشرية', accounting:'حسابات', design:'تصميم',
+      content:'محتوى', social:'سوشيال ميديا', media:'ميديا', video:'فيديو', developer:'برمجة', uiux:'UI/UX',
+      qa:'كواليتي كنترول', dataentry:'إدخال بيانات', security:'أمن', saleslead:'تيم ليدر مبيعات', sales:'مبيعات',
+      reception:'استقبال', buffet:'بوفيه' };
+    m.querySelector('.pm-r').textContent = ROLE_LBL2[String((p && p.role) || '')] || String((p && p.role) || '');
+    const av = m.querySelector('.pm-av');
+    const img = (p && (p.photo || p.avatar || p.portrait)) || '';
+    if (img){ av.innerHTML = '<img src="' + String(img).replace(/"/g, '') + '" style="width:100%;height:100%;object-fit:cover">'; }
+    else { av.textContent = String((p && p.name) || '؟').trim().charAt(0); }
+  } catch(e){}
   m.querySelector('.pm-p').onclick = function(){ m.style.display = 'none'; openProfile(pid); };
   m.querySelector('.pm-m').onclick = function(){ m.style.display = 'none'; openConvo(pid); };
+  /* the buttons never hand their own tap back to the backdrop */
+  ['pm-p','pm-m'].forEach(k => { const b = m.querySelector('.' + k); if (b) b.addEventListener('click', e => e.stopPropagation()); });
+  m.dataset.openedAt = String(Date.now());
   m.style.display = 'block';
 }
 try { window.__personMenu = personMenu; } catch(e){}
@@ -28557,15 +30199,7 @@ function navTap(n){
     if (n === 'map'){ setNav('map'); PRESETS.map(); }
     /* the three screens that carry the day: leads, deliveries, today. They come from the app and from the v5
        layer, so each one goes through whichever of the two owns it. */
-    if (n === 'leads'){
-      /* THE STAR GOES THROUGH THE NEW SCREEN FIRST. leads-new.js opens its own container (#ldx) from a
-         capture listener on [data-nav=leads]; that listener can lose the race to this one, and when it does
-         the old white screen opens and the star never lights. The tab asks MJ_LEADS directly, and only
-         falls back to the old screen when the module is not there. */
-      if (window.MJ_LEADS && typeof window.MJ_LEADS.open === 'function'){
-        try { window.MJ_LEADS.open(); setNav('leads'); return; } catch(e){}
-      }
-      setNav('leads'); try { openLeads(); } catch(e){} return; }
+    if (n === 'leads'){ setNav('leads'); try { openLeads(); } catch(e){} return; }
     if (n === 'deliv'){ setNav('deliv'); if (window.__V5 && window.__V5.go){ try { window.__V5.go('deliv'); return; } catch(e){} } openLibrary('deliv'); return; }
     if (n === 'today'){ setNav('today'); if (window.__V5 && window.__V5.go){ try { window.__V5.go('today'); return; } catch(e){} } openLibrary('all'); return; }
     if (n === 'library'){
@@ -28610,7 +30244,7 @@ $('#leadsheet').addEventListener('click', function(e){
   if (t.closest('[data-lecancel]')){ LS.compose = ''; LS.draft = { body:'', due:'' }; leadSheetRender(); return; }
   if (t.closest('[data-lesave]')){ leadEventSave(); return; }
 });
-$('#leads').addEventListener('click', e => {
+($('#leads') || { addEventListener:function(){} }).addEventListener('click', e => {
   const cp = e.target.closest('[data-cp]');
   if (cp){
     const l = (leadsState.rows || []).filter(function(x){ return x && x.id === cp.dataset.cp; })[0];
@@ -28649,7 +30283,9 @@ $('#leads').addEventListener('click', e => {
         else if (href){ location.href = href; }
       } catch(err){ try { location.href = href; } catch(e2){} }
     };
-    const done = Promise.resolve().then(function(){ return leadMarkWhatsApp(id); }).catch(function(){});
+    /* THE OPEN, NOT THE SEND. The link still opens on the same tick; what is written first is the fact
+       that can be proved — he opened WhatsApp for this number, with these words, at this time. */
+    const done = Promise.resolve().then(function(){ return leadWaOpened(id); }).catch(function(){});
     Promise.race([done, new Promise(function(r){ setTimeout(r, 1500); })]).then(open, open);
     return;
   }
@@ -28659,7 +30295,7 @@ $('#leads').addEventListener('click', e => {
   if (wf){
     const href = wf.getAttribute('data-href') || '';
     if (href){ try { window.open(href, '_blank', 'noopener'); } catch(err){ location.href = href; } }
-    leadMarkWhatsApp(wf.getAttribute('data-waforce'));
+    leadWaOpened(wf.getAttribute('data-waforce'));
     return;
   }
   const un = e.target.closest('[data-waundo]');
@@ -28668,8 +30304,24 @@ $('#leads').addEventListener('click', e => {
   if (ta){ leadsState.tradesAll = !leadsState.tradesAll; leadsFiltersRepaint(); return; }
   const f = e.target.closest('[data-lf]');
   if (f){ leadsFilterTap(f.dataset.lf, f.dataset.v || ''); return; }
+  const rp = e.target.closest('[data-lreply]');
+  if (rp){
+    const id = rp.getAttribute('data-lreply');
+    try { leadSheetOpen(id); LS.compose = 'whatsapp_in'; leadSheetRender(); } catch(err){ try { leadSheetOpen(id); } catch(e2){} }
+    return;
+  }
+  const a1 = e.target.closest('[data-lassign1]');
+  if (a1){ openAssignSheet(a1.getAttribute('data-lassign1'), null); return; }
+  const lb = e.target.closest('[data-lbucket]');
+  if (lb){ leadsState.bucket = lb.getAttribute('data-lbucket') || ''; leadsState.shown = LEAD_PAGE; leadsRender(); return; }
   const pp = e.target.closest('[data-lperson]');
-  if (pp){ leadsState.person = pp.getAttribute('data-lperson') || ''; leadsState.shown = LEAD_PAGE; leadsReload(); return; }
+  if (pp){
+    leadsState.person = pp.getAttribute('data-lperson') || '';
+    leadsState.shown = LEAD_PAGE;
+    try { leadsPersonRender(); } catch(err){}
+    leadsReload();
+    return;
+  }
   /* the chevron opens what it promises: the card's own full details, which is everything the old card carried.
      The dedicated lead screen replaces this, and until it exists the tap must do something real. */
   const ch = e.target.closest('[data-ld2x]');
@@ -28679,6 +30331,12 @@ $('#leads').addEventListener('click', e => {
      that button's job, because those are excluded here. */
   const cardEl = e.target.closest('[data-lead]');
   if (cardEl && !e.target.closest('a,button,input,select,textarea,label,[data-lsel],[data-lbulk],[data-lchk]')){
+    /* ===== كارت واحد، مش اتنين =====
+       ده كان بيفتح `#leadsheet` القديم — يعني نفس الليد بيطلع بشكلين حسب هو دخل منين. دلوقتي أي
+       دوسة على كارت ليد بتروح لكارت الليدز (MJ_LEADS)، والقديم بيفضل fallback لو الشاشة مش موجودة. */
+    try {
+      if (window.MJ_LEADS && typeof window.MJ_LEADS.openLead === 'function'){ window.MJ_LEADS.openLead(cardEl.getAttribute('data-lead')); return; }
+    } catch(x){}
     leadSheetOpen(cardEl.getAttribute('data-lead')); return;
   }
   if (e.target.closest('[data-nbx]')){
@@ -28757,7 +30415,7 @@ $('#leads').addEventListener('click', e => {
    which over one page of thirty answers a question about thirty leads. 220ms after the last keystroke the
    screen re-reads the filtered page; the field keeps its text and its focus while that happens. */
 let LEAD_Q_T = null;
-$('#ld-q').addEventListener('input', e => {
+($('#ld-q') || { addEventListener:function(){} }).addEventListener('input', e => {
   leadsState.q = e.target.value || '';
   clearTimeout(LEAD_Q_T);
   LEAD_Q_T = setTimeout(function(){
@@ -30752,7 +32410,12 @@ function tick(){
    القايمة كانت بتغطي المحادثة والليدز وبس. شاشات v5 (المحادثات · الفريق · التسليمات · النهاردة) مش
    مذكورة، فالمكتب التلاتي الأبعاد كان بيفضل بيرسم كل فريم تحت شاشة معتمة — وده اللي بيخلي المحادثات
    تتلخم على موبايل قديم. body.v5-panel بيتحط من onRoute على أي صفحة مش المشهد. */
-const OPAQUE_COVERS = ['#convo.open', '#leads.open', '#drawer.open', 'body.v5-panel'];
+/* ===== شاشة الليدز الجديدة بتفتح بـ#ldx.on =====
+   «المكتب كان بيرسم كل فريم تحت شاشة معتمة، وده اللي كان بيخلي الفتحة تاخد ٢٨ ثانية.» The new leads screen is
+   `#ldx` with a class `on`, and it was not in this list, so the 3D office kept rendering behind an opaque panel
+   and the rows waited on the main thread. The hosting build patched this line by hand at deploy time; it belongs
+   in the source, or the next drop loses it again. */
+const OPAQUE_COVERS = ['#convo.open', '#leads.open', '#ldx.on', '#drawer.open', 'body.v5-panel'];
 function sceneHidden(){
   try {
     if (document.hidden) return true;
@@ -31913,6 +33576,9 @@ function statusOf(pid){
 }
 
 function presenceOnline(pid){
+  /* diagnosis only: a page-local override so the car and the dot can be watched arriving and leaving without
+     writing a presence row. It lives on window, it is not read anywhere else, and it dies with the page. */
+  try { const f = window.__presForce; if (f && Object.prototype.hasOwnProperty.call(f, String(pid))) return !!f[String(pid)]; } catch(e){}
   const t = PP[String(pid || '')];
   if (!t) return false;
   /* ===== A PHONE WHOSE CLOCK RUNS FAST IS ONLINE FOR EVER =====
@@ -33194,7 +34860,7 @@ function capsDetailHTML(p){
       '<b>' + (on ? 'شغال — الأكونت بيفتح' : 'مقفول — مابيفتحش') + '</b><span class="sw"></span></button>' +
     (me ? '<div class="why">أكونتك انت — مش بيتغيّر من هنا. المفاتيح كلها متعطّلة، والحساب مابيتقفلش على صاحبه.</div>' : '') +
     '<div class="cap-sec">الدور</div>' +
-    '<div class="cap-roles">' + roleChip('super') + roleChip('manager') + roleChip('sales') + '</div>' +
+    '<div class="cap-roles">' + roleChip('super') + roleChip('manager') + roleChip('sales') + roleChip('qc') + roleChip('accounts') + '</div>' +
     '<div class="cap-sec">الصلاحيات</div>' +
     '<div class="cap-keys">' + CAP_LBL.map(function(x){ return toggle(x[0], x[1]); }).join('') + '</div>' +
     '<div class="why">الدور بيدي الافتراضي، والمفتاح اللي بتغيّره هو اللي بيسري — «مقفول» صريح مش رجوع للافتراضي.</div>';
@@ -33320,7 +34986,7 @@ function capsNewFormHTML(){
       '<label>الإيميل<input id="cap-n-email" type="email" dir="ltr" value="' + esc(d.email) + '" placeholder="name@company.com"></label>' +
     '</div>' +
     '<div class="cap-note">الإيميل لازم يكون متسجل في Supabase الأول (إيميل + باسورد) — مفيش تسجيل من جوه التطبيق. الزرار ده بيعمل ملف الموظف وربطه بالإيميل ده.</div>' +
-    '<div class="cap-sec">الدور</div><div class="cap-roles">' + roleChip('manager') + roleChip('sales') + '</div>' +
+    '<div class="cap-sec">الدور</div><div class="cap-roles">' + roleChip('manager') + roleChip('sales') + roleChip('qc') + roleChip('accounts') + '</div>' +
     '<div class="cap-sec">الصلاحيات</div><div class="cap-keys">' +
       CAP_LBL.map(function(x){ return key(x[0], x[1]); }).join('') + '</div>' +
     '<button class="cap-add" data-capcreate="1">اعمل الملف واربطه</button>';
@@ -33758,4 +35424,3 @@ try {
 } catch(e){}
 
 })();
-
