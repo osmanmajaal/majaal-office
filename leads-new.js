@@ -609,40 +609,13 @@
       if (applyHome(c.data.home, c.data.events)) { prefetchScreen(true); return; }
     }
     rpcOnce('leads_screen').then(function (r) {
-      if (r.error || !r.data || !r.data.home) return loadHomeLegacy();
+      if (r.error || !r.data || !r.data.home) return lxFailed('home');
       window.__lxScreenCache = { at: Date.now(), data: r.data };
       saveScreenCache(r.data);
       applyHome(r.data.home, r.data.events);
-    }, function () { loadHomeLegacy(); });
+    }, function () { lxFailed('home'); });
   }
-  function loadHomeLegacy() {
-    body(top('الليدز', 'الأرقام والمتابعات', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
-    db().rpc('leads_home').then(function (r) {
-      if (r.error) return body(top('الليدز', 'الأرقام والمتابعات', true) + '<div class="lx-wrap">' + err(r.error) + '</div>');
-      if (CUR !== 'home') return;
-      HOME = r.data; ME = r.data.me;
-      if (HOME.me && HOME.me.scope !== 'all') {
-        /* السيلز والتيم ليدرز: الشاشة القديمة هي شغلتهم — منتدخلش */
-        BYPASS = true; close();
-        var nb = document.querySelector('[data-nav="leads"]') || document.querySelector('[data-menu="leads"]');
-        try { if (nb) nb.click(); } catch (e) {}
-        setTimeout(function () { BYPASS = false; }, 600);
-        return;
-      }
-      NAMEOF = {}; (r.data.people || []).forEach(function (p) { NAMEOF[p.person_id] = p.name; });
-      if (!window.__lxNames) {
-        window.__lxNames = 1;
-        db().from('employees').select('id,name').then(function (e) {
-          ((e && e.data) || []).forEach(function (x) { if (!NAMEOF[x.id]) NAMEOF[x.id] = x.name; });
-          loadActs();
-        }, function () {});
-      }
-      if (PT) PT.rpc = perfNow() - PT.t;
-      body(homeHTML(HOME));
-      perfMark('data', { rpc_ms: PT ? PT.rpc : null, people: (HOME.people || []).length });
-      loadActs();
-    }, function (e) { body(top('الليدز', '', true) + '<div class="lx-wrap">' + err(e) + '</div>'); });
-  }
+  
 
   /* نفس الرسم، بس بيدخل من برّه: الرئيسية بقت بتجيب الحركة مع نداء الشاشة الواحد، مش في طلب تاني */
   function paintActsBox(box, rows) {
@@ -835,7 +808,7 @@ var painted = 0;
       p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
       p_person: NUMS.person || null, p_state: NUMS.state || null,
       p_limit: 30, p_offset: NUMS.off }).then(function (r) {
-      if (r.error || !r.data || !r.data.filter) { NUMS.busy = false; return loadNumsLegacy(more); }
+      if (r.error || !r.data || !r.data.filter) { NUMS.busy = false; return lxFailed('nums'); }
       var d = r.data, f = d.filter || {};
       NUMS.rows = NUMS.rows.concat(f.rows || []);
       NUMS.off += (f.rows || []).length;
@@ -849,37 +822,26 @@ var painted = 0;
       try { window.__lxNumsCache = NUMS.rows.slice(0, 200); window.__lxNumsTotal = NUMS.total; } catch (e) {}
       paintNums();
       perfMark('data', { rows: NUMS.rows.length, total: NUMS.total, one: 1 });
-    }, function () { NUMS.busy = false; loadNumsLegacy(more); });
+    }, function () { NUMS.busy = false; lxFailed('nums'); });
   }
-  function loadNumsLegacy(more) {
-    if (!more) { NUMS.rows = []; NUMS.off = 0; }
-    if (NUMS.busy) return;
-    NUMS.busy = true;
-    var first = !more;
-    if (first) body(top('كل الأرقام', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
-    var jobs = [];
-    if (!TEAMOF) jobs.push(db().from('lead_teams').select('lead_owner,member').then(function (r) {
-      TEAMOF = {};
-      ((r && r.data) || []).forEach(function (x) { (TEAMOF[x.member] = TEAMOF[x.member] || []).push(x.lead_owner); });
-    }, function () { TEAMOF = {}; }));
-    if (!FACETS.cities.length) jobs.push(db().rpc('leads_facets').then(function (r) {
-      var d = (r && r.data) || {}; FACETS.cities = d.cities || []; FACETS.biz = d.biz || [];
-    }, function () {}));
-    jobs.push(db().rpc('leads_filter', {
-      p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
-      p_person: NUMS.person || null, p_state: NUMS.state || null,
-      p_limit: 30, p_offset: NUMS.off }).then(function (r) {
-      var d = (r && r.data) || {};
-      NUMS.rows = NUMS.rows.concat(d.rows || []);
-      NUMS.off += (d.rows || []).length;
-      NUMS.total = d.total || 0;
-    }, function (e) { NUMS.busy = false; body(top('كل الأرقام', '', true) + '<div class="lx-wrap">' + err(e) + '</div>'); throw e; }));
-    Promise.all(jobs).then(function () {
-      NUMS.busy = false;
-      paintNums();
-      perfMark('data', { rows: NUMS.rows.length, total: NUMS.total });
-    }, function () { NUMS.busy = false; });
+
+  /* ===== مفيش شاشة ليدز قديمة تاني =====
+     `loadHomeLegacy` و`loadNumsLegacy` كانوا بيرجعوا الشاشة القديمة («الأرقام والمتابعات») لما النداء
+     يفشل — وده اللي محمد كان بيشوفه ويقول «بيفتح الصفحة القديمة». اتشالوا. لو النداء فشل، بنقوله سطر
+     واحد واضح وزرار محاولة تانية، ومفيش أي مسار بيروح لشاشة تانية. */
+  function lxFailed(kind) {
+    try { NUMS.busy = false; } catch (e) {}
+    var msg = kind === 'home' ? 'مش قادر أجيب أرقام الليدز دلوقتي' : 'مش قادر أجيب الأرقام دلوقتي';
+    body(top('الليدز', 'جرّب تاني', true) +
+      '<div class="lx-wrap"><div class="lx-empty">' + msg + ' — جرّب تاني</div>' +
+      '<div style="padding:14px"><button class="lx-btn" data-lx-retry="1" style="width:100%;padding:12px;border-radius:12px;border:0;background:#1f3a55;color:#fff;font-weight:700">جرّب تاني</button></div></div>');
+    try {
+      var b = document.querySelector('[data-lx-retry]');
+      if (b) b.onclick = function () { try { if (kind === 'home') loadHome(); else loadNums(false); } catch (e) {} };
+    } catch (e) {}
   }
+
+  
 
   /* ===== كارت واحد في كل مكان =====
      «كل الأرقام» كانت بترسم صف مختلف عن كارت الليدز. دلوقتي هي نفس الدالة بالظبط — نفس الشكل ونفس
