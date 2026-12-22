@@ -397,7 +397,14 @@ function pickSeatFor(p, taken){
   let z = null;
   try { z = deptZones()[zk] || null; } catch (e) {}
   if (z){
-    const free = z.desks.filter(id => !taken[id]);
+    /* ===== THE FIRST FREE CHAIR MEANS THE FIRST ONE IN THE ROOM =====
+       «المكاتب الفاضية بتتملى بترتيب طلوع الموظفين… أول مكتب فاضي ياخده.» The zone's chairs came back in the
+       order they happen to sit in the DESKS array, which for the sales hall is column-major: the second row's
+       left chair was handed out before the front row's right one. The order here is the same one the render
+       pass uses — front row first, then left to right — so a new employee takes the next chair in the room and
+       the chair he takes is then stored on his row (`p.deskId`), not recomputed. */
+    const free = z.desks.filter(id => !taken[id]).map(id => DESKS.find(d => d.id === id) || STATIONS.find(st => st.id === id))
+      .filter(Boolean).sort(function(a, b){ return (b.z - a.z) || (a.x - b.x); }).map(d => d.id);
     if (free.length) return free[0];
   }
   const s = ORG.find(o => o.role === p.role);
@@ -562,10 +569,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1421-v1.6.91';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1431-v1.6.92';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.91';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.92';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -4240,11 +4247,11 @@ function scooterProp(x, z, rot){
    1 · FLOORS — one patch per room, in the approved drawing's colours
    ============================================================ */
 box(V6.W + 0.5, 0.34, V6.D + 0.5, 0x0c1a2b, 0, -0.19, 0);
-floorPatch(0, 0, 6.5, 6.5, 0x3a3f46, 0.97);            /* garage: concrete */
+floorPatch(0, 0, 9, 8.5, 0x3a3f46, 0.97);              /* garage: concrete — 9 x 8.5, see the cars below */
 floorPatch(6.5, 0, 12, 6.5, 0x5c4b3b);                  /* the old sales room, now part of reception */
 floorPatch(12, 0, 19, 6.5, 0x5c4b3b);                   /* reception: warm stone */
 floorPatch(19, 0, 32, 6.5, 0x2c3b4e);                   /* meeting */
-floorPatch(0, 6.5, 10, 14.5, 0x6b4a33);                 /* production studio: timber */
+floorPatch(0, 8.5, 10, 14.5, 0x6b4a33);                 /* production studio: timber (the garage took its south 2 m) */
 floorPatch(10, 6.5, 22, 14.5, 0x6f6a5c, 0.98);          /* courtyard: stone */
 floorPatch(22, 6.5, 32, 14.5, 0x2f3b4a);                /* dev lab */
 floorPatch(0, 14.5, 6.5, 22, 0x3b4048);                 /* photo studio: dark */
@@ -4336,7 +4343,13 @@ sign('قاعة المبيعات', 12.0, 2.45, 25.30, 0, 3.20, 'ستاشر مكت
 sign('البوفيه', 21.20, 2.42, 12.10, -Math.PI / 2, 2.20, 'قهوة وفطار');
 sign('ركن العميل', 27.4, 2.45, 35.70, Math.PI, 2.40, 'اجتماعات المبيعات');
 /* south band */
-glassRun(6.5, 0, 6.5, 6.5, { gaps: [], dado: 0.85 });
+/* ===== الجراج كبر لـ٩ × ٨.٥ =====
+   «الجراج ضيّق بشكل يبان للعين… وسّع الجراج: ٩×٧ على الأقل، ومسافة مشي حوالين كل عربية ١.٥م من الجناب و١م
+   قدام وورا.» A Rolls is 5.77 m long: 1 m at each end needs 7.77 m of depth, so 9 x 7 was still a car with its
+   nose in the wall. 9 x 8.5 gives the Rolls 1.4 m at the front and 1.3 m behind, 1.6 m to the side walls and
+   1.8 m between the two cars. The studio gives up its south 2 m for it and its own furniture moves up with it. */
+glassRun(9, 0, 9, 8.5, { gaps: [[6.4, 8.0]], dado: 0.85 });      /* garage | reception, with a door at the back */
+glassRun(0, 8.5, 9, 8.5, { dado: 0.85 });                        /* garage | studio */
 /* the old sales|reception partition is gone: the sales room moved to the wing and the reception took its floor */
 glassRun(19, 0, 19, 6.5, { gaps: [[1.2, 2.8]], dado: 0.85 });
 /* ===== الجراج كبر =====
@@ -4560,16 +4573,16 @@ rugPatch(20.6,  7.9, 30.9, 10.6, 0x8a7358);     /* سجادة كلستر الب�
 
 /* ---------- production studio: four desks round a work table, the pin-up wall ---------- */
 (function(){
-  tableTop(2.6, 1.15, 5.5, 7.77, 0x6b4a33, 0x4a3222, 0.75);
-  stool(4.7, 8.6); stool(5.5, 8.6); stool(6.3, 8.6);
-  box(0.30, 0.03, 0.22, 0xf3f6fa, wx(5.2), 0.79, wz(7.7));
-  box(0.26, 0.03, 0.20, 0xf3f6fa, wx(5.9), 0.79, wz(7.8));
+  tableTop(2.6, 1.15, 5.5, 9.77, 0x6b4a33, 0x4a3222, 0.75);
+  stool(4.7, 10.6); stool(5.5, 10.6); stool(6.3, 10.6);
+  box(0.30, 0.03, 0.22, 0xf3f6fa, wx(5.2), 0.79, wz(9.7));
+  box(0.26, 0.03, 0.20, 0xf3f6fa, wx(5.9), 0.79, wz(9.8));
   corkboard(0.14, 10.5, Math.PI / 2, 2.4, 1.5);
   printer(0.95, 13.85, Math.PI / 2);
   box(0.60, 0.90, 0.40, 0x3a4657, wx(9.4), 0.45, wz(13.9));       /* plan chest */
   [0.26, 0.52, 0.78].forEach(y => box(0.54, 0.03, 0.36, 0x1f2833, wx(9.4), y, wz(13.9)));
-  plantP(9.4, 7.2, 0.9);
-  plantP(0.8, 7.3, 0.85);
+  plantP(9.4, 9.2, 0.9);
+  plantP(0.8, 9.3, 0.85);
   floorName('استوديو الإنتاج', 5.4, 11.6, 2.6);
 })();
 
@@ -4654,13 +4667,20 @@ rugPatch(20.6,  7.9, 30.9, 10.6, 0x8a7358);     /* سجادة كلستر الب�
      two bays now carry the real models from cars-module.js (buildRealCar), same bay, same heading (+Z front),
      and the bay records are untouched so nothing downstream had to change. */
   /* both cars sit in the long axis of the enlarged garage, 1.5 m apart and a clear metre from every wall */
-  const carG = (typeof buildRealCar === 'function') ? buildRealCar('lambo') : carProp(1.8, 9.2, 0);
-  carG.position.set(wx(1.8), 0, wz(9.2)); carG.rotation.y = 0; scene.add(carG);
-  const car2G = (typeof buildRealCar === 'function') ? buildRealCar('rolls') : carProp(4.6, 9.2, 0);
-  car2G.position.set(wx(4.6), 0, wz(9.2)); car2G.rotation.y = 0; scene.add(car2G);
+  /* ===== THE CARS WERE STANDING IN THE MIDDLE OF THE OFFICE =====
+     «أنا مش شايف جراج، أنا شايف إن العربية محطوطة جوه الشركة.» Measured: the garage floor is plan
+     0..6.5 x 0..6.5, and both cars sat at plan z 9.2 — 2.7 m north of the garage, inside the production
+     studio. They are inside the garage now: side by side, noses to the shutter, 0.8 m between them and
+     between each car and the side walls. The Rolls is 5.77 m long in a 6.5 m room, which leaves 0.36 m at
+     each end — that is a garage that holds them, not yet the garage with room to walk round them he asked
+     for, and the walls have to move for that. Said plainly rather than fixed by guesswork. */
+  const carG = (typeof buildRealCar === 'function') ? buildRealCar('lambo') : carProp(2.6, 4.3, 0);
+  carG.position.set(wx(2.6), 0, wz(4.3)); carG.rotation.y = 0; scene.add(carG);
+  const car2G = (typeof buildRealCar === 'function') ? buildRealCar('rolls') : carProp(6.4, 4.3, 0);
+  car2G.position.set(wx(6.4), 0, wz(4.3)); car2G.rotation.y = 0; scene.add(car2G);
   GARAGE.bays.push(
-    { grp: carG,  home: { x: wx(1.8), z: wz(9.2) }, out: { x: wx(1.8), z: wz(9.2) - 7.4 }, bay: { x: wx(1.8), z: wz(9.2) }, dir: 0, rider: null },
-    { grp: car2G, home: { x: wx(4.6), z: wz(9.2) }, out: { x: wx(4.6), z: wz(9.2) - 7.6 }, bay: { x: wx(4.6), z: wz(9.2) }, dir: 0, rider: null }
+    { grp: carG,  home: { x: wx(2.6), z: wz(4.3) }, out: { x: wx(2.6), z: wz(-2.6) }, bay: { x: wx(2.6), z: wz(4.3) }, dir: 0, rider: null },
+    { grp: car2G, home: { x: wx(6.4), z: wz(4.3) }, out: { x: wx(6.4), z: wz(-2.6) }, bay: { x: wx(6.4), z: wz(4.3) }, dir: 0, rider: null }
   );
   /* ===== A CAR IS A FACT ABOUT PRESENCE =====
      «لما محمد عثمان يبقى أونلاين، تظهر معاه لامبورجيني» و«لما أنس يبقى أونلاين، رولز رويس». The two bays are
@@ -4915,6 +4935,13 @@ function placeAll(){
     if (o.kind !== 'desk-moved' && window.__seatConflicts.length <= 5) console.warn('[seats] ' + JSON.stringify(o)); } catch(e){} };
   const claim = function(w, seat){
     w.seat = seat; taken[seat.id] = true; takenBy[seat.id] = w.p.name || w.p.id;
+    /* ===== THE CHAIR IS STORED ON THE PERSON, NOT RECOMPUTED =====
+       «ممنوع حد يبدّل مكتبه… المكتب محجوز له، مش بيتحرر.» A seat was decided in this pass and then forgotten: the
+       row carried no desk id, so the next rebuild could hand the same chair to somebody else and move a person
+       who was already sitting down. The chair is written onto the row here, once, and never overwritten — from
+       now on the row's own desk id is the first thing the pass honours, so a new hire can only take a chair
+       that is still free and nobody else moves. A person who leaves keeps the id, so his chair is not re-let. */
+    try { if (w.p && !w.p.deskId) w.p.deskId = seat.id; } catch(e){}
     const a = freeStations.findIndex(st => st.id === seat.id); if (a >= 0) freeStations.splice(a, 1);
     const b = freeSeats.findIndex(d => d.id === seat.id); if (b >= 0) freeSeats.splice(b, 1);
   };
@@ -4938,11 +4965,49 @@ function placeAll(){
      ones who would not have been drawn anyway. Recorded either way, never silent. */
   const castIds = (window.__castIds || []);
   const castRank = function(w){ const k = castIds.indexOf(w.p.id); return k < 0 ? 1000 : k; };
-  want.slice().sort(function(a, b){ return castRank(a) - castRank(b); }).forEach(w => {
+  /* ===== THE CHAIR TELLS YOU THE ROLE AND THE SENIORITY =====
+     «المكاتب تكون محطوطة، وأي موظف يجي يبقى عارف ظروف المكتب على حسب تطليعه… القسم حسب الدور، والترتيب جوه
+     القسم حسب تاريخ الانضمام.»
+     Two rules, and neither was in the code: a spare person's own department had free chairs that were never
+     offered to them (only a chair that already NAMED them counted), so a new sales hire got no sales desk at
+     all; and whoever came first in the roster order took the first chair, so seniority was roster luck.
+     Now: the zone's free chairs are listed in seating order (front row first, left to right), and the people
+     are walked oldest-first by their join date, so the first chair in the department is the longest-serving
+     person's and the last one is the newest. A row with no join date goes after the dated ones. */
+  const seatOrder = function(d){ return [d.z, d.x]; };
+  const zoneFree = {};
+  try {
+    const dz = deptZones();
+    Object.keys(dz).forEach(function(k){
+      zoneFree[k] = dz[k].desks.map(function(id){ return deskOf(id); })
+        .filter(function(d){ return d && !taken[d.id]; })
+        /* the front row first: in world space the row nearest the corridor is the LARGER z, so z descending */
+        .sort(function(a, b){ return (b.z - a.z) || (a.x - b.x); })
+        .map(function(d){ return d.id; });
+    });
+  } catch(e){}
+  const joinKey = function(p){
+    return String((p && (p.joined_at || p.joined || p.start_date || p.created_at || p.hired_at || p.at || p.ts)) || '');
+  };
+  want.slice().sort(function(a, b){
+    const ja = joinKey(a.p), jb = joinKey(b.p);
+    if (ja && jb && ja !== jb) return ja < jb ? -1 : 1;     /* the longer-serving employee takes the earlier chair */
+    if (ja && !jb) return -1;
+    if (!ja && jb) return 1;
+    return castRank(a) - castRank(b);
+  }).forEach(w => {
     if (w.seat) return;
     let seat = null;
-    if (freeSeats.length) seat = freeSeats.shift();
-    else if (freeStations.length) seat = freeStations.shift();
+    /* his own department first, in seating order */
+    const zk = DEPT_ZONE_OF[(w.p && w.p._dept) || ''] || (w.p && w.p.role) || '';
+    const zf = zoneFree[zk];
+    if (zf && zf.length){
+      const id = zf.shift();
+      const dd = deskOf(id);
+      if (dd) seat = dd;
+    }
+    if (!seat && freeSeats.length) seat = freeSeats.shift();
+    else if (!seat && freeStations.length) seat = freeStations.shift();
     if (seat) claim(w, seat);
     else note({ kind:'no-seat', person: w.p.name || w.p.id, id: w.p.id, has_body: castIds.indexOf(w.p.id) >= 0 });
   });
@@ -5074,7 +5139,7 @@ const DEPT_PLAQUES = [
   ['السوشيال ميديا',   -11.00, 2.30,  -3.38, 0],
   ['التصوير والمونتاج', -15.93, 2.30,  -7.25, Math.PI / 2],
   ['الأرشيف',           15.93, 2.30,  -7.25, -Math.PI / 2],
-  ['الجراج',           -15.93, 2.30,   7.75, Math.PI / 2]
+  ['الجراج',           -15.93, 2.42,   7.75, Math.PI / 2]
 ];
 /* ===== A PLAQUE ON GLASS IS A PLAQUE IN THE AIR =====
    «اللافتة اللي على قاز مش بتشتغل… حطها على حيطة صلبة، ولو مفيش اعمل بارتشن صلبة قصيرة». The two halves of
@@ -7294,9 +7359,13 @@ function handleTap(cx, cy){
   const sh = ray.intersectObjects(slotHit, false);
   if (sh.length){
     const deskId = sh[0].object.userData.slot;
-    /* the desk answers for the person drawn on it, not for the row the plan gave it */
+    /* ===== A TAP ON A DESK IS NOT A TAP ON A CONVERSATION =====
+       «لما باجي أدوس على الأوضة ممكن أدوس على موظف غلط فيفتح لي الشات بتاعه… الضغط على الأوضة ما يفتحش شات
+       موظف خالص.» The desk's hit box is 1.9 x 1.9 x 2.1 m, so most taps meant for a room landed on a chair and
+       opened somebody's thread. A desk now answers exactly like a body: the same small card, with the name and
+       the role, and the two buttons. A chat only ever opens from «الشات» in that card. */
     const p = personAtDesk(deskId);
-    if (p) openConvo(p.id); else openSlot(deskId);
+    if (p) personMenu(p.id); else openSlot(deskId);
     return;
   }
   const dh = ray.intersectObjects(delivHit.filter(m => m.visible), false);
@@ -24878,17 +24947,38 @@ function personMenu(pid){
   if (!m){
     m = document.createElement('div'); m.id = 'pmenu';
     m.style.cssText = 'position:fixed;inset:0;z-index:61;display:none;background:rgba(4,10,18,.55)';
+    /* ===== الكارت بيقول مين اللي اتحدد قبل ما يفتح أي حاجة =====
+       «ولو في أكتر من موظف قريبين، الكارت يقول مين اللي اتحدد قبل ما يفتح أي حاجة.» The card carries the
+       person's own face, his name, his role, and the words «الموظف المحدد» above them, so a tap that lands on
+       the wrong chair is visible before anything opens — and the only way to a conversation is the «الشات»
+       button on this card. */
     m.innerHTML = '<div style="position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);' +
       'background:#0b1f3a;border:1px solid rgba(230,182,76,.35);border-radius:18px;padding:12px;direction:rtl">' +
-      '<b class="pm-n" style="display:block;font-size:15px;color:#f3d79a;margin:2px 4px 10px"></b>' +
-      '<button class="pm-p" type="button" style="display:block;width:100%;padding:14px;margin-bottom:8px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#eaf1fa;font:inherit;font-weight:800">شوف البروفايل</button>' +
-      '<button class="pm-m" type="button" style="display:block;width:100%;padding:14px;border-radius:14px;border:0;background:#e6b64c;color:#14202e;font:inherit;font-weight:800">ابعت رسالة</button>' +
+      '<div style="display:flex;align-items:center;gap:10px;margin:2px 4px 10px">' +
+        '<div class="pm-av" style="width:44px;height:44px;border-radius:14px;background:#22344d;overflow:hidden;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-weight:900;color:#f3d79a;font-size:18px"></div>' +
+        '<div style="min-width:0"><div style="font-size:10px;color:#9fb4cc;font-weight:800">الموظف المحدد</div>' +
+        '<b class="pm-n" style="display:block;font-size:15px;color:#f3d79a"></b>' +
+        '<span class="pm-r" style="display:block;font-size:11px;color:#b9c9dc;font-weight:700"></span></div>' +
+      '</div>' +
+      '<button class="pm-p" type="button" style="display:block;width:100%;padding:14px;margin-bottom:8px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#eaf1fa;font:inherit;font-weight:800">البروفايل</button>' +
+      '<button class="pm-m" type="button" style="display:block;width:100%;padding:14px;border-radius:14px;border:0;background:#e6b64c;color:#14202e;font:inherit;font-weight:800">الشات</button>' +
       '</div>';
     document.body.appendChild(m);
     m.addEventListener('click', function(e){ if (e.target === m) m.style.display = 'none'; });
   }
   const p = P(pid);
   m.querySelector('.pm-n').textContent = (p && p.name) || '';
+  try {
+    const ROLE_LBL2 = { manager:'مدير', manager2:'مدير', hr:'موارد بشرية', accounting:'حسابات', design:'تصميم',
+      content:'محتوى', social:'سوشيال ميديا', media:'ميديا', video:'فيديو', developer:'برمجة', uiux:'UI/UX',
+      qa:'كواليتي كنترول', dataentry:'إدخال بيانات', security:'أمن', saleslead:'تيم ليدر مبيعات', sales:'مبيعات',
+      reception:'استقبال', buffet:'بوفيه' };
+    m.querySelector('.pm-r').textContent = ROLE_LBL2[String((p && p.role) || '')] || String((p && p.role) || '');
+    const av = m.querySelector('.pm-av');
+    const img = (p && (p.photo || p.avatar || p.portrait)) || '';
+    if (img){ av.innerHTML = '<img src="' + String(img).replace(/"/g, '') + '" style="width:100%;height:100%;object-fit:cover">'; }
+    else { av.textContent = String((p && p.name) || '؟').trim().charAt(0); }
+  } catch(e){}
   m.querySelector('.pm-p').onclick = function(){ m.style.display = 'none'; openProfile(pid); };
   m.querySelector('.pm-m').onclick = function(){ m.style.display = 'none'; openConvo(pid); };
   m.style.display = 'block';
