@@ -1279,7 +1279,15 @@ var painted = 0;
     if (t.closest('[data-back]')) { e.preventDefault(); return back(); }
     /* صف في قايمة «كل الأرقام» يفتح كارت الليد — كان مالوش handler خالص */
     var lr = t.closest('#lx-nrows .lx-row[data-lead]') || t.closest('#lx-acts .lx-act[data-lead]');
-    if (lr && !t.closest('[data-tel],[data-wa],[data-act],[data-sent]')) { e.preventDefault(); return go('lead', lr.getAttribute('data-lead')); }
+    /* ===== الكارت القديم كان بيفتح فوق الجديد =====
+       الباندل عنده handler عام على document بيمسك أي عنصر فيه `data-lead` ويفتح `#leadsheet` القديم
+       (سطر 29996). الاتنين على نفس المستوى، فالـ`return` بتاعي مكانش بيمنع التاني. الحل الصح:
+       stopImmediatePropagation عشان الحدث يقف عندي ويوصلش للباندل. */
+    if (lr && !t.closest('[data-tel],[data-wa],[data-act],[data-sent]')) {
+      e.preventDefault();
+      try { e.stopImmediatePropagation(); } catch (x) {}
+      return go('lead', lr.getAttribute('data-lead'));
+    }
     var g = t.closest('[data-go]');
     if (g && root.contains(g)) { e.preventDefault(); return go(g.getAttribute('data-go')); }
     var tm = t.closest('[data-team]');
