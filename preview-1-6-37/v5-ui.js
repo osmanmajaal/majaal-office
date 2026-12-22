@@ -3,11 +3,6 @@
    and touches nothing else on the page. The office canvas stays mounted behind it. */
 (function (root) {
   'use strict';
-  /* ===== الواجهة بتوصل قبل الداتا وترمي =====
-     الملف ده بيقرا root.V5.util في أول سطر، والملفين بيتحمّلوا واحد ورا التاني لكن الترتيب مش مضمون على
-     شبكة بطيئة: v5-ui اشتغل قبل ما v5-core يحط window.V5، فرمى، وV5UI ماحصلش خالص، والبوّابة فضلت
-     no-v5ui والشاشة علّقت. دلوقتي بيستنى V5 لحد 6 ثواني قبل ما يشتغل. */
-  function _v5uiStart(){
   const U = root.V5.util;
   /* ===== A PREVIEW IS A SECOND, SMALLER OBJECT — AND MOST FILES DO NOT HAVE ONE YET =====
      The library draws a 96 px card and was pulling the full design to do it. Every new upload now writes a
@@ -360,6 +355,13 @@
      `deliveries.status` is the only place a delivery's state lives. «sent» is what «اتسلّم» means — the same
      definition the rest of the office uses — so nothing here re-invents a second flag. */
   const DLV_CLOSED = { rejected: 1, superseded: 1, archived: 1 };
+  /* ===== A CLOSED ROW IS STILL A RECORD, NOT A DELIVERY =====
+     «شاشة تسليمات زاهر بتقول ٠ اتسلم · ٢٠ لسه وفيهم صفوف archived وsuperseded… زاهر المفروض يبان ٧ مش ٢٠.» The
+     list was built from every row in `deliveries`, so the superseded and archived ones were counted and drawn as
+     if they were still owed. They stay in the database and they still count as «recorded» below — a plan item with
+     an archived delivery must not come back as «مفيش تسليم مسجّل» — but they are not owed and not listed. */
+  const DLV_HIDDEN = { superseded: 1, archived: 1 };
+  const dlvHidden = d => !!DLV_HIDDEN[dlvSt(d)];
   const dlvSt = d => String((d && d.status) || '');
   const dlvSent = d => dlvSt(d) === 'sent';
   const dlvClosed = d => !!DLV_CLOSED[dlvSt(d)];
@@ -409,10 +411,13 @@
      A card in the plan with no delivery row behind it is listed too, as «مفيش تسليم مسجّل» — a scheduled post that
      nobody recorded is not invisible. */
   function dlvEntries(c, accId) {
-    const rows = (c.deliveries || []).filter(d => String(d.accountId || '') === String(accId));
+    const allRows = (c.deliveries || []).filter(d => String(d.accountId || '') === String(accId));
+    const rows = allRows.filter(d => !dlvHidden(d));
     const out = rows.map(d => ({ d: d, card: dlvCardOf(c, d), date: dlvDate(d), title: d.title || '', type: d.type || '' }));
     const seen = {};
-    rows.forEach(d => { seen[String(d.taskId || '')] = 1; seen[String(d.id || '')] = 1; });
+    /* every row marks its item as recorded, including the closed ones: a closed delivery is history, not an
+       absence, and re-listing its item as «مفيش تسليم مسجّل» is how the count came back to twenty */
+    allRows.forEach(d => { seen[String(d.taskId || '')] = 1; seen[String(d.id || '')] = 1; });
     (c.cards || []).forEach(card => {
       if (String(card.client_id || '') !== String(accId)) return;
       if (seen[String(card.item_id || '')]) return;
@@ -3272,36 +3277,20 @@
     function refresh() { built = build(snap()); c = built.c; h = built.h; render(); }
 
     render();
-    /* ===== الريلود بيرجّعه مكانه، والكروت هي مدخل المحادثات =====
-       الشل بيحاول يسترجع الصفحة المحفوظة، لكن أول محاولة بتحصل قبل ما الصلاحيات والبروفايل يوصلوا،
-       فبترجع false والتطبيق بيفضل على المشهد. هنا بنحاول تاني بنفسنا لحد ما الصفحة تفتح — والمحاولة
-       اليدوية على نفس الشجرة بترجّع groups، فالمشكلة توقيت مش منطق. */
-    try {
-      const _want = (function(){ try { return String(localStorage.getItem('mj_v5_route') || ''); } catch(e){ return ''; } })();
-      if (_want && _want !== 'scene' && _want !== 'leads'){
-        let _n = 0;
-        const _t = setInterval(function(){
-          _n++;
-          try {
-            if (String(route) === _want){ clearInterval(_t); return; }
-            if (restoreRoute() === true){ clearInterval(_t); return; }
-          } catch(e){ clearInterval(_t); return; }
-          if (_n > 16) clearInterval(_t);
-        }, 300);
-      }
-    } catch(e){}
+    /* ===== THE APP OPENS ON THE OFFICE. ALWAYS. =====
+       «أول ما بفتح بيفتح معايا الأول لقطة أقل من ثانية، بيجيب لي الصفحة بتاعت الرسايل… وبعد كده بترجع
+       تختفي ويجي المكتب ثلاثي الأبعاد. المفروض ما يجيبش الصفحة دي حتى ولو أقل من ثانية.»
+       This block used to read the last page out of localStorage right after the first paint and jump to it
+       with a 300 ms retry loop — so a session that ended on «المحادثات» opened on the messages page and
+       then got pulled back to the office when the shell decided its route. The saved page is still remembered
+       for the back stack; it is simply not a way to open the app. A cold open is the office, first frame. */
+    try { localStorage.setItem('mj_v5_route', 'scene'); } catch(e){}
     /* ===== رجوع لآخر صفحة، ورسم النبضة من غير إعادة بناء ===== */
     function presenceTick(){ return false; }
     function restoreRoute(){
-      try {
-        const saved = String(localStorage.getItem('mj_v5_route') || '');
-        if (!saved || saved === 'scene') return false;
-        if (String(saved) === 'leads') return false;
-        if (!routeOpen(saved)) return false;
-        if (route === saved) return true;
-        go(saved, true, true);
-        return true;
-      } catch(e){ return false; }
+      /* NEVER ON OPEN. The saved page is what «رجوع» knows about inside the session, not a starting point:
+         restoring it here is exactly the flash of another screen before the office. */
+      return false;
     }
     return { go, back, render, refresh, presenceTick, restoreRoute, closePageSettings, get ctx() { return c; }, get data() { return h; }, get route() { return route; } };
   }
@@ -3314,15 +3303,6 @@
   } catch(e){}
 
   root.V5UI = { mount, ladderHTML, scrToday, scrDeliv, scrLate, scrDepts, scrDept, scrReports, scrReport, scrPost };
-  /* V5UI بقى موجود: قول للتطبيق يعيد الـboot، لأن الحدث اللي جاي من index.html بيسبق اللحظة دي */
-  try { document.dispatchEvent(new CustomEvent('majaal:late')); } catch(e){}
-  }
-  if (root.V5 && root.V5.util) { try { return _v5uiStart(); } catch(e){} }
-  var _v5n = 0;
-  var _v5t = setInterval(function(){
-    if (root.V5 && root.V5.util){ clearInterval(_v5t); try { _v5uiStart(); } catch(e){} }
-    else if (++_v5n > 60){ clearInterval(_v5t); }
-  }, 100);
 })(window);
 
 /* ===== the conversation header's own controls =====
