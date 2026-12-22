@@ -1,21 +1,18 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl" class="light">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: https://eyrwntegoxuvxutvgujh.supabase.co wss://eyrwntegoxuvxutvgujh.supabase.co; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; script-src 'self' 'wasm-unsafe-eval' 'sha256-nOayGSpwbC6tWbU9cHZl2wpHuwOSwWGJZPC52VCeE7g='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: https://eyrwntegoxuvxutvgujh.supabase.co wss://eyrwntegoxuvxutvgujh.supabase.co; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; script-src 'self' 'wasm-unsafe-eval' 'sha256-YTqWHShDL2VJFWqpO0bHj92bPyDOFiSx6ZYsgbLQuPM='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 
 
 <meta charset="utf-8">
-<link rel="preconnect" href="https://eyrwntegoxuvxutvgujh.supabase.co" crossorigin>
-<link rel="dns-prefetch" href="//eyrwntegoxuvxutvgujh.supabase.co">
-<link rel="preload" as="script" href="v5-core.js?v=mj-20261221-2255-v1.6.39">
-<link rel="preload" as="script" href="v5-ui.js?v=mj-20261221-2255-v1.6.39">
+<link rel="preconnect" href="https://eyrwontoxuvxutvgujh.supabase.co" crossorigin>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#011633">
 <title>مجال أجنسي</title>
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<link rel="manifest" href="manifest.json?v=mj-20261221-2255-v1.6.39">
-<link rel="apple-touch-icon" sizes="192x192" href="icon192.png?v=mj-20261221-2255-v1.6.39">
+<link rel="manifest" href="manifest.json?v=mj-20261222-1825-v1.7.39">
+<link rel="apple-touch-icon" sizes="192x192" href="icon192.png?v=mj-20261222-1825-v1.7.39">
 <meta name="apple-mobile-web-app-title" content="مكتب مجال">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -25,6 +22,12 @@
   --bg:#08182c; --navy:#0b1f3a; --panel:#0e2340; --panel2:#0a1a30;
   --gold:#e6b64c; --gold2:#c9932c; --goldsoft:rgba(230,182,76,.16);
   --txt:#eef4fc; --mut:#8fa4bf; --mut2:#a9bbd2;
+  /* ===== --tx was used 22 times in the main sheet and defined nowhere =====
+     «كل النصوص لونها كحلي غامق على خلفية كحلي غامقة… شبه مش موجودين.» With no definition the declaration was
+     invalid, the colour fell back to inherited, and in the light theme the inherited colour is #152537 — dark
+     navy on the dark navy card. The permissions module keeps its dark card in both themes, so its text colour
+     is fixed here and does not follow the theme. */
+  --tx:#eaf1f9;
   --line:rgba(255,255,255,.10); --line2:rgba(255,255,255,.06);
   --ok:#2fbf71; --warn:#f0a23a; --bad:#e2564a; --rev:#7b6cf6;
   --r:14px;
@@ -38,7 +41,6 @@ html,body{overscroll-behavior:none}
 input,select,textarea,button{font-family:inherit}
 body.sheet-open #bottomnav{transform:translateY(130%);opacity:0}
 body.sheet-open #scene-dim{opacity:.58}
-body.sheet-open #cam-pad{opacity:0;pointer-events:none}
 body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 /* ---------- toast ---------- */
 /* A CONFIRMATION IS NOT A BUTTON. It was a gold pill the same size and colour as the action buttons and it
@@ -72,6 +74,40 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lk-field input{width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);
   border-radius:11px;color:#fff;font-size:14px;padding:12px 13px;text-align:right}
 .lk-field input:focus{outline:1px solid rgba(230,182,76,.6);border-color:transparent}
+/* ===== عين على كلمة السر، وكوبي للاسم وللباسورد =====
+   The field is a wrapper now: the input keeps the whole width and the buttons sit over its END side, which in RTL
+   is the physical left. The input gets left padding so a long value never runs under them. The confirmation is a
+   small pill above the field that fades after two seconds — not the global toast, which lands at the top of the
+   screen and reads as an error. */
+.lk-wrap{position:relative}
+.lk-field .lk-wrap input{padding-left:78px}
+.lk-field.one .lk-wrap input{padding-left:44px}
+.lk-ico{position:absolute;top:50%;transform:translateY(-50%);left:6px;width:32px;height:32px;border:0;border-radius:9px;
+  background:rgba(255,255,255,.07);color:#a9bcd3;display:grid;place-items:center;padding:0;cursor:pointer;
+  -webkit-tap-highlight-color:transparent}
+.lk-ico:active{background:rgba(230,182,76,.22);color:#f0c96a}
+.lk-ico.on{color:#f0c96a;background:rgba(230,182,76,.18)}
+/* ===== العين بتظهر بعد أول حرف بس =====
+   محمد: «ما يبقاش ظاهر دلوقتي، وما فيش حاجة أصلًا». خانة فاضية = مفيش أيقونة خالص. */
+#lk-eye{display:none}
+/* ===== ١.٦.٥١: شكل أنضف (نسخة A) — مساحة أوسع وخانات أوضح وزرار جراديانت ===== */
+#lock .lock-in{width:min(340px,88vw)}
+#lock .lk-sub{margin:6px 0 30px}
+#lock .lk-field{margin-bottom:16px}
+#lock .lk-wrap input{height:50px;border-radius:13px;padding:0 15px;font-size:14px}
+#lock .lk-wrap{border-radius:13px}
+#lock #lk-go{height:52px;border-radius:13px;background:linear-gradient(180deg,#e9bb55,#dda531);box-shadow:0 8px 20px rgba(224,169,59,.18);margin-top:8px;font-size:15px}
+#lock #lk-forgot{margin-top:18px}
+#lock .lk-foot{margin-top:26px}
+
+.lk-wrap.has-pass #lk-eye{display:flex;align-items:center;justify-content:center}
+.lk-ico svg{width:18px;height:18px;display:block;pointer-events:none}
+#lk-eye{left:44px}
+.lk-ok{position:absolute;top:-8px;left:0;transform:translateY(-100%);background:rgba(230,182,76,.96);color:#1a1204;
+  font:800 10.5px/1 system-ui,sans-serif;padding:4px 8px;border-radius:8px;opacity:0;transition:opacity .18s;
+  pointer-events:none;white-space:nowrap}
+.lk-ok.on{opacity:1}
+.lk-hint{margin-top:5px;font-size:10px;color:#7d92ad;text-align:right}
 #lk-go{width:100%;margin-top:6px;border:0;border-radius:12px;padding:14px;font-size:14px;font-weight:800;
   font-family:var(--fh);background:linear-gradient(150deg,var(--gold),var(--gold2));color:#1a1204}
 #lk-go:active{transform:scale(.99)}
@@ -80,7 +116,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 #lk-forgot:active{color:#e6b64c}
 .lk-err{min-height:18px;margin-top:10px;font-size:11.5px;color:#ff9b91;font-weight:700}
 .lk-foot{margin-top:18px;font-size:10px;color:#5f7590}
-/* the build id gets its own line: on 360 the sentence plus «mj-20261221-2255-v1.6.39» wrapped in the middle of
+/* the build id gets its own line: on 360 the sentence plus «mj-20261222-1825-v1.7.39» wrapped in the middle of
    the id and read as two broken strings. Latin id, LTR, its own row. */
 .lk-ver{display:block;margin-top:4px;font-size:10px;color:#4d6076;direction:ltr;unicode-bidi:embed;letter-spacing:.3px}
 #lock.shake .lock-in{animation:lkshake .34s}
@@ -88,8 +124,8 @@ body.sales-only #bottomnav{display:none}
 body.sales-only #v5 .v5-nav{display:none}
 </style>
 
-<link rel="stylesheet" href="app-a5022e45.css?v=mj-20261221-2255-v1.6.39">
-<noscript><link rel="stylesheet" href="app-a5022e45.css?v=mj-20261221-2255-v1.6.39"></noscript>
+<link rel="stylesheet" href="app-a5022e45.css?v=mj-20261222-1825-v1.7.39">
+<noscript><link rel="stylesheet" href="app-a5022e45.css?v=mj-20261222-1825-v1.7.39"></noscript>
 <style>
 /* ===== مكتبة الأعمال ===== */
 .lb-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -141,8 +177,9 @@ body.sales-only #v5 .v5-nav{display:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script defer src="supabase.js?v=mj-20261221-2255-v1.6.39"></script>
-<script defer src="sync-core.js?v=mj-20261221-2255-v1.6.39"></script>
+<script src="mj-perf.js"></script>
+<script defer src="supabase.js?v=mj-20261222-1825-v1.7.39"></script>
+<script defer src="sync-core.js?v=mj-20261222-1825-v1.7.39"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -245,8 +282,8 @@ body.sales-only #v5 .v5-nav{display:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261221-2255-v1.6.39">
-<link rel="stylesheet" data-late-css="1" media="print" href="mj-docs.css?v=mj-20261221-2255-v1.6.39">
+<link rel="stylesheet" href="v5.css?v=mj-20261222-1825-v1.7.39">
+<link rel="stylesheet" href="mj-docs.css?v=mj-20261222-1825-v1.7.39">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -264,15 +301,15 @@ body.sales-only #v5 .v5-nav{display:none}
   <button class="ibtn" id="btn-menu" aria-label="القائمة">☰</button>
 </header>
 
-<button id="cam-reset" aria-label="رجّع الكاميرا">⟲ رجّع الكاميرا</button>
-<!-- A PAN HE CAN PRESS. Two fingers still pan, but a gesture that shares its fingers with the pinch is the
-     thing that felt wrong even when it worked, so the room also gets four arrows that cannot fight anything. -->
-<div id="cam-pad" aria-label="حركة الكاميرا">
-  <button class="cp-a" data-pan="0,-1" aria-label="فوق">▲</button>
-  <button class="cp-a" data-pan="-1,0" aria-label="شمال">◀</button>
-  <button class="cp-a" data-pan="1,0" aria-label="يمين">▶</button>
-  <button class="cp-a" data-pan="0,1" aria-label="تحت">▼</button>
-</div>
+<!-- ===== NO CAMERA BUTTONS ON THE OFFICE =====
+     «الزراير الأربعة بتوع التنقل تتشال خالص… وزرار «رجّع الكاميرا» بيتشال كمان». They were added as a
+     safety net for a pan gesture that used to fight the pinch; the gesture is the pointer-drag on the canvas
+     now and it does not fight anything, so the buttons are clutter on a phone screen. The way back is the
+     double tap (see handleTap). Kept in the file as a switch rather than deleted, because a future screen may
+     want them back and an empty div costs nothing. -->
+<!-- THE CAMERA PAD IS GONE, NOT HIDDEN. محمد: «مفيش أزرار تنقّل على الشاشة خالص».
+     The D-pad and the reset button were already invisible; the elements themselves were still in the DOM.
+     The gesture is the whole interface: drag to orbit, one tap to zoom in, double tap to come back. -->
 
 <div id="training">
   <div id="tr-top"><b>مكتبة التدريب</b><span id="tr-count"></span><div class="sp"></div>
@@ -553,8 +590,26 @@ body.sales-only #v5 .v5-nav{display:none}
     <h1>مجال أجنسي</h1>
     <div class="lk-sub">ادخل ببياناتك</div>
     <div class="lk-tag">مجال — تصنع النجاح</div>
-    <div class="lk-field"><label>اسم المستخدم</label><input id="lk-user" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="سوبر مجال"></div>
-    <div class="lk-field"><label>كلمة السر</label><input id="lk-pass" type="password" autocomplete="current-password" placeholder="••••••••"></div>
+    <div class="lk-field one">
+      <label for="lk-user">اسم المستخدم</label>
+      <div class="lk-wrap">
+        <input id="lk-user" type="text" name="mjl-id" autocomplete="off" autocapitalize="none" spellcheck="false" autocorrect="off" inputmode="text">
+        
+        <span class="lk-ok" aria-live="polite"></span>
+      </div>
+    </div>
+    <div class="lk-field">
+      <label for="lk-pass">كلمة السر</label>
+      <div class="lk-wrap">
+        <input id="lk-pass" type="password" autocomplete="current-password">
+        <button class="lk-ico" type="button" id="lk-eye" aria-label="إظهار كلمة السر" title="إظهار كلمة السر">
+          <svg class="ic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>
+          <svg class="ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M2.5 12S6 5.7 12 5.7c1.8 0 3.4.5 4.8 1.3"/><path d="M21.5 12S18 18.3 12 18.3c-1.8 0-3.4-.5-4.8-1.3"/><circle cx="12" cy="12" r="2.6"/><path d="M4 20 20 4"/></svg>
+        </button>
+        
+        <span class="lk-ok" aria-live="polite"></span>
+      </div>
+    </div>
     <button id="lk-go">افتح المكتب</button>
     <button id="lk-forgot" type="button">نسيت كلمة السر؟</button>
     <div class="lk-err" id="lk-err"></div>
@@ -563,29 +618,37 @@ body.sales-only #v5 .v5-nav{display:none}
 </div>
 
 <div id="toast"></div>
-<style>/* ===== شاشة تحميل واحدة بس =====
-   «بنجهّز المكتب» كانت شاشة رابعة بين اللوجو واللوجين، وبتقول نفس اللي بيقوله اللوجو والشرطة
-   اللي تحته. اتشالت من الشاشة: اللوجو والشرطة = التحميل، وبعدهم اللوجين. العنصر باقي في الصفحة
-   عشان أي كود أو سيليكتور بيشاور عليه ميتكسرش، بس مابيتعرضش. */
-#loading{display:none !important}</style>
 <div id="loading"><div><div class="spin"></div><p>بنجهّز المكتب…</p></div></div>
 
-<script defer src="app-8a5f7249.js?v=mj-20261221-2255-v1.6.39"></script>
-<script defer src="pricing-engine.js?v=mj-20261221-2255-v1.6.39"></script>
-<script defer src="mj-docs.js?v=mj-20261221-2255-v1.6.39"></script>
-<script defer src="mj-crm.js?v=mj-20261221-2255-v1.6.39"></script>
-<script defer src="mj-money.js?v=mj-20261221-2255-v1.6.39"></script>
-<script defer src="mj-results.js?v=mj-20261221-2255-v1.6.39"></script>
-<script defer src="mj-knowledge.js?v=mj-20261221-2255-v1.6.39"></script>
-<link rel="stylesheet" href="mj-followup.css?v=mj-20261221-2255-v1.6.39">
-<script defer src="mj-followup.js?v=mj-20261221-2255-v1.6.39"></script>
-<script defer src="mj-flow.js?v=mj-20261221-2255-v1.6.39"></script>
-<script defer src="tts.js?v=mj-20261221-2255-v1.6.39"></script>
-<script defer src="app-906789ee.js?v=mj-20261221-2255-v1.6.39"></script>
-<script defer src="v5-core.js?v=mj-20261221-2255-v1.6.39"></script>
-<script defer src="reports.js?v=1"></script>
+<script defer src="app-8a5f7249.js?v=mj-20261222-1825-v1.7.39"></script>
+<link rel="stylesheet" href="mj-followup.css?v=mj-20261222-1825-v1.7.39">
+<script defer src="leads-new.js?v=mj-20261222-1825-v1.7.39"></script>
+<!-- ===== الشل الأول، والوحدات بعد ما التطبيق يقوم =====
+     الاثنا عشر ملف دول (٤٣٠ كيلو خام / ١١٠ كيلو مضغوط) مكانوا بيتنزّلوا مع الباندل على نفس الخط.
+     على خط ٢٥ كيلو/ثانية ده بيأخّر الباندل نفسه — وكلهم مش محتاجين عشان الشل يبان. بيتحمّلوا
+     بالترتيب بعد ما الباندل يشتغل. -->
+<script>
+(function(){
+  var list = ["pricing-engine.js", "mj-docs.js", "mj-crm.js", "mj-money.js", "mj-results.js", "mj-knowledge.js", "mj-followup.js", "mj-flow.js", "tts.js", "cars-module.js", "reports.js", "mh-hire.js"];
+  function next(){
+    if (!list.length) { try { document.dispatchEvent(new CustomEvent('mj:modules')); } catch(e){} return; }
+    var s = document.createElement('script');
+    s.src = list.shift();
+    s.async = false;
+    s.onload = next; s.onerror = next;
+    document.body.appendChild(s);
+  }
+  var app = null;
+  [].forEach.call(document.querySelectorAll('script[src]'), function(x){
+    if (/app-906789ee\.js/.test(x.getAttribute('src') || '')) app = x;
+  });
+  if (app) app.addEventListener('load', function(){ setTimeout(next, 200); });
+  else window.addEventListener('load', function(){ setTimeout(next, 600); });
+})();
+</script>
+<script defer src="app-906789ee.js?v=mj-20261222-1825-v1.7.39"></script>
 <style>
-#posts{position:fixed;inset:0;z-index:34;background:var(--bg);display:none;flex-direction:column;max-width:100vw}
+#posts{position:fixed;inset:var(--sess-h,0px) 0 0 0;z-index:34;background:var(--bg);display:none;flex-direction:column;max-width:100vw}
 #posts.open{display:flex}
 #pc-top{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 8px;border-bottom:1px solid var(--line)}
 #pc-top b{font-size:15px;flex:1}
@@ -732,7 +795,7 @@ body.sales-only #v5 .v5-nav{display:none}
 .nt-ic.delivery{background:rgba(230,182,76,.2);color:var(--gold)}
 .nt-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px} .nt-tx b{font-size:13.5px} .nt-tx span{font-size:12px;color:var(--mut2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .nt-tx small{font-size:10.5px;color:var(--mut)}
 .nt-mute{font-size:10px;color:var(--warn);font-style:normal}
-#notifs{position:fixed;inset:0;z-index:36;background:var(--bg);display:none;flex-direction:column}
+#notifs{position:fixed;inset:var(--sess-h,0px) 0 0 0;z-index:36;background:var(--bg);display:none;flex-direction:column}
 #notifs.open{display:flex}
 #nt-top{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 8px;border-bottom:1px solid var(--line)}
 #nt-top b{flex:1;font-size:15px}
@@ -780,19 +843,134 @@ body.sales-only #v5 .v5-nav{display:none}
 .pc-file a{color:var(--gold);text-decoration:none;font-weight:700}
 .pc-shot{width:100%}
 </style>
-<link rel="stylesheet" data-late-css="1" media="print" href="mh-hire.css?v=mj-20261221-2255-v1.6.39">
-<link rel="stylesheet" data-late-css="1" media="print" href="mj-chat.css?v=mj-20261221-2255-v1.6.39">
-<script defer src="mh-hire.js?v=mj-20261221-2255-v1.6.39"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261222-1825-v1.7.39">
+<link rel="stylesheet" href="mj-chat.css?v=mj-20261222-1825-v1.7.39">
 
 
 
 
 
 
-<script type="module" src="app-8bf8660e.js?v=mj-20261221-2255-v1.6.39" defer></script>
+<script type="module" src="app-8bf8660e.js?v=mj-20261222-1825-v1.7.39"></script>
 
 
-<script src="v5-loader.js?v=mj-20261221-2255-v1.6.39" defer></script>
-<script src="mj-debug.js?v=mj-20261221-2255-v1.6.39" defer></script>
+<script>
+/* ===== THE LOGO IS NOT A PLACE TO WAIT IN SILENCE =====
+   On a 14 KB/s line the app's scripts take minutes, and the only thing on the screen was a logo: no number, no
+   bar, no reason, no way to retry. This counts the scripts the page is actually waiting for and says so. Inline
+   on purpose — it has to work when the app itself never arrives. */
+(function(){
+  var scripts = [].slice.call(document.querySelectorAll('script[src]'));
+  var total = scripts.length, done = 0, failed = '';
+  var bar = null, note = null, box = null;
+  function ui(){
+    if (box) return box;
+    var lock = document.getElementById('lock'); if (!lock) return null;
+    box = document.createElement('div');
+    box.id = 'lk-boot';
+    box.style.cssText = 'position:fixed;left:0;right:0;bottom:26px;text-align:center;z-index:99999;direction:rtl;color:#e8eef7';
+    box.innerHTML =
+      '<div style="width:190px;height:4px;border-radius:99px;background:rgba(255,255,255,.14);margin:0 auto;overflow:hidden">' +
+      '<i id="lk-boot-bar" style="display:block;height:100%;width:0%;background:#e6b64c;transition:width .25s"></i></div>' +
+      '<div id="lk-boot-note" style="font-size:11px;opacity:.62;margin-top:9px;min-height:15px;line-height:1.7"></div>' +
+      '<div id="lk-boot-err" style="display:none;margin-top:10px;font-size:12px;color:#ffb7ab;line-height:1.9"></div>';
+    (lock.querySelector('.lock-in') || lock).appendChild(box);
+    bar = document.getElementById('lk-boot-bar');
+    note = document.getElementById('lk-boot-note');
+    return box;
+  }
+  function paint(){
+    ui(); if (!bar) return;
+    /* ===== مفيش سطر عدّاد على شاشة الدخول =====
+       كان مكتوب «بيحمّل… ٠ من ١٧» بأرقام لاتينية جوه سطر عربي، فاتقرا مقلوب ومقطوع. السطر اتشال خلاص:
+       البار لوحده بيورّي التحميل، والرسالة بتظهر بس لو ملف ما وصلش. */
+    if (!failed && total && done >= total){
+      try { if (bar.parentNode) bar.parentNode.style.display = 'none'; } catch(e){}
+      return;
+    }
+    if (failed){ try { if (bar.parentNode) bar.parentNode.style.display = 'none'; } catch(e){} return; }
+    bar.style.width = Math.round(done / Math.max(1, total) * 100) + '%';
+  }
+  function fail(name){
+    if (failed) return;
+    failed = name; paint();
+    var e = document.getElementById('lk-boot-err');
+    if (!e) return;
+    e.style.display = 'block';
+    e.textContent = 'الملف «' + name + '» ما وصلش — الشبكة قطعت التحميل.';
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = 'جرّب تاني';
+    b.style.cssText = 'display:block;margin:9px auto 0;padding:9px 18px;border-radius:10px;border:0;background:#e6b64c;color:#1a1204;font-weight:700;font-size:13px';
+    b.onclick = function(){ location.reload(); };
+    e.appendChild(b);
+  }
+  /* ===== «الخط بطيء» بتظهر بس لو التحميل اتأخر فعلًا =====
+     الاتنين كانوا بيقفلوا على `!failed` بس، فلو التحميل خلص في ثانية، السطر بيظهر بعد ١٥ ثانية ويفضل. دلوقتي
+     الشرط بيشمل `done < total`، فمفيش رسالة بطء على شاشة خلص تحميلها. */
+  setTimeout(function(){ ui(); if (note && !failed && done < total) note.textContent = 'النت بطيء — استنى شوية، بيفتح'; }, 15000);
+  setTimeout(function(){ ui(); if (note && !failed && done < total) note.textContent = 'لسه بيحمّل — اضغط لإعادة المحاولة'; }, 40000);
+  scripts.forEach(function(s){
+    var name = String(s.getAttribute('src') || '').split('?')[0];
+    var fin = function(ok){
+      if (s.__bd) return; s.__bd = 1; done++;
+      if (!ok) fail(name);
+      paint();
+    };
+    s.addEventListener('load', function(){ fin(true); });
+    s.addEventListener('error', function(){ fin(false); });
+  });
+  paint();
+  /* THE TWO NOBODY NEEDS BEFORE THE OFFICE OPENS (110 KB): the v5 screens mount after the data is in, so they are
+     fetched once the app itself has landed instead of holding the first paint hostage. */
+  var appS = scripts.filter(function(s){ return /app-906789ee\.js/.test(String(s.getAttribute('src') || '')); })[0];
+  if (appS){
+    appS.addEventListener('load', function(){
+      setTimeout(function(){
+        /* ONE AFTER THE OTHER, NOT TOGETHER. A script added this way is async whatever `defer` says, so the two
+           were racing: when the screens won, `root.V5` did not exist yet, the module threw on its first line and
+           the whole numbers bar and every v5 screen were simply missing. Chained: the screens load only after the
+           data layer has run. */
+        var coreS = document.createElement('script');
+        coreS.src = 'v5-core.js?v=mj-20261222-1825-v1.7.39';
+        coreS.onload = function(){
+          var uiS = document.createElement('script');
+          uiS.src = 'v5-ui.js?v=mj-20261222-1825-v1.7.39';
+          uiS.onload = function(){ try { document.dispatchEvent(new CustomEvent('majaal:late')); } catch(e){} };
+          document.body.appendChild(uiS);
+        };
+        document.body.appendChild(coreS);
+      }, 300);
+    });
+  }
+  /* ===== «إصدار —» لازم يبقى رقم حقيقي =====
+     اللابل كان بيتكتب من الـapp بعد ما يحمّل، فلو التحميل بطيء الشاشة تقعد تقول «إصدار —». هنا بنقرا
+     version.json (ملف صغير على نفس الأصل) ونكتب الرقم بدري، والـapp بيكتبه تاني بعد كده لو حب. */
+  try {
+    var vb = document.getElementById('lk-build');
+    if (vb && (!vb.textContent || vb.textContent === '—')){
+      fetch('version.json', { cache: 'no-store' }).then(function(r){ return r.json(); }).then(function(v){
+        var val = v && (v.public || v.version || v.build) ? String(v.public || v.version || v.build) : '';
+        if (val && vb && (!vb.textContent || vb.textContent === '—')) vb.textContent = val;
+      }).catch(function(){});
+    }
+  } catch(e){}
+  /* العين بعد أول حرف، وتختفي لو الخانة فضيت */
+  try {
+    var _pw = document.getElementById('lk-pass');
+    if (_pw){
+      var _wrap = _pw.parentNode;
+      var _sync = function(){ if (_wrap) _wrap.classList.toggle('has-pass', !!(_pw.value || '').length); };
+      _pw.addEventListener('input', _sync);
+      _pw.addEventListener('change', _sync);
+      _sync();
+    }
+  } catch(e){}
+  window.__bootProgress = function(){ return { done: done, total: total, failed: failed }; };
+})();
+</script>
+<script src="mj-debug.js?v=mj-20261222-1825-v1.7.39"></script>
+<script src="mj-resume.js"></script>
+<script src="mj-boot.js"></script>
+<script src="mj-deliver-ui.js"></script>
 </body>
 </html>
