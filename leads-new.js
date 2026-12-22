@@ -283,7 +283,9 @@
     var scope = (h.me && h.me.scope) || 'own';
     var gTeam = scope === 'own' ? 'mine' : 'people';
     var gBoard = scope === 'own' ? 'mine' : 'board';
-    return '<div class="lx-wrap">'
+    return '<div class="lx-top"><button class="lx-back" data-close="1">رجوع ›</button>'
+      + '<div class="lx-ttl"><h1>الليدز</h1><p>الأرقام والمتابعات</p></div><span style="width:66px"></span></div>'
+      + '<div class="lx-wrap">'
       + '<div class="lx-search"><input id="lx-q" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off"><span style="color:#9aa5b4">⌕</span></div>'
       + '<div class="lx-card tap" data-go="'+gTeam+'"><div class="lx-ic gold">' + ar(c.team) + '</div>'
       + '<div class="lx-b"><b>الفريق</b><span>مين معاه كام رقم</span></div><span style="color:#c3cbd6">›</span></div>'
@@ -292,9 +294,9 @@
       + '<div class="lx-num">' + num(t.total) + '</div></div>'
       + '<div class="lx-half">'
       + '<div class="lx-card tap" data-go="'+gBoard+'"><b>ليدز جديدة</b><div class="lx-num">' + num(c.new_leads) + '</div>'
-      + (c.new_leads ? '<span class="lx-tag a">' + num(c.new_leads) + ' مستنية</span>' : '') + '</div>'
+      + '</div>'
       + '<div class="lx-card tap" data-go="'+gBoard+'"><b>متابعات النهاردة</b><div class="lx-num">' + num(c.due_today) + '</div>'
-      + (c.due_today ? '<span class="lx-tag r">' + num(c.due_today) + ' متأخرة</span>' : '<span class="lx-tag g">مفيش متأخر</span>') + '</div>'
+      + (c.due_today ? '' : '<span class="lx-tag g">مفيش متابعة النهاردة</span>') + '</div>'
       + '</div>'
       + '<div class="lx-card tap" data-go="drafts"><div class="lx-ic">!</div>'
       + '<div class="lx-b"><b>محتاج قرار منك</b><span>ليدز مستنية موافقة قبل التوزيع</span></div>'
@@ -413,6 +415,11 @@
 
   function loadActs() {
     var box = el('lx-acts'); if (!box) return;
+    /* A QUERY THAT NEVER ANSWERS MUST NOT READ AS «بيحمّل» FOR EVER. Six seconds and the box says the truth:
+       there is no activity to show. The answer, when it comes, still paints over this. */
+    setTimeout(function () {
+      try { if (box && box.isConnected && /بيحمّل/.test(box.textContent)) box.innerHTML = '<div class="lx-empty">مفيش حركة</div>'; } catch (e) {}
+    }, 6000);
     db().from('lead_events').select('id,kind,title,body,occurred_at,actor_name,person_id').order('occurred_at', { ascending: false }).limit(6).then(function (r) {
       var rows = (r && r.data) || [];
       if (!rows.length) { box.innerHTML = '<div class="lx-empty">مفيش حركة لسه</div>'; return; }
