@@ -124,7 +124,7 @@
       + '</div>';
   }
   function body(html) { var b = el('ldx-body'); if (b) b.innerHTML = html; var d = el('ldx'); if (d) d.scrollTop = 0; }
-  function err(e) { return '<div class="lx-empty">مش قادر أجيب الأرقام دلوقتي — ' + esc(String((e && e.message) || e || '')) + '</div>'; }
+  function err(e) { return '<div class="lx-empty">مش قادر أجيب الأرقام دلوقتي — ' + esc(String((e && e.message) || e || '')) + '<br><br><button class="lx-btn line" data-close="1" style="max-width:220px;margin:0 auto">ارجع للمكتب</button></div>'; }
 
   function homeHTML(h) {
     var t = h.totals || {}, c = h.cards || {};
@@ -367,6 +367,7 @@
     if (!t || !t.closest) return;
     var root = el('ldx');
     if (!root) return;
+    if (t.closest('[data-close]')) { e.preventDefault(); return close(); }
     if (t.closest('[data-back]')) { e.preventDefault(); return back(); }
     var g = t.closest('[data-go]');
     if (g && root.contains(g)) { e.preventDefault(); return go(g.getAttribute('data-go')); }
