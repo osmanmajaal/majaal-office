@@ -1192,13 +1192,14 @@ const bootCast = async function(force){
        and sank every seated body a quarter of a metre into its chair — measured: hip 0.426 with the feet 0.675 m
        below it, i.e. 0.25 m under the floor once the legs are folded correctly. The target is the same 0.426
        multiplied by the group's own scale. */
-    const seatTopFor = function(c){
-      try {
-        const s = new T.Vector3();
-        c.group.getWorldScale(s);
-        return 0.426 * (s.y || 1) + 0.04;   /* +0.04: the sole sits 4 cm under the ankle bone */
-      } catch(e){ return 0.426; }
-    };
+    /* ===== THE PELVIS IS NOT THE CUSHION, AND IT IS NOT A SCALE =====
+       This returned 0.426 × the body's own scale, so a body scaled 1.455 was placed with its pelvis at 0.657 m
+       — measured on the built scene — while the chair's cushion topped out at 0.35. That 0.31 m of air under the
+       hip is the whole of «قاعد نازل» and the legs through the desk: the clip's legs hang from the pelvis, so
+       raising the pelvis lifted the feet off the floor and pushed the knees into the desk.
+       The chair is furniture at a fixed height (0.42 m cushion, the same number the desk chair is built on), and
+       a pelvis sits 0.10 m above the cushion it rests on. One constant, no scale factor: 0.52 m in world. */
+    const seatTopFor = function(c){ return 0.52; };
     const settleSeated = function(){
     try {
       const SEAT_TOP = 0.426;

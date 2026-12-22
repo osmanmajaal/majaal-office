@@ -284,22 +284,39 @@ const DESKS = [
      empty and labelled, and any new sales account lands on one of them through DEPT_ZONES.sales below.
      The old sales room is now part of the reception (its partition is gone), which is how the reception got
      bigger without inventing a room for it. */
-  { id:'x-sls3', x: -4.20, z: -17.20, rot:Math.PI, room:'sales', person:'p-mj-wld',      role:'saleslead' },
-  { id:'x-sls4', x: -4.20, z: -18.70, rot:0,       room:'sales', person:'p-real-habiba', role:'sales'     },
-  { id:'d-sales',x: -1.40, z: -17.20, rot:Math.PI, room:'sales', person:'p-mj-sales',    role:'saleslead' },
-  { id:'d-sls',  x: -1.40, z: -18.70, rot:0,       room:'sales', person:'p-mj-sls',      role:'sales'     },
-  { id:'x-sls2', x:  1.40, z: -17.20, rot:Math.PI, room:'sales', person:'p-real-omars',  role:'sales'     },
-  { id:'s-06',   x:  1.40, z: -18.70, rot:0,       room:'sales', person:null,            role:'sales'     },
-  { id:'s-07',   x:  4.20, z: -17.20, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
-  { id:'s-08',   x:  4.20, z: -18.70, rot:0,       room:'sales', person:null,            role:'sales'     },
-  { id:'s-09',   x: -4.20, z: -21.40, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
-  { id:'s-10',   x: -4.20, z: -22.90, rot:0,       room:'sales', person:null,            role:'sales'     },
-  { id:'s-11',   x: -1.40, z: -21.40, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
-  { id:'s-12',   x: -1.40, z: -22.90, rot:0,       room:'sales', person:null,            role:'sales'     },
-  { id:'s-13',   x:  1.40, z: -21.40, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
-  { id:'s-14',   x:  1.40, z: -22.90, rot:0,       room:'sales', person:null,            role:'sales'     },
-  { id:'s-15',   x:  4.20, z: -21.40, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
-  { id:'s-16',   x:  4.20, z: -22.90, rot:0,       room:'sales', person:null,            role:'sales'     },
+  /* ===== اتنين على كرسي واحد: الكرسي بيتولد على جنب المكتب، والبينش كان معكوس =====
+     «حسبة…» و«وليد الغرباوي» لافتاتهم فوق بعض وكراكترين في نفس المكان. السبب مقاس، مش تكرار بيانات:
+     كل مكتب بيرسم كرسيه على local z +0.72، والكراكتر بيقعد على نفس النقطة. البينش كان متظبط بترتيب
+     معكوس (الشمال rot π والجنوب rot 0)، فالكرسيين الاتنين اتحركوا لجوه ووقفوا على ٦ سم من بعض — مقاس
+     على الشاشة: (x −10, z −17.92) و(x −10, z −17.98). ترتيب قاعة العمليات الصح هو العكس: كرسي كل
+     مكتب على الجنب البرّاني. اتصلح هنا بتبديل الـrot في كل بينش، فالمسافة بين الكرسيين بقت ٢.٩٤م
+     زي قاعة العمليات بالظبط، ومفيش موظف اتحرك من مكتبه ومفيش deskId اتغيّر. */
+  { id:'x-sls3', x: -13.60, z: -17.20, rot:0,       room:'sales', person:'p-mj-wld',      role:'saleslead' },
+  { id:'x-sls4', x: -13.60, z: -18.70, rot:Math.PI, room:'sales', person:'p-real-habiba', role:'sales'     },
+  { id:'d-sales',x: -10.00, z: -17.20, rot:0,       room:'sales', person:'p-mj-sales',    role:'saleslead' },
+  { id:'d-sls',  x: -10.00, z: -18.70, rot:Math.PI, room:'sales', person:'p-mj-sls',      role:'sales'     },
+  { id:'x-sls2', x:  -6.40, z: -17.20, rot:0,       room:'sales', person:'p-real-omars',  role:'sales'     },
+  { id:'s-06',   x:  -6.40, z: -18.70, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-07',   x:  -2.80, z: -17.20, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-08',   x:  -2.80, z: -18.70, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-09',   x: -13.60, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-10',   x: -13.60, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-11',   x: -10.00, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-12',   x: -10.00, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-13',   x:  -6.40, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-14',   x:  -6.40, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-15',   x:  -2.80, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-16',   x:  -2.80, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  /* العمودين الجداد: محمد قرر «زوّد أعمدة بنفس المسافة» — ٦ أعمدة × ٤ صفوف = ٢٤ مكتب، بنفس الممر ٢.٠٤م،
+     تملأ القاعة من الحيطة الغربية لحد الزجاج بتاع ركن العميل. الفاضية بتتملي بترتيب طلوع الموظفين. */
+  { id:'s-17',   x:   0.80, z: -17.20, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-18',   x:   0.80, z: -18.70, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-19',   x:   4.40, z: -17.20, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-20',   x:   4.40, z: -18.70, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-21',   x:   0.80, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-22',   x:   0.80, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-23',   x:   4.40, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-24',   x:   4.40, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
   /* ===== قاعة عمليات واحدة، بنشات قصاد بعض =====
      «الأوبريشن كلها قاعة واحدة… كلستر برمجة وكلستر سوشيال بينهم فاصل خفيف، مش حيطة… وأحمد فتحي على رأس القاعة،
      ومنة ومحمد سيستم في النص.»
@@ -359,8 +376,8 @@ const DEPT_ZONES = {
                  note:'استوديو التصوير والمونتاج: كرسي كريم جوه غرفة قافلة، والخلفية البيضا في الركن.' },
   development: { x: 10.0, z:  0.0, w: 12.0, d: 8.0, room:'lab',
                  note:'قاعة الأوبريشن: أربعتاشر كرسي في سبع بنشات قصاد بعض، السوشيال في الصف الأمامي والبرمجة في الخلفي، وبينهم ممر رئيسي.' },
-  sales:       { x: -1.0, z:-20.7, w: 24.0, d: 12.2, room:'sales',
-                 note:'قاعة المبيعات: ستاشر مكتب في ثمانية بنشات، السوشيال في الصف الأمامي والبرمجة في الخلفي، وممر رئيسي ٢.٧م بين الصفين.' },
+  sales:       { x: -4.6, z:-20.7, w: 20.0, d: 12.2, room:'sales',
+                 note:'قاعة المبيعات: ٢٤ مكتب في ٦ أعمدة × ٤ صفوف، ممر ٢.٠٤م بين الأعمدة و٢.٧م بين الصفين، من الحيطة الغربية لحد زجاج ركن العميل.' },
   accounts:    { x:  6.0, z: -8.0, w: 5.0, d: 7.5, room:'accounting',
                  note:'الحسابات: كرسي نادر، الخزنة، ودولاب الملفات.' },
   hr:          { x: -7.0, z: -8.0, w: 5.5, d: 7.5, room:'hr',
@@ -569,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1519-v1.7.5';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1521-v1.7.6';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.5';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.6';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3601,6 +3618,7 @@ const slotHit = [];          /* the tap targets over each workstation */
 const deskObjects = {};      /* desk id -> its group, chair and ring */
 const charObjects = {};      /* person id -> the built character */
 window.__scene = scene; window.__chars = charObjects;   /* TEMP: cast integration probe */
+try { window.__renderer = renderer; } catch(e){}   /* so draw calls can be counted from the console: renderer.info.render.calls */
 /* the look and the rebuild are the two things a proof of «a chosen look wins» has to call: the same functions the
    app uses, not a copy of them */
 window.__deriveLook = deriveLook; window.__refreshPerson = refreshPerson;
@@ -4478,10 +4496,25 @@ rugPatch(20.6,  7.9, 30.9, 10.6, 0x8a7358);     /* سجادة كلستر الب�
    hall leave the two ends bare. The west wall gets the pipeline board the old sales room had — the same
    thing, on the wall of the bigger room — a rug under the whole desk block, and plants at the corners, so
    neither end of the hall reads as floor waiting for something. */
+/* ---------- قاعة المبيعات: ترابيزة اجتماعات بـ١٢ كرسي في الفراغ الجنوبي ----------
+   «القاعة فيها فراغ كبير… اقتراحي ترابيزة اجتماعات بـ١٢ كرسي، والسيلز يقعدوا عليها لو العدد زاد.»
+   The strip behind the desk block (plan z 35.2..38, world z −24.2..−27) was bare floor. A 4.4 × 1.2 m
+   table, ten chairs on the long sides and one at each end: twelve, and the block stays exactly as it is. */
 (function(){
-  rugPatch(8.60, 26.60, 21.40, 35.20, 0x9c8467);
+  rugPatch(7.90, 34.95, 14.90, 37.85, 0xb9a98d);
+  tableTop(4.4, 1.2, 11.40, 36.40, 0xf0f3f8, 0x9aa7b8, 0.74);
+  box(4.46, 0.03, 1.26, 0xc79a37, wx(11.40), 0.78, wz(36.40));
+  [9.90, 10.65, 11.40, 12.15, 12.90].forEach(x => { chairP(x, 35.55, 0); chairP(x, 37.25, Math.PI); });
+  chairP(8.85, 36.40, -Math.PI / 2); chairP(13.95, 36.40, Math.PI / 2);
+  box(0.34, 0.02, 0.24, 0xf3f6fa, wx(10.4), 0.81, wz(36.2));
+  cyl(0.05, 0.045, 0.11, 10, 0xe6b64c, wx(12.4), 0.82, wz(36.6));
+  plantP(8.30, 34.60, 1.00); plantP(14.50, 37.70, 1.00);
+})();
+
+(function(){
+  rugPatch(1.60, 26.60, 21.40, 35.20, 0x9c8467);
   wallScreen(0.10, 31.00, Math.PI / 2, 2.60, 1.10);
-  plantP(1.30, 26.90, 1.05); plantP(1.30, 31.20, 1.10); plantP(1.30, 35.60, 1.05);
+  plantP(0.85, 26.90, 1.05); plantP(0.85, 31.20, 1.10); plantP(0.85, 35.60, 1.05);
   plantP(21.30, 26.60, 1.00); plantP(21.30, 35.60, 1.00);
 })();
 
@@ -4782,13 +4815,30 @@ function buildDesk(d, roleKey){
      So all sixteen sat 7 cm below their own cushion and 15 cm below it once the pelvis flesh is
      counted: waist-deep, in every chair, exactly as he said. The cushion is now 0.35 m in both
      builders, so the body rests ON the seat and no pose, height or desk moves. */
-  box(0.52, 0.09, 0.5, 0x2a3a52, 0, 0.305, 0, ch);
-  box(0.52, 0.56, 0.09, 0x24314a, 0, 0.68, 0.23, ch);
-  cyl(0.045, 0.045, 0.4, 8, 0x1a2534, 0, 0.24, 0, ch);
-  box(0.46, 0.05, 0.46, 0x1a2534, 0, 0.04, 0, ch);
-  ch.position.set(0, 0, 0.72); g.add(ch);
+  /* ===== THE CHAIR IS ONE PIECE, AND IT IS BUILT TO THE BODY =====
+     «الكراسي نفسها مفكوكة… ظهر الكرسي لوحده في حتة والقاعدة في حتة» و«الرجلين داخلة في الكرسي وجوه المكتب».
+     Measured on the built scene, not guessed: the back panel started at 0.40 m while the cushion topped out at
+     0.35, so a 5 cm gap hung the back in the air, and the column ran 0.04→0.44 straight through the cushion.
+     The sitter's pelvis was placed at 0.657 m (0.426 × the body's own 1.455 scale + 0.04) — 0.31 m above that
+     cushion, which is the perched look: legs dangling, feet through the desk, chair between the knees.
+     ONE SEAT ANCHOR, used by the chair and by the body: SEAT_H is the cushion top, SEAT_BACK the backrest's
+     bottom, and the sitter's pelvis lands SEAT_H + HIP_FLESH. Everything below is measured off those two. */
+  const SEAT_H = 0.42, SEAT_D = 0.48, SEAT_W = 0.50, BACK_H = 0.56;
+  box(SEAT_W, 0.08, SEAT_D, 0x2a3a52, 0, SEAT_H - 0.04, 0, ch);                       /* cushion */
+  box(SEAT_W, BACK_H, 0.08, 0x24314a, 0, SEAT_H + BACK_H / 2, SEAT_D / 2 + 0.02, ch);  /* backrest, resting on the cushion */
+  box(0.06, 0.06, 0.34, 0x24314a, -SEAT_W / 2 + 0.03, SEAT_H + 0.22, 0.06, ch);        /* armrests */
+  box(0.06, 0.06, 0.34, 0x24314a,  SEAT_W / 2 - 0.03, SEAT_H + 0.22, 0.06, ch);
+  cyl(0.045, 0.045, SEAT_H - 0.08, 8, 0x1a2534, 0, (SEAT_H - 0.08) / 2 + 0.05, 0, ch); /* column under the cushion */
+  cyl(0.07, 0.09, 0.05, 10, 0x1a2534, 0, 0.055, 0, ch);                                /* hub */
+  for (let i = 0; i < 5; i++){                                                         /* five-star base */
+    const a = i * Math.PI * 2 / 5;
+    const leg = new THREE.Mesh(BOX, mat(0x1a2534, { roughness: 0.8 }));
+    leg.scale.set(0.07, 0.05, 0.30); leg.position.set(Math.sin(a) * 0.15, 0.035, Math.cos(a) * 0.15);
+    leg.rotation.y = a; ch.add(leg);
+  }
+  ch.position.set(0, 0, 0.86); g.add(ch);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.032, 8, 28), new THREE.MeshBasicMaterial({ color: 0xe6b64c }));
-  ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.022, 0.72); ring.visible = false; g.add(ring);
+  ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.022, 0.86); ring.visible = false; g.add(ring);
   aoBlob(0, 0, 2.3, 2.3, g, 0.004);
   /* tap target over the whole workstation */
   const hit = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.9, 2.1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -5884,9 +5934,12 @@ function buildCharacter(person, desk){
 
   /* world seat transform, computed from the desk, not inherited from it. A counter has no chair to
      sit behind, so the person stands on the station point itself. */
+  /* THE BODY SITS ON THE SAME ANCHOR THE CHAIR IS BUILT ON (0.86 m out from the desk centre). At 0.72 the
+     sitter's knees landed 0.09 m INSIDE the desk edge, which is the leg-through-the-desk in his picture;
+     0.86 leaves 0.05 m of knee room and still puts the hands on the keyboard. */
   const seat = desk.station
     ? new THREE.Vector3(desk.x, 0, desk.z)
-    : new THREE.Vector3(0, 0, 0.72).applyAxisAngle(CHAR_Y, desk.rot).add(new THREE.Vector3(desk.x, 0, desk.z));
+    : new THREE.Vector3(0, 0, 0.86).applyAxisAngle(CHAR_Y, desk.rot).add(new THREE.Vector3(desk.x, 0, desk.z));
   g.position.copy(seat); g.rotation.y = desk.rot;
   g.userData.personId = person.id;
   g.traverse(o => { if (o.isMesh) o.userData.personId = person.id; });
@@ -6162,6 +6215,25 @@ const NAV = (function(){
 
 /* debug hooks for the test harness */
 setTimeout(function(){ window.__nav = NAV; window.__motion = MOTION; window.__garage = GARAGE;
+  /* ===== SMALL PROPS DO NOT BELONG IN THE SHADOW MAP =====
+     «التحميل بقى تقيل بعد ما المكتب كبر… التنقّل جوه المكتب بطيء.» Measured on the built scene, not guessed:
+     2,816 meshes and 390,610 triangles, and the sun draws every one of them into a 2048 shadow map on every
+     frame — that pass is the second full scene draw. A prop smaller than 0.35 m in every direction casts a
+     shadow nobody can see from any camera the office is used at, and there are hundreds of them: cups, pens,
+     paper trays, chair castors, folders, boxes on the shelves. They stop casting; walls, floors, desks, chairs
+     and the people still do, so the room's own shadows are untouched. */
+  try {
+    const bb = new THREE.Box3(), sz = new THREE.Vector3();
+    let meshes = 0, off = 0;
+    scene.traverse(function(o){
+      if (!o.isMesh || o.isSkinnedMesh) return;
+      meshes++;
+      if (!o.castShadow) return;
+      bb.setFromObject(o); bb.getSize(sz);
+      if (Math.max(sz.x, sz.y, sz.z) < 0.35){ o.castShadow = false; off++; }
+    });
+    window.__perf = { meshes: meshes, shadowCastersOff: off };
+  } catch(e){}
   window.__chars = charObjects; window.__clock = function(){ return cairoNow(); };
   window.__navAudit = function(){
     const out = [];
@@ -7308,6 +7380,7 @@ const ndc = new THREE.Vector2();
    the same animation the presets use. A second tap on a person or a plate is still a double tap: the way back
    is the one gesture that must always work, wherever the finger lands. */
 let __lastTapT = 0, __lastTapX = 0, __lastTapY = 0;
+try { window.__tap = function(cx, cy){ try { return handleTap(cx, cy); } catch(e){ return String(e && e.message); } }; } catch(e){}
 function handleTap(cx, cy){
   const __now = performance.now();
   const __close = Math.abs(cx - __lastTapX) < 42 && Math.abs(cy - __lastTapY) < 42;
@@ -10584,7 +10657,6 @@ function delivPrimaryHTML(d){
   return '';
 }
 
-/* أزرار «سلّم» و«نشر» — الحدود بتتحدد بالحالة نفسها: النشر مش بيظهر غير لما التسليم يبقى متسلّم ومعتمد */
 function mjDlButtons(d){
   try {
     const st = String(d.status || '');
@@ -24976,7 +25048,16 @@ function personMenu(pid){
       '<button class="pm-m" type="button" style="display:block;width:100%;padding:14px;border-radius:14px;border:0;background:#e6b64c;color:#14202e;font:inherit;font-weight:800">الشات</button>' +
       '</div>';
     document.body.appendChild(m);
-    m.addEventListener('click', function(e){ if (e.target === m) m.style.display = 'none'; });
+    /* ===== الدوسة اللي بتفتح الكارت مش هي اللي بتقفله =====
+       «بيدوس على موظف عشان يفتح الفقاعة… الفقاعة بتظهر وتختفي في أقل من اللحظة.» The card is a full-screen
+       backdrop with the sheet inside it, and the tap that opened it delivers its own pointerup/click to the
+       backdrop that has just appeared under the finger — e.target === m, so it closed itself in the same tick.
+       A card opened less than 450 ms ago ignores backdrop taps; after that, a deliberate tap outside closes it. */
+    m.addEventListener('click', function(e){
+      if (e.target !== m) return;
+      if (Date.now() - (+m.dataset.openedAt || 0) < 450) return;
+      m.style.display = 'none';
+    });
   }
   const p = P(pid);
   m.querySelector('.pm-n').textContent = (p && p.name) || '';
@@ -24993,6 +25074,9 @@ function personMenu(pid){
   } catch(e){}
   m.querySelector('.pm-p').onclick = function(){ m.style.display = 'none'; openProfile(pid); };
   m.querySelector('.pm-m').onclick = function(){ m.style.display = 'none'; openConvo(pid); };
+  /* the buttons never hand their own tap back to the backdrop */
+  ['pm-p','pm-m'].forEach(k => { const b = m.querySelector('.' + k); if (b) b.addEventListener('click', e => e.stopPropagation()); });
+  m.dataset.openedAt = String(Date.now());
   m.style.display = 'block';
 }
 try { window.__personMenu = personMenu; } catch(e){}
