@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2149-v1.7.67';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2156-v1.7.68';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.67';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.68';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5109,6 +5109,19 @@ function namedPerson(id){
   try { const all = displayRoster(); for (let i = 0; i < all.length; i++){ if (all[i] && all[i].id === id) return all[i]; } } catch(e){}
   return null;
 }
+/* ===== تشخيص: ترصيص الروستر عند الطلب · DIAGNOSTIC: PLACE THE ROSTER ON DEMAND =====
+   Read-only helpers for the smoke test: they rebuild the room from whatever roster is in hand and report how many
+   character objects exist. They change nothing on the server and nothing unless something calls them. */
+try { window.__placeAll = function(){ try { placeAll(); } catch(e){ return 'err:' + ((e && e.message) || e); } return Object.keys(charObjects).length; }; } catch(e){}
+try {
+  window.__rosterInject = function(list){
+    try { DB.people = (list || []).map(function(p){ return { id:String(p.id), name:String(p.name || p.id), role:p.role || 'staff', gender:p.gender || 'm', phone:'', deskId:p.desk || '' }; }); } catch(e){ return 'err-db'; }
+    try { placeAll(); } catch(e){ return 'err-place:' + ((e && e.message) || e); }
+    let stand = 0;
+    try { Object.keys(charObjects).forEach(function(k){ const c = charObjects[k]; if (c && c.group) c.group.traverse(function(o){ if (o && o.isMesh && o.userData && o.userData.standIn && o.visible) stand++; }); }); } catch(e){}
+    return { chars: Object.keys(charObjects).length, standInMeshes: stand };
+  };
+} catch(e){}
 function placeAll(){
   Object.keys(charObjects).forEach(k => {
     const c = charObjects[k];
