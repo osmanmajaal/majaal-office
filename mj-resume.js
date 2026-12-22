@@ -24,12 +24,32 @@
       return raw ? 'has' : 'none';
     } catch (e) { return '?'; }
   }
+  /* أسماء مفاتيح التخزين ووقت انتهاء الجلسة — أسماء وتواريخ بس، مفيش أي قيمة سرية */
+  function authInfo() {
+    var out = { keys: [], exp: null, age_s: null };
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i) || '';
+        if (!/auth|sb-|supabase/i.test(k)) continue;
+        out.keys.push(k);
+        if (/auth-token/.test(k)) {
+          try {
+            var v = JSON.parse(localStorage.getItem(k) || '{}');
+            var exp = v && (v.expires_at || (v.currentSession && v.currentSession.expires_at));
+            if (exp) { out.exp = Number(exp); out.age_s = Math.round(Date.now() / 1000 - Number(exp)); }
+          } catch (e) {}
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
   function snap(evt) {
     return {
       evt: evt, hid: HID_AT ? Math.round((Date.now() - HID_AT) / 1000) : 0,
       ctx: ctxState(), ready: !!window.__sceneReady, sess: sess(),
       canvas: (function () { var c = document.getElementById('scene'); return c ? (c.width + 'x' + c.height) : 'none'; })(),
-      ver: window.__mjServedVersion || '', build: (window.__mjBuild || ''), stall: STALL
+      ver: window.__mjServedVersion || '', build: (window.__mjBuild || ''), stall: STALL,
+      auth: authInfo()
     };
   }
   function resume(evt) {
