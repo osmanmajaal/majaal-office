@@ -174,7 +174,10 @@
     return Math.max(0, Math.floor((Date.now() - t) / 86400000));
   }
   function cardHTML(r, full) {
-    var tab = full ? (OPEN_TAB[r.id] || 'ov') : (OPEN_TAB[r.id] || '');
+    /* A CARD IN A LIST IS A ROW, NEVER A PANEL. The list used to keep the last opened tab on the row, so after
+       he opened a lead and came back, that lead rendered expanded inside the list — the old inline behaviour he
+       said he does not want, sitting under the new page. Only the card page passes full=true. */
+    var tab = full ? (OPEN_TAB[r.id] || 'ov') : '';
     var late = daysLate(r.next_follow_up);
     /* الشيب مرحلة، مش «خلص» على كل كارت: فاتت متابعته = متابعة · اتبعتله = اتبعت · اتكلم بس = اتواصل · ولا حاجة = جديد */
     var st = late > 0 ? ['متابعة', 'r']
