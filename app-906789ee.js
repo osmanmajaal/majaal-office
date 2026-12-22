@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2202-v1.7.69';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2206-v1.7.70';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.69';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.70';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3081,6 +3081,8 @@ const SKY = (function(){
 scene.fog = new THREE.Fog(0x0d2440, 70, 120);
 
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 200);
+/* diagnosis: the lens is reachable from the page, so a screenshot can be framed on a person */
+try { window.__camera = camera; } catch(e){}
 /* the lens is readable from the cast bundle too: a name tag's gap above the head is a screen distance, and
    the screen distance needs the fov and the camera's position to become metres. */
 try { window.__camObj = camera; } catch(e){}
@@ -5115,6 +5117,18 @@ function namedPerson(id){
 /* ===== تشخيص: ترصيص الروستر عند الطلب · DIAGNOSTIC: PLACE THE ROSTER ON DEMAND =====
    Read-only helpers for the smoke test: they rebuild the room from whatever roster is in hand and report how many
    character objects exist. They change nothing on the server and nothing unless something calls them. */
+try {
+  window.__focusPerson = function(id){
+    try {
+      const c = charObjects[id];
+      if (!c || !c.group) return 'no-such-person';
+      const w = new THREE.Vector3();
+      c.group.getWorldPosition(w);
+      if (typeof jump === 'function') jump(w.x, w.y + 1.1, w.z, 5.5, 0, 1.18);
+      return [Math.round(w.x * 10) / 10, Math.round(w.y * 10) / 10, Math.round(w.z * 10) / 10];
+    } catch(e){ return 'err:' + ((e && e.message) || e); }
+  };
+} catch(e){}
 try { window.__placeAll = function(){ try { placeAll(); } catch(e){ return 'err:' + ((e && e.message) || e); } return Object.keys(charObjects).length; }; } catch(e){}
 try {
   window.__rosterInject = function(list){
@@ -21497,6 +21511,11 @@ function capsChrome(){
   hide(seat + 'reports"]', caps.money);
   hide('[data-open-training]', caps.office);
   hide('[data-open-leads]', caps.leads_view);
+  /* ===== التاب اللي مبيوصلش لحاجة ميظهرش =====
+     The bottom bar is hardcoded in index.html, so «الليدز» was drawn for every account while the ☰ list was
+     filtered by the same capability — a tab that is visible and does nothing is worse than a tab that is not
+     there. It is drawn from the same answer as the rest of the chrome now. */
+  hide(nav + 'leads"]', caps.leads_view);
   document.body.classList.toggle('sales-only', !caps.office);
   const add = document.getElementById('ld-add'); if (add) add.style.display = caps.leads_view ? '' : 'none';
   /* the bottom bar is drawn from the same answer, in the same pass */

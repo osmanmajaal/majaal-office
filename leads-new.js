@@ -586,14 +586,12 @@
   function applyHome(data, events) {
     if (CUR !== 'home') return false;
     HOME = data; ME = data.me;
-    if (HOME.me && HOME.me.scope !== 'all') {
-      /* السيلز والتيم ليدرز: الشاشة القديمة هي شغلتهم — منتدخلش */
-      BYPASS = true; close();
-      var nb = document.querySelector('[data-nav="leads"]') || document.querySelector('[data-menu="leads"]');
-      try { if (nb) nb.click(); } catch (e) {}
-      setTimeout(function () { BYPASS = false; }, 600);
-      return false;
-    }
+    /* ===== شاشة واحدة لكل الأدوار =====
+       This branch sent every sales account and every team leader back to the OLD leads screen. The old screen is a
+       stub now (`openLeads` calls MJ_LEADS.open() and returns), so the new screen opened, closed itself, asked for
+       the old one, and nothing happened: Walid and the whole sales team could not open leads at all. Every role gets
+       the new screen; access is decided by the capability that already hides the tab. */
+
     NAMEOF = {}; (data.people || []).forEach(function (p) { NAMEOF[p.person_id] = p.name; });
     window.__lxNames = 1;
     if (PT) PT.rpc = perfNow() - PT.t;
