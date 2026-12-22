@@ -71,7 +71,7 @@ const CAST = [
      marks a real person so the conversations split keeps treating them as the team rather than as office
      staff. The five with 0 in the fourth field have no photograph yet: they keep the body's own scanned
      face, and their real head map goes to assets/faces/<key>_head.webp with that 0 turned into a 1. */
-  ['owner','m','male-adult-02',1,'محمد عثمان','p-mj-owner','human'],
+  ['owner','m','owner-near-eefd1810',1,'محمد عثمان','p-mj-owner','human'],
   ['mnl','f','female-adult-10',0,'منة الله حامد','p-mj-mnl','human'],
   ['sys','m','male-adult-17',0,'محمد سيستم','p-mj-sys','human'],
   ['esl','m','male-adult-12',0,'اسلام نيازي','p-mj-esl','human'],
@@ -81,7 +81,7 @@ const CAST = [
   /* ===== الأربعة اللي كانوا من غير جسم =====
      محمد: «شريف نبيل مالوش كاراكتر». السبب إن CAST جدول مكتوب بالإيد فيه ٢٥ شخص، وفيه ٤ موظفين نشطين
      مش موجودين فيه أصلاً — فماكانش ليهم صف ولا جسم. اتضافوا هنا بالأجسام الفاضية من الباك. */
-  ['photo','m','male-adult-16',0,'شريف نبيل','p-mj-photo'],
+  ['photo','m','owner-near-eefd1810',0,'شريف نبيل','p-mj-photo'],
   ['rsl','m','male-adult-04',0,'محمود نجاد','p-rs-mahmoud','human'],
   ['amm','m','male-adult-04',0,'عمار','p-mj-ammar','human'],
   ['hab','f','female-adult-02',0,'حبيبة','p-mj-habiba','human']
