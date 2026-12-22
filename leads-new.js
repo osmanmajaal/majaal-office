@@ -30,7 +30,7 @@
   function el(id) { return document.getElementById(id); }
 
   var CSS = ''
-  + '#ldx{position:fixed;inset:0;z-index:3200;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
+  + '#ldx{position:fixed;inset:0;z-index:3900;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
   + '#ldx.on{display:block}'
   + '#ldx *{box-sizing:border-box}'
   + '.lx-top{position:sticky;top:0;left:0;right:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'

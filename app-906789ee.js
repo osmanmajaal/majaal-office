@@ -536,10 +536,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1319-v1.6.74';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1322-v1.6.75';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.74';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.75';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -23025,6 +23025,12 @@ async function openLeadFromUrl(){
   } catch(e){ return false; }
 }
 async function openLeads(){
+  /* THE OLD WHITE SCREEN IS RETIRED. Every entry point that used to open #leads — the star, the drawer row, a
+     notification link — now opens the new screen, because two screens for one tab is what put the old one on top
+     of the bar and the header. #leads itself stays in the file only as dead weight; nothing routes to it. */
+  if (window.MJ_LEADS && typeof window.MJ_LEADS.open === 'function'){
+    try { window.MJ_LEADS.open(); setNav('leads'); return; } catch(e){}
+  }
   /* THE LINK IS HONOURED WHENEVER THE LIST OPENS, not only on the one boot path that happened to run it: a
      notification can arrive while the app is already open, and a timer that fired before the data landed would
      otherwise swallow the lead id for the rest of the session. */
