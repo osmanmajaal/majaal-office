@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2219-v1.7.73';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2223-v1.7.74';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.73';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.74';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5864,7 +5864,12 @@ function pmBone(a, b, r1, r2){
 function standInShow(group, show){
   try {
     if (!group) return;
-    group.traverse(function(o){ if (o && o.isMesh && o.userData && o.userData.standIn) o.visible = !!show; });
+    /* ===== الوضع ملك الحركة · THE POSE BELONGS TO MOTION =====
+       This used to force every stand-in mesh visible, which would have drawn the seated legs, the standing legs and
+       both walk frames at once — the four-legged figure this project already paid for once. It only ever HIDES now:
+       when a real cast body is attached, the primitives go; otherwise MOTION decides which pose is on. */
+    if (show) return;
+    group.traverse(function(o){ if (o && o.isMesh && o.userData && o.userData.standIn) o.visible = false; });
   } catch(e){}
 }
 function standInSync(){
@@ -6193,7 +6198,13 @@ function buildCharacter(person, desk){
     const standIn = [coreMesh, sitMesh, armL, armR];
     if (coreSkinMesh) standIn.push(coreSkinMesh);
     standIn.forEach(function(m){ try { m.userData.standIn = true; g.add(m); } catch(e){} });
-    standInShow(g, true);
+    /* ===== المشي · THE WALK IS ALREADY WRITTEN =====
+       MOTION already animates a full cycle for the primitive body — `c.walkA.visible = !casted && left` alternates
+       the two walk frames, the group leans into the step and bobs 18 mm — but the standing legs and both walk frames
+       were never added to the scene, so a stand-in could only ever sit. They are in the group now, hidden until the
+       motion code asks for them. */
+    [standMesh, walkMeshA, walkMeshB].forEach(function(m){ try { m.userData.standIn = true; m.visible = false; g.add(m); } catch(e){} });
+    sitMesh.visible = true; standMesh.visible = false; walkMeshA.visible = false; walkMeshB.visible = false;
   } catch(e){}
 
   /* ===== A REAL PERSON SAYS SO OVER THEIR HEAD =====
