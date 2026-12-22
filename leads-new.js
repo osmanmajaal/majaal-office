@@ -302,7 +302,7 @@
       + '<div class="lx-sec"><b>الفريق</b><span>دوس على أي حد تشوف أرقامه</span></div>'
       + '<div class="lx-people">';
     ps.forEach(function (p) {
-      html += '<div class="lx-prow" data-person="' + esc(p.person_id) + '">'
+      html += '<div class="lx-prow" ' + (p.role_key === 'saleslead' ? 'data-team="' : 'data-person="') + esc(p.person_id) + '">'
         + '<div class="av' + (p.role_key === 'saleslead' ? ' gold' : '') + '">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
         + '<div class="b"><b>' + esc(p.name) + '</b><i>' + esc(roleAr(p.role_key)) + '</i>'
         + '<div class="tags"><span class="lx-tag a">اتبعت ' + num(p.sent) + '</span>'
@@ -355,6 +355,7 @@
     if (scr === 'home') return loadHome();
     if (scr === 'people') return renderPeople();
     if (scr === 'person') return loadPerson(arg);
+    if (scr === 'team') return loadTeam(arg);
     if (scr === 'board') return loadBoard();
     if (scr === 'mine') return loadMine();
     if (scr === 'researcher') return loadResearcher();
@@ -362,6 +363,7 @@
   function back() {
     if (CUR === 'home') { close(); try { var o = document.querySelector('[data-nav="office"]'); if (o) o.className = 'nav on'; var l2 = document.querySelector('[data-nav="leads"]'); if (l2) l2.className = 'nav'; } catch(e) {} return true; }
     if (CUR === 'person') { go('people'); return true; }
+    if (CUR === 'team') { go('people'); return true; }
     go('home'); return true;
   }
 
@@ -414,6 +416,30 @@
   function renderPeople() {
     if (!HOME) return loadHome();
     body(top('الفريق', 'شاشة الإدارة') + peopleHTML(HOME));
+  }
+
+  function loadTeam(pid) {
+    var p = (HOME && (HOME.people || []).filter(function (x) { return x.person_id === pid; })[0]) || { name: 'التيم ليدر' };
+    body(top('فريق ' + p.name, 'اختار عضو تشوف أرقامه', true) + '<div class="lx-wrap"><div id="lx-team"><div class="lx-empty">بيحمّل…</div></div></div>');
+    db().rpc('leads_team_of', { p_lead: pid }).then(function (r) {
+      var box = el('lx-team'); if (!box) return;
+      if (r.error) return box.innerHTML = err(r.error);
+      var t = r.data || {}, ms = t.members || [];
+      var html = '<div class="lx-prow" data-person="' + esc(pid) + '">'
+        + '<div class="av gold">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
+        + '<div class="b"><b>أرقام ' + esc(p.name) + ' نفسه</b><i>كل أرقامه</i></div>'
+        + '<div class="n">' + num(t.own || 0) + '<small>رقم</small></div><div class="chev">›</div></div>'
+        + '<div class="lx-sec"><b>الفريق</b><span>' + num(ms.length) + ' عضو</span></div>';
+      html += ms.length ? ms.map(function (m) {
+        return '<div class="lx-prow" data-person="' + esc(m.person_id) + '">'
+          + '<div class="av">' + esc((m.name || '؟').slice(0, 1)) + '</div>'
+          + '<div class="b"><b>' + esc(m.name) + '</b><i>' + esc(roleAr(m.role_key)) + '</i>'
+          + '<div class="tags"><span class="lx-tag a">اتبعت ' + num(m.sent) + '</span>'
+          + '<span class="lx-tag r">متابعة ' + num(m.due) + '</span></div></div>'
+          + '<div class="n">' + num(m.assigned) + '<small>رقم</small></div><div class="chev">›</div></div>';
+      }).join('') : '<div class="lx-empty">مفيش أعضاء في فريقه لسه</div>';
+      box.innerHTML = html;
+    }, function () { var b2 = el('lx-team'); if (b2) b2.innerHTML = '<div class="lx-empty">مش قادر أجيب الفريق</div>'; });
   }
 
   function loadPerson(pid) {
@@ -570,6 +596,8 @@
     if (t.closest('[data-back]')) { e.preventDefault(); return back(); }
     var g = t.closest('[data-go]');
     if (g && root.contains(g)) { e.preventDefault(); return go(g.getAttribute('data-go')); }
+    var tm = t.closest('[data-team]');
+    if (tm && root.contains(tm)) { e.preventDefault(); return go('team', tm.getAttribute('data-team')); }
     var pp = t.closest('[data-person]');
     if (pp && root.contains(pp)) { e.preventDefault(); return go('person', pp.getAttribute('data-person')); }
     var pk = t.closest('[data-pick]');
