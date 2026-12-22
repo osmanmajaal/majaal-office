@@ -1141,14 +1141,20 @@
     if (el) el.classList.remove('on');
     paint();
   }
-  function printDoc() {
+  function printDoc(mode) {
     if (!S.doc) return;
     var root = document.getElementById('mjd-print-root');
     if (!root) { root = document.createElement('div'); root.id = 'mjd-print-root'; document.body.appendChild(root); }
     root.innerHTML = S.doc.html;
+    /* ===== الحجمين: A4 للورق، وموبايل لعرض الشاشة الضيق =====
+       محمد طلب الخطة بحجمين. نفس المستند، كلاس واحد على body، وشيت تاني في @media print. */
+    try { document.body.classList.toggle('mjd-phone', mode === 'phone'); } catch (e) {}
     document.body.classList.add('mjd-printing');
     try { window.print(); } catch (e) {}
-    setTimeout(function () { document.body.classList.remove('mjd-printing'); }, 1500);
+    setTimeout(function () {
+      document.body.classList.remove('mjd-printing');
+      if (mode === 'phone') { try { document.body.classList.remove('mjd-phone'); } catch (e) {} }
+    }, 1500);
   }
 
   function mount(rootEl) {
@@ -1156,11 +1162,12 @@
     if (!document.getElementById('mjd-prev')) {
       var p = document.createElement('div');
       p.id = 'mjd-prev';
-      p.innerHTML = '<div class="bar"><button data-pv="close">✕ رجوع</button><b>معاينة</b><button class="go" data-pv="print">طباعة / حفظ PDF</button></div>' +
+      p.innerHTML = '<div class="bar"><button data-pv="close">✕ رجوع</button><b>معاينة</b><button class="go" data-pv="print">طباعة / حفظ PDF</button><button class="go" data-pv="print-phone" title="نسخة بعرض الموبايل">طباعة موبايل</button></div>' +
         '<div class="scroll"><div id="mjd-stage"></div></div>';
       document.body.appendChild(p);
       p.querySelector('[data-pv="close"]').onclick = closePreview;
-      p.querySelector('[data-pv="print"]').onclick = printDoc;
+      p.querySelector('[data-pv="print"]').onclick = function(){ printDoc('a4'); };
+      p.querySelector('[data-pv="print-phone"]').onclick = function(){ printDoc('phone'); };
       window.addEventListener('resize', fit);
     }
     if (!document.getElementById('mjd-print-root')) {
