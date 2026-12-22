@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2156-v1.7.68';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2202-v1.7.69';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.68';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.69';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -2987,6 +2987,7 @@ const deskOf = id => DESKS.find(d => d.id === id) || STATIONS.find(st => st.id =
    for the person who USED to be there: he tapped محمد عثمان and got أحمد فتحي, because the pin had moved the
    owner onto d-mgr while the desk still answered for its plan row. The characters in the room are the truth;
    the pin is the second answer; the plan is the last. */
+try { window.__charObjects = function(){ return charObjects; }; } catch(e){}
 const personAtDesk = deskId => {
   try {
     const key = Object.keys(charObjects).find(k => charObjects[k] && charObjects[k].deskId === deskId);
@@ -3060,6 +3061,8 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
+/* diagnosis hooks: the scene root and the character table, so a page can be measured from outside */
+try { window.__scene = scene; } catch(e){}
 const SKY = (function(){
   const c = document.createElement('canvas'); c.width = 8; c.height = 256;
   const g = c.getContext('2d');
