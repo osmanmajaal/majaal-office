@@ -22,12 +22,12 @@
              function (e) { if (!done) { done = true; clearTimeout(t); reject(e); } });
     });
   }
+  /* محاولة واحدة، ٦ ثواني. المحاولة التانية كانت بتضاعف الانتظار (٩+٩ = ٢٧ ثانية اللي شافها
+     المدقق). الشاشة بترسم اللي على الجهاز فورًا، والنداء بياخد فرصته مرة واحدة. */
   function rpcOnce(name, args, ms) {
-    return withTimeout(db().rpc(name, args || {}), ms || 9000).then(function (r) {
+    return withTimeout(db().rpc(name, args || {}), ms || 6000).then(function (r) {
       if (r && r.error) throw r.error;
       return r;
-    }).catch(function () {
-      return withTimeout(db().rpc(name, args || {}), ms || 9000);
     });
   }
   function db() {
@@ -1572,5 +1572,9 @@ var painted = 0;
     try { if (!el('ldx')) open(); } catch (e) {}
     go('lead', id);
   }
-  window.MJ_LEADS = { open: open, close: close, go: go, back: back, reload: loadHome, openLead: openLead };
+  function openPerson(pid) {
+    try { if (!el('ldx')) open(); } catch (e) {}
+    go('person', pid);
+  }
+  window.MJ_LEADS = { open: open, close: close, go: go, back: back, reload: loadHome, openLead: openLead, openPerson: openPerson };
 })();

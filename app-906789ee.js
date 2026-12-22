@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1651-v1.7.29';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1659-v1.7.30';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.29';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.30';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7825,6 +7825,15 @@ function refreshPerson(p){
   if (d) buildCharacter(p, d);
 }
 function renderSheet(p){
+  /* ===== صفحة واحدة للشخص =====
+     الشيت ده كان بيوري المهام والطريقة والملف والصلاحيات — ومفيش فيه لا أرقام ولا تقييم ولا كروت ليدز.
+     دلوقتي أي فتح لشخص (من ☰ → الموظفين أو من أي مكان) بيروح لنفس صفحة الشخص في الليدز. الشيت
+     بيفضل fallback لو الشاشة مش موجودة. */
+  try {
+    if (window.MJ_LEADS && typeof window.MJ_LEADS.openPerson === 'function' && p && p.id){
+      window.MJ_LEADS.openPerson(p.id); return;
+    }
+  } catch(e) {}
   const role = roleOf(p);   /* one labeller for every surface: the card, the row and the header cannot disagree */
   /* the same mark in the sheet as over the head: «فريق» for a real hire, «افتراضي» for an AI employee */
   try {
