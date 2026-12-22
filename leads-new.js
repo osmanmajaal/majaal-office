@@ -428,7 +428,11 @@
 
   function loadDrafts() {
     body(top('محتاج قرار منك', 'مسودات رسايل مستنية موافقتك قبل الإرسال', true) + '<div class="lx-wrap"><div id="lx-drafts"><div class="lx-empty">بيحمّل…</div></div></div>');
-    db().from('leads').select('id,name,phone,business_type,wa_state,wa_message,next_follow_up,contacted_at,contact_outcome,assigned_to,google_rating,followers,priority,city').like('wa_state', 'مسودة%').limit(60).then(function (r) {
+    var cli = (window.SB && window.SB.from) ? window.SB : db();
+    var done = false;
+    setTimeout(function () { if (!done) { var b3 = el('lx-drafts'); if (b3) b3.innerHTML = '<div class="lx-empty">القراءة اتأخرت — اقفل وافتح تاني</div>'; } }, 8000);
+    cli.from('leads').select('id,name,phone,business_type,wa_state,wa_message,next_follow_up,contacted_at,contact_outcome,assigned_to,google_rating,followers,priority,city').like('wa_state', 'مسودة%').limit(60).then(function (r) {
+      done = true;
       var box = el('lx-drafts'); if (!box) return;
       if (r.error) return box.innerHTML = err(r.error);
       var rows = r.data || [];
