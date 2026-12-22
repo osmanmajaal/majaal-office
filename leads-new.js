@@ -117,9 +117,9 @@
   + '.tr-nums .late{color:#d2354a;font-weight:800}'
   + '.tr-node.root{border-color:#e0a93b;background:#fffaf0}'
   + '.tr-node.lead{border-color:#cfe0f5}'
-  + '.lx-act{background:#fff;border:1px solid #eae3d1;border-radius:12px;padding:10px 12px;margin-bottom:7px;display:flex;gap:10px;align-items:center}'
+  + '.lx-act{background:#fff;color:#152537;border:1px solid #eae3d1;border-radius:12px;padding:10px 12px;margin-bottom:7px;display:flex;gap:10px;align-items:center}'
   + '.lx-act i{font-style:normal;font-size:11px;color:#7a8697;direction:ltr;min-width:40px}'
-  + '.lx-act b{font-size:12px;font-weight:700;flex:1}'
+  + '.lx-act b{font-size:12px;font-weight:700;flex:1;color:#152537}'
   + '@media(min-width:820px){'
   + ' .lx-grid{grid-template-columns:repeat(4,1fr)}'
   + ' .lx-cols{grid-template-columns:repeat(4,1fr)}'
@@ -463,7 +463,7 @@
           box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
       } catch (e) {}
     }, 5000);
-    db().from('lead_events').select('id,kind,title,body,occurred_at,actor_name,person_id').order('occurred_at', { ascending: false }).limit(6).then(function (r) {
+    db().from('lead_events').select('id,kind,title,body,occurred_at,actor_name,person_id,lead_id').order('occurred_at', { ascending: false }).limit(6).then(function (r) {
       var rows = (r && r.data) || [];
       if (!rows.length) { box.innerHTML = '<div class="lx-empty">مفيش حركة لسه</div>'; return; }
       var painted = 0;
@@ -478,7 +478,7 @@
         painted++;
         var line = [who, e.title || k].filter(Boolean).join(' ');
         if (e.body) line += ' — ' + e.body;
-        return '<div class="lx-act"><i>' + esc(t) + '</i><b>' + esc(line) + '</b></div>';
+        return '<div class="lx-act"' + (e.lead_id ? ' data-lead="' + esc(e.lead_id) + '" role="button" tabindex="0" style="cursor:pointer"' : '') + '><i>' + esc(t) + '</i><b>' + esc(line) + '</b></div>';
       }).join('');
       if (!painted) box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
     }, function () {
@@ -618,7 +618,7 @@
   function numRowHTML(r) {
     var who = NAMEOF[r.assigned_to] || (r.assigned_to ? r.assigned_to : 'مش متعيّن');
     var teams = (TEAMOF && TEAMOF[r.assigned_to]) ? TEAMOF[r.assigned_to].map(function (t) { return NAMEOF[t] || t; }).join(' · ') : '';
-    return '<div class="lx-row" data-lead="' + esc(r.id) + '">'
+    return '<div class="lx-row" data-lead="' + esc(r.id) + '" role="button" tabindex="0" style="cursor:pointer">'
       + '<div class="t"><div><b>' + esc(r.name || '') + '</b>'
       + '<div class="m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div></div></div>'
       + '<div class="ph">' + esc(r.phone || '') + '</div>'
@@ -924,6 +924,13 @@
   }
 
   /* زرار الباك بتاع الأندرويد */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var lr = t.closest('[data-lead][role="button"]');
+    if (lr && el('ldx')) { e.preventDefault(); go('lead', lr.getAttribute('data-lead')); }
+  });
   window.addEventListener('popstate', function () {
     try { if (document.getElementById('ldx')) { back(); } } catch (e) {}
   });
@@ -936,7 +943,7 @@
     if (t.closest('[data-close]')) { e.preventDefault(); return close(); }
     if (t.closest('[data-back]')) { e.preventDefault(); return back(); }
     /* صف في قايمة «كل الأرقام» يفتح كارت الليد — كان مالوش handler خالص */
-    var lr = t.closest('#lx-nrows .lx-row[data-lead]');
+    var lr = t.closest('#lx-nrows .lx-row[data-lead]') || t.closest('#lx-acts .lx-act[data-lead]');
     if (lr) { e.preventDefault(); return go('lead', lr.getAttribute('data-lead')); }
     var g = t.closest('[data-go]');
     if (g && root.contains(g)) { e.preventDefault(); return go(g.getAttribute('data-go')); }
