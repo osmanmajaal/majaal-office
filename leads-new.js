@@ -116,7 +116,16 @@
     d.innerHTML = '<div id="ldx-body"></div>';
     document.body.appendChild(d);
   }
-  function open() { mount(); el('ldx').classList.add('on'); go('home'); }
+  function tabOn() {
+    try {
+      var btns = document.querySelectorAll('[data-nav]');
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i], isLeads = b.getAttribute('data-nav') === 'leads';
+        b.className = isLeads ? 'nav on' : 'nav';
+      }
+    } catch (e) {}
+  }
+  function open() { mount(); el('ldx').classList.add('on'); tabOn(); go('home'); }
   function close() { var d = el('ldx'); if (d) d.classList.remove('on'); }
 
   function top(title, sub, back) {
@@ -408,7 +417,7 @@
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
-    var nav = t.closest('[data-nav="leads"]');
+    var nav = t.closest('[data-nav="leads"]') || t.closest('[data-menu="leads"]');
     if (nav) { e.preventDefault(); e.stopPropagation(); return open(); }
   }, true);
 
