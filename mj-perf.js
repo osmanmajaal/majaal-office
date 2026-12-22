@@ -42,6 +42,75 @@
     } catch (e) {}
     if (now() < 30000 && (S.shell == null || S.nav == null)) setTimeout(watchShell, 100);
   })();
+  /* ===== مين اللي بيقفل الـmain thread =====
+     كل مهمة أطول من ٢٠٠ مللي بتتسجل لوحدها، ومعاها الـattribution اللي المتصفح بيقولها (container،
+     نوعه، ومصدره). وسقف ٤٠ سطر في الفتحة عشان السجل نفسه مايبقاش حمل. */
+  var LT_SENT = 0;
+  function sendRow(phase, extra) {
+    try {
+      var SB = window.SB;
+      if (!SB || !SB.from) return;
+      SB.from('debug_log').insert({ phase: phase, extra: extra }).then(function () {}, function () {});
+    } catch (e) {}
+  }
+  try {
+    new PerformanceObserver(function (l) {
+      l.getEntries().forEach(function (e) {
+        if (e.duration < 200 || LT_SENT >= 40) return;
+        LT_SENT++;
+        var at = (e.attribution && e.attribution[0]) || {};
+        sendRow('lt', {
+          d: Math.round(e.duration), at: Math.round(e.startTime),
+          c: String(at.containerType || ''), src: String(at.containerSrc || '').slice(0, 80),
+          name: String(at.name || '').slice(0, 60)
+        });
+      });
+    }).observe({ type: 'longtask', buffered: true });
+  } catch (e) {}
+
+  /* ===== مراحل الإقلاع =====
+     من غير ما نلمس الباندل: بنقيس من الخارج. الباندل اتشاف امتى، المشهد اتبنى امتى، وأول فريم امتى. */
+  var PH = { bundle_end: null, renderer: null, first_frame: null, scene_ready: null };
+  (function watchPhases() {
+    try {
+      if (PH.renderer == null && window.__renderer) PH.renderer = now();
+      if (PH.first_frame == null && (window.__sceneTicks || 0) > 0) PH.first_frame = now();
+      if (PH.scene_ready == null && window.__sceneReady) PH.scene_ready = now();
+    } catch (e) {}
+    if (now() < 60000 && (PH.renderer == null || PH.scene_ready == null)) setTimeout(watchPhases, 100);
+    else if (!PH.sent) { PH.sent = 1; sendRow('phase-mark', { renderer: PH.renderer, first_frame: PH.first_frame, scene_ready: PH.scene_ready, bundle_end: PH.bundle_end, at: now() }); }
+  })();
+
+  /* ===== الشبكة في مسار الـ3D =====
+     بنسجل كل طلب لملف مش سكربت (صور، موديلات، تكستشرات) — بدايته ونهايته — وأي طلب فضل مفتوح
+     أكتر من ٥ ثواني بيتسجل لوحده. لو المشهد واقف مستني حاجة، ده اللي هيقوله. */
+  var OPEN = {};
+  function is3d(u) { return /\.(png|jpg|jpeg|webp|avif|glb|gltf|bin|hdr|ktx2|basis|mp4|woff2?)(\?|$)/i.test(String(u)); }
+  var OPEN_SENT = 0;
+  try {
+    var _f = window.fetch;
+    if (_f) {
+      window.fetch = function (input, init) {
+        var u = (typeof input === 'string') ? input : (input && input.url) || '';
+        if (!is3d(u)) return _f.apply(this, arguments);
+        var key = String(u).slice(-60);
+        var t0 = now();
+        OPEN[key] = t0;
+        var p = _f.apply(this, arguments);
+        if (p && p.then) p.then(function (r) { delete OPEN[key]; if (now() - t0 > 2000) sendRow('fetch3d', { u: key, ms: now() - t0, ok: !!(r && r.ok) }); },
+                               function () { delete OPEN[key]; sendRow('fetch3d', { u: key, ms: now() - t0, ok: false }); });
+        return p;
+      };
+      setInterval(function () {
+        if (OPEN_SENT >= 10) return;
+        var t = now();
+        for (var k in OPEN) {
+          if (t - OPEN[k] > 5000) { OPEN_SENT++; sendRow('fetch3d-stuck', { u: k, open_ms: t - OPEN[k] }); delete OPEN[k]; }
+        }
+      }, 2000);
+    }
+  } catch (e) {}
+
   document.addEventListener('DOMContentLoaded', function () { if (M.dcl == null) M.dcl = now(); });
   window.addEventListener('load', function () { if (M.load == null) M.load = now(); });
 
