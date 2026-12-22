@@ -12,6 +12,8 @@
   var ME = null, HOME = null, CUR = 'home', ARG = null, SEL = {}, NAMEOF = {}, BYPASS = false;
 
   function db() {
+    /* عميل المكتب الحقيقي هو window.SB — أي عميل تاني بيعمل قفل على نفس الجلسة والطلب بيعلّق */
+    try { if (window.SB && window.SB.rpc) return window.SB; } catch (e) {}
     try { if (typeof SB !== 'undefined' && SB && SB.rpc) return SB; } catch (e) {}
     if (!window.__mjLeadsClient) window.__mjLeadsClient = supabase.createClient(URL, KEY);
     return window.__mjLeadsClient;
