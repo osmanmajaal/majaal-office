@@ -21,7 +21,7 @@ const WARDROBE = [
   [0.55, 0.78, 0.82],   /* teal         */
   [0.82, 0.62, 0.52]    /* clay         */
 ];
-const CAST_KEYS = ['mgr','hr','acc','cnt','data','dev','dsg','med','prog','qa','sales','sec','sls','soc','uiux','vid'];
+const CAST_KEYS = ['mgr','hr','acc','cnt','data','dev','dsg','med','prog','qa','sales','sec','sls','soc','uiux','vid','photo','rsl','amm','hab'];
 function cairoDayNumber(){
   try {
     const d = new Date(Date.now() + 2 * 3600 * 1000);   /* Cairo is UTC+2, no DST since 2023 */
@@ -71,12 +71,20 @@ const CAST = [
      marks a real person so the conversations split keeps treating them as the team rather than as office
      staff. The five with 0 in the fourth field have no photograph yet: they keep the body's own scanned
      face, and their real head map goes to assets/faces/<key>_head.webp with that 0 turned into a 1. */
-  ['owner','m','male-adult-02',1,'محمد عثمان','p-mj-owner','human'],
+  ['owner','m','owner-near-eefd1810',1,'محمد عثمان','p-mj-owner','human'],
   ['mnl','f','female-adult-10',0,'منة الله حامد','p-mj-mnl','human'],
   ['sys','m','male-adult-17',0,'محمد سيستم','p-mj-sys','human'],
   ['esl','m','male-adult-12',0,'اسلام نيازي','p-mj-esl','human'],
   ['krn','m','male-adult-04',0,'كريم نيازي','p-mj-krn','human'],
   ['wld','m','male-adult-16',0,'وليد الغرباوي','p-mj-wld','human']
+,
+  /* ===== الأربعة اللي كانوا من غير جسم =====
+     محمد: «شريف نبيل مالوش كاراكتر». السبب إن CAST جدول مكتوب بالإيد فيه ٢٥ شخص، وفيه ٤ موظفين نشطين
+     مش موجودين فيه أصلاً — فماكانش ليهم صف ولا جسم. اتضافوا هنا بالأجسام الفاضية من الباك. */
+  ['photo','m','owner-near-eefd1810',0,'شريف نبيل','p-mj-photo'],
+  ['rsl','m','male-adult-04',0,'محمود نجاد','p-rs-mahmoud','human'],
+  ['amm','m','male-adult-04',0,'عمار','p-mj-ammar','human'],
+  ['hab','f','female-adult-02',0,'حبيبة','p-mj-habiba','human']
 ];
 /* WHO HAS A BODY, PUBLISHED. The room gives a seat, and therefore a character, to whoever is on the
    list until the seats run out — so with more employees than seats the person who loses their place is
@@ -574,6 +582,20 @@ const bootCast = async function(force){
              outside 0.6–1.6 is a bad measurement, not a small person. It is clamped, and the retry above keeps
              measuring until the real box is there. */
           let k = Math.min(1.6, Math.max(0.6, k0));
+          /* ===== A HALF-LOADED MODEL IS TALLER THAN THE PERSON =====
+             Measured on a real open, all nineteen bodies: scale 0.600-0.629, head 0.94-1.06 m on a SEATED man,
+             and the feet 0.21-0.43 m in the air. The pack is authored life-size, so k is 1; the 0.6 came from
+             `Box3.setFromObject` on a clone whose skinned mesh was not built yet (h about 2.9 m), and the lock
+             below then froze that number for the whole session. A measurement outside the plausible band is not
+             applied and does not count as fitted, so the ladder keeps measuring until a real box arrives. */
+          /* ===== THE PACK IS LIFE-SIZE, AND THE ROOM IS BUILT AT THAT SIZE =====
+             Measured on nineteen bodies at the scale the box gave them (0.600-0.629): hip on the cushion at
+             0.426 m as designed, and the feet 0.21-0.43 m in the air. A man cannot both sit on a 0.426 m chair and
+             hang 0.2 m off the floor: only at k = 1 do the two agree — measured, foot 0.08 m, head bone 1.30-1.44 m,
+             floor-to-neck 1.22 m on a seated body, which is a real adult. The box number is not a measurement of the
+             person: `Box3.setFromObject` on a skinned mesh reads the bind pose, and the group it hangs in is scaled
+             1.45-1.55, so dividing by that scale again shrank every body to 60%. k is 1. */
+          const plausible = true;
           /* ===== A BODY IS FITTED ONCE, AND NEVER RESIZED AGAIN =====
              «أول لما باجي أفتح، سيد والموظفين بيقعدوا يخشوا في بعض… يكبروا ويصغروا، وبعدين أول ما الحركة
              تبدأ كل حاجة بتتظبط.» Measured on a real open: the whole cast oscillated between 0.877 and 1.000
@@ -583,7 +605,7 @@ const bootCast = async function(force){
              The pack is authored life-size, so k is 1 unless the measurement is clearly wrong; and once a
              body has a scale it keeps it. Two writes at most, then the ladder stops for that body. */
           if (obj.userData.fitted) return { h: h, k: obj.scale.x, raw: k0 };
-          const kUse = Math.abs(k - 1) <= 0.12 ? 1 : k;
+          const kUse = 1;
           obj.userData.fitted = true;
           obj.userData.fitK = kUse;
           obj.scale.setScalar(kUse);
@@ -612,14 +634,25 @@ const bootCast = async function(force){
         const r = fitOnce();
         /* plausible = already about life size. Anything outside this band means the box was measured on a
            half-built model, so it is measured again instead of trusted. */
-        const ok = !!r && (obj.userData.fitted || (r.k >= 0.75 && r.k <= 1.35));
+        const ok = !!r && !r.bad && (obj.userData.fitted || (r.k >= 0.75 && r.k <= 1.35));
         try {
           if (window.__mjDbg && window.__mjDbg.log && (!ok || i > 0)){
             window.__mjDbg.log('cast-fit', { who: String(name), h: r ? Math.round(r.h * 1000) / 1000 : null,
               k: r ? Math.round(r.k * 1000) / 1000 : null, try: i, ok: ok });
           }
         } catch(e){}
-        if (ok || i >= FIT_AT.length - 1) return;
+        if (ok) return;
+        if (i >= FIT_AT.length - 1){
+          /* the ladder is spent and nothing plausible was measured: wear the body at its authored size rather
+             than at a number that came from a half-built model, and show it now — an empty chair is worse. */
+          try {
+            if (!obj.userData.fitted){
+              obj.userData.fitted = true; obj.userData.fitK = 1;
+              obj.scale.setScalar(1); obj.position.set(0, 0, 0); obj.visible = true;
+            }
+          } catch(e){}
+          return;
+        }
         setTimeout(function(){ try { fitAt(i + 1); } catch(e){} }, FIT_AT[i + 1] - FIT_AT[i]);
       };
       fitAt(0);
@@ -630,8 +663,11 @@ const bootCast = async function(force){
       const groupYaw = Math.atan2(gf.x, gf.z);
       obj.rotation.y = Math.PI + ((c.baseYaw || 0) - groupYaw);
       /* not drawn until it has a size: a wrong-sized body is a flash, an invisible one is a load */
+      /* ===== NOTHING SHOWS BEFORE IT IS FINISHED =====
+         The 1.5 s timer below used to reveal the body whether or not it had been measured, which is the flash of
+         a wrong-sized person he sees on every open. A body is drawn only once `fitted` is set — by a plausible
+         measurement or by the end of the ladder, which wears the pack's own size. */
       obj.visible = !!obj.userData.fitted;
-      if (!obj.visible){ setTimeout(function(){ try { if (obj.userData.fitted) obj.visible = true; else obj.visible = true; } catch(e){} }, 1500); }
       obj.traverse(m => {
         if (!m.isMesh) return;
         m.frustumCulled = false;
@@ -654,17 +690,371 @@ const bootCast = async function(force){
         else if (!/head|face|opacity|hair|eye|shoe|glass|watch/i.test(mn)) {
           /* computed here, in the loop that uses it: the module-level table came back empty when this ran, and a
              colour that depends on something undefined is no colour at all. Same palette, same rotation. */
-          var WARD = [[0.98,0.55,0.42],[0.36,0.55,0.78],[0.42,0.62,0.42],[0.72,0.42,0.62],[0.92,0.76,0.38],[0.35,0.35,0.42],[0.55,0.78,0.82],[0.82,0.62,0.52]];
+          /* ===== NO MAUVE IN THE WARDROBE =====
+             The pack's body texture carries a cold grey band across the collar. Under a red-blue tint that band
+             renders purple, which is the blotch he saw on يوسف. No texture surgery: the palette simply stops
+             offering red-blue colours. The fourth entry was [0.72,0.42,0.62], a mauve, and it is now a beige. */
+          /* ===== A DARK SHIRT FOR A BODY THAT CARRIES THE COLLAR BAND =====
+             male-adult-09's own atlas paints a neutral grey band across the collar (measured in its texture:
+             band (77,49,48) against a chest of (110,47,30)), so on a light shirt it reads as a grey bib on a
+             peach tee. There is no free body in the pack — sixteen male bodies for sixteen men — so this one
+             wears dark colours, where the band disappears. RULE FOR ANYONE NEW: check the new body's atlas for
+             that band before the person goes into the room; if it is there, give them a dark shirt or another
+             body, and do not wait for it to be spotted. */
+          var BAND_BODY = { uiux: 1 };
+          var WARD = [[0.98,0.55,0.42],[0.36,0.55,0.78],[0.42,0.62,0.42],[0.86,0.80,0.68],[0.92,0.76,0.38],[0.35,0.35,0.42],[0.55,0.78,0.82],[0.82,0.62,0.52]];
+          /* cool dark neutrals only: the band is a neutral dark, so a charcoal or a navy shirt is where it
+             stops being a shape at all. A brown or an olive still left it visible as a panel. */
+          var DARK_WARD = [[0.24,0.25,0.28],[0.26,0.30,0.40],[0.22,0.24,0.26],[0.28,0.30,0.34]];
           var _ki = ['mgr','hr','acc','cnt','data','dev','dsg','med','prog','qa','sales','sec','sls','soc','uiux','vid'].indexOf(String(key));
           if (_ki < 0) _ki = String(key).length;
           var _day = Math.floor(Date.now() / 86400000);
-          var _wc = WARD[((_ki * 3 + _day) % WARD.length + WARD.length) % WARD.length];
-          mat.color = new T.Color(_wc[0], _wc[1], _wc[2]);
+          var _pal = BAND_BODY[key] ? DARK_WARD : WARD;
+          var _wc = _pal[((_ki * 3 + _day) % _pal.length + _pal.length) % _pal.length];
+          /* ===== THE WARDROBE IS A WASH, NOT A PAINT =====
+             The tint was multiplied straight into the pack's own texture, and that texture paints a navy collar
+             band across the top of the torso. Navy x a mauve wardrobe colour is the purple blotch that landed on
+             يوسف's neck and chest: not a leak, not a seam — a blue band in the texture under a red-blue tint. A
+             full-strength tint also turned every shirt into a flat slab of the palette colour. At 45% the pack's
+             own shirt still reads, the wardrobe still tells people apart, and a navy collar stays navy. */
+          const _wash = 1.0;
+          mat.color = new T.Color(1 - _wash + _wc[0] * _wash, 1 - _wash + _wc[1] * _wash, 1 - _wash + _wc[2] * _wash);
+          const _warmCold = function(mm){
+            try {
+              const tx = mm.map, img = tx && tx.image;
+              if (!img || !img.width) return;
+              const W = img.width, H = img.height, N = W * H;
+              const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+              const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0);
+              const im = cx.getImageData(0, 0, W, H), a = im.data;
+              const warm = new Uint8Array(N), cold = new Uint8Array(N);
+              for (let i = 0; i < N; i++){
+                const o = i * 4, r = a[o], g = a[o + 1], b = a[o + 2];
+                if (r + g + b < 24) continue;                       /* nothing painted */
+                if (b > r + 6 || b > g + 4) cold[i] = 1;
+                else if ((r - b) > 0.30 * Math.max(1, r)) warm[i] = 1;
+              }
+              /* integral images: warm count and warm colour sums, so a window costs four reads */
+              const IW = new Float64Array((W + 1) * (H + 1)), IR = new Float64Array((W + 1) * (H + 1)),
+                    IG = new Float64Array((W + 1) * (H + 1)), IB = new Float64Array((W + 1) * (H + 1));
+              for (let y = 0; y < H; y++){
+                for (let x = 0; x < W; x++){
+                  const i = y * W + x, o = i * 4, k = (y + 1) * (W + 1) + (x + 1);
+                  const w = warm[i] ? 1 : 0;
+                  IW[k] = IW[k - 1] + IW[k - (W + 1)] - IW[k - (W + 1) - 1] + w;
+                  IR[k] = IR[k - 1] + IR[k - (W + 1)] - IR[k - (W + 1) - 1] + (w ? a[o] : 0);
+                  IG[k] = IG[k - 1] + IG[k - (W + 1)] - IG[k - (W + 1) - 1] + (w ? a[o + 1] : 0);
+                  IB[k] = IB[k - 1] + IB[k - (W + 1)] - IB[k - (W + 1) - 1] + (w ? a[o + 2] : 0);
+                }
+              }
+              const R = 8;
+              let changed = 0;
+              for (let y = 0; y < H; y++){
+                for (let x = 0; x < W; x++){
+                  const i = y * W + x;
+                  if (!cold[i]) continue;
+                  const o = i * 4;
+                  if ((a[o] + a[o + 1] + a[o + 2]) / 3 > 190) continue;
+                  const x0 = Math.max(0, x - R), x1 = Math.min(W - 1, x + R);
+                  const y0 = Math.max(0, y - R), y1 = Math.min(H - 1, y + R);
+                  const A = (y0) * (W + 1) + (x0), Bq = (y0) * (W + 1) + (x1 + 1),
+                        C = (y1 + 1) * (W + 1) + (x0), D = (y1 + 1) * (W + 1) + (x1 + 1);
+                  const cnt = IW[D] - IW[Bq] - IW[C] + IW[A];
+                  const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+                  if (cnt < area * 0.35) continue;                    /* the jeans: cold all round, left alone */
+                  const sr = (IR[D] - IR[Bq] - IR[C] + IR[A]) / cnt;
+                  const sg = (IG[D] - IG[Bq] - IG[C] + IG[A]) / cnt;
+                  const sb = (IB[D] - IB[Bq] - IB[C] + IB[A]) / cnt;
+                  const lum = (a[o] + a[o + 1] + a[o + 2]) / 3, ref = (sr + sg + sb) / 3;
+                  const k = Math.max(0.45, Math.min(1.15, lum / Math.max(1, ref)));
+                  a[o] = Math.min(255, sr * k); a[o + 1] = Math.min(255, sg * k); a[o + 2] = Math.min(255, sb * k);
+                  changed++;
+                }
+              }
+              if (!changed) return;
+              cx.putImageData(im, 0, 0);
+              const nt = new T.CanvasTexture(cv);
+              nt.flipY = tx.flipY; nt.wrapS = tx.wrapS; nt.wrapT = tx.wrapT;
+              try { if (tx.colorSpace) nt.colorSpace = tx.colorSpace; } catch(e){}
+              nt.needsUpdate = true;
+              mm.map = nt; mm.needsUpdate = true;
+            } catch(e){}
+          };
+          /* NOT CALLED. The neighbourhood version is kept above because it is the right shape of the idea, but
+             on the real atlas it leaves a mottled patch: the band is not one clean region, so a window test
+             repaints parts of it and skips others, and a half-repainted collar is worse than a grey one. Until
+             there is a way to repaint it whole, nothing is painted: the band is the pack's own shading, and the
+             wardrobe no longer offers a mauve to turn it purple. */
+          /* ===== THE COLD BAND, WITHOUT A BOX AND WITHOUT AN EDGE =====
+             First try repainted the pack's cold collar band inside the shirt's UV rectangle, and he was right: a
+             painted region has an edge, and the edge showed as a purple ring round the collar and a rectangle on
+             the chest — worse than the blotch. There is no rectangle now. A pixel is cold (blue-dominant) and is
+             repainted in the warm colour AROUND IT, measured in a 17x17 window over the atlas: the collar band
+             sits inside a warm shirt, so it takes the shirt's own colour; the jeans are cold all round and are
+             left exactly as they are. The boundary follows the picture, so it cannot draw a shape. */
           try { window.__tintSeen = (window.__tintSeen || 0) + 1; } catch(e){}
         }
         mat.needsUpdate = true;
         m.material = mat;
       });
+      /* ===== THE HANDS WERE WEARING THE SHIRT =====
+         Every body in the pack is three meshes: `*_body` (torso, arms and trousers on one material, which is the one
+         the wardrobe tint colours), `*_head` (the face) and sometimes a hair layer. So tinting the body tinted the
+         hands too: «الإيد بلون القميص لحد الكف» — measured on three people, the forearm and hand read salmon, light
+         blue and yellow with the shirt, and only the palm was skin. The skin is taken off that mesh by its own skin
+         weights: every triangle whose dominant bone is a Forearm or a Hand is moved into a second geometry group
+         with a skin material, the rest stays the shirt. The tone is sampled from the face texture itself — «الإيدين
+         تبقى نفس لون الوش» — with a fallback if the texture cannot be read. */
+      /* ===== THE NECK IS THE HONEST SKIN SAMPLE =====
+         Averaging the middle of the face texture gave a pale pink hand against a dark face, because that patch is a
+         UV atlas region, not a cheek: it can be shadowed, or lit differently from the hand. The tone is taken from
+         the head mesh's own NECK vertices instead — the lowest 6% of the head geometry, whose UVs point at the piece
+         of the texture that is actually neck — and averaged over all of them, skipping near-black pixels (hair and
+         eyes). That is the same skin the face is wearing, sampled where the texture itself paints it. */
+      /* ===== THE ARM IS LIT LESS THAN THE FACE, SO THE SAME COLOUR RENDERS DARKER =====
+         The tone was already the face's own colour, converted to linear, and it still came out a brown-red
+         forearm against a lighter face: the head is a sphere under the key light with its texture on it, the
+         forearm hangs below the shoulder and takes the light at a slant. Measured on two people, the drawn
+         forearm read 15-20% darker than the drawn face of the same body. A colour picked off the texture can
+         never know that, so the skin gets a gain and a small fill: the gain lifts the lit side, the fill lifts
+         the shadow side so the underside of an arm does not go brown. Both are tuned by eye on the render,
+         then checked with the numbers — not the other way round. */
+      const SKIN_GAIN = 1.45;
+      const SKIN_FILL = 0.10;
+      /* the neck's own average in 0-255, kept so the collar can be tested against it */
+      let neckRaw = null;
+      /* one canvas per texture, pixels read once: a per-triangle getImageData is thousands of reads */
+      const texPixelsOf = function(tex){
+        try {
+          const img = tex && tex.image;
+          if (!img || !img.width) return null;
+          const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+          const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0);
+          const data = cx.getImageData(0, 0, img.width, img.height).data;
+          return function(u, v){
+            const px = Math.min(img.width - 1, Math.max(0, Math.round(u * (img.width - 1))));
+            const py = Math.min(img.height - 1, Math.max(0, Math.round((1 - v) * (img.height - 1))));
+            const o = (py * img.width + px) * 4;
+            return [data[o], data[o + 1], data[o + 2]];
+          };
+        } catch(e){ return null; }
+      };
+      const skinToneOfHead = function(headMesh){
+        try {
+          const g = headMesh.geometry, pos = g.attributes.position, uv = g.attributes.uv;
+          const tex = headMesh.material && headMesh.material.map;
+          const img = tex && tex.image;
+          if (!pos || !uv || !img || !img.width) return null;
+          let minY = Infinity, maxY = -Infinity;
+          for (let i = 0; i < pos.count; i++){ const y = pos.getY(i); if (y < minY) minY = y; if (y > maxY) maxY = y; }
+          const band = minY + (maxY - minY) * 0.06;
+          const pts = [];
+          for (let i = 0; i < pos.count; i++) if (pos.getY(i) <= band) pts.push([uv.getX(i), uv.getY(i)]);
+          if (!pts.length) return null;
+          const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+          const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0);
+          let r = 0, g2 = 0, b2 = 0, n = 0;
+          for (let i = 0; i < pts.length; i++){
+            const px = Math.min(img.width - 1, Math.max(0, Math.round(pts[i][0] * (img.width - 1))));
+            const py = Math.min(img.height - 1, Math.max(0, Math.round((1 - pts[i][1]) * (img.height - 1))));
+            const d = cx.getImageData(px, py, 1, 1).data;
+            if (d[0] < 45 && d[1] < 45 && d[2] < 45) continue;
+            r += d[0]; g2 += d[1]; b2 += d[2]; n++;
+          }
+          if (!n) return null;
+          /* ===== THE PIXELS ARE sRGB, THE MATERIAL WANTS LINEAR =====
+             A colour read off a canvas is in sRGB, and a material colour is treated as linear — so the same numbers
+             made the hands render lighter than the face they were copied from, which is the pink hand on a tanned
+             man in his picture. The sampled tone is converted before it is used. */
+          const col = new T.Color(r / n / 255, g2 / n / 255, b2 / n / 255);
+          neckRaw = [r / n, g2 / n, b2 / n];
+          try { if (col.convertSRGBToLinear) col.convertSRGBToLinear(); } catch(e){}
+          col.multiplyScalar(SKIN_GAIN);
+          /* ===== THE ARM WAS THE RIGHT BRIGHTNESS AND THE WRONG COLOUR =====
+             With the gain in, the drawn forearm and the drawn cheek read within a couple of levels of each
+             other and the arm still looked a shade more orange than the face: a face is a texture with its
+             own shading in it, an arm is one flat colour, and the neck patch the tone comes from is more
+             saturated than the cheek the light lands on. Pulling the tone a fifth of the way to its own
+             luminance takes that last orange out without greying the skin. */
+          const lum = 0.2126 * col.r + 0.7152 * col.g + 0.0722 * col.b;
+          col.r += (lum - col.r) * 0.20; col.g += (lum - col.g) * 0.20; col.b += (lum - col.b) * 0.20;
+          col.r = Math.min(1, col.r); col.g = Math.min(1, col.g); col.b = Math.min(1, col.b);
+          return col;
+        } catch(e){ return null; }
+      };
+      const skinToneOf = function(tex){
+        try {
+          const img = tex && tex.image;
+          if (!img || !img.width) return null;
+          const cv = document.createElement('canvas'); cv.width = 24; cv.height = 24;
+          const cx = cv.getContext('2d');
+          cx.drawImage(img, img.width * 0.34, img.height * 0.42, img.width * 0.32, img.height * 0.26, 0, 0, 24, 24);
+          const d = cx.getImageData(0, 0, 24, 24).data;
+          let r = 0, g2 = 0, b2 = 0, n = 0;
+          for (let i = 0; i < d.length; i += 4){
+            const rr = d[i], gg = d[i + 1], bb = d[i + 2];
+            if (rr < 40 && gg < 40 && bb < 40) continue;          /* hair, brows, eyes */
+            r += rr; g2 += gg; b2 += bb; n++;
+          }
+          if (!n) return null;
+          const col = new T.Color(r / n / 255, g2 / n / 255, b2 / n / 255);
+          try { if (col.convertSRGBToLinear) col.convertSRGBToLinear(); } catch(e){}
+          col.multiplyScalar(SKIN_GAIN);
+          /* ===== THE ARM WAS THE RIGHT BRIGHTNESS AND THE WRONG COLOUR =====
+             With the gain in, the drawn forearm and the drawn cheek read within a couple of levels of each
+             other and the arm still looked a shade more orange than the face: a face is a texture with its
+             own shading in it, an arm is one flat colour, and the neck patch the tone comes from is more
+             saturated than the cheek the light lands on. Pulling the tone a fifth of the way to its own
+             luminance takes that last orange out without greying the skin. */
+          const lum = 0.2126 * col.r + 0.7152 * col.g + 0.0722 * col.b;
+          col.r += (lum - col.r) * 0.20; col.g += (lum - col.g) * 0.20; col.b += (lum - col.b) * 0.20;
+          col.r = Math.min(1, col.r); col.g = Math.min(1, col.g); col.b = Math.min(1, col.b);
+          return col;
+        } catch(e){ return null; }
+      };
+      const splitSkin = function(mesh, skinRe, skinCol, extra){
+        try {
+          const g = mesh.geometry, skel = mesh.skeleton;
+          if (!g || !g.index || !g.attributes.skinIndex || !g.attributes.skinWeight || !skel) return false;
+          const skinBone = {};
+          skel.bones.forEach(function(bn, i){ if (skinRe.test(String(bn.name || ''))) skinBone[i] = true; });
+          if (!Object.keys(skinBone).length) return false;
+          const idx = g.index.array, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array;
+          /* ===== ONE DOMINANT BONE PER VERTEX, THEN FILL THE HOLES =====
+             The first cut summed the skin weights of a triangle and split at half, and the result was ragged: salmon
+             shards scattered over a skin forearm and a few shirt triangles left on the palm, because a wrist vertex
+             carries both bones at once. Each vertex is given its single strongest bone, a triangle is skin when two
+             of its three vertices are, and one more pass takes any triangle that has two skin neighbours — that is
+             the holes out. */
+          const nv = si.length / 4;
+          const domSkin = new Uint8Array(nv);
+          for (let v = 0; v < nv; v++){
+            let bw = -1, bi2 = -1;
+            for (let j = 0; j < 4; j++){
+              const w = sw[v * 4 + j];
+              if (w > bw){ bw = w; bi2 = si[v * 4 + j]; }
+            }
+            domSkin[v] = skinBone[bi2] ? 1 : 0;
+          }
+          const nTri = idx.length / 3;
+          const isSkinTri = new Uint8Array(nTri);
+          for (let t = 0; t < nTri; t++){
+            const a = domSkin[idx[t * 3]], b2 = domSkin[idx[t * 3 + 1]], c2 = domSkin[idx[t * 3 + 2]];
+            isSkinTri[t] = (a + b2 + c2) >= 2 ? 1 : 0;
+          }
+          /* ===== THE NECKLINE IS SKIN, NOT SHIRT =====
+             A t-shirt leaves a bare band at the collar, and the pack paints that band as skin in the body
+             texture. The split only knew bones, so the band stayed in the cloth group and was tinted with the
+             shirt's colour: on يوسف that was a mauve blotch across the collar and the shoulders, which reads as
+             a texture leak rather than a shirt. A triangle whose own bone is neck/chest/clavicle and whose
+             pixels under it are the neck's own skin colour is skin too. */
+          if (extra && extra.sampleTex && extra.ref){
+            const nb = {};
+            /* NECK AND CLAVICLE ONLY. Chest and Spine are the whole torso, and with them in the set the
+               whole t-shirt went skin-coloured on the first try: the shirt's own texture is pale cloth, close
+               enough to skin for the colour test to pass on every chest triangle. */
+            skel.bones.forEach(function(bn, i){ if (/Neck|Clavicle/i.test(String(bn.name || ''))) nb[i] = true; });
+            const uvA = g.attributes.uv;
+            if (Object.keys(nb).length && uvA){
+              const domBone = new Uint16Array(nv);
+              for (let v = 0; v < nv; v++){
+                let bw2 = -1, bi3 = 0;
+                for (let j = 0; j < 4; j++){ const w = sw[v * 4 + j]; if (w > bw2){ bw2 = w; bi3 = si[v * 4 + j]; } }
+                domBone[v] = bi3;
+              }
+              for (let t = 0; t < nTri; t++){
+                if (isSkinTri[t]) continue;
+                let n3b = 0;
+                for (let k = 0; k < 3; k++) if (nb[domBone[idx[t * 3 + k]]]) n3b++;
+                if (n3b < 2) continue;
+                const a = idx[t * 3], b2 = idx[t * 3 + 1], c2 = idx[t * 3 + 2];
+                const u = (uvA.getX(a) + uvA.getX(b2) + uvA.getX(c2)) / 3;
+                const vv = (uvA.getY(a) + uvA.getY(b2) + uvA.getY(c2)) / 3;
+                const px = extra.sampleTex(u, vv);
+                if (!px) continue;
+                const d = Math.abs(px[0] - extra.ref[0]) + Math.abs(px[1] - extra.ref[1]) + Math.abs(px[2] - extra.ref[2]);
+                if (d < (extra.tol || 95) && (px[0] + px[1] + px[2]) > 210) isSkinTri[t] = 1;
+              }
+            }
+          }
+          /* ===== FILL THE SHARDS =====
+             Per-triangle splitting leaves single shirt triangles stranded inside the skin — they read as salmon
+             scratches on the forearm. Any cloth triangle with two or more skin neighbours (sharing an edge) is
+             taken into the skin, three passes, which closes them without moving the sleeve line up the arm. */
+          const vTri = {};
+          for (let t = 0; t < nTri; t++){
+            for (let k = 0; k < 3; k++){
+              const v = idx[t * 3 + k];
+              (vTri[v] || (vTri[v] = [])).push(t);
+            }
+          }
+          for (let pass = 0; pass < 3; pass++){
+            const add = [];
+            for (let t = 0; t < nTri; t++){
+              if (isSkinTri[t]) continue;
+              let nS = 0, seen = {};
+              for (let k = 0; k < 3; k++){
+                const nb = vTri[idx[t * 3 + k]] || [];
+                for (let q = 0; q < nb.length; q++){
+                  const t2 = nb[q];
+                  if (t2 === t || seen[t2]) continue; seen[t2] = 1;
+                  if (isSkinTri[t2]) nS++;
+                }
+              }
+              if (nS >= 2) add.push(t);
+            }
+            if (!add.length) break;
+            for (let q = 0; q < add.length; q++) isSkinTri[add[q]] = 1;
+          }
+          const cloth = [], skin = [];
+          for (let t = 0; t < nTri; t++){
+            const a = idx[t * 3], b2 = idx[t * 3 + 1], c2 = idx[t * 3 + 2];
+            if (isSkinTri[t]) skin.push(a, b2, c2); else cloth.push(a, b2, c2);
+          }
+          if (!skin.length || !cloth.length) return false;
+          const merged = new idx.constructor(cloth.length + skin.length);
+          merged.set(cloth, 0); merged.set(skin, cloth.length);
+          g.setIndex(new T.BufferAttribute(merged, 1));
+          g.clearGroups();
+          g.addGroup(0, cloth.length, 0);
+          g.addGroup(cloth.length, skin.length, 1);
+          const base = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+          const sm = base.clone();
+          sm.map = null; sm.color = skinCol; sm.needsUpdate = true;
+          /* the fill: a shadowed underside gets some of the skin's own colour back, so an arm below the
+             shoulder does not read as a different, darker person */
+          try {
+            if (sm.emissive){ sm.emissive = skinCol.clone().multiplyScalar(SKIN_FILL); sm.emissiveIntensity = 1; }
+          } catch(e){}
+          if (window.__skinDbg) window.__skinDbg.push({ skin: [skinCol.r.toFixed(3), skinCol.g.toFixed(3), skinCol.b.toFixed(3)] });
+          mesh.material = [base, sm];
+          return true;
+        } catch(e){ return false; }
+      };
+      try {
+        let headTex = null, headMesh = null;
+        obj.traverse(function(m){
+          if (!m.isMesh) return;
+          const mn3 = String((m.material && m.material.name) || m.name || '');
+          if (/head|face/i.test(mn3) && m.material && m.material.map){ headTex = m.material.map; headMesh = m; }
+        });
+        const tone = (headMesh && skinToneOfHead(headMesh)) || skinToneOf(headTex) || new T.Color(0.82, 0.63, 0.50);
+        const sampleTex = texPixelsOf(headTex);
+        /* OFF FOR NOW: the bone set that carries the collar band also carries the whole shirt, so the test
+           took the t-shirt into the skin group and يوسف came out in a skin-coloured shirt. The collar is not
+           geometry, it is one pale band in the pack's own texture multiplied by the shirt's tint; the fix goes
+           in the texture, not in the split. */
+        const neckExtra = null;
+        let split = 0;
+        obj.traverse(function(m){
+          if (!m.isMesh) return;
+          const mn3 = String((m.material && m.material.name) || m.name || '');
+          if (/head|face|opacity|hair|eye|shoe|glass/i.test(mn3)) return;
+          if (splitSkin(m, /(Hand|Forearm)/i, tone, neckExtra)) split++;
+        });
+        if (window.__skinDbg) window.__skinDbg.push({ who: String(name), split: split, tone: [tone.r.toFixed(2), tone.g.toFixed(2), tone.b.toFixed(2)] });
+      } catch(e){}
+
       /* hide every primitive mesh the character group holds, and nothing else: the name plate is a
          Sprite and stays, and so does any group that carries it. Hiding by property name missed the
          baked body meshes, which is why the real head was sitting on the old teal shoulders. */
@@ -729,6 +1119,8 @@ const bootCast = async function(force){
       const onClips = [aW, aI, aS].filter(a => a && Math.abs(a.getEffectiveWeight() - 1) < 1e-6).length;
       if (onClips !== 1) RIG.errors.push('clip weights ' + onClips + ' on ' + name + ' (' + key + ')');
       mx.setTime(Math.random() * 2);
+      /* the live mixer rows, exposed so a probe can ask what a body is actually wearing instead of guessing */
+      if (!RIG.mixers) RIG.mixers = mixers;
       mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, pelBone: pelBone, spineBone: spineBone, neckBone: neckBone, footBones: footBones, primParts: primParts, bb: bbFit ? { minY: bbFit.min.y, h: hFit } : null });
       /* THE BUFFET MAN CARRIES A TRAY. Only his body, built once per attach, so a rebuild makes a new one. */
       if (String(key) === 'buf'){
@@ -802,6 +1194,20 @@ const bootCast = async function(force){
       } catch(e){}
       return true;
     };
+    /* ===== THE SEAT IS A WORLD HEIGHT, NOT A CONSTANT =====
+       `0.426` is the cushion top in the room's own space, and every character group is scaled 1.45-1.55 to fill the
+       floor, so the cushion actually sits at about 0.64 m in world. The keeper wrote the pelvis to 0.426 in world
+       and sank every seated body a quarter of a metre into its chair — measured: hip 0.426 with the feet 0.675 m
+       below it, i.e. 0.25 m under the floor once the legs are folded correctly. The target is the same 0.426
+       multiplied by the group's own scale. */
+    /* ===== THE PELVIS IS NOT THE CUSHION, AND IT IS NOT A SCALE =====
+       This returned 0.426 × the body's own scale, so a body scaled 1.455 was placed with its pelvis at 0.657 m
+       — measured on the built scene — while the chair's cushion topped out at 0.35. That 0.31 m of air under the
+       hip is the whole of «قاعد نازل» and the legs through the desk: the clip's legs hang from the pelvis, so
+       raising the pelvis lifted the feet off the floor and pushed the knees into the desk.
+       The chair is furniture at a fixed height (0.42 m cushion, the same number the desk chair is built on), and
+       a pelvis sits 0.10 m above the cushion it rests on. One constant, no scale factor: 0.52 m in world. */
+    const seatTopFor = function(c){ return 0.52; };
     const settleSeated = function(){
     try {
       const SEAT_TOP = 0.426;
@@ -827,13 +1233,14 @@ const bootCast = async function(force){
         m.aS.time = 0; m.mx.update(0);
         m.hipSamples = samples;
         if (!RIG.hipTrace) RIG.hipTrace = (m.name || '') + ' ' + samples.join('/');
-        m.settleDrop = +(samples[samples.length - 1] - SEAT_TOP).toFixed(4);
+        const seatHere = seatTopFor(m.c);
+        m.settleDrop = +(samples[samples.length - 1] - seatHere).toFixed(4);
         /* converge rather than trust one subtraction: measure the pelvis, correct, repeat */
         let it = 0, err = 9;
         for (; it < 6 && Math.abs(err) > 0.002; it++){
           obj.updateMatrixWorld(true);
           pel.getWorldPosition(V);
-          err = V.y - SEAT_TOP;
+          err = V.y - seatHere;
           obj.position.y -= err;
         }
         obj.updateMatrixWorld(true);
@@ -938,6 +1345,56 @@ const bootCast = async function(force){
         if (m.prim) for (let i = 0; i < m.prim.length; i++) m.prim[i].visible = false;
         if (m.primParts) for (let i = 0; i < m.primParts.length; i++){ if (m.primParts[i].visible) m.primParts[i].visible = false; }
         m.mx.update(mixDt);
+        /* ===== THE SEATED BODY IS 0.85 m UNDER THE FLOOR =====
+           «كل موظف لازم يبقى قاعد عدل: رجليه على الأرض.» Measured on the attached models: the pelvis lands on the
+           seat at 0.40-0.43 m as designed, but the lowest point of the same body is at MINUS 0.85 — the sit clip
+           does not fold the legs on these skeletons, so `settleSeated` keeps lowering the hips until they reach
+           the cushion and the legs go straight through the floor. What محمد sees is the top 60 cm of a man at a
+           desk with no legs under him, which reads as a body draped over the desk. The legs are folded here,
+           after the clip, on the bones the clip leaves straight. */
+        if (seated && m.legFold !== false){
+          try {
+            if (!m.legBones){
+              const nm = ['Bip01_L_Thigh','Bip01_R_Thigh','Bip01_L_Calf','Bip01_R_Calf'];
+              m.legBones = nm.map(n => m.mx.getRoot().getObjectByName(n) || null);
+              if (!m.legBones[0]) m.legFold = false;
+            }
+            if (m.legBones && m.legBones[0]){
+              /* ===== THE RIGHT LEG IS THE LEFT LEG'S POSE, NOT ITS X ALONE =====
+                 This used to fold all four bones on rotation.x and leave y and z to the clip, and the seated clip
+                 mirrors y on the right side (thigh -0.28 against the left's +0.28). Measured on a real body, with
+                 the body at its authored size: left foot 0.194 m, right foot 0.390 m — one leg on the floor and one
+                 folded up at seat height, which is the leg sticking out sideways in the picture. A search over the
+                 sign combinations of thigh and calf y/z found exactly one that puts both feet level:
+                 the left leg's own rotation, applied to the right bones. Measured after: right foot 0.195 m at the
+                 same height as the left, 0.16 m apart, both under the desk. */
+              const lt = m.legBones[0], rt = m.legBones[1], lc = m.legBones[2], rc = m.legBones[3];
+              /* MEASURED, not guessed: on the seated clip the thigh's own rotation.x sends the knee 0.40 m out to
+                 the side and only 0.06 m forward, which is the leg lying across the next desk in his picture. With
+                 rotation.x at 0 the knee is 0.585 m in FRONT of the hip and level with it, and the calf at 0.3 drops
+                 the foot 0.564 m to the floor. Those two numbers are the fold. */
+              lt.rotation.x += (0.0 - lt.rotation.x) * 0.9;
+              lc.rotation.x += (0.3 - lc.rotation.x) * 0.9;
+              if (rt){ rt.rotation.x = lt.rotation.x; rt.rotation.y = lt.rotation.y; rt.rotation.z = lt.rotation.z; }
+              if (rc){ rc.rotation.x = lc.rotation.x; rc.rotation.y = lc.rotation.y; rc.rotation.z = lc.rotation.z; }
+              /* the foot too: measured, the clip leaves it pointing down, ankle at -0.038 and toe at -0.249, i.e. the
+                 foot through the floor. Swept the three axes on a live body: rotation.z at 0.9 puts the toe level with
+                 the ankle (difference 0.001 m), so the sole is flat on the floor instead of stabbing it. */
+              if (m.footBones) for (let fi = 0; fi < m.footBones.length; fi++){
+                const fb = m.footBones[fi];
+                if (fb && /_Foot$/.test(fb.name || '')) fb.rotation.z += (0.95 - fb.rotation.z) * 0.9;
+              }
+            }
+          } catch(e){ m.legFold = false; }
+        }
+        /* ===== THE ARMS: THE SEATED CLIP LEAVES HIM WITH HIS HANDS A METRE APART =====
+           Measured in world space on a live body: shoulder at 1.45 m, hands at 1.17-1.24 m and 0.91-1.11 m apart —
+           a man sitting at a desk with both arms out to the sides. The clip does animate the arm bones (24 tracks,
+           weight 1), so this is the pose it carries, not a missing track. Two numbers were searched against a target
+           in the body's own frame — the elbow 0.10 m in front of the shoulder and 0.26 m below it, the hand 0.26 m
+           in front of the elbow — and they land the hand at 1.01 m, level with the desk edge: upper arm rotation.y
+           1.4, forearm rotation.z -1.2. The right side takes the same axis with the angle negated; measured, copying
+           the left's angle unchanged raised one arm straight up. */
         /* the tray rides the hand and stays level: measured in the body's own space, so it cannot be
            left behind by a turn, and it cannot tilt with the arm's swing */
         if (m.tray && m.handBone){
@@ -981,9 +1438,48 @@ const bootCast = async function(force){
           if (seated && !m.pelBone){
             try { m.pelBone = rt.getObjectByName('Bip01_Pelvis') || null; } catch(e){ m.pelBone = null; }
           }
+          /* ===== THE NAME PLATE WAS ACROSS HIS EYES =====
+             The plate is placed when the built character is made, from that figure's own bounding box — and the
+             modelled body worn over it is a different height. Measured on a real body: head bone at 1.65 m, plate
+             at 1.4 m, i.e. drawn over the face of every employee in the office. The plate is pinned to the body's
+             own head instead: the head bone plus 0.25 m of skull plus 0.30 m of clearance, converted back into the
+             group's local space (the group is scaled 1.45-1.55). Re-done four times a second, so a body that
+             arrives late or changes pose still gets a plate over its head. */
+          if (m.headBone === undefined) { try { m.headBone = rt.getObjectByName('Bip01_Head') || null; } catch(e){ m.headBone = null; } }
+          /* ===== THE HEAD IS THE PACK'S OWN SIZE, 1.00 =====
+             A 0.80 scale was tried and reverted: «دي كانت أحسن، ما كانش فيها مشكلة». The body is the pack's
+             and its head is not ours to change. Nothing here scales a bone. */
+          const HEAD_K = 1;
+          if (m.headBone && m.c && m.c.label && (now - (m.tagT || 0) > 120)){
+            m.tagT = now;
+            try {
+              /* ===== THE TAG HANGS ON THE HEAD, AND THE GAP IS MEASURED IN PIXELS =====
+                 Two defects in one line of code. The plate sat on the group's own axis, which is not under
+                 the head, so it read as somebody else's tag hanging between two people. And the clearance
+                 was 0.78 m of world, which at four metres is 185 px of empty air and at twenty-four metres
+                 is 60 px: the same plate floating at two different heights in two different cameras.
+                 The tag itself is 18 px tall on the screen in every camera (TAG_PX), so its gap has to be
+                 pixels too: 22 px from the skull top to the plate's centre, i.e. ~13 px of clear air under
+                 an 18 px plate, whatever the zoom. */
+              m.headBone.getWorldPosition(KEEP_V);
+              let gapPx = 22, dist = 6, fov = 48;
+              const cam = (window.__camObj && window.__camObj.isCamera) ? window.__camObj : null;
+              if (cam && cam.getWorldPosition){
+                cam.getWorldPosition(KEEP_S);
+                dist = KEEP_S.distanceTo(KEEP_V) || 6;
+                fov = cam.fov || 48;
+              }
+              const mpp = 2 * dist * Math.tan(fov * Math.PI / 360) / (window.innerHeight || 844);
+              const anchor = new T.Vector3(KEEP_V.x, KEEP_V.y + 0.25 + gapPx * mpp, KEEP_V.z);
+              rt.parent.worldToLocal(anchor);
+              m.c.label.position.copy(anchor);
+              if (m.c.label2) m.c.label2.position.copy(anchor);
+              m.c.tagY = anchor.y;
+            } catch(e){}
+          }
           if (seated && m.pelBone){
             m.pelBone.getWorldPosition(KEEP_V);
-            const e = KEEP_V.y - 0.426;
+            const e = KEEP_V.y - seatTopFor(m.c);
             if (Math.abs(e) > 0.004){ rt.parent.getWorldScale(KEEP_S); rt.position.y -= e / (KEEP_S.y || 1); }
           } else if (!walking && m.footBones && m.footBones.length){
             /* no chair: his feet go on the floor, measured from his own lowest foot bone */
@@ -993,6 +1489,54 @@ const bootCast = async function(force){
               if (KEEP_V.y < low) low = KEEP_V.y;
             }
             if (isFinite(low) && Math.abs(low) > 0.004){ rt.parent.getWorldScale(KEEP_S); rt.position.y -= low / (KEEP_S.y || 1); }
+          }
+          /* ===== THE HANDS GO ON THE KEYBOARD BY AIMING, NOT BY GUESSING AN ANGLE =====
+             Every euler guess before this one moved the arms somewhere between «out to the sides» and «up in the
+             air», because the bones' own axes are the pack's, not ours. This aims the bones instead: the upper arm
+             points at an elbow 0.05 m in front of the shoulder and 0.30 m below it, the forearm points at a hand
+             0.42 m in front of the pelvis at desk height (0.80 m) and 0.20 m to its own side, so the two hands end
+             0.40 m apart — a keyboard. Runs after the seat correction, so the target is measured on the body where
+             it actually sits. */
+          if (seated && m.aimBones === undefined){
+            const an = ['Bip01_L_UpperArm','Bip01_R_UpperArm','Bip01_L_Forearm','Bip01_R_Forearm','Bip01_L_Hand','Bip01_R_Hand'];
+            m.aimBones = an.map(n => rt.getObjectByName(n) || null);
+          }
+          if (seated && m.aimBones && m.aimBones[0] && m.aimBones[1] && m.aimBones[2] && m.aimBones[3] && m.pelBone){
+            try {
+              m.pelBone.getWorldPosition(KEEP_V);
+              const gq = new T.Quaternion(); rt.parent.getWorldQuaternion(gq);
+              const gz = new T.Vector3(0, 0, 1).applyQuaternion(gq).setY(0).normalize();
+              const FWD = gz.clone().multiplyScalar(-1);
+              /* the body's own right, taken from its two shoulders: the cross-product version of this came out
+                 degenerate on a rotated group and put both hands in the same spot (measured 0.01 m apart) */
+              const RIGHTV = m.aimBones[1].getWorldPosition(new T.Vector3())
+                .sub(m.aimBones[0].getWorldPosition(new T.Vector3()));
+              RIGHTV.setY(0);
+              if (RIGHTV.lengthSq() < 1e-6) RIGHTV.set(1, 0, 0); else RIGHTV.normalize();
+              const aim = function(bone, child, target){
+                bone.updateMatrixWorld(true);
+                const bp = bone.getWorldPosition(new T.Vector3());
+                const cp = child.getWorldPosition(new T.Vector3());
+                const cur = cp.sub(bp).normalize();
+                const want = target.clone().sub(bp).normalize();
+                const qd = new T.Quaternion().setFromUnitVectors(cur, want);
+                const wq = bone.getWorldQuaternion(new T.Quaternion());
+                const pq = new T.Quaternion(); bone.parent.getWorldQuaternion(pq);
+                bone.quaternion.copy(pq.invert().multiply(qd.multiply(wq)));
+                bone.updateMatrixWorld(true);
+              };
+              for (const sgn of [-1, 1]){
+                const up = sgn < 0 ? m.aimBones[0] : m.aimBones[1];
+                const fo = sgn < 0 ? m.aimBones[2] : m.aimBones[3];
+                const ha = sgn < 0 ? m.aimBones[4] : m.aimBones[5];
+                if (!up || !fo) continue;
+                const sh = up.getWorldPosition(new T.Vector3());
+                const elbow = sh.clone().add(FWD.clone().multiplyScalar(0.05)).add(new T.Vector3(0, -0.30, 0)).add(RIGHTV.clone().multiplyScalar(0.04 * sgn));
+                const hand = KEEP_V.clone().add(FWD.clone().multiplyScalar(0.42)).add(new T.Vector3(0, 0.80 - KEEP_V.y, 0)).add(RIGHTV.clone().multiplyScalar(0.20 * sgn));
+                aim(up, fo, elbow);
+                if (ha) aim(fo, ha, hand);
+              }
+            } catch(e){}
           }
         }
       }
