@@ -120,10 +120,111 @@
   + '.lx-prow .n small{display:block;font-size:10.5px;font-weight:700;color:#7a8697}'
   + '.lx-prow .chev{color:#c3cbd6;font-size:20px}'
   ;
+
+  /* ===== 1.6.57: الشكل الجديد (كحلي/ذهبي) + كارت الليد ب٤ تابات ===== */
+  var CSS3 = ''
+  + '#ldx{background:#152537;color:#EAF1F8}'
+  + '.lx-top{background:#0E1B2A}'
+  + '.lx-wrap{max-width:760px}'
+  + '.lx-search{background:#1D3147;border:1px solid #27405B}'
+  + '.lx-search input{color:#EAF1F8}'
+  + '.lx-search input::placeholder{color:#7C90A8}'
+  + '.lx-chip{background:#1D3147;border-color:#27405B;color:#C7D5E4}'
+  + '.lx-chip.on{background:#D9A94E;border-color:#D9A94E;color:#152537}'
+  + '.lx-card,.lx-prow,.lx-row,.lx-col{background:#1D3147;border-color:#27405B;color:#EAF1F8}'
+  + '.lx-card .lx-b span,.lx-prow .b i,.lx-row .m{color:#9FB2C7}'
+  + '.lx-num,.lx-strip div b{color:#EAF1F8}'
+  + '.lx-strip{background:#0E1B2A}'
+  + '.lx-prow .n small,.lx-row .ph{color:#C7D5E4}'
+  + '.lx-btn.gold{background:#D9A94E;color:#152537}'
+  + '.lx-btn.line{background:#152537;border-color:#33506E;color:#EAF1F8}'
+  + '.lx-btn.dark{background:#D9A94E;color:#152537}'
+  + '.lx-tag.g{background:#1E4A3A;color:#7FE0B0}.lx-tag.a{background:#4A3A17;color:#F0C878}'
+  + '.lx-tag.r{background:#4A2320;color:#F3A79C}.lx-tag.n{background:#243B54;color:#B9C9DA}'
+  + '.lc{background:#1D3147;border:1px solid #27405B;border-radius:16px;margin-bottom:12px;overflow:hidden}'
+  + '.lc-h{padding:14px 15px 10px}'
+  + '.lc-h b{font-size:16px;font-weight:800;display:block;color:#fff}'
+  + '.lc-m{font-size:11.5px;color:#9FB2C7;margin-top:3px}'
+  + '.lc-stats{display:flex;gap:14px;margin-top:9px;font-size:11.5px;color:#C7D5E4}'
+  + '.lc-stats i{font-style:normal;color:#D9A94E;font-weight:800}'
+  + '.lc-ph{font-size:14px;font-weight:800;direction:ltr;text-align:right;color:#fff;margin-top:8px}'
+  + '.lc-bar{background:#D9A94E;color:#152537;font-size:11.5px;font-weight:800;padding:7px 15px}'
+  + '.lc-tabs{display:flex;border-top:1px solid #27405B}'
+  + '.lc-tabs button{flex:1;background:transparent;border:0;color:#9FB2C7;font:inherit;font-size:11.5px;font-weight:700;padding:10px 4px}'
+  + '.lc-tabs button.on{color:#D9A94E;box-shadow:inset 0 -2px 0 #D9A94E}'
+  + '.lc-pane{padding:12px 15px;font-size:12.5px;color:#C7D5E4;line-height:1.8}'
+  + '.lc-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 15px 14px}'
+  + '.lc-acts button{border:1px solid #33506E;background:#152537;color:#EAF1F8;border-radius:10px;padding:10px;font:inherit;font-size:12px;font-weight:700}'
+  + '.lc-acts button.primary{background:#D9A94E;border-color:#D9A94E;color:#152537;font-weight:900}'
+  + '.lc-log{max-height:190px;overflow:auto}'
+  + '.lc-log div{padding:6px 0;border-bottom:1px solid #24374E;font-size:11.5px}'
+  + '.lc-log span{color:#8FA3BA;font-size:10.5px}';
+
+  var TABS = [['ov','نظرة'],['log','السجل'],['lnk','اللينكات'],['fu','المتابعة']];
+  var OPEN_TAB = {};
+
+  function daysLate(v) {
+    var t = Date.parse(v || ''); if (isNaN(t)) return 0;
+    return Math.max(0, Math.floor((Date.now() - t) / 86400000));
+  }
+  function cardHTML(r) {
+    var tab = OPEN_TAB[r.id] || 'ov';
+    var late = daysLate(r.next_follow_up);
+    var bar = r.outcome ? 'خلص — ' + r.outcome
+      : late > 0 ? 'كلمه، متأخر ' + (late === 1 ? 'يوم' : late + ' يوم')
+      : r.contacted_at ? 'اتبعت — مستني رد'
+      : 'لسه ما اتكلمش';
+    var h = '<div class="lc" data-card="' + esc(r.id) + '">'
+      + '<div class="lc-h"><b>' + esc(r.name) + '</b>'
+      + '<div class="lc-m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div>'
+      + '<div class="lc-stats">'
+      + (r.rating ? '<span>تقييم <i>' + esc(String(r.rating)) + '</i></span>' : '')
+      + (r.followers ? '<span>متابعين <i>' + num(r.followers) + '</i></span>' : '')
+      + (r.assigned_to ? '<span>صاحب الليد <i>' + esc(NAMEOF[r.assigned_to] || '') + '</i></span>' : '')
+      + '</div>'
+      + '<div class="lc-ph">' + esc(r.phone || '') + '</div></div>'
+      + '<div class="lc-bar">' + esc(bar) + '</div>'
+      + '<div class="lc-tabs">' + TABS.map(function (t) {
+          return '<button data-tab="' + t[0] + '" data-lead="' + esc(r.id) + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
+        }).join('') + '</div>'
+      + '<div class="lc-pane">' + paneHTML(r, tab) + '</div>'
+      + '<div class="lc-acts">'
+      + '<button class="primary" data-tel="' + esc(r.phone || '') + '">اتصال</button>'
+      + '<button class="primary" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">واتساب</button>'
+      + '<button data-act="msg" data-lead="' + esc(r.id) + '">رسالة جاهزة</button>'
+      + '<button data-act="note" data-lead="' + esc(r.id) + '">ملاحظة سريعة</button>'
+      + '<button data-act="meet" data-lead="' + esc(r.id) + '">ميتنج</button>'
+      + '<button data-act="snooze" data-lead="' + esc(r.id) + '">تأجيل</button>'
+      + '<button data-act="transfer" data-lead="' + esc(r.id) + '">تحويل لسيلز</button>'
+      + '<button data-act="archive" data-lead="' + esc(r.id) + '">أرشيف</button>'
+      + '</div></div>';
+    return h;
+  }
+  function paneHTML(r, tab) {
+    if (tab === 'log') return '<div class="lc-log" id="log-' + esc(r.id) + '">بيحمّل…</div>';
+    if (tab === 'lnk') return '<div>الرقم: ' + esc(r.phone || '') + '<br>واتساب: wa.me/' + esc(String(r.phone || '').replace(/[^0-9]/g, '')) + '</div>';
+    if (tab === 'fu') return '<div>' + (r.next_follow_up ? 'المتابعة: ' + esc(String(r.next_follow_up).slice(0, 10)) + (daysLate(r.next_follow_up) ? ' · متأخر ' + daysLate(r.next_follow_up) + ' يوم' : '') : 'مفيش متابعة محددة')
+      + (r.wa_message ? '<br><br><b style="color:#D9A94E">الرسالة الجاهزة:</b><br>' + esc(r.wa_message) : '') + '</div>';
+    return '<div>' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '')
+      + '<br>الحالة: ' + (r.outcome ? esc(r.outcome) : r.contacted_at ? 'اتبعت' : 'جديد')
+      + (r.priority ? '<br>الأولوية: ' + esc(r.priority) : '') + '</div>';
+  }
+  function loadLog(id) {
+    var box = el('log-' + id); if (!box) return;
+    db().from('lead_events').select('kind,title,body,occurred_at,actor_name').eq('lead_id', id).order('occurred_at', { ascending: false }).limit(30).then(function (r) {
+      var rows = (r && r.data) || [];
+      box.innerHTML = rows.length ? rows.map(function (e) {
+        return '<div><span>' + esc(String(e.occurred_at || '').slice(0, 16).replace('T', ' ')) + '</span> · ' + esc((e.actor_name || '') + ' ' + (e.title || e.kind || '')) + (e.body ? ' — ' + esc(e.body) : '') + '</div>';
+      }).join('') : 'مفيش حركة';
+    }, function () { box.innerHTML = 'مش قادر أجيب السجل'; });
+  }
+
   function mount() {
     if (el('ldx')) return;
     var st2 = document.createElement('style'); st2.id = 'ldx-css2'; st2.textContent = CSS2;
     document.head.appendChild(st2);
+    var st3 = document.createElement('style'); st3.id = 'ldx-css3'; st3.textContent = CSS3;
+    document.head.appendChild(st3);
     var st = document.createElement('style'); st.id = 'ldx-css'; st.textContent = CSS;
     document.head.appendChild(st);
     var d = document.createElement('div'); d.id = 'ldx';
@@ -318,7 +419,8 @@
       var box = el('lx-list'); if (!box) return;
       if (r.error) return box.innerHTML = err(r.error);
       var rows = (r.data && r.data.rows) || [];
-      box.innerHTML = rows.length ? rows.map(rowHTML).join('') : '<div class="lx-empty">مفيش أرقام معاه</div>';
+      window.__lxRows = window.__lxRows || {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; });
+      box.innerHTML = rows.length ? rows.map(cardHTML).join('') : '<div class="lx-empty">مفيش أرقام معاه</div>';
     });
   }
 
@@ -347,7 +449,8 @@
       var box = el('lx-list'); if (!box) return;
       if (r.error) return box.innerHTML = err(r.error);
       var rows = (r.data && r.data.rows) || [];
-      box.innerHTML = rows.length ? rows.map(agentRowHTML).join('') : '<div class="lx-empty">مفيش أرقام معاك لسه — كلّم مدير المبيعات</div>';
+      window.__lxRows = {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; });
+      box.innerHTML = rows.length ? rows.map(cardHTML).join('') : '<div class="lx-empty">مفيش أرقام معاك لسه — كلّم مدير المبيعات</div>';
     });
   }
 
@@ -370,6 +473,33 @@
     });
   }
 
+  function doAct(kind, id) {
+    var row = (window.__lxRows || {})[id] || {};
+    if (kind === 'msg') { if (row.wa_message) { try { navigator.clipboard.writeText(row.wa_message); } catch (e) {} toast('الرسالة اتنسخت'); } else toast('مفيش رسالة جاهزة'); return; }
+    var body = null, due = null, k = 'other';
+    if (kind === 'note') { body = window.prompt('الملاحظة؟'); if (!body) return; k = 'note'; }
+    else if (kind === 'meet') { body = window.prompt('الميتنج امتى؟ (نص حر)'); if (!body) return; k = 'meeting'; }
+    else if (kind === 'snooze') {
+      var pick = window.prompt('تأجيل لكام يوم؟ 1) بكرة 2) ٣ أيام 3) الأسبوع الجاي', '1');
+      if (!pick) return;
+      var days = pick === '1' ? 1 : pick === '2' ? 3 : 7;
+      due = new Date(Date.now() + days * 86400000).toISOString();
+      k = 'snooze'; body = 'تأجيل ' + days + ' يوم';
+    }
+    else if (kind === 'transfer') {
+      var to = window.prompt('تحويل لمين؟ (id الموظف)'); if (!to) return;
+      db().rpc('lead_transfer', { p_lead_ids: [id], p_to: to }).then(function (r) {
+        if (r.error) return toast('مش اتحول: ' + (r.error.message || ''));
+        toast('اتحول'); go(CUR);
+      });
+      return;
+    }
+    else if (kind === 'archive') { k = 'archive'; body = 'أرشيف'; }
+    db().rpc('lead_event', { p_lead_id: id, p_kind: k, p_body: body, p_person: null, p_due: due, p_source: 'app', p_meta: {} }).then(function (r) {
+      if (r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+      toast('اتسجل'); loadLog(id);
+    });
+  }
   function toast(msg) {
     var t = document.createElement('div');
     t.textContent = msg;
@@ -438,6 +568,25 @@
       return;
     }
     if (t.closest('[data-assign]')) { e.preventDefault(); return assignSel(); }
+    var tl = t.closest('[data-tel]');
+    if (tl) { e.preventDefault(); var ph = String(tl.getAttribute('data-tel') || '').replace(/[^0-9+]/g, ''); location.href = 'tel:' + ph; return; }
+    var tb = t.closest('[data-tab]');
+    if (tb) {
+      var lid = tb.getAttribute('data-lead');
+      OPEN_TAB[lid] = tb.getAttribute('data-tab');
+      var card = tb.closest('.lc');
+      if (card) {
+        var btns = card.querySelectorAll('[data-tab]');
+        for (var i = 0; i < btns.length; i++) btns[i].className = (btns[i].getAttribute('data-tab') === OPEN_TAB[lid] ? 'on' : '');
+        var pane = card.querySelector('.lc-pane');
+        var row = (window.__lxRows || {})[lid] || {};
+        if (pane) pane.innerHTML = paneHTML(row, OPEN_TAB[lid]);
+        if (OPEN_TAB[lid] === 'log') loadLog(lid);
+      }
+      return;
+    }
+    var ac = t.closest('[data-act]');
+    if (ac) { e.preventDefault(); return doAct(ac.getAttribute('data-act'), ac.getAttribute('data-lead')); }
     var wa = t.closest('[data-wa]');
     if (wa) { e.preventDefault(); return openWa(wa.getAttribute('data-wa'), wa.getAttribute('data-phone')); }
     var rp = t.closest('[data-reply]');
