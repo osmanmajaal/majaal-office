@@ -536,10 +536,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-0500-v1.6.45';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-0505-v1.6.46';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.45';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.46';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3512,9 +3512,26 @@ try {
      frame is kept by switching the mesh off by CODE, not by culling: it is visible exactly while the camera is
      under the slab. A soft self-lit tone keeps the underside from going black — the lights in this scene sit
      under it, so it would otherwise be the darkest surface in the office. */
+  /* ===== WARM STONE, NOT A GREY SLAB =====
+     «رمادي بارد، وبيسطح الصورة… محمد بيحب الحجر والخشب الدافي.» The slab now carries its own tile: a warm off-white
+     face with one hairline every 1.2 m, drawn into a canvas and repeated across the plane, so it reads as a surface
+     with joints instead of a dead rectangle. The same canvas feeds the emissive as well — the lamps in this scene
+     sit UNDER the slab, so a flat emissive tone would wash the joints straight out again. */
+  const ceilTex = (function(){
+    const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#f0ebe2'; g.fillRect(0, 0, S, S);                 /* دافي، مش رمادي */
+    g.strokeStyle = '#e6e0d6'; g.lineWidth = 2; g.strokeRect(1, 1, S - 2, S - 2);   /* درجة واحدة أغمق بس */
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(Math.max(1, Math.round((V6.W + 0.6) / 1.2)), Math.max(1, Math.round((V6.D + 0.6) / 1.2)));
+    try { t.anisotropy = 4; } catch(e){}
+    if ('sRGBEncoding' in THREE) t.encoding = THREE.sRGBEncoding;
+    return t;
+  })();
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(V6.W + 0.6, V6.D + 0.6),
-    new THREE.MeshStandardMaterial({ color: 0xe7ebef, roughness: 0.97, metalness: 0.0,
-      emissive: 0x8a97a6, emissiveIntensity: 0.42, side: THREE.DoubleSide }));
+    new THREE.MeshStandardMaterial({ color: 0xffffff, map: ceilTex, roughness: 0.97, metalness: 0.0,
+      emissive: 0xffffff, emissiveIntensity: 0.42, emissiveMap: ceilTex, side: THREE.DoubleSide }));
   ceil.rotation.x = Math.PI / 2;           /* normal points down, into the room */
   ceil.position.set(0, V6.H - 0.02, 0);
   ceil.receiveShadow = false; ceil.castShadow = false;
