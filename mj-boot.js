@@ -25,6 +25,10 @@
     (function wait() {
       var ready = false;
       try { ready = !!window.__sceneReady; } catch (e) {}
+      /* شاشة الدخول مش فيها مشهد — الغطاء لازم يختفي فورًا عشان مايحجبش الزرار */
+      var login = false;
+      try { login = !!document.querySelector('input[type=password]'); } catch (e) {}
+      if (login) return hide('login');
       if (ready || Date.now() - t0 > 2500) return hide(ready ? 'scene' : 'timeout');
       setTimeout(wait, 60);
     })();
