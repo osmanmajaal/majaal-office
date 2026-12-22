@@ -182,28 +182,42 @@ window.__MJ_DEBUG_WRITES = (window.__MJ_DEBUG_WRITES === true);
   setTimeout(function () { send('late'); }, 25000);
 })();
 
-/* ===== تسجيل أول ٦ ثواني من الفتحة (تشخيص مؤقت) =====
-   كل ٥٠ مللي بنسجّل: مين ظاهر — شاشة المحادثات، شل v5، الكانفس، سكيلتون التحميل — والكلاسات على body.
-   الهدف: نعرف بعيننا إيه أول حاجة بتترسم بدل التخمين. */
+
+/* ===== تسجيل الفتحة (تشخيص مؤقت، النسخة ٢) =====
+   عيّنة كل ١٠ مللي في أول ٥٠٠ مللي (محمد قال «جزء من الثانية»)، وبعدها كل ٥٠ مللي لحد ٦ ثواني.
+   العيّنات بتتحفظ في sessionStorage فبتفضل بعد الـreload، وفيه علامة على كل حد reload عشان نعرف
+   إيه اللي اترسم قبل الحد وإيه اللي بعده. */
 (function () {
   try {
-    var T = [], t0 = (performance && performance.now) ? performance.now() : Date.now();
+    var KEY = 'mj_boot_trace_v2';
+    var store = [];
+    try { store = JSON.parse(sessionStorage.getItem(KEY) || '[]') || []; } catch (e) { store = []; }
+    if (!Array.isArray(store)) store = [];
+    var t0 = (performance && performance.now) ? performance.now() : Date.now();
     function now(){ return Math.round(((performance && performance.now) ? performance.now() : Date.now()) - t0); }
     function vis(el){ try { return el && el.offsetParent !== null ? 'vis' : 'hid'; } catch (e) { return '?'; } }
+    function head(el){ try { return el ? String((el.innerText || '').slice(0, 24)).replace(/\s+/g, ' ') : ''; } catch (e) { return ''; } }
+    store.push({ t: 0, mark: 'load', nav: (performance && performance.getEntriesByType && performance.getEntriesByType('navigation')[0] || {}).type || '?' });
     function snap() {
       try {
-        var c = document.getElementById('convo');
-        var v = document.getElementById('v5');
-        var s = document.getElementById('scene');
-        var k = document.getElementById('boot-sk');
-        T.push({ t: now(),
+        var c = document.getElementById('convo'), v = document.getElementById('v5'),
+            sc = document.getElementById('scene'), k = document.getElementById('boot-sk');
+        store.push({ t: now(),
           convo: c ? (c.classList.contains('open') ? 'open' : 'closed') : 'none',
-          v5: v ? ((v.className || '') + '|' + vis(v)) : 'none',
-          scene: vis(s), sk: vis(k),
-          body: (document.body && document.body.className) || '' });
+          convoTxt: c && c.classList.contains('open') ? head(c) : '',
+          v5: v ? ((v.className || '').slice(0, 40) + '|' + vis(v)) : 'none',
+          v5Txt: v && vis(v) === 'vis' ? head(v) : '',
+          scene: vis(sc), sk: vis(k),
+          gl: !!window.__renderer,
+          body: (document.body && document.body.className || '').slice(0, 40) });
       } catch (e) {}
     }
-    var n = 0, iv = setInterval(function () { snap(); if (++n > 120) clearInterval(iv); }, 50);
-    window.__bootTrace = T;
+    var fast = setInterval(snap, 10);
+    setTimeout(function () { clearInterval(fast); var slow = setInterval(snap, 50); setTimeout(function(){ clearInterval(slow); }, 5500); }, 500);
+    function flush(){ try { sessionStorage.setItem(KEY, JSON.stringify(store.slice(-400))); } catch (e) {} }
+    setInterval(flush, 120);
+    window.addEventListener('pageshow', function(){ store.push({ t: now(), mark: 'pageshow' }); flush(); });
+    window.addEventListener('beforeunload', flush);
+    window.__bootTrace = store;
   } catch (e) {}
 })();
