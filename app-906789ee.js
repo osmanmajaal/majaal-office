@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2231-v1.7.76';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2236-v1.7.77';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.76';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.77';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -32259,7 +32259,14 @@ let __lastTickMs = 0;
 function tick(){
   const t = clock.getElapsedTime();
   const nowMs = performance.now();
-  const dt = __lastTickMs ? Math.min(50, nowMs - __lastTickMs) : 16;
+  /* ===== مشي بسرعة السلحفاة على الموبايل · A WALK THAT CRAWLS ON A SLOW PHONE =====
+     The frame delta was capped at 50 ms. That is the right shape for a physics step and the wrong number for a
+     phone that draws this room at five frames a second: at 200 ms a frame the cap throws away three quarters of the
+     elapsed time, so the walk plays in slow motion exactly where the device is slowest. Measured tonight in the
+     cloud browser: 0.035 units a second against a WALK_SPEED of 1.6 — a factor of about forty, which is the cap and
+     the frame time, not the walk. The cap is 250 ms now: long enough that a slow device still moves at roughly the
+     speed it was tuned for, short enough that a tab coming back from the background does not teleport anybody. */
+  const dt = __lastTickMs ? Math.min(250, nowMs - __lastTickMs) : 16;
   __lastTickMs = nowMs;
   stepCam(nowMs);
   applyCam();
