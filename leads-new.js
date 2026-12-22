@@ -289,7 +289,17 @@
     var d = el('ldx');
     if (d) { d.scrollTop = 0; requestAnimationFrame(function () { d.scrollTop = 0; }); }
   }
-  function err(e) { return '<div class="lx-empty">مش قادر أجيب الأرقام دلوقتي — ' + esc(String((e && e.message) || e || '')) + '<br><br><button class="lx-btn line" data-close="1" style="max-width:220px;margin:0 auto">ارجع للمكتب</button></div>'; }
+  /* كل نص الخطأ اللي بيوصل محمد عربي بس. النص الإنجليزي الخام بيتسجل في الكونسول ومش بيظهر. */
+  function arErr(e, what){
+    try { console.warn('[leads] ' + (what||'error'), e); } catch(_){}
+    var m = String((e && e.message) || e || '');
+    if (/statement timeout|canceling statement/i.test(m)) return what + ': خد وقت أطول من المسموح. حاول تاني.';
+    if (/not_signed_in/i.test(m)) return 'لازم تدخل تاني.';
+    if (/not_visible/i.test(m)) return 'الأرقام دي مش متاحة لحسابك.';
+    if (/Failed to fetch|network|NetworkError/i.test(m)) return 'النت قطع. حاول تاني.';
+    return what + '. حاول تاني.';
+  }
+  function err(e) { return '<div class="lx-empty">' + esc(arErr(e, 'مش قادر أجيب الأرقام دلوقتي')) + '<br><br><button class="lx-btn line" data-close="1" style="max-width:220px;margin:0 auto">ارجع للمكتب</button></div>'; }
 
   function homeHTML(h) {
     var t = h.totals || {}, c = h.cards || {};
@@ -587,7 +597,7 @@
 
   function paintNums() {
     var shown = (document.getElementById('lx-nrows') || {}).childElementCount || NUMS.rows.length;
-    var html = top('كل الأرقام', num(NUMS.total) + ' رقم · ' + num(NUMS.rows.length) + ' معروض', true)
+    var html = top('كل الأرقام', num(NUMS.rows.length) + ' معروض من ' + num(NUMS.total), true)
       + '<div class="lx-wrap">'
       + '<div class="lx-search"><input id="lx-nq" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off" value="' + esc(NUMS.q) + '"><span style="color:#9aa5b4">⌕</span></div>'
       + '<div id="lx-nrows">' + NUMS.rows.map(numRowHTML).join('') + '</div>'
@@ -653,7 +663,7 @@
           + '<button data-act="note" data-lead="' + esc(x.id) + '">تعديل</button>'
           + '<button data-reject="' + esc(x.id) + '">ارفض</button></div></div>';
       }).join('')) : '<div class="lx-empty">مفيش مسودات</div>';
-      } catch (e) { box.innerHTML = '<div class="lx-empty">خطأ في العرض: ' + esc(String(e && e.message || e)) + '</div>'; }
+      } catch (e) { box.innerHTML = '<div class="lx-empty">' + esc(arErr(e, 'مش قادر أعرض الأرقام')) + '</div>'; }
     }, function (e) { var b2 = el('lx-drafts'); if (b2) b2.innerHTML = err(e); });
   }
 
@@ -764,14 +774,14 @@
     else if (kind === 'transfer') {
       var to = window.prompt('تحويل لمين؟ (id الموظف)'); if (!to) return;
       db().rpc('lead_transfer', { p_lead_ids: [id], p_to: to }).then(function (r) {
-        if (r.error) return toast('مش اتحول: ' + (r.error.message || ''));
+        if (r.error) return toast(arErr(r.error, 'مش اتحول'));
         toast('اتحول'); go(CUR);
       });
       return;
     }
     else if (kind === 'archive') { k = 'archive'; body = 'أرشيف'; }
     db().rpc('lead_event', { p_lead_id: id, p_kind: k, p_body: body, p_person: null, p_due: due, p_source: 'app', p_meta: {} }).then(function (r) {
-      if (r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+      if (r.error) return toast(arErr(r.error, 'مش اتحفظ'));
       toast('اتسجل'); loadLog(id);
     });
   }
@@ -793,7 +803,7 @@
       var pid = ls.length === 1 ? pick : ls[parseInt(pick, 10) - 1] && ls[parseInt(pick, 10) - 1].id;
       if (!pid) return;
       db().rpc('lead_transfer', { p_lead_ids: ids, p_to: pid }).then(function (rr) {
-        if (rr.error) return toast('مش اتوزع: ' + (rr.error.message || ''));
+        if (rr.error) return toast(arErr(rr.error, 'مش اتوزع'));
         SEL = {}; toast('اتوزع ' + rr.data + ' رقم'); loadBoard();
       });
     });
@@ -821,7 +831,7 @@
     var outcome = i === 1 ? 'مهتم' : i === 2 ? 'مش مهتم' : i === 3 ? 'مفيش رد' : null;
     var nf = i === 4 ? new Date(Date.now() + 86400000).toISOString().slice(0, 10) : null;
     db().rpc('lead_set_status', { p_lead_id: id, p_status: null, p_outcome: outcome, p_note: opts[i - 1] || null, p_next_follow_up: nf }).then(function (r) {
-      if (r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+      if (r.error) return toast(arErr(r.error, 'مش اتحفظ'));
       toast('اتسجل'); loadMine();
     });
   }
@@ -858,7 +868,7 @@
       e.preventDefault();
       var aid = ap.getAttribute('data-approve');
       db().from('leads').update({ wa_state: 'ready' }).eq('id', aid).then(function (r) {
-        if (r && r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+        if (r && r.error) return toast(arErr(r.error, 'مش اتحفظ'));
         toast('اتوافق عليه'); go('drafts');
       });
       return;
@@ -868,7 +878,7 @@
       e.preventDefault();
       var rid = rj.getAttribute('data-reject');
       db().from('leads').update({ wa_state: 'مرفوض' }).eq('id', rid).then(function (r) {
-        if (r && r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+        if (r && r.error) return toast(arErr(r.error, 'مش اتحفظ'));
         toast('اترفض'); go('drafts');
       });
       return;
@@ -878,7 +888,7 @@
       e.preventDefault();
       var sid = sn.getAttribute('data-sent');
       db().rpc('lead_wa_sent', { p_lead_id: sid, p_body: null, p_angle: null, p_source: 'manual' }).then(function (r) {
-        if (r && r.error) return toast('مش اتسجل: ' + (r.error.message || ''));
+        if (r && r.error) return toast(arErr(r.error, 'مش اتسجل'));
         toast('اتسجل إرسال يدوي'); go(CUR);
       }, function () { toast('مش اتسجل'); });
       return;
