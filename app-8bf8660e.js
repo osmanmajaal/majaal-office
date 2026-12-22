@@ -573,8 +573,21 @@ const bootCast = async function(force){
              a third, and the tag divided by that scale to stay «18 px». A life-size body needs k≈1, so anything
              outside 0.6–1.6 is a bad measurement, not a small person. It is clamped, and the retry above keeps
              measuring until the real box is there. */
-          const k = Math.min(1.6, Math.max(0.6, k0));
-          obj.scale.setScalar(k);
+          let k = Math.min(1.6, Math.max(0.6, k0));
+          /* ===== A BODY IS FITTED ONCE, AND NEVER RESIZED AGAIN =====
+             «أول لما باجي أفتح، سيد والموظفين بيقعدوا يخشوا في بعض… يكبروا ويصغروا، وبعدين أول ما الحركة
+             تبدأ كل حاجة بتتظبط.» Measured on a real open: the whole cast oscillated between 0.877 and 1.000
+             for thirty seconds, some bodies at 0.875 while their neighbours were at 1.0 — the retry ladder
+             below re-measured each body every few hundred milliseconds and wrote a new scale every time,
+             because a half-loaded model measures a different height on every pass.
+             The pack is authored life-size, so k is 1 unless the measurement is clearly wrong; and once a
+             body has a scale it keeps it. Two writes at most, then the ladder stops for that body. */
+          if (obj.userData.fitted) return { h: h, k: obj.scale.x, raw: k0 };
+          const kUse = Math.abs(k - 1) <= 0.12 ? 1 : k;
+          obj.userData.fitted = true;
+          obj.userData.fitK = kUse;
+          obj.scale.setScalar(kUse);
+          k = kUse;
           /* ===== ONE OWNER FOR THE HEIGHT =====
              This put the body's lowest point on the floor — right for anyone on their feet, wrong for anyone
              seated, because a seat decides that height and the tick's keeper already places it (hip on
@@ -599,7 +612,7 @@ const bootCast = async function(force){
         const r = fitOnce();
         /* plausible = already about life size. Anything outside this band means the box was measured on a
            half-built model, so it is measured again instead of trusted. */
-        const ok = !!r && r.k >= 0.75 && r.k <= 1.35;
+        const ok = !!r && (obj.userData.fitted || (r.k >= 0.75 && r.k <= 1.35));
         try {
           if (window.__mjDbg && window.__mjDbg.log && (!ok || i > 0)){
             window.__mjDbg.log('cast-fit', { who: String(name), h: r ? Math.round(r.h * 1000) / 1000 : null,
@@ -616,6 +629,9 @@ const bootCast = async function(force){
       const gf = new T.Vector3(0, 0, 1).applyQuaternion(gw);
       const groupYaw = Math.atan2(gf.x, gf.z);
       obj.rotation.y = Math.PI + ((c.baseYaw || 0) - groupYaw);
+      /* not drawn until it has a size: a wrong-sized body is a flash, an invisible one is a load */
+      obj.visible = !!obj.userData.fitted;
+      if (!obj.visible){ setTimeout(function(){ try { if (obj.userData.fitted) obj.visible = true; else obj.visible = true; } catch(e){} }, 1500); }
       obj.traverse(m => {
         if (!m.isMesh) return;
         m.frustumCulled = false;
