@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2137-v1.7.66';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2149-v1.7.67';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.66';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.67';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5283,7 +5283,19 @@ function placeAll(){
   /* the bodies exist; who is on the floor is presence's answer, applied once the cast is complete */
   try { applyPresence(true); } catch(e){}
   try { applyAwayPlates(); } catch(e){}
-  if (typeof window.__castAttach === 'function'){ try { window.__castAttach(); } catch(e){} }
+  if (typeof window.__castAttach === 'function'){
+    try {
+      const _ca = window.__castAttach();
+      if (_ca && _ca.then) _ca.then(standInSync, standInSync); else standInSync();
+    } catch(e){ standInSync(); }
+  }
+  /* the cast attaches in waves; a stand-in must never sit inside a real body, so the two are kept in step */
+  try { standInSync(); } catch(e){}
+  try {
+    clearInterval(window.__standInT);
+    let _n = 0;
+    window.__standInT = setInterval(function(){ standInSync(); if (++_n >= 20) clearInterval(window.__standInT); }, 1500);
+  } catch(e){}
   if (typeof window.__castNotice === 'function'){ try { window.__castNotice(); } catch(e){} }
   if (typeof MOTION !== 'undefined') MOTION.init();
   try { wallArt(); } catch(e){}
@@ -5809,6 +5821,27 @@ function pmBone(a, b, r1, r2){
    primitive. Doing it here as well as in the cast's tick is deliberate: the tick only exists once the cast
    module has loaded, and if that ever fails the room would go back to being full of dummies. Two places,
    one rule, and the rule is that a figure is drawn only when there is a real body on it. */
+/* ===== الشكل البديل · THE STAND-IN BODY =====
+   Measured tonight: the cast module switches to light mode below 160 kbps and `__castAttach` becomes a no-op, so on
+   his 1.2 KB/s line no GLB body is ever attached — and the blocky body had been removed from the code entirely, so
+   the room was name plates over empty chairs. These helpers put the primitives back as a stand-in that needs no
+   network: drawn with the person, hidden the moment a real cast body is attached to them. */
+function standInShow(group, show){
+  try {
+    if (!group) return;
+    group.traverse(function(o){ if (o && o.isMesh && o.userData && o.userData.standIn) o.visible = !!show; });
+  } catch(e){}
+}
+function standInSync(){
+  try {
+    const keys = Object.keys(charObjects);
+    for (let i = 0; i < keys.length; i++){
+      const c = charObjects[keys[i]];
+      if (!c || !c.group) continue;
+      standInShow(c.group, !c.__castBody);
+    }
+  } catch(e){}
+}
 function hidePrimParts(c){
   try {
     if (!c) return c;
@@ -6117,6 +6150,16 @@ function buildCharacter(person, desk){
      object still exists (other code reads c.core, c.sit …) but it is not in the scene, so nothing can show it.
      Every character in the office is now the GLB body and nothing else. */
   bodyMeshes.forEach(m => { m.castShadow = false; m.receiveShadow = false; });
+  /* ===== الجسد البديل بيترسم من أول فريم · THE STAND-IN IS DRAWN ON THE FIRST FRAME =====
+     Only the seated torso, the seated legs and the two arms: the standing and walking legs stay out, because a body
+     with four legs is the bug that made them remove the blocky version in the first place. These four meshes carry
+     `standIn`, and standInSync() takes them away the moment a real GLB body is on this person. */
+  try {
+    const standIn = [coreMesh, sitMesh, armL, armR];
+    if (coreSkinMesh) standIn.push(coreSkinMesh);
+    standIn.forEach(function(m){ try { m.userData.standIn = true; g.add(m); } catch(e){} });
+    standInShow(g, true);
+  } catch(e){}
 
   /* ===== A REAL PERSON SAYS SO OVER THEIR HEAD =====
      «الحقيقيين يبانوا إنهم حقيقيين» — the room keeps everybody, and the label of a real hire carries a gold «فريق»
