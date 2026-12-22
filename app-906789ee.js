@@ -536,10 +536,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-0419-v1.6.42';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-0423-v1.6.43';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.42';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.43';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3909,8 +3909,76 @@ function paintBoard(art){
   g.fillStyle = '#d9ae69'; g.fillRect(W - 34 - 120, H - 26, 120, 4);
   art.tex.needsUpdate = true;
 }
+/* ===== THE WALLS SAY WHAT THE COMPANY IS =====
+   «سلوغان The Powering You بهوية مجال · صور موتيڤيشن بهوية مجال · عربي بس على أي لوحة · الفن مش بيتأثر بأي
+   إيفكت». These are drawn as flat canvas boards with MeshBasicMaterial, so no light, no tone mapping and no glow
+   touches them: what is painted is what is on the wall at any hour and from any angle. Only the brand slogan is
+   Latin; every other line is Arabic. Nothing carries a face. */
+function brandBoard(px, pz, rot, w, h, y, draw){
+  const cw = 1024, ch = Math.max(256, Math.round(1024 * h / w));
+  const cv = cv2d(cw, ch); draw(cv.x, cw, ch);
+  const tex = new THREE.CanvasTexture(cv.c);
+  try { tex.anisotropy = 4; if ('sRGBEncoding' in THREE) tex.encoding = THREE.sRGBEncoding; } catch(e){}
+  const g = new THREE.Group(); g.position.set(wx(px), y, wz(pz)); g.rotation.y = rot; scene.add(g);
+  box(w + 0.12, h + 0.12, 0.05, 0xb9903a, 0, 0, 0, g);            /* the gold frame */
+  box(w + 0.06, h + 0.06, 0.06, 0x0b1420, 0, 0, 0.006, g);        /* the dark mat */
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  m.position.z = 0.040; g.add(m);
+  try { WALL_ART.push({ grp: g, at: new THREE.Vector3(wx(px), y, wz(pz)) }); } catch(e){}
+  return g;
+}
+function brandArt(){
+  const NAVY = '#152537', GOLD = '#d9a94e', CREAM = '#f3e7c9';
+  const AR = '800 58px "Cairo","Tajawal","Almarai",system-ui,sans-serif';
+  /* 1 — the slogan, on the reception's back wall, the first wall a visitor faces */
+  brandBoard(18.1, 0.12, Math.PI, 2.9, 1.0, 2.42, function(g, W, H){
+    g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
+    g.strokeStyle = GOLD; g.lineWidth = 8; g.strokeRect(20, 20, W - 40, H - 40);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'ltr';
+    g.fillStyle = GOLD; g.font = '800 96px system-ui,-apple-system,"Segoe UI",sans-serif';
+    g.fillText('The Powering You', W / 2, H * 0.44);
+    g.fillStyle = CREAM; g.font = '700 44px "Cairo","Tajawal",system-ui,sans-serif'; g.direction = 'rtl';
+    g.fillText('مجال أجنسي', W / 2, H * 0.76);
+  });
+  /* 2 — the accounting room: one line, gold on navy, no decoration */
+  brandBoard(20.10, 17.6, Math.PI / 2, 1.9, 1.1, 2.05, function(g, W, H){
+    g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(217,169,78,.55)'; g.lineWidth = 6; g.strokeRect(18, 18, W - 36, H - 36);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
+    g.fillStyle = CREAM; g.font = AR;
+    g.fillText('الرقم اللي بيتكتب صح', W / 2, H * 0.40);
+    g.fillText('أرخص من اللي بيتصلّح', W / 2, H * 0.66);
+    g.fillStyle = GOLD; g.fillRect(W / 2 - 60, H * 0.83, 120, 5);
+  });
+  /* 3 — the sales room: the same hand, a different line */
+  brandBoard(11.92, 3.3, -Math.PI / 2, 1.9, 1.1, 2.05, function(g, W, H){
+    g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(217,169,78,.55)'; g.lineWidth = 6; g.strokeRect(18, 18, W - 36, H - 36);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
+    g.fillStyle = CREAM; g.font = AR;
+    g.fillText('العميل بيفتكر آخر مرة', W / 2, H * 0.40);
+    g.fillText('حسّ فيها إنك سامعه', W / 2, H * 0.66);
+    g.fillStyle = GOLD; g.fillRect(W / 2 - 60, H * 0.83, 120, 5);
+  });
+  /* 4 — the hall: a motif, not a picture of anybody: the mark's arc rising out of the floor line */
+  brandBoard(17.4, 21.92, 0, 1.7, 1.9, 2.0, function(g, W, H){
+    g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
+    g.strokeStyle = GOLD; g.lineWidth = 10; g.strokeRect(22, 22, W - 44, H - 44);
+    /* the arc: a hand out of the ground, drawn as one gold sweep over three navy bands */
+    g.strokeStyle = GOLD; g.lineWidth = 16; g.beginPath();
+    g.arc(W / 2, H * 0.72, W * 0.30, Math.PI * 1.06, Math.PI * 1.94); g.stroke();
+    g.fillStyle = 'rgba(217,169,78,.28)';
+    for (let i = 0; i < 5; i++) g.fillRect(W * 0.30 + i * W * 0.085, H * 0.72 - 60 - i * 6, W * 0.035, 60 + i * 6);
+    g.strokeStyle = 'rgba(243,231,201,.65)'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(W * 0.22, H * 0.80); g.lineTo(W * 0.78, H * 0.80); g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
+    g.fillStyle = CREAM; g.font = '700 40px "Cairo","Tajawal",system-ui,sans-serif';
+    g.fillText('بنبني اللي بيفضل', W / 2, H * 0.90);
+  });
+}
 function wallArt(){
   try {
+    if (!window.__brandArt){ window.__brandArt = 1; try { brandArt(); } catch(e){} }
     if (!window.__boardArt){
     const b = cv2d(1024, 512);
     const art = artPlane(25.6, 0.07, 0, 4.6, 2.3, 2.05, b.c, 0.34);
