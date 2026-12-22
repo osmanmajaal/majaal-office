@@ -495,9 +495,17 @@
         painted++;
         var line = [who, e.title || k].filter(Boolean).join(' ');
         if (e.body) line += ' — ' + e.body;
-        return '<div class="lx-act"' + (e.lead_id ? ' data-lead="' + esc(e.lead_id) + '" role="button" tabindex="0" style="cursor:pointer"' : '') + '><i>' + esc(t) + '</i><b>' + esc(line) + '</b></div>';
+        /* ===== اللون على العنصر نفسه، مش على القاعدة =====
+           «صفوف آخر حركة بيضا والنص فاتح». مفيش أي ملف CSS تاني بيلمس .lx-act، فبدل ما نفضل ندوّر
+           على قاعدة بتغلب، اللون بيتحط inline على الصف وعلى النص جواه — الـinline بيكسب من غير
+           !important ومن غير أي قوة زيادة. ومعاه سطر act-style بيسجل الـcomputed style الفعلي. */
+        var sty = 'background:#fff;color:#152537' + (e.lead_id ? ';cursor:pointer' : '');
+        return '<div class="lx-act"' + (e.lead_id ? ' data-lead="' + esc(e.lead_id) + '" role="button" tabindex="0"' : '') + ' style="' + sty + '">'
+          + '<i style="color:#5b6b7d">' + esc(t) + '</i>'
+          + '<b style="color:#152537">' + esc(line) + '</b></div>';
       }).join('');
       if (!painted) box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
+      actStyleLog(box);
     }, function () {
       /* AN ERROR IS NOT AN EMPTY LIST. It says so, and it offers the retry, because a silent «مفيش حركة» on a
          failed read is the same lie as a spinner that never stops. */
@@ -508,6 +516,20 @@
     });
   }
 
+  /* الألوان الفعلية اللي المتصفح طبقها على الصف — من الرقم مش من اللقطة */
+  function actStyleLog(box) {
+    try {
+      var a = box.querySelector('.lx-act');
+      if (!a) return;
+      var b = a.querySelector('b');
+      var cs = getComputedStyle(a), cb = b ? getComputedStyle(b) : null;
+      db().from('debug_log').insert({ phase: 'act-style', extra: {
+        bg: cs.backgroundColor, color: cs.color, fs: cs.fontSize,
+        bcolor: cb ? cb.color : null, bbg: cb ? cb.backgroundColor : null,
+        n: box.querySelectorAll('.lx-act').length, lead: a.getAttribute('data-lead') || ''
+      } }).then(function () {}, function () {});
+    } catch (e) {}
+  }
   /* ===== الشجرة — محمد فوق، تحته التيم ليدرز، وتحت كل واحد فريقه =====
      الصور من نفس مصدر المكتب (window.__V5.portraitOf)، والأرقام من leads_home. الشجرة بتنزل عمودي على
      الموبايل: العقدة، وتحتها فروعها بخط. */
