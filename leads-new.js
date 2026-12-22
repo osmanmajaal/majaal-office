@@ -398,7 +398,16 @@
     if (/Failed to fetch|network|NetworkError/i.test(m)) return 'النت قطع. حاول تاني.';
     return what + '. حاول تاني.';
   }
-  function err(e) { return '<div class="lx-empty">' + esc(arErr(e, 'مش قادر أجيب الأرقام دلوقتي')) + '<br><br><button class="lx-btn line" data-close="1" style="max-width:220px;margin:0 auto">ارجع للمكتب</button></div>'; }
+  /* ===== الرسالة كانت بتقول «حاول تاني» ومفيش زرار يحاول =====
+     دلوقتي فيه زرارين: حاول تاني (بيعيد نفس القراءة في مكانه) وارجع للمكتب. ولو فيه صفوف
+     من قراءة سابقة، بنعرضها تحت الرسالة بدل شاشة فاضية. */
+  function err(e) {
+    var keep = (window.__lxRows && Object.keys(window.__lxRows).length) ? ''
+      : '';
+    return '<div class="lx-empty">' + esc(arErr(e, 'مش قادر أجيب الأرقام دلوقتي')) + keep
+      + '<br><br><button class="lx-btn gold" data-retry="1" style="max-width:220px;margin:0 auto 8px">حاول تاني</button>'
+      + '<button class="lx-btn line" data-close="1" style="max-width:220px;margin:0 auto">ارجع للمكتب</button></div>';
+  }
 
   function homeHTML(h) {
     var t = h.totals || {}, c = h.cards || {};
@@ -530,9 +539,25 @@
       if (!force && c && Date.now() - c.at < 60000) return;
       if (!window.SB || !window.SB.rpc) return;
       window.SB.rpc('leads_screen').then(function (r) {
-        if (r && r.data && r.data.home) window.__lxScreenCache = { at: Date.now(), data: r.data };
+        if (r && r.data && r.data.home) { window.__lxScreenCache = { at: Date.now(), data: r.data }; saveScreenCache(r.data); }
       }, function () {});
     } catch (e) {}
+  }
+  /* ===== الشاشة متستناش الشل =====
+     آخر رد ناجح بيتخزن على الجهاز. لما الشاشة تفتح، بتترسم منه فورًا (حتى لو الداتابيز بطيئة أو
+     الشبكة واقعة)، وبعدها بتحدّث نفسها في الخلفية. الشاشة بقت بتعرض من قراءة الليدز بس. */
+  function saveScreenCache(data) {
+    try { localStorage.setItem('mj_leads_screen', JSON.stringify({ at: Date.now(), data: data })); } catch (e) {}
+  }
+  function readScreenCache(maxAgeMs) {
+    try {
+      var raw = localStorage.getItem('mj_leads_screen');
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || !o.data || !o.data.home) return null;
+      if (maxAgeMs && Date.now() - o.at > maxAgeMs) return null;
+      return o;
+    } catch (e) { return null; }
   }
   function applyHome(data, events) {
     if (CUR !== 'home') return false;
@@ -555,13 +580,14 @@
   }
   function loadHome() {
     body(top('الليدز', 'الأرقام والمتابعات', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
-    var c = window.__lxScreenCache;
-    if (c && Date.now() - c.at < 120000) {
+    var c = window.__lxScreenCache || readScreenCache(0);
+    if (c && c.data && c.data.home) {
       if (applyHome(c.data.home, c.data.events)) { prefetchScreen(true); return; }
     }
     db().rpc('leads_screen').then(function (r) {
       if (r.error || !r.data || !r.data.home) return loadHomeLegacy();
       window.__lxScreenCache = { at: Date.now(), data: r.data };
+      saveScreenCache(r.data);
       applyHome(r.data.home, r.data.events);
     }, function () { loadHomeLegacy(); });
   }
@@ -1248,6 +1274,7 @@ var painted = 0;
     if (!t || !t.closest) return;
     var root = el('ldx');
     if (!root) return;
+    if (t.closest('[data-retry]')) { e.preventDefault(); return loadHome(); }
     if (t.closest('[data-close]')) { e.preventDefault(); return close(); }
     if (t.closest('[data-back]')) { e.preventDefault(); return back(); }
     /* صف في قايمة «كل الأرقام» يفتح كارت الليد — كان مالوش handler خالص */
