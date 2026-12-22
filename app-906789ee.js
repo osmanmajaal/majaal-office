@@ -536,10 +536,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1307-v1.6.72';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1311-v1.6.73';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.72';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.73';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -8043,7 +8043,7 @@ const MENU = [
      intentions and the first group is the one he reads. «التقارير» and «المكاتب» are not on the bottom bar any
      more — they live here, where the once-a-week screens belong. */
   { g:'الشغل اليومي', items:[
-    { k:'knowledge', l:'معرفة مجال', s:'كل قاعدة محمد قالها، متسجلة وبتتقرأ قبل أي شغل', go:'section', ic:'📘', n:'knowledge' },
+    { k:'knowledge', l:'معرفة مجال', s:'كل قاعدة محمد قالها، متسجلة وبتتقرأ قبل أي شغل', go:'section', ic:'📘', cap:'training', n:'knowledge' },
     { k:'leads',    l:'الليدز',    s:'الليدز اللي المبيعات جابتها · اتصال وواتساب', go:'page',    ic:'★', n:'leads', cap:'leads_view' },
     { k:'tasks',    l:'المهام',    s:'الشغل المفتوح على الفريق',                   go:'section', ic:'✓', n:'tasks', cap:'tasks' },
     { k:'posts',    l:'البوستات',  s:'البوستات اللي مستنية قرار',                  go:'page',    ic:'✎', cap:'posts' }
@@ -8085,7 +8085,7 @@ const MENU = [
     { k:'training', l:'مكتبة التدريب', s:'المواد والتكليفات',                      go:'page',    ic:'▧', cap:'training' },
     /* ===== سلة المهملات: للمالك بس ===== */
     /* القواعد اللي أي مستند بيتعمل عليها، لحظية من `doc_standards` */
-    { k:'standards', l:'معايير مستندات العملاء', s:'القواعد اللي أي مستند بيتعمل عليها', go:'section', ic:'▤', n:'standards' },
+    { k:'standards', l:'معايير مستندات العملاء', s:'القواعد اللي أي مستند بيتعمل عليها', go:'section', ic:'▤', cap:'training', n:'standards' },
     { k:'trash', l:'سلة المهملات', s:'أي حاجة اتمسحت — ترجّعها من هنا', go:'section', ic:'🗑', n:'trash', owner:true },
     { k:'more',     l:'الإعدادات',  s:'بيانات الشركة والحساب والنسخة الاحتياطية',  go:'section', ic:'⚙', cap:'team' }
   ]},
@@ -19933,7 +19933,7 @@ const ROLE_CAPS = {
       pricing:1, docs:1, reports:1, training:1, attendance:1, work_all:1 },
     extra: { manage_permissions:false, manage_passwords:false, chatlog:false } },
   /* the sales lead: the day's work and the accounts, reading */
-  'p-mj-wld': { key: 'wld', tabs: ['scene','chats','leads','posts','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:1,
+  'p-mj-wld': { key: 'wld', tabs: ['scene','chats','leads','posts','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:0,
       deliveries:0, money:0, money_view:0, team:0, tasks:1, posts:1, clients:1, library:1, results:1, pricing:1, docs:1,
       reports:0, training:1, attendance:1, work_all:0 },
     ro: ['clients','library','results','posts'] },
@@ -19958,10 +19958,10 @@ const ROLE_CAPS = {
 };
 /* حبيبة وعمار: مبيعات وبس — ليدز ومهام وتسعير. مفيش بوستات ولا حسابات. (معرّفين بالاسم لحد ما يبقى لهم id.) */
 const ROLE_CAPS_BY_NAME = [
-  { match: 'حبيبة', key: 'sales', tabs: ['scene','chats','leads','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:1,
+  { match: 'حبيبة', key: 'sales', tabs: ['scene','chats','leads','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:0,
       deliveries:0, money:0, money_view:0, team:0, tasks:1, posts:0, clients:0, library:0, results:0, pricing:1, docs:0,
       reports:0, training:1, attendance:1, work_all:0 } },
-  { match: 'عمار', key: 'sales', tabs: ['scene','chats','leads','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:1,
+  { match: 'عمار', key: 'sales', tabs: ['scene','chats','leads','today'], caps: { office:1, map:1, leads_view:1, leads_all:0, leads_assign:0,
       deliveries:0, money:0, money_view:0, team:0, tasks:1, posts:0, clients:0, library:0, results:0, pricing:1, docs:0,
       reports:0, training:1, attendance:1, work_all:0 } }
 ];
@@ -20523,7 +20523,7 @@ try {
 try { window.__drawerMe = drawerMe; } catch(e){}
 try {
   window.__capsOf = capsOf; window.__canWrite = canWrite;
-  if (/[?&]debug=1/.test(location.search)) window.__roTest = function(o){ RO_TEST_OV = o || null; };
+  if (/[?&]debug=1/.test(location.search)) if (/[?&]debug=1/.test(location.search)) window.__roTest = function(o){ RO_TEST_OV = o || null; };
   window.__tabsNow = function(){ return roleTabs(); };
   if (/[?&]debug=1/.test(location.search)) window.__previewAs = function(pid){
     try { if (typeof PROFILES !== 'undefined' && PROFILES && pid && !PROFILES.some(function(r){ return String(r.personId||'') === String(pid); })){
@@ -20602,10 +20602,10 @@ function capsChrome(){
   const nav = '#bottomnav [data-nav="';
   hide(nav + 'office"]', caps.office);
   hide(nav + 'map"]', caps.office);
-  hide(nav + 'library"]', caps.office);
-  hide(nav + 'posts"]', caps.office);
-  hide(nav + 'convo"]', caps.office);
-  hide(nav + 'client"]', caps.office);
+  hide(nav + 'library"]', caps.library);
+  hide(nav + 'posts"]', caps.posts);
+  hide(nav + 'convo"]', caps.chats !== false);
+  hide(nav + 'client"]', caps.clients);
   const seat = '#v5 [data-go="';
   hide(seat + 'scene"]', caps.office);
   hide(seat + 'today"]', caps.office);
