@@ -1,3 +1,47 @@
+/* ===== الوضع الخفيف: قتل الكتابات الدورية من غير ما نلمس الباندل =====
+   نبضة الحضور بتكتب في `person_presence` كل فترة، والتشخيص بيكتب في `debug_log` مع كل حدث. الاتنين
+   مش شغل التطبيق، وهما اللي بيسخّنوا الداتابيز على نانوالخطة المجانية.
+   بدل ما نعدّل جوه `app-906789ee.js` (ويرجع مع أول دروب من المهندس)، بنلفّ `SB.from` نفسه: أي كتابة
+   على الجدولين دول بترجع كائن فاضي من غير أي طلب شبكة. القراءة منهم شغالة زي ما هي.
+   المفتاح: window.__MJ_LEAN = false يرجّع كل حاجة زي الأصل. */
+(function () {
+  if (window.__MJ_LEAN === false) return;
+  var MUT = ['insert', 'upsert', 'update', 'delete'];
+  function stub() {
+    var o = { data: null, error: null, count: null, status: 200, statusText: 'OK' };
+    var p = { then: function (res) { try { if (res) res(o); } catch (e) {} return p; },
+              catch: function () { return p; },
+              finally: function (f) { try { if (f) f(); } catch (e) {} return p; },
+              select: function () { return p; }, eq: function () { return p; }, limit: function () { return p; } };
+    return p;
+  }
+  function wrap() {
+    try {
+      var SB = window.SB;
+      if (!SB || !SB.from || SB.__mjLeanFrom) return !!SB;
+      var origFrom = SB.from.bind(SB);
+      SB.from = function (t) {
+        var q = origFrom(t);
+        if (t === 'person_presence' || t === 'debug_log') {
+          for (var i = 0; i < MUT.length; i++) {
+            try { q[MUT[i]] = stub; } catch (e) {}
+          }
+        }
+        return q;
+      };
+      SB.__mjLeanFrom = 1;
+      try { window.__mjLeanKilled = { presence: 1, debug_log: 1, at: Date.now() }; } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+  }
+  var tries = 0;
+  (function again() {
+    tries++;
+    if (wrap() || tries > 40) return;
+    setTimeout(again, 250);
+  })();
+})();
+
 /* ===== الرجوع من الخلفية =====
    محمد: «لو سبت الموبايل شوية ورجعت، التطبيق بيظلم ومش بيرجع يحمل تاني».
    الملف ده مش بيغيّر شكل حاجة: بيراقب الحالة اللي الموبايل بيرجع بيها، وبيسجلها،
