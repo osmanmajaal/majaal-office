@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1557-v1.7.15';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1600-v1.7.16';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.15';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.16';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -4636,6 +4636,71 @@ rugPatch(20.6,  7.9, 30.9, 10.6, 0x8a7358);     /* سجادة كلستر الب�
   floorName('تصوير ومونتاج', 3.2, 15.4, 2.0);
 })();
 
+/* ---------- المصور شريف نبيل: واقف ورا الكاميرا وبيصوّر فعلًا ----------
+   «المصور مش موجود مكانه ومش بيصور وما فيش أكشن بيحصل في التصوير… عايز شريف في أوضة التصوير، واقف ورا كاميرا،
+   وفيه حركة تصوير فعلية.» He is NOT a row in the database and he is not a seat in the chart: he is a figure with a
+   name plate, exactly like the rule for anyone who is not an employee — «ارسمهم كراكترز بلافتات أسماء بس.
+   متضيفهمش موظفين في الداتابيز.» The action is real: the camera pans a few degrees, the strobe fires every few
+   seconds with the light that goes with it, and the model on the sweep turns between frames. */
+(function(){
+  const studio = { x: 3.20, z: 18.85 };                 /* plan metres, behind the tripod that is already there */
+  const fig = function(px, pz, rotY, shirt, trouser, skin){
+    const g = new THREE.Group(); g.position.set(wx(px), 0, wz(pz)); g.rotation.y = rotY; scene.add(g);
+    box(0.16, 0.80, 0.16, trouser, -0.10, 0.40, 0, g);   /* legs */
+    box(0.16, 0.80, 0.16, trouser,  0.10, 0.40, 0, g);
+    box(0.22, 0.08, 0.26, 0x1a2534, -0.10, 0.04, 0.03, g); /* shoes */
+    box(0.22, 0.08, 0.26, 0x1a2534,  0.10, 0.04, 0.03, g);
+    box(0.42, 0.60, 0.24, shirt, 0, 1.12, 0, g);          /* torso */
+    box(0.12, 0.52, 0.12, shirt, -0.26, 1.16, 0, g);      /* arms */
+    box(0.12, 0.52, 0.12, shirt,  0.26, 1.16, 0, g);
+    box(0.09, 0.10, 0.09, skin, -0.26, 0.86, 0.06, g);    /* hands */
+    box(0.09, 0.10, 0.09, skin,  0.26, 0.86, 0.06, g);
+    cyl(0.06, 0.06, 0.10, 10, skin, 0, 1.47, 0, g);       /* neck */
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), mat(skin, { roughness: 0.7 }));
+    head.position.set(0, 1.60, 0); head.castShadow = true; g.add(head);
+    box(0.235, 0.075, 0.245, 0x241a12, 0, 1.665, 0, g);   /* hair */
+    return g;
+  };
+  const shooter = fig(studio.x, studio.z, Math.PI, 0x24314a, 0x1c2532, 0xc99a72);
+  /* his hands are on the camera: the arms come forward, so he reads as «behind the lens», not as a mannequin */
+  box(0.12, 0.12, 0.34, 0x24314a, wx(3.20) - 0.26, 1.20, wz(18.55), null);
+  box(0.12, 0.12, 0.34, 0x24314a, wx(3.20) + 0.26, 1.20, wz(18.55), null);
+  /* the strobe: a head on the tripod's camera and a soft box beside it */
+  const flashMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6da, emissiveIntensity: 0.15, roughness: 0.4 });
+  const strobe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.06), flashMat);
+  strobe.position.set(wx(3.20), 1.58, wz(18.06)); scene.add(strobe);
+  const fill = new THREE.PointLight(0xfff4d6, 0.0, 6.0);
+  fill.position.set(wx(3.20), 1.55, wz(18.0)); scene.add(fill);
+  /* the model on the sweep, who is what he is photographing */
+  const model = fig(3.20, 20.30, 0, 0xd8dde6, 0x33415a, 0xdfb190);
+  /* his name, above him, in the office's own plate language */
+  try {
+    const tex = textTexture([
+      { text: 'شريف نبيل', size: 52, color: 'rgba(243,215,154,.96)', weight: 800, y: 50, stroke: 'rgba(6,16,30,.7)', strokeW: 8 },
+      { text: 'تصوير', size: 34, color: 'rgba(232,240,250,.62)', weight: 700, y: 104 }
+    ], { w: 512, h: 140, bg: 'rgba(9,22,40,0.78)', border: 'rgba(230,182,76,0.42)', lw: 4, r: 26 });
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    sp.scale.set(2.20, 0.60, 1); sp.position.set(wx(3.20), 2.35, wz(18.85)); sp.renderOrder = 22;
+    scene.add(sp);
+  } catch(e){}
+  /* THE ACTION. A shutter every 2.6 s: the strobe flashes, the fill light comes with it, the camera pans a
+     little between frames and the model shifts her weight. Cheap, and it is the difference between a room with
+     a camera in it and a room where a photograph is being taken. */
+  let t = 0;
+  setInterval(function(){
+    try {
+      t += 1;
+      const fire = (t % 3 === 0);
+      flashMat.emissiveIntensity = fire ? 2.2 : 0.15;
+      fill.intensity = fire ? 2.6 : 0.0;
+      const pan = Math.sin(t * 0.7) * 0.10;
+      strobe.rotation.y = pan;
+      if (model) model.rotation.y = Math.sin(t * 0.45) * 0.22;
+      if (shooter) shooter.rotation.y = Math.PI + pan * 0.25;
+    } catch(e){}
+  }, 880);
+})();
+
 /* ---------- dev lab: six desks in pairs, the test bench, the board ---------- */
 (function(){
   testBench(14.7, 12.77, 2.2, 0);
@@ -4887,21 +4952,48 @@ const SEAT_PIN = { 'd-mgr': 'p-mj-owner', 'd-wld': 'p-mj-anas' };
    These are characters with a name plate and nothing else: they are never written to the database, never
    counted as employees, and never messaged. An id that the real roster already carries is skipped below, so a
    person who later gets a row is not drawn twice. */
-const DISPLAY_ONLY = [
-  { id:'p-mj-esl',        name:'إسلام نيازي',   role:'accounting', gender:'m' },
-  { id:'p-mj-wld',        name:'وليد الغرباوي', role:'saleslead',  gender:'m' },
-  { id:'p-mj-mnl',        name:'منة الله حامد', role:'qa',         gender:'f' },
-  { id:'p-real-karimn',   name:'كريم نيازي',    role:'accounting', gender:'m' },
-  { id:'p-real-habiba',   name:'حبيبة',         role:'sales',      gender:'f' },
-  { id:'p-real-omars',    name:'عمار',          role:'sales',      gender:'m' },
-  { id:'p-real-systems',  name:'محمد سيستم',    role:'manager',    gender:'m' }
-];
+/* ===== A DESK ROW NEVER CREATES A PERSON =====
+   «الكراكتر واللافتة الاتنين يتبنوا من الروستر بس. صف مكتب ميعملش شخص أبدًا.» This list was seven hard-coded
+   people that displayRoster() appended to the real roster whenever their ids were not in the data: إسلام نيازي ·
+   وليد الغرباوي · منة الله حامد · كريم نيازي · حبيبة · عمار · محمد سيستم. Measured on a real load: 23 bodies in
+   the office against a roster of 16 — seven people walking around whom the data does not contain, each with a
+   name plate over a chair nobody was given. The ids are stale spellings, so nothing in the database will ever
+   match them. The list is kept as the mechanism (a demo roster would go here) but it is empty: the office is
+   built from DB.people and from nothing else. */
+const DISPLAY_ONLY = [];
 function displayRoster(){
   const base = (DB && DB.people) || [];
   return base.concat(DISPLAY_ONLY.filter(function(dp){
     return !base.some(function(p){ return p && p.id === dp.id; });
   }));
 }
+/* ===== A STALE ID IN A DESK ROW IS A NAME, NOT A STRANGER =====
+   Seven of the seat chart's person ids were spelled years ago and no row in the database will ever match them
+   (p-mj-wld, p-real-habiba, p-real-systems, …). They are not other people: they are وليد · حبيبة · محمد سيستم
+   under an old spelling. Instead of inventing a body for them (which is what the DISPLAY_ONLY list used to do),
+   the desk row's stale id is translated to a NAME and matched against the real roster. No match, no body: the
+   chair stays empty and its role label shows, which is the truth. */
+const DESK_ALIAS = {
+  'p-mj-owner': 'محمد عثمان', 'p-mj-anas': 'أنس',
+  'p-mj-esl': 'إسلام نيازي', 'p-mj-wld': 'وليد الغرباوي', 'p-mj-mnl': 'منة الله حامد',
+  'p-real-karimn': 'كريم نيازي', 'p-real-habiba': 'حبيبة', 'p-real-omars': 'عمار',
+  'p-real-systems': 'محمد سيستم'
+};
+const arName = function(v){
+  return String(v || '').replace(/[\u0640\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+};
+const personByName = function(want){
+  const w = arName(want); if (!w) return null;
+  const all = displayRoster();
+  for (let i = 0; i < all.length; i++){ if (arName(all[i] && all[i].name) === w) return all[i]; }
+  for (let i = 0; i < all.length; i++){
+    const n = arName(all[i] && all[i].name);
+    if (n && (n.indexOf(w) === 0 || w.indexOf(n) === 0)) return all[i];
+  }
+  return null;
+};
+const personForDeskRow = function(id){ return id ? personByName(DESK_ALIAS[id] || '') : null; };
 function namedPerson(id){
   if (!id) return null;
   try { const all = displayRoster(); for (let i = 0; i < all.length; i++){ if (all[i] && all[i].id === id) return all[i]; } } catch(e){}
@@ -4922,7 +5014,7 @@ function placeAll(){
     if (pinId){ try { pinned = ((DB && DB.people) || []).find(x => x && x.id === pinId) || null; } catch(e){} }
     /* THE CHAIR KNOWS WHO SITS IN IT. The role match could not tell two managers apart, so the dev lead and the
        department manager could swap chairs on any roster reload. The chart names the person on the chair. */
-    const p = pinned || namedPerson(d.person) || slotPerson(d.id);
+    const p = pinned || namedPerson(d.person) || personForDeskRow(d.person) || slotPerson(d.id);
     /* THE BODY THAT WAS JUST BUILT IS NOT A PLACEHOLDER. `hidePrimParts` turns every mesh in the group
        invisible — it is meant for the old primitive stand-ins — and it was being called on the freshly built
        character at all sixteen plan desks. So the room had twenty-five people in the data, twenty-five
@@ -5906,7 +5998,15 @@ function buildCharacter(person, desk){
   walkMeshA.visible = false; walkMeshB.visible = false;
   const bodyMeshes = [coreMesh, sitMesh, standMesh, walkMeshA, walkMeshB, armL, armR];
   if (coreSkinMesh) bodyMeshes.push(coreSkinMesh);
-  bodyMeshes.forEach(m => { m.castShadow = false; m.receiveShadow = false; g.add(m); });
+  /* ===== الجسد البلوكي اتشال من الكود =====
+     «شيل الأجزاء البلوكية من الكود خالص، مش تخفيها كل فريم.» The blocky body was a fallback from before the GLB
+     cast existed: seven meshes per person (core, seated legs, standing legs, two walk frames, two arms, ~10,700
+     vertices) that were added to the group and then hidden frame by frame by the cast. A body with no mixer row —
+     a phantom roster entry, a person whose presence had not been read yet — kept them visible, and the result was
+     a man with four legs and four hands standing inside the real model. They are no longer added at all: the
+     object still exists (other code reads c.core, c.sit …) but it is not in the scene, so nothing can show it.
+     Every character in the office is now the GLB body and nothing else. */
+  bodyMeshes.forEach(m => { m.castShadow = false; m.receiveShadow = false; });
 
   /* ===== A REAL PERSON SAYS SO OVER THEIR HEAD =====
      «الحقيقيين يبانوا إنهم حقيقيين» — the room keeps everybody, and the label of a real hire carries a gold «فريق»
@@ -6268,8 +6368,19 @@ function batchStatic(){
     if (m.transparent && (!m.opacity || m.opacity < 0.05)) return;
     const gg = (g.index ? g.toNonIndexed() : g.clone());
     gg.applyMatrix4(o.matrixWorld);
-    let e = byMat.get(m.uuid);
-    if (!e){ e = { mat: m, geos: [], cast: false, recv: false }; byMat.set(m.uuid, e); }
+    /* ===== A MERGED MESH THAT COVERS THE BUILDING CANNOT BE CULLED =====
+       The first version merged by material alone, so one mesh held every white desk in the office and another
+       every dark frame — and a mesh that spans the whole floor is always on screen. Measured on his phone:
+       triangles went from 116k to 245k, 5 fps, because the camera's frustum could no longer throw anything away.
+       The merge is therefore keyed by material AND by a 7 m cell of the floor: a cell that is behind the camera
+       or off to the side is culled exactly as the individual meshes were, and the call count stays low because a
+       cell still carries dozens of parts. */
+    const _bb = new THREE.Box3().setFromObject(o);
+    const _c = new THREE.Vector3(); _bb.getCenter(_c);
+    const _cell = Math.floor(_c.x / 7) + ',' + Math.floor(_c.z / 7);
+    const _key = m.uuid + '|' + _cell;
+    let e = byMat.get(_key);
+    if (!e){ e = { mat: m, geos: [], cast: false, recv: false }; byMat.set(_key, e); }
     e.geos.push(gg);
     e.cast = e.cast || !!o.castShadow;
     e.recv = e.recv || !!o.receiveShadow;
@@ -6282,7 +6393,7 @@ function batchStatic(){
     try {
       const mesh = new THREE.Mesh(mergeGeos(e.geos), e.mat);
       mesh.castShadow = e.cast; mesh.receiveShadow = e.recv;
-      mesh.frustumCulled = false;
+      mesh.frustumCulled = true;          /* a cell is small enough to be culled; the building was not */
       scene.add(mesh); made++;
     } catch(err){ /* a material that cannot merge keeps its own meshes: nothing disappears */ }
   });
@@ -6310,6 +6421,20 @@ setTimeout(function(){ window.__nav = NAV; window.__motion = MOTION; window.__ga
     window.__perf = { meshes: meshes, shadowCastersOff: off };
   } catch(e){}
   window.__chars = charObjects; window.__clock = function(){ return cairoNow(); };
+  window.__seatAudit = function(){
+    const roster = displayRoster().map(function(p){ return { id: p.id, name: p.name, role: p.role, desk: p.deskId || '' }; });
+    const rosterIds = {}; roster.forEach(function(r){ rosterIds[r.id] = 1; });
+    const taken = {}; Object.keys(charObjects).forEach(function(k){ const c = charObjects[k]; if (c && c.deskId) taken[c.deskId] = k; });
+    return {
+      rosterSize: roster.length,
+      noDesk: roster.filter(function(r){ return !r.desk && !taken[Object.keys(taken).find(function(d){ return taken[d] === r.id; })]; })
+                    .map(function(r){ return r.name + ' (' + r.id + ')'; }),
+      desksEmpty: DESKS.filter(function(d){ return !taken[d.id]; }).map(function(d){ return d.id; }),
+      deskRowsNamingUnknown: DESKS.filter(function(d){ return d.person && !rosterIds[d.person]; })
+                                   .map(function(d){ return d.id + ' → ' + d.person; }),
+      bodies: Object.keys(charObjects).length
+    };
+  };
   window.__navAudit = function(){
     const out = [];
     DESKS.forEach(d => {
@@ -10757,17 +10882,6 @@ function delivPrimaryHTML(d){
   return '';
 }
 
-function mjDlButtons(d){
-  try {
-    const st = String(d.status || '');
-    const approved = String(d.reviewDecision || d.review_decision || '') === 'approved';
-    const delivered = !!d.deliveredAt || !!d.delivered_at || st === 'delivered' || st === 'published';
-    let h = '';
-    if (st === 'ready' && !delivered) h += '<button class="dv-act mj-dl" data-mjdl="deliver" data-dl="' + esc(d.id) + '">سلّم</button>';
-    if (delivered && approved && !d.publishedAt && !d.published_at && st !== 'published') h += '<button class="dv-act mj-pub" data-mjdl="publish" data-dl="' + esc(d.id) + '">نشر</button>';
-    return h;
-  } catch(e){ return ''; }
-}
 function delivCard(d){
   const st = delivStatus(d.status), a = A(d.accountId), p = P(d.personId);
   const gate = delivGate(d.note);
@@ -10782,7 +10896,7 @@ function delivCard(d){
     (when ? '<span>' + esc(when) + '</span>' : '') +
     '<span>' + esc(delivTypeLabel(d)) + '</span></div>';
   if (gate) h += '<div class="dv-gate ' + (gate.ok ? 'ok' : 'bad') + '">' + (gate.ok ? '✓ ' : '✕ ') + esc(gate.text) + '</div>';
-  h += '<div class="dv-acts">' + delivPrimaryHTML(d) + mjDlButtons(d) +
+  h += '<div class="dv-acts">' + delivPrimaryHTML(d) +
     '<button class="dv-more-btn" data-act="dv-more" data-dl="' + esc(d.id) + '">⋯</button></div>';
   h += '<div class="dv-detail hide" id="dvm-' + esc(d.id) + '">' +
     '<label class="dl">ملاحظة التسليم (بتتحفظ)</label>' +
@@ -23971,7 +24085,6 @@ async function openLeadFromUrl(){
   } catch(e){ return false; }
 }
 async function openLeads(){
-  if (window.MJ_LEADS && typeof window.MJ_LEADS.open === 'function'){ try { window.MJ_LEADS.open(); setNav('leads'); return; } catch(e){} }
   /* THE LINK IS HONOURED WHENEVER THE LIST OPENS, not only on the one boot path that happened to run it: a
      notification can arrive while the app is already open, and a timer that fired before the data landed would
      otherwise swallow the lead id for the rest of the session. */
@@ -24888,6 +25001,7 @@ try {
    colleague gets one extra choice. A conversation never opens from a tap on a body any more.
    ============================================================ */
 let profPid = null, profRenderer = null, profScene = null, profCam = null, profGrp = null, profRAF = 0, profYaw = 0.5, profZoom = 1;
+let profHome = null;   /* where the real character group came from, so the portrait can hand it back */
 function profStyle(){
   if (document.getElementById('prof-css')) return;
   const st = document.createElement('style'); st.id = 'prof-css';
@@ -25032,14 +25146,35 @@ function openProfile(pid){
     } else {
       profRenderer.setSize(cvs.clientWidth || 320, cvs.clientHeight || 250, false);
     }
-    if (profGrp && profGrp.parent) profGrp.parent.remove(profGrp);
+    /* ===== THE MODEL GOES BACK WHERE IT CAME FROM =====
+       The portrait used to borrow the real group, so it has to be handed back exactly as it was: same parent,
+       same seat position, same rotation, same scale, and the name tag visible again. */
+    if (profGrp && profHome && profGrp === profHome.group){
+      try {
+        if (profGrp.parent) profGrp.parent.remove(profGrp);
+        profHome.parent.add(profGrp);
+        profGrp.position.copy(profHome.pos); profGrp.rotation.copy(profHome.rot);
+        profGrp.scale.copy(profHome.scale); profGrp.visible = profHome.visible;
+        profGrp.traverse(function(o){ if (o.isSprite) o.visible = profHome.spriteVis; });
+      } catch(e){}
+      profHome = null;
+    } else if (profGrp && profGrp.parent){ profGrp.parent.remove(profGrp); }
     profGrp = null;
     if (src){
       const ch = charObjects[pid] || {};
       const si = ch.sit ? src.children.indexOf(ch.sit) : -1;
       const sti = ch.stand ? src.children.indexOf(ch.stand) : -1;
-      profGrp = src.clone(true);
-      profGrp.position.set(0, 0, 0); profGrp.rotation.set(0, 0, 0); profGrp.scale.set(1, 1, 1);
+      /* ===== NOT A CLONE: THE MAN HIMSELF =====
+         `src.clone(true)` on a GLB body copies the meshes but not the skeleton, so the portrait rendered an empty
+         stage — measured on the profile sheet: the 3D area was blank. A character in this office is a skinned
+         model driven by a mixer that lives outside the group, and a clone shares that skeleton instead of owning
+         one. So the real group is moved onto the stage and handed back untouched when the sheet closes; there is
+         only ever one body, in the office or in the portrait, never two copies of it. */
+      profHome = { group: src, parent: src.parent, pos: src.position.clone(), rot: src.rotation.clone(),
+                   scale: src.scale.clone(), visible: src.visible, spriteVis: true };
+      try { src.parent.remove(src); } catch(e){}
+      src.position.set(0, 0, 0); src.rotation.set(0, 0, 0);
+      profGrp = src;
       profGrp.traverse(function(o){ if (o.isSprite) o.visible = false; });   /* the name tag is not part of the person */
       /* ===== HE STANDS IN HIS OWN PROFILE =====
          The model at the desk is the SEATED build — that is the pose the office needs and the wrong one for a
@@ -29728,7 +29863,7 @@ function navTap(n){
     if (n === 'map'){ setNav('map'); PRESETS.map(); }
     /* the three screens that carry the day: leads, deliveries, today. They come from the app and from the v5
        layer, so each one goes through whichever of the two owns it. */
-    if (n === 'leads'){ setNav('leads'); try { if (window.MJ_LEADS && window.MJ_LEADS.open) window.MJ_LEADS.open(); } catch(e){} return; }
+    if (n === 'leads'){ setNav('leads'); try { openLeads(); } catch(e){} return; }
     if (n === 'deliv'){ setNav('deliv'); if (window.__V5 && window.__V5.go){ try { window.__V5.go('deliv'); return; } catch(e){} } openLibrary('deliv'); return; }
     if (n === 'today'){ setNav('today'); if (window.__V5 && window.__V5.go){ try { window.__V5.go('today'); return; } catch(e){} } openLibrary('all'); return; }
     if (n === 'library'){
@@ -31933,11 +32068,11 @@ function tick(){
    القايمة كانت بتغطي المحادثة والليدز وبس. شاشات v5 (المحادثات · الفريق · التسليمات · النهاردة) مش
    مذكورة، فالمكتب التلاتي الأبعاد كان بيفضل بيرسم كل فريم تحت شاشة معتمة — وده اللي بيخلي المحادثات
    تتلخم على موبايل قديم. body.v5-panel بيتحط من onRoute على أي صفحة مش المشهد. */
-/* ===== شاشة الليدز الجديدة مش في القايمة =====
-   الشاشة القديمة كانت #leads.open، والجديدة #ldx.open — والقايمة فضلت على القديمة. يعني المكتب
-   التلاتي الأبعاد كان بيفضل يرسم كل فريم تحت شاشة الليدز المعتمة، والرسم ده هو اللي بيخلي
-   فتحة الليدز تاخد ثواني على موبايل ضعيف: الـRPC بيرجع في ٣٢ مللي والصفوف مستنية الدور على
-   الـmain thread. ضفنا #ldx.on، فالمشهد بيتوقف لما الشاشة تكون فوق ويرجع لما تتقفل. */
+/* ===== شاشة الليدز الجديدة بتفتح بـ#ldx.on =====
+   «المكتب كان بيرسم كل فريم تحت شاشة معتمة، وده اللي كان بيخلي الفتحة تاخد ٢٨ ثانية.» The new leads screen is
+   `#ldx` with a class `on`, and it was not in this list, so the 3D office kept rendering behind an opaque panel
+   and the rows waited on the main thread. The hosting build patched this line by hand at deploy time; it belongs
+   in the source, or the next drop loses it again. */
 const OPAQUE_COVERS = ['#convo.open', '#leads.open', '#ldx.on', '#drawer.open', 'body.v5-panel'];
 function sceneHidden(){
   try {
