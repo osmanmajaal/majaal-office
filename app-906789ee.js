@@ -536,10 +536,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-0505-v1.6.46';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-0915-v1.6.47';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.46';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.47';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -11948,7 +11948,14 @@ function lkShow(){ const l = $('#lock'); if (l){ l.classList.add('open'); }
   /* ===== NOTHING OF THE OFFICE IS DRAWN UNDER THE LOCK =====
      «آخر تحديث قبل ١٤ ثانية» and the build line printed on top of each other: a fixed line from the office layer sat
      at the same place as the lock screen's own footer. While the lock is up, the office layer is not shown at all. */
-  try { document.body.classList.add('locked'); } catch(e){} const p = $('#lk-pass'); if (p) p.value = ''; const e = $('#lk-err'); if (e) e.textContent = '';
+  try { document.body.classList.add('locked'); } catch(e){} const p = $('#lk-pass'); if (p) p.value = '';
+  /* ===== «مدير مجال» جاهزة في خانة الاسم =====
+     «التطبيق بيحط مدير مجال جاهزة في خانة اسم المستخدم، ودي اسم عرض مش حساب.» Nothing in this file ever wrote a
+     value there — the field has no value attribute — so what he saw was either the old placeholder or the phone's
+     saved-password autofill landing a display name in a field marked autocomplete="username". Either way the field
+     is emptied every time the screen is shown, and the placeholder is now an example of the shape, not a name. */
+  const u = $('#lk-user'); if (u) u.value = '';
+  const e = $('#lk-err'); if (e) e.textContent = '';
   /* a normal show says what the screen is for; lkEnded() overwrites it when he arrived here by locking */
   const s = document.querySelector('#lock .lk-sub'); if (s) s.textContent = 'ادخل ببياناتك'; }
 /* did this browser hold a session before we touched it? supabase-js keeps its token in localStorage
@@ -12106,7 +12113,11 @@ async function afterAuth(){
   const { data: prof, error } = await SB.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (error) return 'مش قادر أقرا الحساب — جرّب تاني';
   if (!prof) return 'الحساب مش متفعّل — كلّم مدير المكتب';
-  if (prof.active === false) return 'الحساب موقوف — كلّم مدير المكتب';
+  /* ===== A DISABLED ACCOUNT DOES NOT GET IN AT ALL =====
+     «الحساب المعطّل مايدخلش المكتب خالص… رسالة واضحة.» Nothing below this line runs for it: no CURRENT, so no data
+     load, and presence is driven by CURRENT, so the account never writes a beat and never reads as online. The
+     sentence is returned as a marker so boot() can show it instead of the «session ended» screen. */
+  if (prof.active === false) return '__inactive';
   /* caps ride on the session. The column may not exist yet — an undefined here is the normal case until hosting
      adds it, and capsOf() falls back to the role rather than to a wall of «no». */
   CURRENT = { id: prof.id, name: prof.display_name || prof.username, role: prof.role, personId: prof.employee_id || '',
@@ -12307,6 +12318,201 @@ try {
   const i = $('#' + id);
   if (i) i.addEventListener('keydown', e => { if (e.key === 'Enter') lkTry(); });
 });
+/* ===== عين، كوبي، وتأكيد صغير — مشتركة بين شاشة الدخول وشاشة تغيير كلمة السر =====
+   He types the password blind on a phone keyboard and cannot check it, and the thing he actually gets wrong is the
+   USERNAME. So: an eye that flips a field between password and text (the icon swaps with it and so does aria-label),
+   a copy button per field, and a two-second pill above the field that was copied. The clipboard API is https-only
+   and can sit unresolved on a page that was never granted it, so the confirmation is shown the moment the finger
+   lands and the old execCommand path corrects it if the copy actually failed. */
+function uiPill(btn, txt){
+  try {
+    const wrap = btn.parentNode;
+    let b = wrap.querySelector('.lk-ok');
+    if (!b){ b = document.createElement('span'); b.className = 'lk-ok'; wrap.appendChild(b); }
+    b.textContent = txt;
+    b.classList.add('on');
+    clearTimeout(b._t);
+    b._t = setTimeout(function(){ b.classList.remove('on'); }, 2000);
+  } catch(e){}
+}
+function uiCopy(input, btn){
+  const v = String((input && input.value) || '');
+  if (!v.trim()){ uiPill(btn, 'الخانة فاضية'); return; }
+  uiPill(btn, 'اتنسخ');
+  const legacy = function(){
+    try {
+      const t = document.createElement('textarea');
+      t.value = v; t.setAttribute('readonly', '');
+      t.style.cssText = 'position:fixed;top:-1000px;left:0;opacity:0';
+      document.body.appendChild(t); t.select();
+      try { t.setSelectionRange(0, v.length); } catch(e){}
+      const ok = document.execCommand('copy');
+      document.body.removeChild(t);
+      if (!ok) uiPill(btn, 'مش قادر أنسخ');
+    } catch(e){ uiPill(btn, 'مش قادر أنسخ'); }
+  };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(v).then(function(){}, legacy);
+      return;
+    }
+  } catch(e){}
+  legacy();
+}
+function uiEye(input, btn){
+  if (!input || !btn) return;
+  const shown = input.getAttribute('type') === 'text';
+  input.setAttribute('type', shown ? 'password' : 'text');
+  btn.classList.toggle('on', !shown);
+  const on = btn.querySelector('.ic-on'), off = btn.querySelector('.ic-off');
+  if (on) on.style.display = shown ? 'none' : 'block';
+  if (off) off.style.display = shown ? 'block' : 'none';
+  btn.setAttribute('aria-label', shown ? 'إظهار كلمة السر' : 'إخفاء كلمة السر');
+  btn.setAttribute('title', shown ? 'إظهار كلمة السر' : 'إخفاء كلمة السر');
+  /* the caret goes back to the END and nothing is selected: changing the type makes the browser focus the field and
+     select the whole value, which reads as if the app had picked the password out for him. The collapse runs a tick
+     later because that selection is applied after the type change. */
+  try {
+    const n = input.value.length;
+    input.focus({ preventScroll: true });
+    const settle = function(){ try { input.setSelectionRange(n, n); } catch(e){} };
+    settle(); setTimeout(settle, 0); setTimeout(settle, 60);
+  } catch(e){}
+}
+/* the login screen's own wiring */
+(function(){
+  const user = $('#lk-user'), pass = $('#lk-pass');
+  const eye = $('#lk-eye'), cu = $('#lk-copy-user'), cp = $('#lk-copy-pass');
+  if (eye && pass) eye.addEventListener('click', function(){ uiEye(pass, eye); });
+  if (cu && user) cu.addEventListener('click', function(){ uiCopy(user, cu); });
+  if (cp && pass) cp.addEventListener('click', function(){ uiCopy(pass, cp); });
+})();
+
+/* ===== تغيير كلمة السر من جوه المكتب =====
+   «أغيّر الباسورد بتاعي منين؟» — nowhere. inviteScreen() was the only screen that could set a password and it only
+   appears when the page is opened from an invite link, so a signed-in person had no way to change his own. This is
+   that screen, reachable from his profile: current, new, confirm, an eye on each, a copy on the new one. The save
+   proves the CURRENT password first by signing in with it — a phone left open on a desk is not enough to take an
+   account — and only then calls updateUser. */
+var PWD_SVG_EYE = '<svg class="ic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>' +
+  '<svg class="ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M2.5 12S6 5.7 12 5.7c1.8 0 3.4.5 4.8 1.3"/><path d="M21.5 12S18 18.3 12 18.3c-1.8 0-3.4-.5-4.8-1.3"/><circle cx="12" cy="12" r="2.6"/><path d="M4 20 20 4"/></svg>';
+var PWD_SVG_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.4"/><path d="M15 5.2V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.2"/></svg>';
+function pwdField(id, label, ph, ac, eye, copy){
+  const two = !!(eye && copy);
+  return '<div class="lk-field' + (two ? '' : ' one') + '">' +
+    '<label for="' + id + '">' + label + '</label>' +
+    '<div class="lk-wrap">' +
+      '<input id="' + id + '" type="password" autocomplete="' + ac + '" placeholder="' + ph + '">' +
+      (eye ? '<button class="lk-ico' + (two ? ' eye' : '') + '" type="button" id="' + id + '-eye" aria-label="إظهار كلمة السر" title="إظهار كلمة السر">' + PWD_SVG_EYE + '</button>' : '') +
+      (copy ? '<button class="lk-ico" type="button" id="' + id + '-copy" aria-label="انسخ كلمة السر" title="انسخ كلمة السر">' + PWD_SVG_COPY + '</button>' : '') +
+      '<span class="lk-ok" aria-live="polite"></span>' +
+    '</div></div>';
+}
+function pwdBuild(){
+  let box = document.getElementById('pwd');
+  if (box) return box;
+  const st = document.createElement('style'); st.id = 'pwd-css';
+  st.textContent =
+    '#pwd{position:fixed;inset:var(--sess-h,0px) 0 0 0;z-index:62;display:none;background:rgba(4,10,18,.7);backdrop-filter:blur(3px)}' +
+    '#pwd.on{display:flex;align-items:flex-end}' +
+    '#pwd .pw-card{width:100%;max-height:94vh;overflow:auto;background:#0b1f3a;border-radius:22px 22px 0 0;' +
+      'border:1px solid rgba(230,182,76,.35);padding:0 0 calc(env(safe-area-inset-bottom,0px) + 18px);direction:rtl;' +
+      'box-shadow:0 -16px 44px rgba(0,0,0,.6)}' +
+    '#pwd .pw-top{display:flex;align-items:center;gap:10px;padding:14px 16px 6px}' +
+    '#pwd .pw-top b{flex:1;font-size:16px;color:#f3d79a;font-weight:900}' +
+    '#pwd .pw-x{width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;font-size:18px}' +
+    '#pwd .pw-body{padding:6px 16px 2px}' +
+    '#pwd .lk-field label{color:#93a8c4}' +
+    '#pwd .lk-ico{left:6px}' +
+    '#pwd .lk-ico.eye{left:44px}' +
+    '#pwd .pw-err{min-height:19px;margin:2px 0 0;font-size:11.5px;font-weight:700;color:#ff9b91;text-align:right}' +
+    '#pwd .pw-save{width:100%;margin-top:8px;border:0;border-radius:14px;padding:14px;font-size:14px;font-weight:800;' +
+      'background:linear-gradient(150deg,#e6b64c,#d9a94e);color:#1a1204}' +
+    '#pwd .pw-save:disabled{opacity:.6}' +
+    '#pwd .pw-note{margin-top:10px;font-size:10px;color:#5f7590;text-align:right;line-height:1.6}';
+  document.head.appendChild(st);
+  box = document.createElement('div'); box.id = 'pwd';
+  box.innerHTML = '<div class="pw-card">' +
+      '<div class="pw-top"><b>تغيير كلمة السر</b><button class="pw-x" type="button" aria-label="إغلاق">×</button></div>' +
+      '<div class="pw-body">' +
+        pwdField('pw-cur', 'كلمة السر الحالية', '••••••••', 'current-password', true, false) +
+        pwdField('pw-new', 'كلمة السر الجديدة', '٨ حروف على الأقل', 'new-password', true, true) +
+        pwdField('pw-cnf', 'تأكيد كلمة السر الجديدة', '••••••••', 'new-password', true, false) +
+        '<div class="pw-err" id="pw-err"></div>' +
+        '<button class="pw-save" id="pw-save" type="button">احفظ</button>' +
+        '<div class="pw-note">كلمة السر الجديدة ٨ حروف على الأقل. هتفضل مسجّل دخول على الجهاز ده.</div>' +
+      '</div></div>';
+  document.body.appendChild(box);
+  box.querySelector('.pw-x').addEventListener('click', closePwd);
+  box.addEventListener('click', function(e){ if (e.target === box) closePwd(); });
+  [['pw-cur', true, false], ['pw-new', true, true], ['pw-cnf', true, false]].forEach(function(t){
+    const inp = document.getElementById(t[0]);
+    const eb = document.getElementById(t[0] + '-eye');
+    const cb = document.getElementById(t[0] + '-copy');
+    if (inp && eb) eb.addEventListener('click', function(){ uiEye(inp, eb); });
+    if (inp && cb) cb.addEventListener('click', function(){ uiCopy(inp, cb); });
+  });
+  const sv = document.getElementById('pw-save');
+  if (sv) sv.addEventListener('click', pwdSave);
+  ['pw-cur', 'pw-new', 'pw-cnf'].forEach(function(id){
+    const i = document.getElementById(id);
+    if (i) i.addEventListener('keydown', function(e){ if (e.key === 'Enter') pwdSave(); });
+  });
+  return box;
+}
+function openPwd(){
+  const box = pwdBuild();
+  ['pw-cur', 'pw-new', 'pw-cnf'].forEach(function(id){ const i = document.getElementById(id); if (i) i.value = ''; });
+  const e = document.getElementById('pw-err'); if (e){ e.textContent = ''; e.style.color = '#ff9b91'; }
+  const b = document.getElementById('pw-save'); if (b){ b.disabled = false; b.textContent = 'احفظ'; }
+  box.classList.add('on');
+  try { document.body.classList.add('sheet-open'); } catch(e){}
+}
+function closePwd(){
+  const box = document.getElementById('pwd'); if (box) box.classList.remove('on');
+  try { document.body.classList.remove('sheet-open'); } catch(e){}
+}
+async function pwdSave(){
+  const cur = document.getElementById('pw-cur'), nw = document.getElementById('pw-new'), cf = document.getElementById('pw-cnf');
+  const err = document.getElementById('pw-err'), btn = document.getElementById('pw-save');
+  if (!cur || !nw || !cf || !btn) return;
+  const a = String(cur.value || ''), b = String(nw.value || ''), c = String(cf.value || '');
+  const say = function(t, good){ if (!err) return; err.textContent = t; err.style.color = good ? '#8fe0a8' : '#ff9b91'; };
+  if (!a){ say('اكتب كلمة السر الحالية'); try { cur.focus(); } catch(e){} return; }
+  if (b.length < 8){ say('الجديدة ٨ حروف على الأقل'); try { nw.focus(); } catch(e){} return; }
+  if (b !== c){ say('الجديدتين مش متطابقتين'); try { cf.focus(); } catch(e){} return; }
+  if (b === a){ say('الجديدة لازم تكون مختلفة عن الحالية'); try { nw.focus(); } catch(e){} return; }
+  const was = 'احفظ';
+  btn.disabled = true; btn.textContent = 'بيتحقق…'; say('');
+  try {
+    let email = '';
+    try { const g = await SB.auth.getUser(); email = (g && g.data && g.data.user && g.data.user.email) || ''; } catch(e){}
+    if (!email){
+      try { const sg = await SB.auth.getSession(); email = (sg && sg.data && sg.data.session && sg.data.session.user && sg.data.session.user.email) || ''; } catch(e){}
+    }
+    if (!email){ say('مش عارف أقرا حسابك دلوقتي — جرّب تاني'); btn.disabled = false; btn.textContent = was; return; }
+    /* the current password is proven by signing in with it, not assumed from an open session */
+    let okCur = false;
+    try { const v = await SB.auth.signInWithPassword({ email: email, password: a }); okCur = !(v && v.error); } catch(e){ okCur = false; }
+    if (!okCur){ say('كلمة السر الحالية غلط'); btn.disabled = false; btn.textContent = was; return; }
+    btn.textContent = 'بيحفظ…';
+    let u = null;
+    try { u = await SB.auth.updateUser({ password: b }); } catch(e){ u = null; }
+    if (!u || u.error){
+      const m = String((u && u.error && (u.error.message || u.error.code)) || '');
+      say(/weak|short|length|characters|pwned/i.test(m) ? 'كلمة السر الجديدة ضعيفة — جرّب واحدة أطول' : 'مش قادر أحفظ دلوقتي — جرّب تاني');
+      btn.disabled = false; btn.textContent = was;
+      return;
+    }
+    say('اتغيرت كلمة السر ✓', true);
+    try { cur.value = ''; nw.value = ''; cf.value = ''; } catch(e){}
+    setTimeout(function(){ closePwd(); }, 1400);
+  } catch(e){
+    say('حصلت مشكلة — جرّب تاني');
+    btn.disabled = false; btn.textContent = was;
+  }
+}
+try { window.__openPwd = openPwd; window.__closePwd = closePwd; window.__pwdSave = pwdSave; } catch(e){}
 async function boot(){
   lkShow();                              // nothing is visible until a session is proven
   try {
@@ -12330,6 +12536,12 @@ async function boot(){
          sentence on the lock screen instead of painting a red error on a password screen he never
          mistyped. A real failed sign-in still gets the red line. Read the token keys BEFORE signing out,
          because signing out is what removes them. */
+      /* a disabled account gets its own sentence, not «the session ended» — the session did not end, the door did */
+      if (r === '__inactive'){
+        try { await SB.auth.signOut(); } catch(e){}
+        lkErr('الحساب موقوف، كلّم مدير الشركة');
+        return;
+      }
       const wasSignedIn = hasStoredSession();
       await SB.auth.signOut();
       if (wasSignedIn){ const e = $('#lk-err'); if (e) e.textContent = ''; lkEnded(); }
@@ -20281,6 +20493,18 @@ function capsOf(ov){
 function capOn(k){ try { return !!capsOf()[k]; } catch(e){ return false; } }
 /* test hooks, the same class as the thread's own (__convoDebug, __askEmployee): they compute, they carry no authority */
 try { window.__openConvo = openConvo; } catch(e){}
+/* the permissions screen cannot be reached in the harness: it needs a signed-in super account with a team cap, and
+   the ?__t=1 page has no session. This hook seeds both and opens it — it computes and draws, it carries no authority,
+   and nothing outside the test page can set it. */
+try {
+  window.__openCaps = openCapsScreen;
+  window.__capsTest = function(list, me){
+    PROFILES = (list || []).map(function(r){ return Object.assign({ active: true, caps: {} }, r); });
+    CURRENT = Object.assign({ id: 'test-me', name: 'محمد عثمان', role: 'super', personId: 'p-mj-owner', active: true,
+      caps: { team: true, manage_permissions: true, office: true } }, me || {});
+    try { capsRender(); } catch(e){}
+  };
+} catch(e){}
 try { window.__drawerMe = drawerMe; } catch(e){}
 try {
   window.__capsOf = capsOf; window.__canWrite = canWrite;
@@ -23631,7 +23855,8 @@ function profStyle(){
     '#prof .pf-acts{display:flex;gap:9px;margin-top:16px}' +
     '#prof .pf-btn{flex:1;padding:13px;border-radius:14px;border:0;font:inherit;font-weight:800;font-size:14px}' +
     '#prof .pf-btn.msg{background:#e6b64c;color:#14202e}' +
-    '#prof .pf-btn.close{background:rgba(255,255,255,.08);color:#eaf1fa;border:1px solid rgba(255,255,255,.14)}';
+    '#prof .pf-btn.close{background:rgba(255,255,255,.08);color:#eaf1fa;border:1px solid rgba(255,255,255,.14)}' +
+    '#prof .pf-btn.key{background:rgba(230,182,76,.16);color:#f0c96a;border:1px solid rgba(230,182,76,.5)}';
   document.head.appendChild(st);
 }
 function profStop(){ if (profRAF){ cancelAnimationFrame(profRAF); profRAF = 0; } }
@@ -23660,13 +23885,18 @@ function profBuild(pid){
   add('الرقم', (p && p.phone) || '');
   box.querySelector('.pf-cards').innerHTML = cards.join('');
   const mine = String(pid) === String((function(){ try { return myPersonId(); } catch(e){ return ''; } })());
+  /* ===== «أغيّر الباسورد بتاعي منين؟» =====
+     There was no answer anywhere in the app: the only screen that could set a password is inviteScreen(), which
+     appears when the page is opened from an invite link and cannot be reached from inside the office. On your own
+     profile the sheet carries the way in. On somebody else's it does not exist — it is your account, not theirs. */
   box.querySelector('.pf-acts').innerHTML = mine
-    ? '<button class="pf-btn close" type="button">تمام</button>'
+    ? '<button class="pf-btn key" type="button">تغيير كلمة السر</button><button class="pf-btn close" type="button">تمام</button>'
     : '<button class="pf-btn msg" type="button">ابعت رسالة</button><button class="pf-btn close" type="button">تمام</button>';
   const acts = box.querySelector('.pf-acts');
   acts.querySelectorAll('button').forEach(function(b){
     b.addEventListener('click', function(){
       if (b.classList.contains('msg')){ closeProfile(); openConvo(pid); }
+      else if (b.classList.contains('key')){ closeProfile(); openPwd(); }
       else closeProfile();
     });
   });
@@ -32763,10 +32993,12 @@ function capsClose(){ const el = document.getElementById('caps'); if (el) el.cla
 function capsListHTML(){
   const rows = (PROFILES || []).map(function(p){
     const on = p.active !== false;
-    return '<button class="cap-row" data-cappick="' + esc(p.id) + '">' +
-      '<span class="dot' + (on ? ' on' : '') + '"></span>' +
+    /* a div, not a button: the row carries a ⋮ button of its own and a button inside a button is invalid */
+    return '<div class="cap-row" data-cappick="' + esc(p.id) + '" role="button" tabindex="0">' +
       '<span class="nm"><b>' + esc(p.name || p.username || '') + '</b><i>' + esc(ROLE_LBL[p.role] || p.role || '') + '</i></span>' +
-      '<span class="st">' + (on ? 'شغال' : 'مقفول') + '</span><span class="ch">‹</span></button>';
+      '<span class="st">' + (on ? 'شغال' : 'مقفول') + '</span><span class="ch">‹</span>' +
+      '<button class="cap-mnu" type="button" data-capmenu="' + esc(p.id) + '" aria-label="خيارات الأكونت">⋮</button>' +
+      '<span class="dot' + (on ? ' on' : '') + '"></span></div>';
   }).join('');
   /* the people who have a job here and no way in yet — «أطلع سيلز أكونتات» starts with this list */
   const noAcc = (DB.people || []).filter(function(x){
@@ -32922,17 +33154,21 @@ function capsDetailHTML(p){
   };
   /* «إدارة الفريق» is drawn for everyone and activates for no one: the database refuses to give it away, so the
      switch stays visible (a missing switch would read as a bug) and answers with the reason when tapped. */
+  /* ===== the label on the right, the switch on the left =====
+     «الاسم راكب على الزرار… لازم صف نضيف: الاسم على اليمين، القفلة على الشمال.» The switch came first in the markup,
+     and in an RTL row the first child is the RIGHT-hand one — so the switch sat where the name belonged and the
+     name ran underneath it. The label is first now and the switch is the last child. */
   const toggle = function(k, lbl){
     const locked = (k === 'team');
     return '<button class="cap-t' + (caps[k] ? ' on' : '') + (locked ? ' locked' : '') + '" data-capkey="' + k + '"' + (me ? ' disabled' : '') + '>' +
-      '<span class="sw"></span><b>' + esc(lbl) + '</b>' + (locked ? '<span class="lk">للمالك بس</span>' : '') + '</button>';
+      '<b>' + esc(lbl) + '</b>' + (locked ? '<span class="lk">للمالك بس</span>' : '') + '<span class="sw"></span></button>';
   };
   return '<div class="mhead"><button class="ibtn sm" data-capback="1">›</button><b>' + esc(p.name || p.username || '') + '</b>' +
       '<button class="ibtn sm" data-capx="1">✕</button></div>' +
     '<p class="mhint">' + esc(p.username || '') + (p.personId ? ' · ' + esc(p.personId) : '') + '</p>' +
     '<div class="cap-sec">الأكونت</div>' +
     '<button class="cap-t' + (on ? ' on' : '') + '" data-capactive="1"' + (me ? ' disabled' : '') + '>' +
-      '<span class="sw"></span><b>' + (on ? 'شغال — الأكونت بيفتح' : 'مقفول — مابيفتحش') + '</b></button>' +
+      '<b>' + (on ? 'شغال — الأكونت بيفتح' : 'مقفول — مابيفتحش') + '</b><span class="sw"></span></button>' +
     (me ? '<div class="why">أكونتك انت — مش بيتغيّر من هنا. المفاتيح كلها متعطّلة، والحساب مابيتقفلش على صاحبه.</div>' : '') +
     '<div class="cap-sec">الدور</div>' +
     '<div class="cap-roles">' + roleChip('super') + roleChip('manager') + roleChip('sales') + '</div>' +
@@ -32945,6 +33181,62 @@ function capsRender(){
   const p = CAPS_UI.pid ? capsProfile(CAPS_UI.pid) : null;
   const body = p ? capsDetailHTML(p) : (CAPS_UI.adding ? capsNewFormHTML() : capsListHTML());
   el.innerHTML = '<div class="mcard cap">' + body + '</div>';
+}
+/* ===== ⋮ على كل أكونت =====
+   Three actions in one place: reset the password (not wired yet — it is drawn disabled and says so rather than
+   disappearing), disable/enable the account, and copy the login code. Disabling writes profiles.active through the
+   same admin_set_active door the detail card uses; a disabled account cannot open the office at all, which is
+   enforced where the session is read (afterAuth) and not merely hidden here. */
+function capsCopyText(txt, okMsg){
+  const done = function(){ try { toast(okMsg || 'اتنسخ'); } catch(e){} };
+  try {
+    const t = document.createElement('textarea');
+    t.value = txt; t.setAttribute('readonly', '');
+    t.style.cssText = 'position:fixed;top:-1000px;left:0;opacity:0';
+    document.body.appendChild(t); t.select();
+    try { t.setSelectionRange(0, txt.length); } catch(e){}
+    const ok = document.execCommand('copy');
+    document.body.removeChild(t);
+    if (ok){ done(); return; }
+  } catch(e){}
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function(){}); } catch(e){}
+}
+function capsMenu(p){
+  if (!p) return;
+  let m = document.getElementById('capmenu');
+  if (!m){
+    m = document.createElement('div'); m.id = 'capmenu'; m.className = 'modal';
+    m.innerHTML = '<div class="mcard"><div class="mhead"><b id="cm-title">الأكونت</b>' +
+      '<button class="ibtn sm" type="button" data-cmclose="1">✕</button></div><div id="cm-body" style="display:flex;flex-direction:column;gap:8px"></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener('click', function(e){
+      const t = e.target;
+      if (!t || !t.closest) return;
+      if (t === m || t.closest('[data-cmclose]')){ m.classList.remove('open'); return; }
+      const b = t.closest('[data-cmact]');
+      if (!b || b.disabled) return;
+      const who = capsProfile(m.getAttribute('data-pid'));
+      const act = b.getAttribute('data-cmact');
+      m.classList.remove('open');
+      if (!who) return;
+      if (act === 'active'){ capsSetActive(who, !(who.active !== false)); return; }
+      if (act === 'copy'){
+        const code = String(who.username || who.personId || who.id || '');
+        capsCopyText(code, 'اتنسخ كود الدخول');
+        return;
+      }
+    });
+  }
+  const on = p.active !== false;
+  m.setAttribute('data-pid', p.id);
+  const ttl = m.querySelector('#cm-title'); if (ttl) ttl.textContent = p.name || p.username || 'الأكونت';
+  const body = m.querySelector('#cm-body');
+  if (body) body.innerHTML =
+    '<button class="cap-t" type="button" data-cmact="reset" disabled><b>إعادة تعيين كلمة السر</b><span class="lk">قريب</span></button>' +
+    '<button class="cap-t" type="button" data-cmact="active"><b>' + (on ? 'تعطيل الحساب' : 'تفعيل الحساب') + '</b><span class="sw"></span></button>' +
+    '<button class="cap-t" type="button" data-cmact="copy"><b>نسخ كود الدخول</b></button>' +
+    '<div class="why">الحساب المعطّل مايدخلش المكتب خالص، ومايبانش أونلاين لحد.</div>';
+  m.classList.add('open');
 }
 async function capsSetActive(p, on){
   if (capsIsMe(p)) return;
@@ -33047,6 +33339,8 @@ function capsClick(e){
   if (dr){ capsGrabForm(); CAPS_UI.draft.role = dr.getAttribute('data-capdrole'); capsRender(); return; }
   const dk = t.closest('[data-capdkey]');
   if (dk){ const k = dk.getAttribute('data-capdkey'); if (k === 'team'){ toast('الصلاحية دي للمالك بس'); return; } capsGrabForm(); CAPS_UI.draft.caps[k] = !CAPS_UI.draft.caps[k]; capsRender(); return; }
+  const mnu = t.closest('[data-capmenu]');
+  if (mnu){ const who = capsProfile(mnu.getAttribute('data-capmenu')); if (who) capsMenu(who); return; }
   const pick = t.closest('[data-cappick]'); if (pick){ CAPS_UI.pid = pick.getAttribute('data-cappick'); CAPS_UI.adding = false; capsRender(); return; }
   /* a matrix cell writes that one key, through the same door the detail card uses */
   const ag = t.closest('[data-capagent]');
