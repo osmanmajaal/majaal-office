@@ -433,6 +433,7 @@
       if (r.error) return box.innerHTML = err(r.error);
       var rows = r.data || [];
       window.__lxRows = window.__lxRows || {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; });
+      try {
       box.innerHTML = rows.length ? ('<div class="lx-sec"><b>' + num(rows.length) + ' مسودة</b><span>موافق · تعديل · ارفض</span></div>' + rows.map(function (x) {
         return '<div class="lc"><div class="lc-h"><div class="lc-top"><b>' + esc(x.name) + '</b><span class="lx-tag a">مسودة</span></div>'
           + '<div class="lc-m">' + esc(x.business_type || '') + (x.city ? ' — ' + esc(x.city) : '') + '</div>'
@@ -441,7 +442,8 @@
           + '<button data-act="note" data-lead="' + esc(x.id) + '">تعديل</button>'
           + '<button data-reject="' + esc(x.id) + '">ارفض</button></div></div>';
       }).join('')) : '<div class="lx-empty">مفيش مسودات</div>';
-    });
+      } catch (e) { box.innerHTML = '<div class="lx-empty">خطأ في العرض: ' + esc(String(e && e.message || e)) + '</div>'; }
+    }, function (e) { var b2 = el('lx-drafts'); if (b2) b2.innerHTML = err(e); });
   }
 
   function loadTeam(pid) {
