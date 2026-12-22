@@ -1,0 +1,931 @@
+/* ==========================================================================
+   MJ_LEADS — صفحة الليدز الجديدة (٥ شاشات حسب الصلاحية)
+   مستقل تمامًا: ملفه لوحده، بيفتح على نفس عميل Supabase (SB) وبيرسم في
+   حاوية بيعملها بنفسه (#ldx). مش بيلمس #leads القديمة — بس بياخد مكانها
+   في زر الناف بار. أي RPC بيستخدمه موجود ومختبر: leads_home / leads_list /
+   lead_transfer / lead_wa_sent / lead_set_status.
+   ========================================================================== */
+(function () {
+  'use strict';
+  var URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
+  var KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
+  var ME = null, HOME = null, CUR = 'home', ARG = null, SEL = {}, NAMEOF = {}, BYPASS = false;
+
+  function db() {
+    /* عميل المكتب الحقيقي هو window.SB — أي عميل تاني بيعمل قفل على نفس الجلسة والطلب بيعلّق */
+    try { if (window.SB && window.SB.rpc) return window.SB; } catch (e) {}
+    try { if (typeof SB !== 'undefined' && SB && SB.rpc) return SB; } catch (e) {}
+    if (!window.__mjLeadsClient) window.__mjLeadsClient = supabase.createClient(URL, KEY);
+    return window.__mjLeadsClient;
+  }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function ar(n) { return String(n == null ? 0 : n); }
+  function num(n) { try { return Number(n || 0).toLocaleString('ar-EG'); } catch(e) { return ar(n); } }
+  var ROLE_AR = { saleslead: 'مدير مبيعات', sales: 'سيلز', owner: 'صاحب الشركة', manager: 'مدير' };
+  function roleAr(k) { return ROLE_AR[k] || k || ''; }
+  function el(id) { return document.getElementById(id); }
+
+  var CSS = ''
+  + '#ldx{position:fixed;inset:0;z-index:3900;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
+  + '#ldx.on{display:block}'
+  + 'body.ldx-on #bottomnav{display:flex !important;z-index:4100 !important}'
+  + '#ldx *{box-sizing:border-box}'
+  + '.lx-top{position:sticky;top:0;left:0;right:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'
+  + '.lx-top .lx-ttl{flex:1;text-align:center}'
+  + '.lx-top h1{margin:0;font-size:17px;font-weight:800;letter-spacing:.2px}'
+  + '.lx-top p{margin:2px 0 0;font-size:11.5px;opacity:.72}'
+  + '.lx-mark{width:34px;height:34px;border-radius:50%;background:#e0a93b;color:#16202e;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;flex:0 0 auto}'
+  + '.lx-back{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:9px;padding:7px 11px;font:inherit;font-size:12px;font-weight:700;display:flex;align-items:center;gap:5px}'
+  + '.lx-wrap{padding:10px 12px 0;max-width:1180px;margin:0 auto}'
+  + '.lx-search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e3dcc9;border-radius:12px;padding:10px 12px;margin-bottom:10px}'
+  + '.lx-search input{flex:1;border:0;outline:0;font:inherit;font-size:13px;background:transparent;color:#16202e}'
+  + '.lx-chips{display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}'
+  + '.lx-chips::-webkit-scrollbar{display:none}'
+  + '.lx-chip{flex:0 0 auto;border:1px solid #e3dcc9;background:#fff;color:#3b4757;border-radius:999px;padding:7px 14px;font:inherit;font-size:12.5px;font-weight:700}'
+  + '.lx-chip.on{background:#16202e;color:#fff;border-color:#16202e}'
+  + '.lx-card{background:#fff;border:1px solid #eae3d1;border-radius:14px;padding:13px 14px;margin-bottom:10px;display:flex;align-items:center;gap:12px}'
+  + '.lx-card.tap{cursor:pointer}'
+  + '.lx-card .lx-ic{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;flex:0 0 auto;background:#16202e;color:#fff}'
+  + '.lx-card .lx-ic.gold{background:#e0a93b;color:#16202e}'
+  + '.lx-card .lx-b{flex:1;min-width:0}'
+  + '.lx-card .lx-b b{display:block;font-size:14.5px;font-weight:800}'
+  + '.lx-card .lx-b span{display:block;font-size:11.5px;color:#7a8697;margin-top:2px}'
+  + '.lx-num{font-size:26px;font-weight:900;line-height:1}'
+  + '.lx-half{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}'
+  + '.lx-half .lx-card{margin:0;flex-direction:column;align-items:stretch;gap:6px;position:relative}'
+  + '.lx-half .lx-card b{font-size:12.5px;font-weight:700;color:#3b4757}'
+  + '.lx-half .lx-card .lx-num{font-size:30px;text-align:left;direction:ltr}'
+  + '.lx-tag{display:inline-block;align-self:flex-start;border-radius:8px;padding:3px 8px;font-size:10.5px;font-weight:800}'
+  + '.lx-tag.g{background:#e2f3e8;color:#1f7a4d}.lx-tag.a{background:#fdf0d6;color:#a9761a}'
+  + '.lx-tag.r{background:#fde6e2;color:#c0392b}.lx-tag.n{background:#eceff4;color:#5b6879}'
+  + '.lx-strip{background:#16202e;color:#fff;border-radius:14px;padding:14px 8px;display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:14px;text-align:center}'
+  + '.lx-strip div b{display:block;font-size:21px;font-weight:900;direction:ltr}'
+  + '.lx-strip div span{display:block;font-size:10.5px;opacity:.72;margin-top:3px}'
+  + '.lx-strip div b.gold{color:#e0a93b}.lx-strip div b.green{color:#4fd18b}'
+  + '.lx-sec{display:flex;align-items:baseline;justify-content:space-between;margin:16px 2px 9px}'
+  + '.lx-sec b{font-size:13.5px;font-weight:800}'
+  + '.lx-sec span{font-size:11px;color:#7a8697}'
+  + '.lx-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}'
+  + '.lx-p{background:#fff;border:1px solid #eae3d1;border-radius:14px;padding:12px 13px;cursor:pointer}'
+  + '.lx-p .h{display:flex;align-items:center;gap:9px}'
+  + '.lx-p .h .av{width:38px;height:38px;border-radius:50%;background:#16202e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900}'
+  + '.lx-p .h .av.gold{background:#e0a93b;color:#16202e}'
+  + '.lx-p .h b{font-size:13px;font-weight:800;display:block}'
+  + '.lx-p .h i{font-size:10.5px;color:#7a8697;font-style:normal;display:block}'
+  + '.lx-p .n{font-size:24px;font-weight:900;margin:8px 0 7px;display:flex;align-items:baseline;gap:5px}'
+  + '.lx-p .n small{font-size:11.5px;font-weight:700;color:#7a8697}'
+  + '.lx-p .tags{display:flex;flex-wrap:wrap;gap:5px}'
+  + '.lx-row{background:#fff;border:1px solid #eae3d1;border-radius:13px;padding:11px 13px;margin-bottom:9px}'
+  + '.lx-row .t{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}'
+  + '.lx-row .t b{font-size:13.5px;font-weight:800}'
+  + '.lx-row .m{font-size:11px;color:#7a8697;margin-top:2px}'
+  + '.lx-row .ph{font-size:12px;color:#3b4757;direction:ltr;text-align:right;margin-top:5px;font-weight:700}'
+  + '.lx-row .acts{display:flex;gap:8px;margin-top:9px}'
+  + '.lx-btn{flex:1;border:0;border-radius:10px;padding:10px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}'
+  + '.lx-btn.gold{background:#e0a93b;color:#16202e}'
+  + '.lx-btn.line{background:#fff;border:1px solid #d8cfb8;color:#16202e}'
+  + '.lx-btn.dark{background:#16202e;color:#fff}'
+  + '.lx-btn:disabled{opacity:.55}'
+  + '.lx-bar{position:fixed;left:0;right:0;bottom:0;z-index:3201;background:#16202e;color:#fff;padding:11px 14px;display:flex;align-items:center;gap:12px}'
+  + '.lx-bar b{flex:1;font-size:12.5px}'
+  + '.lx-bar button{background:#e0a93b;color:#16202e;border:0;border-radius:10px;padding:11px 20px;font:inherit;font-weight:900;font-size:13px}'
+  + '.lx-cols{display:grid;grid-template-columns:1fr;gap:12px}'
+  + '.lx-col{background:#fbf8ef;border:1px solid #eae3d1;border-radius:14px;padding:10px}'
+  + '.lx-col h4{margin:0 0 8px;font-size:12.5px;font-weight:800;display:flex;justify-content:space-between;align-items:center}'
+  + '.lx-col h4 em{font-style:normal;background:#fff;border:1px solid #eae3d1;border-radius:999px;padding:1px 8px;font-size:11px}'
+  + '.lx-col .c{background:#fff;border:1px solid #eae3d1;border-radius:11px;padding:9px 10px;margin-bottom:8px;cursor:pointer}'
+  + '.lx-col .c.sel{border-color:#e0a93b;box-shadow:0 0 0 2px #f6e2b8}'
+  + '.lx-col .c b{font-size:12.5px;font-weight:800;display:block}'
+  + '.lx-col .c span{font-size:10.5px;color:#7a8697;display:block;margin-top:2px}'
+  + '.lx-empty{text-align:center;color:#8a94a3;font-size:12.5px;padding:26px 10px}'
+  + '.tr{display:flex;flex-direction:column;gap:10px}'
+  + '.tr-kids{display:flex;flex-direction:column;gap:10px;margin-inline-start:14px;padding-inline-start:14px;border-inline-start:2px solid rgba(224,169,59,.45)}'
+  + '.tr-branch{display:flex;flex-direction:column;gap:10px}'
+  + '.tr-node{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #eae3d1;border-radius:14px;padding:10px 12px}'
+  + '.tr-av{width:44px;height:44px;border-radius:50%;overflow:hidden;background:#16202e;color:#fff;display:grid;place-items:center;font-weight:900;flex:0 0 auto}'
+  + '.tr-av img{width:100%;height:100%;object-fit:cover;display:block}'
+  + '.tr-b{flex:1;min-width:0}'
+  + '.tr-b b{display:block;font-size:13.5px;font-weight:800;color:#16202e}'
+  + '.tr-b i{font-style:normal;font-size:11px;color:#5b6675}'
+  + '.tr-nums{display:flex;gap:8px;margin-top:3px;font-size:10.5px;color:#3f4a58;flex-wrap:wrap}'
+  + '.tr-nums .late{color:#d2354a;font-weight:800}'
+  + '.tr-node.root{border-color:#e0a93b;background:#fffaf0}'
+  + '.tr-node.lead{border-color:#cfe0f5}'
+  + '.lx-act{background:#fff;border:1px solid #eae3d1;border-radius:12px;padding:10px 12px;margin-bottom:7px;display:flex;gap:10px;align-items:center}'
+  + '.lx-act i{font-style:normal;font-size:11px;color:#7a8697;direction:ltr;min-width:40px}'
+  + '.lx-act b{font-size:12px;font-weight:700;flex:1}'
+  + '@media(min-width:820px){'
+  + ' .lx-grid{grid-template-columns:repeat(4,1fr)}'
+  + ' .lx-cols{grid-template-columns:repeat(4,1fr)}'
+  + ' .lx-wrap{padding:80px 22px 0}'
+  + '}';
+
+  var CSS2 = ''
+  + '.lx-prow{background:#fff;border:1px solid #eae3d1;border-radius:16px;padding:14px 15px;margin-bottom:10px;display:flex;align-items:center;gap:13px;cursor:pointer}'
+  + '.lx-prow .av{width:46px;height:46px;border-radius:50%;background:#16202e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:16px;flex:0 0 auto}'
+  + '.lx-prow .av.gold{background:#e0a93b;color:#16202e}'
+  + '.lx-prow .b{flex:1;min-width:0}'
+  + '.lx-prow .b b{display:block;font-size:15.5px;font-weight:800}'
+  + '.lx-prow .b i{display:block;font-style:normal;font-size:12px;color:#7a8697;margin-top:2px}'
+  + '.lx-prow .b .tags{display:flex;gap:5px;margin-top:7px;flex-wrap:wrap}'
+  + '.lx-prow .n{font-size:22px;font-weight:900;text-align:left;direction:rtl}'
+  + '.lx-prow .n small{display:block;font-size:10.5px;font-weight:700;color:#7a8697}'
+  + '.lx-prow .chev{color:#c3cbd6;font-size:20px}'
+  ;
+
+  /* ===== 1.6.57: الشكل الجديد (كحلي/ذهبي) + كارت الليد ب٤ تابات ===== */
+  var CSS3 = ''
+  + '#ldx{background:#152537;color:#EAF1F8}'
+  + '.lx-top{background:#0E1B2A}'
+  + '.lx-wrap{max-width:760px}'
+  + '.lx-search{background:#1D3147;border:1px solid #27405B}'
+  + '.lx-search input{color:#EAF1F8}'
+  + '.lx-search input::placeholder{color:#7C90A8}'
+  + '.lx-chip{background:#1D3147;border-color:#27405B;color:#C7D5E4}'
+  + '.lx-chip.on{background:#D9A94E;border-color:#D9A94E;color:#152537}'
+  + '.lx-card,.lx-prow,.lx-row,.lx-col{background:#1D3147;border-color:#27405B;color:#EAF1F8}'
+  + '.lx-card .lx-b span,.lx-prow .b i,.lx-row .m{color:#9FB2C7}'
+  + '.lx-num,.lx-strip div b{color:#EAF1F8}'
+  + '.lx-strip{background:#0E1B2A}'
+  + '.lx-prow .n small,.lx-row .ph{color:#C7D5E4}'
+  + '.lx-btn.gold{background:#D9A94E;color:#152537}'
+  + '.lx-btn.line{background:#152537;border-color:#33506E;color:#EAF1F8}'
+  + '.lx-btn.dark{background:#D9A94E;color:#152537}'
+  + '.lx-tag.g{background:#1E4A3A;color:#7FE0B0}.lx-tag.a{background:#4A3A17;color:#F0C878}'
+  + '.lx-tag.r{background:#4A2320;color:#F3A79C}.lx-tag.n{background:#243B54;color:#B9C9DA}'
+  + '.lc{background:#1D3147;border:1px solid #27405B;border-radius:16px;margin-bottom:12px;overflow:hidden}'
+  + '.lc-h{padding:14px 15px 10px}'
+  + '.lc-h b{font-size:16px;font-weight:800;display:block;color:#fff}'
+  + '.lc-m{font-size:11.5px;color:#9FB2C7;margin-top:3px}'
+  + '.lc-stats{display:flex;gap:14px;margin-top:9px;font-size:11.5px;color:#C7D5E4}'
+  + '.lc-stats i{font-style:normal;color:#D9A94E;font-weight:800}'
+  + '.lc-ph{font-size:14px;font-weight:800;direction:ltr;text-align:right;color:#fff;margin-top:8px}'
+  + '.lc-bar{background:#D9A94E;color:#152537;font-size:11.5px;font-weight:800;padding:7px 15px}'
+  + '.lc-tabs{display:flex;border-top:1px solid #27405B}'
+  + '.lc-tabs button{flex:1;background:transparent;border:0;color:#9FB2C7;font:inherit;font-size:11.5px;font-weight:700;padding:10px 4px}'
+  + '.lc-tabs button.on{color:#D9A94E;box-shadow:inset 0 -2px 0 #D9A94E}'
+  + '.lc-pane{padding:12px 15px;font-size:12.5px;color:#C7D5E4;line-height:1.8}'
+  + '.lc-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 15px 14px}'
+  + '.lc-acts.three{grid-template-columns:1fr 1fr 1fr;padding-top:12px}'
+  + '.lc-done{display:block;width:calc(100% - 30px);margin:0 15px 14px;background:transparent;border:1px dashed #33506E;color:#D9A94E;border-radius:10px;padding:9px;font:inherit;font-size:11.5px;font-weight:800}'
+  + '.lc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}'
+  + '.lc-h{cursor:pointer}'
+  + '.lc-acts button{border:1px solid #33506E;background:#152537;color:#EAF1F8;border-radius:10px;padding:10px;font:inherit;font-size:12px;font-weight:700}'
+  + '.lc-acts button.primary{background:#D9A94E;border-color:#D9A94E;color:#152537;font-weight:900}'
+  + '.lc-log{max-height:190px;overflow:auto}'
+  + '.lc-log div{padding:6px 0;border-bottom:1px solid #24374E;font-size:11.5px}'
+  + '.lc-log span{color:#8FA3BA;font-size:10.5px}';
+
+  var TABS = [['ov','نظرة'],['log','السجل'],['lnk','اللينكات'],['fu','المتابعة']];
+  var OPEN_TAB = {};
+
+  function daysLate(v) {
+    var t = Date.parse(v || ''); if (isNaN(t)) return 0;
+    return Math.max(0, Math.floor((Date.now() - t) / 86400000));
+  }
+  function cardHTML(r, full) {
+    /* A CARD IN A LIST IS A ROW, NEVER A PANEL. The list used to keep the last opened tab on the row, so after
+       he opened a lead and came back, that lead rendered expanded inside the list — the old inline behaviour he
+       said he does not want, sitting under the new page. Only the card page passes full=true. */
+    var tab = full ? (OPEN_TAB[r.id] || 'ov') : '';
+    var late = daysLate(r.next_follow_up);
+    /* الشيب مرحلة، مش «خلص» على كل كارت: فاتت متابعته = متابعة · اتبعتله = اتبعت · اتكلم بس = اتواصل · ولا حاجة = جديد */
+    var st = late > 0 ? ['متابعة', 'r']
+      : r.outcome ? ['اتبعت', 'a']
+      : r.contacted_at ? ['اتواصل', 'a']
+      : ['جديد', 'n'];
+    var h = '<div class="lc" data-card="' + esc(r.id) + '">'
+      + '<div class="lc-h" data-open="' + esc(r.id) + '">'
+      + '<div class="lc-top"><b>' + esc(r.name) + '</b><span class="lx-tag ' + st[1] + '">' + st[0] + '</span></div>'
+      + '<div class="lc-m">' + (r.next_follow_up
+          ? 'المتابعة الجاية: ' + esc(String(r.next_follow_up).slice(0, 10)) + (late ? ' · متأخر ' + (late === 1 ? 'يوم' : late + ' يوم') : '')
+          : 'مفيش متابعة محددة') + '</div>'
+      + '<div class="lc-ph">' + esc(r.phone || '') + '</div></div>'
+      + '<div class="lc-acts three">'
+      + '<button class="primary" data-tel="' + esc(r.phone || '') + '">اتصال</button>'
+      + '<button class="primary" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">واتساب</button>'
+      + '<button data-act="snooze" data-lead="' + esc(r.id) + '">تأجيل</button>'
+      + '</div>'
+      + (String(r.wa_state || '') === 'sent' ? '' : '<button class="lc-done" data-sent="' + esc(r.id) + '">تم الإرسال ✓</button>');
+    if (tab) {
+      h += '<div class="lc-tabs">' + TABS.map(function (t) {
+          return '<button data-tab="' + t[0] + '" data-lead="' + esc(r.id) + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
+        }).join('') + '</div>'
+        + '<div class="lc-pane">' + paneHTML(r, tab) + '</div>'
+        + '<div class="lc-acts">'
+        + '<button data-act="msg" data-lead="' + esc(r.id) + '">رسالة جاهزة</button>'
+        + '<button data-act="note" data-lead="' + esc(r.id) + '">ملاحظة</button>'
+        + '<button data-act="meet" data-lead="' + esc(r.id) + '">ميتنج</button>'
+        + '<button data-act="transfer" data-lead="' + esc(r.id) + '">تحويل</button>'
+        + '<button data-act="archive" data-lead="' + esc(r.id) + '">أرشيف</button>'
+        + '</div>';
+    }
+    return h + '</div>';
+  }
+  function paneHTML(r, tab) {
+    if (tab === 'log') return '<div class="lc-log" id="log-' + esc(r.id) + '">بيحمّل…</div>';
+    if (tab === 'lnk') return '<div>الرقم: ' + esc(r.phone || '') + '<br>واتساب: wa.me/' + esc(String(r.phone || '').replace(/[^0-9]/g, '')) + '</div>';
+    if (tab === 'fu') return '<div>' + (r.next_follow_up ? 'المتابعة: ' + esc(String(r.next_follow_up).slice(0, 10)) + (daysLate(r.next_follow_up) ? ' · متأخر ' + daysLate(r.next_follow_up) + ' يوم' : '') : 'مفيش متابعة محددة')
+      + (r.wa_message ? '<br><br><b style="color:#D9A94E">الرسالة الجاهزة:</b><br>' + esc(r.wa_message) : '') + '</div>';
+    return '<div>' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '')
+      + '<br>الحالة: ' + (r.outcome ? esc(r.outcome) : r.contacted_at ? 'اتبعت' : 'جديد')
+      + (r.priority ? '<br>الأولوية: ' + esc(({A:'أ',B:'ب',C:'ج'})[String(r.priority).toUpperCase()] || r.priority) : '') + '</div>';
+  }
+  function loadLog(id) {
+    var box = el('log-' + id); if (!box) return;
+    db().from('lead_events').select('kind,title,body,occurred_at,actor_name').eq('lead_id', id).order('occurred_at', { ascending: false }).limit(30).then(function (r) {
+      var rows = (r && r.data) || [];
+      box.innerHTML = rows.length ? rows.map(function (e) {
+        return '<div><span>' + esc(String(e.occurred_at || '').slice(0, 16).replace('T', ' ')) + '</span> · ' + esc((e.actor_name || '') + ' ' + (e.title || e.kind || '')) + (e.body ? ' — ' + esc(e.body) : '') + '</div>';
+      }).join('') : 'مفيش حركة';
+    }, function () { box.innerHTML = 'مش قادر أجيب السجل'; });
+  }
+
+  function mount() {
+    if (el('ldx')) return;
+    var st = document.createElement('style'); st.id = 'ldx-css'; st.textContent = CSS;
+    document.head.appendChild(st);
+    var st2 = document.createElement('style'); st2.id = 'ldx-css2'; st2.textContent = CSS2;
+    document.head.appendChild(st2);
+    var st3 = document.createElement('style'); st3.id = 'ldx-css3'; st3.textContent = CSS3;
+    document.head.appendChild(st3);
+    var d = document.createElement('div'); d.id = 'ldx';
+    d.innerHTML = '<div id="ldx-body"></div>';
+    document.body.appendChild(d);
+  }
+  function tabOn() {
+    try {
+      var btns = document.querySelectorAll('[data-nav]');
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i], isLeads = b.getAttribute('data-nav') === 'leads';
+        b.className = isLeads ? 'nav on' : 'nav';
+      }
+    } catch (e) {}
+  }
+  function open() {
+    mount();
+    /* THE BAR STAYS. v5.css hides #bottomnav whenever the v5 layer is on (v5-on / v5-panel / v5-hdr), which is
+       how the leads screen ended up covering the way back. This class keeps the bar drawn above the screen. */
+    try { document.body.classList.add('ldx-on'); } catch (e) {}
+    /* الباب القديم يتقفل قبل ما الجديد يفتح — كان بيفتح فوقه وخلّى النجمة تودّي للقديمة */
+    try { var old = document.getElementById('leads'); if (old) { old.classList.remove('open'); old.style.display = 'none'; } } catch (e) {}
+    el('ldx').classList.add('on'); tabOn(); go('home');
+  }
+  function close() { var d = el('ldx'); if (d) d.classList.remove('on'); try { document.body.classList.remove('ldx-on'); } catch (e) {} }
+
+  function top(title, sub, back) {
+    return '<div class="lx-top">'
+      + (back ? '<button class="lx-back" data-back="1">رجوع ›</button>' : '<span class="lx-mark">م</span>')
+      + '<div class="lx-ttl"><h1>' + esc(title) + '</h1>' + (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div>'
+      + (back ? '<span class="lx-mark">م</span>' : '<span style="width:34px"></span>')
+      + '</div>';
+  }
+  function body(html) {
+    var b = el('ldx-body'); if (b) b.innerHTML = html;
+    var d = el('ldx');
+    if (d) { d.scrollTop = 0; requestAnimationFrame(function () { d.scrollTop = 0; }); }
+  }
+  function err(e) { return '<div class="lx-empty">مش قادر أجيب الأرقام دلوقتي — ' + esc(String((e && e.message) || e || '')) + '<br><br><button class="lx-btn line" data-close="1" style="max-width:220px;margin:0 auto">ارجع للمكتب</button></div>'; }
+
+  function homeHTML(h) {
+    var t = h.totals || {}, c = h.cards || {};
+    var scope = (h.me && h.me.scope) || 'own';
+    var gTeam = scope === 'own' ? 'mine' : 'people';
+    var gBoard = scope === 'own' ? 'mine' : 'board';
+    return '<div class="lx-top"><button class="lx-back" data-close="1">رجوع ›</button>'
+      + '<div class="lx-ttl"><h1>الليدز</h1><p>الأرقام والمتابعات</p></div><span style="width:66px"></span></div>'
+      + '<div class="lx-wrap">'
+      + '<div class="lx-search"><input id="lx-q" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off"><span style="color:#9aa5b4">⌕</span></div>'
+      + '<div class="lx-card tap" data-go="tree"><div class="lx-ic gold">' + ar(c.team) + '</div>'
+      + '<div class="lx-b"><b>الفريق</b><span>مين معاه كام رقم</span></div><span style="color:#c3cbd6">›</span></div>'
+      + '<div class="lx-card tap" data-go="nums"><div class="lx-ic">#</div>'
+      + '<div class="lx-b"><b>الأرقام</b><span>منهم ' + num(t.unassigned) + ' غير موزع</span></div>'
+      + '<div class="lx-num">' + num(t.total) + '</div></div>'
+      + '<div class="lx-half">'
+      + '<div class="lx-card tap" data-go="'+gBoard+'"><b>ليدز جديدة</b><div class="lx-num">' + num(c.new_leads) + '</div>'
+      + '</div>'
+      + '<div class="lx-card tap" data-go="'+gBoard+'"><b>متابعات النهاردة</b><div class="lx-num">' + num(c.due_today) + '</div>'
+      + (c.due_today ? '' : '<span class="lx-tag g">مفيش متابعة النهاردة</span>') + '</div>'
+      + '</div>'
+      + '<div class="lx-card tap" data-go="drafts"><div class="lx-ic">!</div>'
+      + '<div class="lx-b"><b>محتاج قرار منك</b><span>ليدز مستنية موافقة قبل التوزيع</span></div>'
+      + '<div class="lx-num">' + num(c.needs_decision) + '</div></div>'
+      + '<div class="lx-sec"><b>آخر حركة</b><span>كل الحركة</span></div>'
+      + '<div id="lx-acts"><div class="lx-empty">بيحمّل…</div></div>'
+      + '</div>';
+  }
+
+  function peopleHTML(h) {
+    var t = h.totals || {}, ps = h.people || [];
+    var html = '<div class="lx-wrap">'
+      + '<div class="lx-strip">'
+      + '<div><b>' + num(t.total) + '</b><span>إجمالي الأرقام</span></div>'
+      + '<div><b class="gold">' + num(t.assigned) + '</b><span>موزع</span></div>'
+      + '<div><b>' + num(t.unassigned) + '</b><span>غير موزع</span></div>'
+      + '<div><b class="green">' + num(t.contacted) + '</b><span>اتبعت واتساب</span></div>'
+      + '</div>'
+      + '<div class="lx-sec"><b>الفريق</b><span>دوس على أي حد تشوف أرقامه</span></div>'
+      + '<div class="lx-people">';
+    ps.forEach(function (p) {
+      html += '<div class="lx-prow" ' + (p.role_key === 'saleslead' ? 'data-team="' : 'data-person="') + esc(p.person_id) + '">'
+        + '<div class="av' + (p.role_key === 'saleslead' ? ' gold' : '') + '">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
+        + '<div class="b"><b>' + esc(p.name) + '</b><i>' + esc(roleAr(p.role_key)) + '</i>'
+        + '<div class="tags"><span class="lx-tag a">اتبعت ' + num(p.sent) + '</span>'
+        + '<span class="lx-tag g">رد ' + num(p.replied) + '</span>'
+        + '<span class="lx-tag r">متابعة ' + num(p.due) + '</span></div></div>'
+        + '<div class="n">' + num(p.assigned) + '<small>رقم</small></div>'
+        + '<div class="chev">›</div></div>';
+    });
+    html += '</div>';
+    if (t.unassigned > 0 && (h.me.scope === 'all' || h.me.scope === 'team')) {
+      html += '<div class="lx-card" style="margin-top:12px"><div class="lx-b"><b>' + ar(t.unassigned) + ' رقم لسه غير موزع</b>'
+        + '<span>مستني حد ياخدهم من الخزنة</span></div>'
+        + '<button class="lx-btn gold" style="flex:0 0 auto;padding:10px 18px" data-go="board">وزّع</button></div>';
+    }
+    html += '<div class="lx-card" style="margin-top:12px;flex-direction:column;align-items:stretch">'
+      + '<div style="display:flex;justify-content:space-between"><b style="font-size:12.5px">اتبعتها واتساب فعلًا</b>'
+      + '<span style="font-size:11.5px;color:#7a8697">' + ar(t.contacted) + ' من ' + ar(t.assigned) + '</span></div>'
+      + '<div style="height:8px;border-radius:99px;background:#eee7d6;margin-top:9px;overflow:hidden">'
+      + '<i style="display:block;height:100%;width:' + Math.round((t.contacted / Math.max(1, t.assigned)) * 100) + '%;background:#e0a93b"></i></div>'
+      + '<span style="font-size:11px;color:#c0392b;margin-top:7px">' + ar(Math.max(0, t.assigned - t.contacted)) + ' رقم متوزع ولسه ما اتبعتلوش</span></div>'
+      + '</div>';
+    return html;
+  }
+
+  function rowHTML(r) {
+    var st = r.outcome ? ['تم', 'g'] : (r.contacted_at ? ['اتبعت', 'a'] : ['جديد', 'n']);
+    if (r.next_follow_up && !r.outcome) st = ['متابعة', 'r'];
+    return '<div class="lx-row" data-lead="' + esc(r.id) + '">'
+      + '<div class="t"><div><b>' + esc(r.name) + '</b>'
+      + '<div class="m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div></div>'
+      + '<span class="lx-tag ' + st[1] + '">' + st[0] + '</span></div>'
+      + '<div class="ph">' + esc(r.phone || '') + '</div>'
+      + '<div class="m">' + (r.next_follow_up ? 'أخر متابعة: ' + esc(String(r.next_follow_up).slice(0, 10)) : 'لسه ما اتبعتش') + '</div>'
+      + '</div>';
+  }
+  function agentRowHTML(r) {
+    var st = r.outcome ? ['تم', 'g'] : (r.contacted_at ? ['اتبعت', 'a'] : ['جديد', 'n']);
+    if (r.next_follow_up && !r.outcome) st = ['متابعة', 'r'];
+    return '<div class="lx-row" data-lead="' + esc(r.id) + '">'
+      + '<div class="t"><div><b>' + esc(r.name) + '</b>'
+      + '<div class="m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div></div>'
+      + '<span class="lx-tag ' + st[1] + '">' + st[0] + '</span></div>'
+      + '<div class="ph">' + esc(r.phone || '') + '</div>'
+      + '<div class="acts"><button class="lx-btn line" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">افتح واتساب</button>'
+      + '<button class="lx-btn gold" data-reply="' + esc(r.id) + '">سجّل الرد</button></div></div>';
+  }
+
+  function go(scr, arg) {
+    CUR = scr; ARG = arg || null;
+    if (scr === 'home') return loadHome();
+    if (scr === 'people') return renderPeople();
+    if (scr === 'person') return loadPerson(arg);
+    if (scr === 'team') return loadTeam(arg);
+    if (scr === 'drafts') return loadDrafts();
+    if (scr === 'lead') return loadLead(arg);
+    if (scr === 'board') return loadBoard();
+    if (scr === 'mine') return loadMine();
+    if (scr === 'researcher') return loadResearcher();
+    if (scr === 'nums') return loadNums();
+    if (scr === 'tree') return renderTree();
+  }
+  function back() {
+    if (CUR === 'home') { close(); try { var o = document.querySelector('[data-nav="office"]'); if (o) o.className = 'nav on'; var l2 = document.querySelector('[data-nav="leads"]'); if (l2) l2.className = 'nav'; } catch(e) {} return true; }
+    if (CUR === 'person') { go('people'); return true; }
+    if (CUR === 'team') { go('people'); return true; }
+    if (CUR === 'lead') { go(ARG && ARG.from ? ARG.from : 'home'); return true; }
+    go('home'); return true;
+  }
+
+  function loadHome() {
+    body(top('الليدز', 'الأرقام والمتابعات', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    db().rpc('leads_home').then(function (r) {
+      if (r.error) return body(top('الليدز', 'الأرقام والمتابعات', true) + '<div class="lx-wrap">' + err(r.error) + '</div>');
+      if (CUR !== 'home') return;
+      HOME = r.data; ME = r.data.me;
+      if (HOME.me && HOME.me.scope !== 'all') {
+        /* السيلز والتيم ليدرز: الشاشة القديمة هي شغلتهم — منتدخلش */
+        BYPASS = true; close();
+        var nb = document.querySelector('[data-nav="leads"]') || document.querySelector('[data-menu="leads"]');
+        try { if (nb) nb.click(); } catch (e) {}
+        setTimeout(function () { BYPASS = false; }, 600);
+        return;
+      }
+      NAMEOF = {}; (r.data.people || []).forEach(function (p) { NAMEOF[p.person_id] = p.name; });
+      if (!window.__lxNames) {
+        window.__lxNames = 1;
+        db().from('employees').select('id,name').then(function (e) {
+          ((e && e.data) || []).forEach(function (x) { if (!NAMEOF[x.id]) NAMEOF[x.id] = x.name; });
+          loadActs();
+        }, function () {});
+      }
+      body(homeHTML(HOME));
+      loadActs();
+    }, function (e) { body(top('الليدز', '', true) + '<div class="lx-wrap">' + err(e) + '</div>'); });
+  }
+
+  function loadActs() {
+    var box = el('lx-acts'); if (!box) return;
+    /* A QUERY THAT NEVER ANSWERS MUST NOT READ AS «بيحمّل» FOR EVER. Six seconds and the box says the truth:
+       there is no activity to show. The answer, when it comes, still paints over this. */
+    setTimeout(function () {
+      try {
+        if (box && box.isConnected && /بيحمّل/.test(box.textContent))
+          box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
+      } catch (e) {}
+    }, 5000);
+    db().from('lead_events').select('id,kind,title,body,occurred_at,actor_name,person_id').order('occurred_at', { ascending: false }).limit(6).then(function (r) {
+      var rows = (r && r.data) || [];
+      if (!rows.length) { box.innerHTML = '<div class="lx-empty">مفيش حركة لسه</div>'; return; }
+      var painted = 0;
+      box.innerHTML = rows.map(function (e) {
+        var t = String(e.occurred_at || '').slice(11, 16);
+        var k = e.kind === 'assignment' ? 'توزيع' : e.kind === 'whatsapp_out' ? 'إرسال' : e.kind === 'stage_change' ? 'مرحلة' : 'حركة';
+        var who = e.actor_name || (NAMEOF[e.person_id] || '') || '';
+        if (!who) return '';
+        painted++;
+        var line = [who, e.title || k].filter(Boolean).join(' ');
+        if (e.body) line += ' — ' + e.body;
+        return '<div class="lx-act"><i>' + esc(t) + '</i><b>' + esc(line) + '</b></div>';
+      }).join('');
+      if (!painted) box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
+    }, function () {
+      /* AN ERROR IS NOT AN EMPTY LIST. It says so, and it offers the retry, because a silent «مفيش حركة» on a
+         failed read is the same lie as a spinner that never stops. */
+      box.innerHTML = '<div class="lx-empty">مش قادر أجيب الحركة<br><br>'
+        + '<button class="lx-btn line" id="lx-acts-retry" style="max-width:180px;margin:0 auto">حاول تاني</button></div>';
+      var b = el('lx-acts-retry');
+      if (b) b.onclick = function () { box.innerHTML = '<div class="lx-empty">بيحمّل…</div>'; loadActs(); };
+    });
+  }
+
+  /* ===== الشجرة — محمد فوق، تحته التيم ليدرز، وتحت كل واحد فريقه =====
+     الصور من نفس مصدر المكتب (window.__V5.portraitOf)، والأرقام من leads_home. الشجرة بتنزل عمودي على
+     الموبايل: العقدة، وتحتها فروعها بخط. */
+  function treeNode(pid, cls, byId) {
+    var p = byId[pid] || { name: pid };
+    var img = '';
+    try { if (window.__V5 && typeof window.__V5.portraitOf === 'function') img = window.__V5.portraitOf({ id: pid, portrait: p.portrait || '' }) || ''; } catch (e) {}
+    var av = img ? '<img src="' + esc(img) + '" alt="">' : '<span>' + esc((p.name || '؟').slice(0, 1)) + '</span>';
+    return '<div class="tr-node ' + cls + '" data-person="' + esc(pid) + '">'
+      + '<div class="tr-av">' + av + '</div>'
+      + '<div class="tr-b"><b>' + esc(p.name || pid) + '</b><i>' + esc(roleAr(p.role_key)) + '</i>'
+      + '<div class="tr-nums"><span>' + num(p.assigned) + ' رقم</span><span>' + num(p.sent) + ' اتبعت</span>'
+      + '<span class="' + (p.due ? 'late' : '') + '">' + num(p.due) + ' متأخر</span></div></div></div>';
+  }
+
+  var TREE_WAIT = 0;
+  function renderTree() {
+    /* THE TREE CANNOT BE DRAWN FROM AN EMPTY ANSWER. HOME.people arrives after the first paint, and drawing
+       before it produced «٠ حد · ٠ تيم» with everyone under «من غير تيم». Wait for it, then draw once. */
+    if (!HOME || !((HOME.people || []).length)) {
+      if (TREE_WAIT > 12) return body(top('الفريق', '', true) + '<div class="lx-wrap"><div class="lx-empty">مش قادر أجيب الفريق دلوقتي</div></div>');
+      TREE_WAIT++;
+      body(top('الفريق', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+      loadHome();
+      setTimeout(renderTree, 700);
+      return;
+    }
+    TREE_WAIT = 0;
+    var ps = HOME.people || [];
+    var byId = {}; ps.forEach(function (p) { byId[p.person_id] = p; });
+    var jobs = [];
+    if (!TEAMOF) jobs.push(db().from('lead_teams').select('lead_owner,member').then(function (r) {
+      TEAMOF = {};
+      ((r && r.data) || []).forEach(function (x) { (TEAMOF[x.member] = TEAMOF[x.member] || []).push(x.lead_owner); });
+    }, function () { TEAMOF = {}; }));
+    body(top('الفريق', 'مين معاه كام رقم', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    Promise.all(jobs).then(function () {
+      var leaders = [];
+      Object.keys(TEAMOF).forEach(function (m) {
+        TEAMOF[m].forEach(function (o) { if (leaders.indexOf(o) < 0) leaders.push(o); });
+      });
+      /* NO TEAM TABLE, NO EMPTY TREE: if lead_teams gives nothing back, the roles still say who leads —
+         saleslead is a team leader and sales sit under him. The tree says which source it used. */
+      var fromRoles = false;
+      if (!leaders.length) {
+        fromRoles = true;
+        leaders = ps.filter(function (p) { return p.role_key === 'saleslead'; }).map(function (p) { return p.person_id; });
+        TEAMOF = TEAMOF || {};
+        leaders.forEach(function (L) {
+          ps.filter(function (p) { return p.role_key === 'sales'; }).forEach(function (p) {
+            (TEAMOF[p.person_id] = TEAMOF[p.person_id] || []).push(L);
+          });
+        });
+      }
+      var ownerId = (ps.filter(function (p) { return p.role_key === 'owner'; })[0] || { person_id: 'p-mj-owner' }).person_id;
+      var kids = leaders.filter(function (x) { return x !== ownerId; });
+      var html = top('الفريق', num(ps.length) + ' حد · ' + num(kids.length) + ' تيم', true)
+        + '<div class="lx-wrap"><div class="tr">'
+        + treeNode(ownerId, 'root', byId)
+        + '<div class="tr-kids">';
+      kids.forEach(function (L) {
+        var mem = Object.keys(TEAMOF).filter(function (m) { return TEAMOF[m].indexOf(L) >= 0; });
+        html += '<div class="tr-branch">' + treeNode(L, 'lead', byId)
+          + '<div class="tr-kids">' + mem.map(function (m) { return treeNode(m, 'leaf', byId); }).join('') + '</div></div>';
+      });
+      var loose = ps.filter(function (p) {
+        var id = p.person_id;
+        if (id === ownerId || kids.indexOf(id) >= 0) return false;
+        if (p.role_key === 'owner' || p.role_key === 'manager') return false;
+        return Object.keys(TEAMOF).indexOf(id) < 0;
+      });
+      if (loose.length) {
+        html += '<div class="tr-branch">' + '<div class="tr-node lead" style="pointer-events:none"><div class="tr-av"><span>؟</span></div><div class="tr-b"><b>من غير تيم</b><i>محتاجين توزيع</i></div></div>'
+          + '<div class="tr-kids">' + loose.map(function (p) { return treeNode(p.person_id, 'leaf', byId); }).join('') + '</div></div>';
+      }
+      html += '</div></div></div>';
+      body(html);
+    });
+  }
+
+  /* ===== كل الأرقام — قايمة واحدة بصفحات =====
+     الرقم · النشاط · متعيّن لمين · في تيم مين · آخر حركة. الصفحة بتقرا leads_list بصفحات ٥٠ صف،
+     ومبتجيبش الـ٧٩٣٠ مرة واحدة. أسماء الناس من employees، والتيمات من lead_teams، وآخر حركة من
+     lead_events للصفوف اللي على الشاشة بس. */
+  var NUMS = { rows: [], off: 0, q: '', total: 0, busy: false };
+  var TEAMOF = null;
+
+  function loadNums(more) {
+    if (!more) { NUMS.rows = []; NUMS.off = 0; }
+    if (NUMS.busy) return;
+    NUMS.busy = true;
+    var first = !more;
+    if (first) body(top('كل الأرقام', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    var jobs = [];
+    if (!TEAMOF) jobs.push(db().from('lead_teams').select('lead_owner,member').then(function (r) {
+      TEAMOF = {};
+      ((r && r.data) || []).forEach(function (x) { (TEAMOF[x.member] = TEAMOF[x.member] || []).push(x.lead_owner); });
+    }, function () { TEAMOF = {}; }));
+    jobs.push(db().rpc('leads_list', { p_bucket: 'all', p_q: NUMS.q || null, p_limit: 50, p_offset: NUMS.off }).then(function (r) {
+      var d = (r && r.data) || {};
+      NUMS.rows = NUMS.rows.concat(d.rows || []);
+      NUMS.off += (d.rows || []).length;
+      NUMS.total = d.total || 0;
+    }, function (e) { NUMS.busy = false; body(top('كل الأرقام', '', true) + '<div class="lx-wrap">' + err(e) + '</div>'); throw e; }));
+    Promise.all(jobs).then(function () {
+      NUMS.busy = false;
+      paintNums();
+    }, function () { NUMS.busy = false; });
+  }
+
+  function numRowHTML(r) {
+    var who = NAMEOF[r.assigned_to] || (r.assigned_to ? r.assigned_to : 'مش متعيّن');
+    var teams = (TEAMOF && TEAMOF[r.assigned_to]) ? TEAMOF[r.assigned_to].map(function (t) { return NAMEOF[t] || t; }).join(' · ') : '';
+    return '<div class="lx-row" data-lead="' + esc(r.id) + '">'
+      + '<div class="t"><div><b>' + esc(r.name || '') + '</b>'
+      + '<div class="m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div></div></div>'
+      + '<div class="ph">' + esc(r.phone || '') + '</div>'
+      + '<div class="m">متعيّن: ' + esc(who) + (teams ? ' · تيم ' + esc(teams) : '') + '</div>'
+      + '<div class="m" id="la-' + esc(r.id) + '">آخر حركة: —</div>'
+      + '</div>';
+  }
+
+  function paintNums() {
+    var shown = (document.getElementById('lx-nrows') || {}).childElementCount || NUMS.rows.length;
+    var html = top('كل الأرقام', num(NUMS.total) + ' رقم · ' + num(NUMS.rows.length) + ' معروض', true)
+      + '<div class="lx-wrap">'
+      + '<div class="lx-search"><input id="lx-nq" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off" value="' + esc(NUMS.q) + '"><span style="color:#9aa5b4">⌕</span></div>'
+      + '<div id="lx-nrows">' + NUMS.rows.map(numRowHTML).join('') + '</div>'
+      + (NUMS.rows.length < NUMS.total ? '<button class="lx-btn gold" id="lx-more" style="width:100%;margin:10px 0">المزيد</button>' : '<div class="lx-empty">دي كل الأرقام</div>')
+      + '</div>';
+    body(html);
+    var more = el('lx-more');
+    if (more) more.onclick = function () { loadNums(true); };
+    var q = el('lx-nq');
+    if (q) q.onkeydown = function (ev) { if (ev.key === 'Enter') { NUMS.q = q.value.trim(); loadNums(false); } };
+    paintActs(NUMS.rows.slice(-50));
+  }
+
+  /* آخر حركة لكل صف معروض — طلب واحد للصفوف دي بس، مش طلب لكل ليد */
+  function paintActs(rows) {
+    var ids = rows.map(function (r) { return r.id; });
+    if (!ids.length) return;
+    db().from('lead_events').select('lead_id,kind,title,occurred_at').in('lead_id', ids).order('occurred_at', { ascending: false }).limit(300).then(function (r) {
+      var seen = {};
+      ((r && r.data) || []).forEach(function (e) {
+        if (seen[e.lead_id]) return;
+        seen[e.lead_id] = true;
+        var box = el('la-' + e.lead_id);
+        if (!box) return;
+        var k = e.kind === 'assignment' ? 'توزيع' : e.kind === 'whatsapp_out' ? 'إرسال' : e.kind === 'stage_change' ? 'مرحلة' : (e.title || 'حركة');
+        var when = String(e.occurred_at || '').slice(0, 10);
+        box.textContent = 'آخر حركة: ' + k + (when ? ' · ' + when : '');
+      });
+    }, function () {});
+  }
+
+  function renderPeople() {
+    if (!HOME) return loadHome();
+    body(top('الفريق', 'شاشة الإدارة', true) + peopleHTML(HOME));
+  }
+
+  function loadLead(id) {
+    var row = (window.__lxRows || {})[id];
+    if (!row) { body(top('الليد', '', true) + '<div class="lx-wrap"><div class="lx-empty">الليد مش موجود</div></div>'); return; }
+    OPEN_TAB[id] = OPEN_TAB[id] || 'ov';
+    var back = (CUR === 'lead' && ARG && ARG.from) ? ARG.from : 'home';
+    body(top(row.name || 'ليد', row.business_type || '', true) + '<div class="lx-wrap">' + cardHTML(row, true) + '</div>');
+    if (OPEN_TAB[id] === 'log') loadLog(id);
+  }
+
+  function loadDrafts() {
+    body(top('محتاج قرار منك', 'مسودات رسايل مستنية موافقتك قبل الإرسال', true) + '<div class="lx-wrap"><div id="lx-drafts"><div class="lx-empty">بيحمّل…</div></div></div>');
+    var cli = (window.SB && window.SB.from) ? window.SB : db();
+    var done = false;
+    setTimeout(function () { if (!done) { var b3 = el('lx-drafts'); if (b3) b3.innerHTML = '<div class="lx-empty">القراءة اتأخرت — اقفل وافتح تاني</div>'; } }, 8000);
+    cli.from('leads').select('id,name,phone,business_type,wa_state,wa_message,next_follow_up,contacted_at,contact_outcome,assigned_to,google_rating,followers,priority,city').like('wa_state', 'مسودة%').limit(60).then(function (r) {
+      done = true;
+      var box = el('lx-drafts'); if (!box) return;
+      if (r.error) return box.innerHTML = err(r.error);
+      var rows = r.data || [];
+      window.__lxRows = window.__lxRows || {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; });
+      try {
+      box.innerHTML = rows.length ? ('<div class="lx-sec"><b>' + num(rows.length) + ' مسودة</b><span>موافق · تعديل · ارفض</span></div>' + rows.map(function (x) {
+        return '<div class="lc"><div class="lc-h"><div class="lc-top"><b>' + esc(x.name) + '</b><span class="lx-tag a">مسودة</span></div>'
+          + '<div class="lc-m">' + esc(x.business_type || '') + (x.city ? ' — ' + esc(x.city) : '') + '</div>'
+          + '<div class="lc-m" style="color:#C7D5E4;margin-top:6px">' + esc(String(x.wa_message || '').slice(0, 160)) + '…</div></div>'
+          + '<div class="lc-acts three"><button class="primary" data-approve="' + esc(x.id) + '">موافق</button>'
+          + '<button data-act="note" data-lead="' + esc(x.id) + '">تعديل</button>'
+          + '<button data-reject="' + esc(x.id) + '">ارفض</button></div></div>';
+      }).join('')) : '<div class="lx-empty">مفيش مسودات</div>';
+      } catch (e) { box.innerHTML = '<div class="lx-empty">خطأ في العرض: ' + esc(String(e && e.message || e)) + '</div>'; }
+    }, function (e) { var b2 = el('lx-drafts'); if (b2) b2.innerHTML = err(e); });
+  }
+
+  function loadTeam(pid) {
+    var p = (HOME && (HOME.people || []).filter(function (x) { return x.person_id === pid; })[0]) || { name: 'التيم ليدر' };
+    body(top('فريق ' + p.name, 'اختار عضو تشوف أرقامه', true) + '<div class="lx-wrap"><div id="lx-team"><div class="lx-empty">بيحمّل…</div></div></div>');
+    db().rpc('leads_team_of', { p_lead: pid }).then(function (r) {
+      var box = el('lx-team'); if (!box) return;
+      if (r.error) return box.innerHTML = err(r.error);
+      var t = r.data || {}, ms = t.members || [];
+      var html = '<div class="lx-prow" data-person="' + esc(pid) + '">'
+        + '<div class="av gold">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
+        + '<div class="b"><b>أرقام ' + esc(p.name) + ' نفسه</b><i>كل أرقامه</i></div>'
+        + '<div class="n">' + num(t.own || 0) + '<small>رقم</small></div><div class="chev">›</div></div>'
+        + '<div class="lx-sec"><b>الفريق</b><span>' + num(ms.length) + ' عضو</span></div>';
+      html += ms.length ? ms.map(function (m) {
+        return '<div class="lx-prow" data-person="' + esc(m.person_id) + '">'
+          + '<div class="av">' + esc((m.name || '؟').slice(0, 1)) + '</div>'
+          + '<div class="b"><b>' + esc(m.name) + '</b><i>' + esc(roleAr(m.role_key)) + '</i>'
+          + '<div class="tags"><span class="lx-tag a">اتبعت ' + num(m.sent) + '</span>'
+          + '<span class="lx-tag r">متابعة ' + num(m.due) + '</span></div></div>'
+          + '<div class="n">' + num(m.assigned) + '<small>رقم</small></div><div class="chev">›</div></div>';
+      }).join('') : '<div class="lx-empty">مفيش أعضاء في فريقه لسه</div>';
+      box.innerHTML = html;
+    }, function () { var b2 = el('lx-team'); if (b2) b2.innerHTML = '<div class="lx-empty">مش قادر أجيب الفريق</div>'; });
+  }
+
+  function loadPerson(pid) {
+    var p = (HOME && (HOME.people || []).filter(function (x) { return x.person_id === pid; })[0]) || { name: 'الموظف' };
+    body(top('أرقام ' + p.name, (p.assigned || 0) + ' رقم', true)
+      + '<div class="lx-wrap"><div class="lx-strip">'
+      + '<div><b>' + ar(p.assigned) + '</b><span>الكل</span></div>'
+      + '<div><b class="gold">' + ar(p.sent) + '</b><span>اتبعت</span></div>'
+      + '<div><b class="green">' + ar(p.replied) + '</b><span>رد</span></div>'
+      + '<div><b>' + ar(p.due) + '</b><span>متابعة</span></div>'
+      + '</div><div id="lx-list"><div class="lx-empty">بيحمّل…</div></div></div>');
+    db().rpc('leads_list', { p_bucket: 'all', p_person: pid, p_limit: 60, p_offset: 0 }).then(function (r) {
+      var box = el('lx-list'); if (!box) return;
+      if (r.error) return box.innerHTML = err(r.error);
+      var rows = (r.data && r.data.rows) || [];
+      window.__lxRows = window.__lxRows || {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; });
+      box.innerHTML = rows.length ? rows.map(cardHTML).join('') : '<div class="lx-empty">مفيش أرقام معاه</div>';
+    });
+  }
+
+  var BOARD = [['new', 'جديدة مستنية توزيع'], ['distributed', 'موزعة'], ['followup', 'محتاجة متابعة'], ['done', 'خلصت']];
+  function loadBoard() {
+    body(top('بورد التوزيع', 'اختر أرقام ووزّعها', true) + '<div class="lx-wrap"><div class="lx-cols" id="lx-cols">'
+      + '<div class="lx-empty">بيحمّل…</div></div></div><div class="lx-bar" id="lx-bar" style="display:none"></div>');
+    var out = '', pending = BOARD.length;
+    BOARD.forEach(function (b) {
+      db().rpc('leads_list', { p_bucket: b[0], p_limit: 30, p_offset: 0 }).then(function (r) {
+        var rows = (r.data && r.data.rows) || [];
+        var tot = (r.data && r.data.total) || 0;
+        out += '<div class="lx-col" data-col="' + b[0] + '"><h4>' + b[1] + '<em>' + tot + '</em></h4>'
+          + (rows.length ? rows.map(function (x) {
+              return '<div class="c" data-pick="' + esc(x.id) + '"><b>' + esc(x.name) + '</b><span>' + esc(x.phone || '') + '</span></div>';
+            }).join('') : '<div class="lx-empty" style="padding:12px">فاضي</div>')
+          + '</div>';
+        if (--pending === 0) { var c = el('lx-cols'); if (c) c.innerHTML = out; }
+      }, function () { if (--pending === 0) { var c2 = el('lx-cols'); if (c2) c2.innerHTML = out; } });
+    });
+  }
+
+  function loadMine() {
+    body(top('الليدز بتاعي', 'أرقامي أنا بس', true) + '<div class="lx-wrap"><div id="lx-list"><div class="lx-empty">بيحمّل…</div></div></div>');
+    db().rpc('leads_list', { p_bucket: 'all', p_limit: 60, p_offset: 0 }).then(function (r) {
+      var box = el('lx-list'); if (!box) return;
+      if (r.error) return box.innerHTML = err(r.error);
+      var rows = (r.data && r.data.rows) || [];
+      window.__lxRows = {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; });
+      box.innerHTML = rows.length ? rows.map(cardHTML).join('') : '<div class="lx-empty">مفيش أرقام معاك لسه — كلّم مدير المبيعات</div>';
+    });
+  }
+
+  function loadResearcher() {
+    body(top('الأرقام اللي جبتها', 'شاشة الباحث', true) + '<div class="lx-wrap"><div id="lx-res"><div class="lx-empty">بيحمّل…</div></div></div>');
+    db().rpc('leads_home').then(function (r) {
+      var box = el('lx-res'); if (!box) return;
+      if (r.error) return box.innerHTML = err(r.error);
+      var h = r.data, t = h.totals || {}, ps = (h.people || []).filter(function (p) { return p.assigned > 0; });
+      box.innerHTML = '<div class="lx-strip"><div><b>' + ar(t.total) + '</b><span>جبتها</span></div>'
+        + '<div><b class="gold">' + ar(t.assigned) + '</b><span>اتوزعت</span></div>'
+        + '<div><b>' + ar(t.unassigned) + '</b><span>لسه في الخزنة</span></div>'
+        + '<div><b class="green">' + ar(t.contacted) + '</b><span>اتبعت واتساب</span></div></div>'
+        + '<div class="lx-sec"><b>مين خد الأرقام</b><span>' + ps.length + ' شخص</span></div>'
+        + ps.map(function (p) {
+            return '<div class="lx-card"><div class="lx-ic">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
+              + '<div class="lx-b"><b>' + esc(p.name) + '</b><span>اتبعت ' + ar(p.sent) + ' · رد ' + ar(p.replied) + '</span></div>'
+              + '<div class="lx-num">' + ar(p.assigned) + '</div></div>';
+          }).join('');
+    });
+  }
+
+  function doAct(kind, id) {
+    var row = (window.__lxRows || {})[id] || {};
+    if (kind === 'msg') { if (row.wa_message) { try { navigator.clipboard.writeText(row.wa_message); } catch (e) {} toast('الرسالة اتنسخت'); } else toast('مفيش رسالة جاهزة'); return; }
+    var body = null, due = null, k = 'other';
+    if (kind === 'note') { body = window.prompt('الملاحظة؟'); if (!body) return; k = 'note'; }
+    else if (kind === 'meet') { body = window.prompt('الميتنج امتى؟ (نص حر)'); if (!body) return; k = 'meeting'; }
+    else if (kind === 'snooze') {
+      var pick = window.prompt('تأجيل لكام يوم؟ 1) بكرة 2) ٣ أيام 3) الأسبوع الجاي', '1');
+      if (!pick) return;
+      var days = pick === '1' ? 1 : pick === '2' ? 3 : 7;
+      due = new Date(Date.now() + days * 86400000).toISOString();
+      k = 'snooze'; body = 'تأجيل ' + days + ' يوم';
+    }
+    else if (kind === 'transfer') {
+      var to = window.prompt('تحويل لمين؟ (id الموظف)'); if (!to) return;
+      db().rpc('lead_transfer', { p_lead_ids: [id], p_to: to }).then(function (r) {
+        if (r.error) return toast('مش اتحول: ' + (r.error.message || ''));
+        toast('اتحول'); go(CUR);
+      });
+      return;
+    }
+    else if (kind === 'archive') { k = 'archive'; body = 'أرشيف'; }
+    db().rpc('lead_event', { p_lead_id: id, p_kind: k, p_body: body, p_person: null, p_due: due, p_source: 'app', p_meta: {} }).then(function (r) {
+      if (r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+      toast('اتسجل'); loadLog(id);
+    });
+  }
+  function toast(msg) {
+    var t = document.createElement('div');
+    t.textContent = msg;
+    t.style.cssText = 'position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#16202e;color:#fff;padding:10px 16px;border-radius:11px;font-size:12.5px;font-weight:700;z-index:2143;direction:rtl';
+    document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 2600);
+  }
+
+  function assignSel() {
+    var ids = Object.keys(SEL).filter(function (k) { return SEL[k]; });
+    if (!ids.length) return toast('اختار رقم الأول');
+    db().from('employees').select('id,name').eq('role_key', 'saleslead').eq('active', true).then(function (r) {
+      var ls = (r && r.data) || [];
+      if (!ls.length) return toast('مفيش تيم ليدر');
+      var pick = ls.length === 1 ? ls[0].id : (window.prompt('وزّع على مين؟\n' + ls.map(function (x, i) { return (i + 1) + ') ' + x.name; }).join('\n')) || '');
+      var pid = ls.length === 1 ? pick : ls[parseInt(pick, 10) - 1] && ls[parseInt(pick, 10) - 1].id;
+      if (!pid) return;
+      db().rpc('lead_transfer', { p_lead_ids: ids, p_to: pid }).then(function (rr) {
+        if (rr.error) return toast('مش اتوزع: ' + (rr.error.message || ''));
+        SEL = {}; toast('اتوزع ' + rr.data + ' رقم'); loadBoard();
+      });
+    });
+  }
+
+  /* ===== السجل قبل واتساب، مش بعده =====
+     كان بيفتح wa.me الأول وبعدين يكتب. على الموبايل فتح واتساب بياخد التاب، والطلب بيتلغي — فالرسالة
+     بتتبعت ومفيش صف بيتكتب. دلوقتي: ننتظر الكتابة، وبعدها نفتح. ولو الكتابة فشلت بنفتح برضه ونقول للمستخدم. */
+  function openWa(id, phone) {
+    var p = String(phone || '').replace(/[^0-9]/g, '');
+    if (p.indexOf('0') === 0) p = '20' + p.slice(1);
+    var url = 'https://wa.me/' + p;
+    var go = function () { try { window.open(url, '_blank'); } catch (e) { location.href = url; } };
+    db().rpc('lead_wa_sent', { p_lead_id: id, p_body: null, p_angle: null, p_source: 'manual' }).then(function (r) {
+      if (r && r.error) toast('فاتح واتساب — بس الإرسال مش اتسجل');
+      else toast('اتسجل إرسال');
+      go();
+    }, function () { toast('فاتح واتساب — بس الإرسال مش اتسجل'); go(); });
+  }
+  function reply(id) {
+    var opts = ['رد — مهتم', 'رد — مش مهتم', 'مفيش رد', 'متابعة بكرة'];
+    var pick = window.prompt('الرد؟\n1) مهتم\n2) مش مهتم\n3) مفيش رد\n4) متابعة بكرة', '1');
+    if (!pick) return;
+    var i = parseInt(pick, 10);
+    var outcome = i === 1 ? 'مهتم' : i === 2 ? 'مش مهتم' : i === 3 ? 'مفيش رد' : null;
+    var nf = i === 4 ? new Date(Date.now() + 86400000).toISOString().slice(0, 10) : null;
+    db().rpc('lead_set_status', { p_lead_id: id, p_status: null, p_outcome: outcome, p_note: opts[i - 1] || null, p_next_follow_up: nf }).then(function (r) {
+      if (r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+      toast('اتسجل'); loadMine();
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var root = el('ldx');
+    if (!root) return;
+    if (t.closest('[data-close]')) { e.preventDefault(); return close(); }
+    if (t.closest('[data-back]')) { e.preventDefault(); return back(); }
+    var g = t.closest('[data-go]');
+    if (g && root.contains(g)) { e.preventDefault(); return go(g.getAttribute('data-go')); }
+    var tm = t.closest('[data-team]');
+    if (tm && root.contains(tm)) { e.preventDefault(); return go('team', tm.getAttribute('data-team')); }
+    var pp = t.closest('[data-person]');
+    if (pp && root.contains(pp)) { e.preventDefault(); return go('person', pp.getAttribute('data-person')); }
+    var pk = t.closest('[data-pick]');
+    if (pk) {
+      var id = pk.getAttribute('data-pick');
+      SEL[id] = !SEL[id];
+      pk.classList.toggle('sel', !!SEL[id]);
+      var n = Object.keys(SEL).filter(function (k) { return SEL[k]; }).length;
+      var bar = el('lx-bar');
+      if (bar) {
+        bar.style.display = n ? 'flex' : 'none';
+        bar.innerHTML = '<b>' + n + ' رقم محدد</b><button data-assign="1">وزّع المحدد</button>';
+      }
+      return;
+    }
+    if (t.closest('[data-assign]')) { e.preventDefault(); return assignSel(); }
+    var ap = t.closest('[data-approve]');
+    if (ap) {
+      e.preventDefault();
+      var aid = ap.getAttribute('data-approve');
+      db().from('leads').update({ wa_state: 'ready' }).eq('id', aid).then(function (r) {
+        if (r && r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+        toast('اتوافق عليه'); go('drafts');
+      });
+      return;
+    }
+    var rj = t.closest('[data-reject]');
+    if (rj) {
+      e.preventDefault();
+      var rid = rj.getAttribute('data-reject');
+      db().from('leads').update({ wa_state: 'مرفوض' }).eq('id', rid).then(function (r) {
+        if (r && r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+        toast('اترفض'); go('drafts');
+      });
+      return;
+    }
+    var sn = t.closest('[data-sent]');
+    if (sn) {
+      e.preventDefault();
+      var sid = sn.getAttribute('data-sent');
+      db().rpc('lead_wa_sent', { p_lead_id: sid, p_body: null, p_angle: null, p_source: 'manual' }).then(function (r) {
+        if (r && r.error) return toast('مش اتسجل: ' + (r.error.message || ''));
+        toast('اتسجل إرسال يدوي'); go(CUR);
+      }, function () { toast('مش اتسجل'); });
+      return;
+    }
+    var tl = t.closest('[data-tel]');
+    if (tl) { e.preventDefault(); var ph = String(tl.getAttribute('data-tel') || '').replace(/[^0-9+]/g, ''); location.href = 'tel:' + ph; return; }
+    var op = t.closest('[data-open]');
+    if (op) { e.preventDefault(); return go('lead', op.getAttribute('data-open')); }
+    if (op && !t.closest('[data-tel]') && !t.closest('[data-wa]') && !t.closest('[data-act]')) {
+      var oid = op.getAttribute('data-open');
+      OPEN_TAB[oid] = OPEN_TAB[oid] ? '' : (OPEN_TAB[oid] || 'ov');
+      var crd = op.closest('.lc');
+      var row = (window.__lxRows || {})[oid] || {};
+      if (crd) { var wrap = document.createElement('div'); wrap.innerHTML = cardHTML(row); crd.replaceWith(wrap.firstChild); }
+      return;
+    }
+    var tb = t.closest('[data-tab]');
+    if (tb) {
+      var lid = tb.getAttribute('data-lead');
+      OPEN_TAB[lid] = tb.getAttribute('data-tab');
+      var card = tb.closest('.lc');
+      if (card) {
+        var btns = card.querySelectorAll('[data-tab]');
+        for (var i = 0; i < btns.length; i++) btns[i].className = (btns[i].getAttribute('data-tab') === OPEN_TAB[lid] ? 'on' : '');
+        var pane = card.querySelector('.lc-pane');
+        var row = (window.__lxRows || {})[lid] || {};
+        if (pane) pane.innerHTML = paneHTML(row, OPEN_TAB[lid]);
+        if (OPEN_TAB[lid] === 'log') loadLog(lid);
+      }
+      return;
+    }
+    var ac = t.closest('[data-act]');
+    if (ac) { e.preventDefault(); return doAct(ac.getAttribute('data-act'), ac.getAttribute('data-lead')); }
+    var wa = t.closest('[data-wa]');
+    if (wa) { e.preventDefault(); return openWa(wa.getAttribute('data-wa'), wa.getAttribute('data-phone')); }
+    var rp = t.closest('[data-reply]');
+    if (rp) { e.preventDefault(); return reply(rp.getAttribute('data-reply')); }
+  }, true);
+
+  /* زر الناف بار بتاع الليدز يفتح الشاشة الجديدة بدل القديمة */
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (BYPASS) return;
+    var nav = t.closest('[data-nav="leads"]') || t.closest('[data-menu="leads"]');
+    if (nav) { e.preventDefault(); e.stopPropagation(); return open(); }
+  }, true);
+
+  window.MJ_LEADS = { open: open, close: close, go: go, back: back, reload: loadHome };
+})();
