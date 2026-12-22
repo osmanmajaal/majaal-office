@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2223-v1.7.74';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2228-v1.7.75';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.74';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.75';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -35424,3 +35424,21 @@ try {
 } catch(e){}
 
 })();
+
+/* ===== تحريك شخص للاختبار · WALK ONE PERSON, FOR THE SMOKE TEST =====
+   The scheduler sends somebody on an errand every 60-90 s divided by the office rhythm, and at ten at night the
+   rhythm is 0.13 — one errand every eight to eleven minutes, which is right for a real office and useless for
+   watching a walk. This starts one walk on the real NAV path, through the same goTo the scheduler uses. It draws
+   and it moves a body; it writes nothing anywhere. */
+try {
+  window.__walkTo = function(pid, nodeIdx){
+    try {
+      const c = charObjects[pid];
+      if (!c || !c.group) return 'no-such-person';
+      const node = (nodeIdx != null) ? nodeIdx : (NAV.manager != null ? NAV.manager : null);
+      if (node == null) return 'no-node';
+      const ok = MOTION.goTo(c, node, 'stand');
+      return { started: !!ok, node: node, state: c.state, path: c.path ? c.path.length : 0 };
+    } catch(e){ return 'err:' + ((e && e.message) || e); }
+  };
+} catch(e){}
