@@ -355,6 +355,13 @@
      `deliveries.status` is the only place a delivery's state lives. «sent» is what «اتسلّم» means — the same
      definition the rest of the office uses — so nothing here re-invents a second flag. */
   const DLV_CLOSED = { rejected: 1, superseded: 1, archived: 1 };
+  /* ===== A CLOSED ROW IS STILL A RECORD, NOT A DELIVERY =====
+     «شاشة تسليمات زاهر بتقول ٠ اتسلم · ٢٠ لسه وفيهم صفوف archived وsuperseded… زاهر المفروض يبان ٧ مش ٢٠.» The
+     list was built from every row in `deliveries`, so the superseded and archived ones were counted and drawn as
+     if they were still owed. They stay in the database and they still count as «recorded» below — a plan item with
+     an archived delivery must not come back as «مفيش تسليم مسجّل» — but they are not owed and not listed. */
+  const DLV_HIDDEN = { superseded: 1, archived: 1 };
+  const dlvHidden = d => !!DLV_HIDDEN[dlvSt(d)];
   const dlvSt = d => String((d && d.status) || '');
   const dlvSent = d => dlvSt(d) === 'sent';
   const dlvClosed = d => !!DLV_CLOSED[dlvSt(d)];
@@ -404,10 +411,13 @@
      A card in the plan with no delivery row behind it is listed too, as «مفيش تسليم مسجّل» — a scheduled post that
      nobody recorded is not invisible. */
   function dlvEntries(c, accId) {
-    const rows = (c.deliveries || []).filter(d => String(d.accountId || '') === String(accId));
+    const allRows = (c.deliveries || []).filter(d => String(d.accountId || '') === String(accId));
+    const rows = allRows.filter(d => !dlvHidden(d));
     const out = rows.map(d => ({ d: d, card: dlvCardOf(c, d), date: dlvDate(d), title: d.title || '', type: d.type || '' }));
     const seen = {};
-    rows.forEach(d => { seen[String(d.taskId || '')] = 1; seen[String(d.id || '')] = 1; });
+    /* every row marks its item as recorded, including the closed ones: a closed delivery is history, not an
+       absence, and re-listing its item as «مفيش تسليم مسجّل» is how the count came back to twenty */
+    allRows.forEach(d => { seen[String(d.taskId || '')] = 1; seen[String(d.id || '')] = 1; });
     (c.cards || []).forEach(card => {
       if (String(card.client_id || '') !== String(accId)) return;
       if (seen[String(card.item_id || '')]) return;
