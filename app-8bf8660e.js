@@ -1437,19 +1437,10 @@ const bootCast = async function(force){
              group's local space (the group is scaled 1.45-1.55). Re-done four times a second, so a body that
              arrives late or changes pose still gets a plate over its head. */
           if (m.headBone === undefined) { try { m.headBone = rt.getObjectByName('Bip01_Head') || null; } catch(e){ m.headBone = null; } }
-          /* ===== THE HEAD IS ONE FIFTH OF THE BODY, NOT ONE SEVENTH =====
-             «راس الموظف كبيرة أوي… واخدة حوالي ربع طول الجسم، والطبيعي سُدس لسُبع.»
-             Measured on a real body in the room, not by eye: the head mesh is 0.346 m tall, and the body it
-             sits on is about 1.75 m standing, so the head is 19.8% of the body — one in five. A real adult is
-             one in 7.5. The pack models a stylised big head and it is what makes the whole office read as a
-             toy. The head bone is scaled to 0.80 once per body, which takes 0.346 m to 0.277 m, i.e. one in
-             6.3 of the body — inside the range he asked for, and the plate's skull offset is scaled with it so
-             the name card does not rise off the smaller head. */
-          if (m.headBone && m.headScaled === undefined){
-            m.headScaled = 0.80;
-            try { m.headBone.scale.multiplyScalar(m.headScaled); } catch(e){}
-          }
-          const HEAD_K = m.headScaled || 1;
+          /* ===== THE HEAD IS THE PACK'S OWN SIZE, 1.00 =====
+             A 0.80 scale was tried and reverted: «دي كانت أحسن، ما كانش فيها مشكلة». The body is the pack's
+             and its head is not ours to change. Nothing here scales a bone. */
+          const HEAD_K = 1;
           if (m.headBone && m.c && m.c.label && (now - (m.tagT || 0) > 120)){
             m.tagT = now;
             try {
@@ -1470,7 +1461,7 @@ const bootCast = async function(force){
                 fov = cam.fov || 48;
               }
               const mpp = 2 * dist * Math.tan(fov * Math.PI / 360) / (window.innerHeight || 844);
-              const anchor = new T.Vector3(KEEP_V.x, KEEP_V.y + 0.25 * HEAD_K + gapPx * mpp, KEEP_V.z);
+              const anchor = new T.Vector3(KEEP_V.x, KEEP_V.y + 0.25 + gapPx * mpp, KEEP_V.z);
               rt.parent.worldToLocal(anchor);
               m.c.label.position.copy(anchor);
               if (m.c.label2) m.c.label2.position.copy(anchor);

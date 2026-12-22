@@ -562,10 +562,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1355-v1.6.86';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1359-v1.6.87';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.86';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.87';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3895,9 +3895,20 @@ function tableTop(w, d, x, z, color, legCol, h){
 }
 function stool(x, z, col){
   /* a bar stool is 0.32 m across, not 0.38: next to a 0.72 m counter the old one read as a chair for a child */
-  cyl(0.16, 0.145, 0.06, 14, col || 0x2a3a52, wx(x), 0.55, wz(z));
-  cyl(0.03, 0.03, 0.52, 8, 0x1a2534, wx(x), 0.27, wz(z));
-  cyl(0.17, 0.17, 0.03, 14, 0x1a2534, wx(x), 0.02, wz(z));
+  /* ===== A STOOL WITH ONE THIN COLUMN HANGS IN THE AIR =====
+     «الكراسي في الحوش طايرة. القعدة الزرقا على عمود رفيع من غير رجلين ولا مسند رجل.»
+     Four splayed legs, a foot ring and a wider foot at each leg, so the seat is carried by something the eye
+     can see from the aerial frame. */
+  cyl(0.16, 0.145, 0.06, 14, col || 0x2a3a52, wx(x), 0.55, wz(z));     /* seat */
+  for (let k = 0; k < 4; k++){
+    const a = k * Math.PI / 2 + Math.PI / 4, r = 0.115;
+    const lx = Math.cos(a) * r, lz = Math.sin(a) * r;
+    const leg = cyl(0.017, 0.020, 0.55, 8, 0x1a2534, wx(x) + lx, 0.275, wz(z) + lz);
+    leg.rotation.z = -lx * 0.16; leg.rotation.x = lz * 0.16;           /* splayed, not a straight post */
+    cyl(0.03, 0.03, 0.02, 8, 0x141c26, wx(x) + lx * 1.35, 0.01, wz(z) + lz * 1.35);
+  }
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.011, 6, 18), mat(0x1a2534, { roughness: 0.8 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.set(wx(x), 0.22, wz(z)); scene.add(ring);
 }
 function sofa(x, z, rot, w){
   w = w || 2.0;
@@ -4762,10 +4773,24 @@ function buildDesk(d, roleKey){
      So all sixteen sat 7 cm below their own cushion and 15 cm below it once the pelvis flesh is
      counted: waist-deep, in every chair, exactly as he said. The cushion is now 0.35 m in both
      builders, so the body rests ON the seat and no pose, height or desk moves. */
-  box(0.52, 0.09, 0.5, 0x2a3a52, 0, 0.305, 0, ch);
-  box(0.52, 0.56, 0.09, 0x24314a, 0, 0.68, 0.23, ch);
-  cyl(0.045, 0.045, 0.4, 8, 0x1a2534, 0, 0.24, 0, ch);
-  box(0.46, 0.05, 0.46, 0x1a2534, 0, 0.04, 0, ch);
+  /* ===== A CHAIR HAS TO READ AS A CHAIR FROM BEHIND =====
+     «الكرسي نفسه صندوق كحلي. مفيش قعدة باينة ولا ضهر ولا رجلين — جسم صلب.»
+     That is exactly what it was: a 0.52 x 0.56 slab for a back, one thin stem and a flat plate. Behind an
+     employee, which is how he sees the office, the only thing on screen is that slab. Now: a cushion with
+     its own edge, a backrest that starts ABOVE the cushion (a real gap of 5 cm, so the two parts read as a
+     seat and a back), a gas stem, and a five-star base with castors instead of a plate. The cushion still
+     tops out at 0.365 m, so the settle pass and the seated clip are untouched. */
+  box(0.48, 0.07, 0.46, 0x2a3a52, 0, 0.33, 0, ch);                 /* cushion */
+  box(0.48, 0.03, 0.46, 0x22303f, 0, 0.295, 0, ch);                /* its own edge, a shade darker */
+  box(0.46, 0.44, 0.07, 0x24314a, 0, 0.62, 0.235, ch);             /* backrest, 5 cm clear of the seat */
+  cyl(0.038, 0.038, 0.24, 8, 0x1a2534, 0, 0.19, 0, ch);            /* gas stem */
+  cyl(0.065, 0.065, 0.05, 10, 0x1a2534, 0, 0.075, 0, ch);          /* hub */
+  for (let k = 0; k < 5; k++){
+    const a = k * Math.PI * 2 / 5, L = 0.30;
+    const leg = box(L, 0.035, 0.05, 0x1a2534, Math.cos(a) * L / 2, 0.075, Math.sin(a) * L / 2, ch);
+    leg.rotation.y = -a;
+    cyl(0.028, 0.028, 0.05, 8, 0x141c26, Math.cos(a) * L, 0.03, Math.sin(a) * L, ch);   /* castor */
+  }
   ch.position.set(0, 0, 0.72); g.add(ch);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.032, 8, 28), new THREE.MeshBasicMaterial({ color: 0xe6b64c }));
   ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.022, 0.72); ring.visible = false; g.add(ring);
