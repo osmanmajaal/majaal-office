@@ -528,8 +528,11 @@
         });
       }
       var ownerId = (ps.filter(function (p) { return p.role_key === 'owner'; })[0] || { person_id: 'p-mj-owner' }).person_id;
-      var kids = leaders.filter(function (x) { return x !== ownerId; });
-      var html = top('الفريق', num(ps.length) + ' حد · ' + num(kids.length) + ' تيم', true)
+      /* المدير مبيتشالش من الشجرة: كان بيتفلتر مع الـowner فيختفي أنس تمامًا. المدير بيتعرض فرع لوحده تحت المالك. */
+      var mgrs = ps.filter(function (p) { return p.role_key === 'manager' && p.person_id !== ownerId; }).map(function (p) { return p.person_id; });
+      var teamLeaders = leaders.filter(function (x) { return x !== ownerId; });
+      var kids = mgrs.concat(teamLeaders.filter(function (x) { return mgrs.indexOf(x) < 0; }));
+      var html = top('الفريق', num(ps.length) + ' حد · ' + num(teamLeaders.length) + ' تيم', true)
         + '<div class="lx-wrap"><div class="tr">'
         + treeNode(ownerId, 'root', byId)
         + '<div class="tr-kids">';

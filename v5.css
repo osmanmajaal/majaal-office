@@ -2179,27 +2179,3 @@ html.light .cv-avdot{ border-color:#fff; }
 #cv-thread .cv-ack{ margin-top:6px; font-size:11px; line-height:1.5; color:rgba(233,237,239,.62); }
 #cv-thread .cv-msg.me .cv-ack{ color:rgba(26,18,6,.62); }
 html.light #cv-thread .cv-ack{ color:#6b7a8c; }
-
-/* ============================================================
-   DARK SURFACES KEEP LIGHT TEXT — IN BOTH THEMES
-   «أسماء العملاء والبنود كحلي غامق على كحلي.» The light theme re-points `--txt` to #152537: right for the white
-   panels, wrong for every surface that stays dark on purpose — the delivery rows, the conversation sheet, the pdf
-   bar, the permission cards. Those rules declare a dark background and no colour of their own, so they inherited
-   the theme's text colour and went dark-on-dark. Generated from the stylesheet: every rule with a dark literal
-   background and no colour of its own gets the light text palette, scoped to the light theme. Measured after the
-   fix: #eaf1f9 on #12233f = 13.79:1, on #0b1f3a = 14.51:1, on #14294a = 13.01:1. Selectors the light theme
-   already re-styles are excluded — those keep whatever the theme gave them.
-   ============================================================ */
-html.light .v5-shot-img,
-html.light .v5-shot-vid,
-html.light .v5-shot-play:active,
-html.light .nh-step,
-html.light .trp-wrap,
-html.light .ac-card,
-html.light .cv-reason .row button.no,
-html.light .cv-reason .row button.ok,
-html.light #v5-pgset-sheet .pg-wrap,
-html.light #convo .cv-msg.me .cv-voice .bar i{
-  color:#eaf1f9;
-  --txt:#eaf1f9; --mut:#9fb0c6; --mut2:#9fb0c6; --dim:#9fb0c6;
-}
