@@ -739,13 +739,45 @@
     body(top('الفريق', 'شاشة الإدارة', true) + peopleHTML(HOME));
   }
 
-  function loadLead(id) {
-    var row = (window.__lxRows || {})[id];
-    if (!row) { body(top('الليد', '', true) + '<div class="lx-wrap"><div class="lx-empty">الليد مش موجود</div></div>'); return; }
+  /* الأعمدة اللي الكارت بيقراها. نفس اللي شاشة «أرقامي» بتجيبه، عشان الكارت يطلع كامل مش ناقص. */
+  var LEAD_COLS = 'id,name,phone,business_type,city,wa_state,wa_message,next_follow_up,contacted_at,contact_outcome,assigned_to,google_rating,followers,priority';
+  function paintLead(id, row) {
     OPEN_TAB[id] = OPEN_TAB[id] || 'ov';
-    var back = (CUR === 'lead' && ARG && ARG.from) ? ARG.from : 'home';
     body(top(row.name || 'ليد', row.business_type || '', true) + '<div class="lx-wrap">' + cardHTML(row, true) + '</div>');
     if (OPEN_TAB[id] === 'log') loadLog(id);
+  }
+  /* ===== «الليد مش موجود» وهو موجود =====
+     صفوف «آخر حركة» في الرئيسية بقت بتدي lead_id حقيقي (٥٠٦٣ صف في lead_events كلهم معاهم lead_id،
+     وكلهم موجودين في leads — اتأكدنا منهم واحد واحد). بس الشاشة كانت بتدور على الليد في __lxRows،
+     والكاش ده بيتملي من شاشة «أرقامي» والمسودات بس. يعني الدوسة كانت صح والليد كان موجود، والقايمة
+     مكانت بتعرفه. دلوقتي لو مش في الكاش بنقراه من leads بالـid، ونحطه في الكاش للمرة الجاية. */
+  function loadLead(id) {
+    var row = (window.__lxRows || {})[id];
+    if (row) { leadOpenLog(id, true, 0, 'cache'); return paintLead(id, row); }
+    var t0 = perfNow(), done = false;
+    body(top('الليد', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    setTimeout(function () {
+      if (done) return;
+      var b = el('ldx-body');
+      if (b && /بيحمّل/.test(b.textContent)) b.innerHTML = top('الليد', '', true) + '<div class="lx-wrap"><div class="lx-empty">القراءة اتأخرت — جرّب تاني</div></div>';
+    }, 8000);
+    db().from('leads').select(LEAD_COLS).eq('id', id).limit(1).then(function (r) {
+      done = true;
+      var x = (r && r.data && r.data[0]);
+      if (!x) { leadOpenLog(id, false, perfNow() - t0, 'missing'); body(top('الليد', '', true) + '<div class="lx-wrap"><div class="lx-empty">الليد مش موجود</div></div>'); return; }
+      if (!x.outcome && x.contact_outcome) x.outcome = x.contact_outcome;
+      window.__lxRows = window.__lxRows || {}; window.__lxRows[id] = x;
+      leadOpenLog(id, true, perfNow() - t0, 'fetch');
+      paintLead(id, x);
+    }, function (e) {
+      done = true;
+      leadOpenLog(id, false, perfNow() - t0, 'error');
+      body(top('الليد', '', true) + '<div class="lx-wrap">' + err(e) + '</div>');
+    });
+  }
+  /* سطر واحد في debug_log عشان المرة الجاية اللي حد يدوس فيها يبان بالرقم: اتقرا ولا لأ، وكام مللي */
+  function leadOpenLog(id, ok, ms, src) {
+    try { db().from('debug_log').insert({ phase: 'lead-open', extra: { id: String(id || ''), ok: !!ok, ms: Math.round(ms || 0), src: src } }).then(function () {}, function () {}); } catch (e) {}
   }
 
   function loadDrafts() {
