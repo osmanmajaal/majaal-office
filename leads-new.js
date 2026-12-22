@@ -32,6 +32,7 @@
   var CSS = ''
   + '#ldx{position:fixed;inset:0;z-index:3900;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
   + '#ldx.on{display:block}'
+  + 'body.ldx-on #bottomnav{display:flex !important;z-index:4100 !important}'
   + '#ldx *{box-sizing:border-box}'
   + '.lx-top{position:sticky;top:0;left:0;right:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'
   + '.lx-top .lx-ttl{flex:1;text-align:center}'
@@ -254,11 +255,14 @@
   }
   function open() {
     mount();
+    /* THE BAR STAYS. v5.css hides #bottomnav whenever the v5 layer is on (v5-on / v5-panel / v5-hdr), which is
+       how the leads screen ended up covering the way back. This class keeps the bar drawn above the screen. */
+    try { document.body.classList.add('ldx-on'); } catch (e) {}
     /* الباب القديم يتقفل قبل ما الجديد يفتح — كان بيفتح فوقه وخلّى النجمة تودّي للقديمة */
     try { var old = document.getElementById('leads'); if (old) { old.classList.remove('open'); old.style.display = 'none'; } } catch (e) {}
     el('ldx').classList.add('on'); tabOn(); go('home');
   }
-  function close() { var d = el('ldx'); if (d) d.classList.remove('on'); }
+  function close() { var d = el('ldx'); if (d) d.classList.remove('on'); try { document.body.classList.remove('ldx-on'); } catch (e) {} }
 
   function top(title, sub, back) {
     return '<div class="lx-top">'
