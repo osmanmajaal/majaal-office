@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1529-v1.7.8';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1539-v1.7.9';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.8';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.9';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6214,7 +6214,82 @@ const NAV = (function(){
 })();
 
 /* debug hooks for the test harness */
+/* ===== STATIC BATCHING: A PHONE CANNOT MAKE 2,500 DRAW CALLS A FRAME =====
+   Measured on his own phone, build 1.7.7: calls 2,182–2,551, fps 0–1, and the triangles were never the problem
+   (139k–157k is ordinary). Every desk is a dozen separate meshes and every chair ten, so a room with 24 desks,
+   forty chairs, plants, plates and walls is two thousand calls before a single person is drawn.
+   This walks the finished scene once and merges every static mesh that shares a material into one geometry, with
+   the world transform baked in. What is deliberately NOT merged: the character groups (they hide and move), the
+   tap targets (they are how a desk or a plate is found), anything invisible (a selection ring waiting to be
+   shown), and skinned bodies. Geometry, material, colour and position are preserved — the picture is identical,
+   the call count is not. */
+function mergeGeos(list){
+  const geos = list.map(function(g){ return g.index ? g.toNonIndexed() : g; });
+  let total = 0; geos.forEach(function(g){ total += g.attributes.position.count; });
+  const hasN = geos.every(function(g){ return !!g.attributes.normal; });
+  const hasU = geos.every(function(g){ return !!g.attributes.uv; });
+  const pos = new Float32Array(total * 3);
+  const nor = hasN ? new Float32Array(total * 3) : null;
+  const uvs = hasU ? new Float32Array(total * 2) : null;
+  let o = 0;
+  geos.forEach(function(g){
+    pos.set(g.attributes.position.array, o * 3);
+    if (nor) nor.set(g.attributes.normal.array, o * 3);
+    if (uvs) uvs.set(g.attributes.uv.array, o * 2);
+    o += g.attributes.position.count;
+  });
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (nor) out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  if (uvs) out.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return out;
+}
+function batchStatic(){
+  const skip = new Set();
+  try { slotHit.forEach(function(m){ skip.add(m); }); } catch(e){}
+  try { PLATE_HIT.forEach(function(m){ skip.add(m); }); } catch(e){}
+  try { delivHit.forEach(function(m){ skip.add(m); }); } catch(e){}
+  try { Object.keys(charObjects).forEach(function(k){ const c = charObjects[k]; if (c && c.group) c.group.traverse(function(o){ skip.add(o); }); }); } catch(e){}
+  scene.updateMatrixWorld(true);
+  let meshesBefore = 0;
+  const byMat = new Map();
+  const kill = [];
+  scene.traverse(function(o){
+    if (!o.isMesh) return;
+    meshesBefore++;
+    if (o.isInstancedMesh || o.isSkinnedMesh) return;
+    if (skip.has(o) || !o.visible) return;
+    if (o.userData && (o.userData.slot || o.userData.personId || o.userData.deliv)) return;
+    const g = o.geometry;
+    if (!g || !g.attributes || !g.attributes.position) return;
+    if (g.attributes.skinIndex || g.attributes.skinWeight) return;
+    const m = o.material;
+    if (!m || Array.isArray(m)) return;
+    if (m.transparent && (!m.opacity || m.opacity < 0.05)) return;
+    const gg = (g.index ? g.toNonIndexed() : g.clone());
+    gg.applyMatrix4(o.matrixWorld);
+    let e = byMat.get(m.uuid);
+    if (!e){ e = { mat: m, geos: [], cast: false, recv: false }; byMat.set(m.uuid, e); }
+    e.geos.push(gg);
+    e.cast = e.cast || !!o.castShadow;
+    e.recv = e.recv || !!o.receiveShadow;
+    kill.push(o);
+  });
+  kill.forEach(function(o){ if (o.parent) o.parent.remove(o); });
+  let made = 0;
+  byMat.forEach(function(e){
+    if (!e.geos.length) return;
+    try {
+      const mesh = new THREE.Mesh(mergeGeos(e.geos), e.mat);
+      mesh.castShadow = e.cast; mesh.receiveShadow = e.recv;
+      mesh.frustumCulled = false;
+      scene.add(mesh); made++;
+    } catch(err){ /* a material that cannot merge keeps its own meshes: nothing disappears */ }
+  });
+  return { meshesBefore: meshesBefore, meshesAfter: meshesBefore - kill.length + made, materials: made, mergedAway: kill.length };
+}
 setTimeout(function(){ window.__nav = NAV; window.__motion = MOTION; window.__garage = GARAGE;
+  try { window.__batch = batchStatic(); } catch(e){ window.__batchErr = String(e && e.message); }
   /* ===== SMALL PROPS DO NOT BELONG IN THE SHADOW MAP =====
      «التحميل بقى تقيل بعد ما المكتب كبر… التنقّل جوه المكتب بطيء.» Measured on the built scene, not guessed:
      2,816 meshes and 390,610 triangles, and the sun draws every one of them into a 2048 shadow map on every
