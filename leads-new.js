@@ -419,8 +419,11 @@
     /* A QUERY THAT NEVER ANSWERS MUST NOT READ AS «بيحمّل» FOR EVER. Six seconds and the box says the truth:
        there is no activity to show. The answer, when it comes, still paints over this. */
     setTimeout(function () {
-      try { if (box && box.isConnected && /بيحمّل/.test(box.textContent)) box.innerHTML = '<div class="lx-empty">مفيش حركة</div>'; } catch (e) {}
-    }, 6000);
+      try {
+        if (box && box.isConnected && /بيحمّل/.test(box.textContent))
+          box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
+      } catch (e) {}
+    }, 5000);
     db().from('lead_events').select('id,kind,title,body,occurred_at,actor_name,person_id').order('occurred_at', { ascending: false }).limit(6).then(function (r) {
       var rows = (r && r.data) || [];
       if (!rows.length) { box.innerHTML = '<div class="lx-empty">مفيش حركة لسه</div>'; return; }
@@ -436,7 +439,14 @@
         return '<div class="lx-act"><i>' + esc(t) + '</i><b>' + esc(line) + '</b></div>';
       }).join('');
       if (!painted) box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
-    }, function () { box.innerHTML = '<div class="lx-empty">مفيش حركة</div>'; });
+    }, function () {
+      /* AN ERROR IS NOT AN EMPTY LIST. It says so, and it offers the retry, because a silent «مفيش حركة» on a
+         failed read is the same lie as a spinner that never stops. */
+      box.innerHTML = '<div class="lx-empty">مش قادر أجيب الحركة<br><br>'
+        + '<button class="lx-btn line" id="lx-acts-retry" style="max-width:180px;margin:0 auto">حاول تاني</button></div>';
+      var b = el('lx-acts-retry');
+      if (b) b.onclick = function () { box.innerHTML = '<div class="lx-empty">بيحمّل…</div>'; loadActs(); };
+    });
   }
 
   /* ===== كل الأرقام — قايمة واحدة بصفحات =====
