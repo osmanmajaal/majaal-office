@@ -536,10 +536,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-0445-v1.6.44';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-0500-v1.6.45';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.44';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.45';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -613,12 +613,19 @@ function sessionBar(show){
         const go = document.getElementById('sess-go');
         if (go) go.onclick = function(){ try { lkShow(); } catch(e){} };
         try { document.body.style.paddingTop = '46px'; } catch(e){}
+        /* the bar's own height, published for the sheets that have to start below it */
+        try {
+          document.body.classList.add('sess-on');
+          const setH = function(){ try { document.documentElement.style.setProperty('--sess-h', ((b && b.offsetHeight) || 46) + 'px'); } catch(e){} };
+          setH(); setTimeout(setH, 60);
+        } catch(e){}
       }
       try { const i = document.getElementById('cv-in'); if (i){ i.disabled = true; i.setAttribute('placeholder', 'سجّل دخول الأول'); } } catch(e){}
       try { const s2 = document.getElementById('cv-send'); if (s2) s2.disabled = true; } catch(e){}
     } else {
       if (b) b.remove();
       try { document.body.style.paddingTop = ''; } catch(e){}
+      try { document.body.classList.remove('sess-on'); document.documentElement.style.setProperty('--sess-h', '0px'); } catch(e){}
       try { const i = document.getElementById('cv-in'); if (i){ i.disabled = false; } } catch(e){}
       try { const s2 = document.getElementById('cv-send'); if (s2) s2.disabled = false; } catch(e){}
     }
@@ -3496,18 +3503,24 @@ const V6 = { W: 32, D: 22, H: 3.0 };
    open-topped on purpose — the overview camera stands above the roof and looks in — so a ceiling has to be one
    that exists from below only. `side: THREE.BackSide` is exactly that: the plane is drawn when you are under
    it and culled when you are over it, so the room closes and the aerial frame is untouched. */
+var CEIL = null;
 try {
-  /* FACING DOWN, FRONT SIDE: seen from under it, culled from above. BackSide was the wrong half — it made the
-     ceiling visible from the aerial camera and invisible from the room, the exact opposite of what was asked.
-     A soft self-lit tone keeps it from going black: the lights in this scene sit under it, so its underside
-     would otherwise be the darkest surface in the office. */
+  /* ===== NO ANGLE CAN DROP IT ANY MORE =====
+     «فوق الحيطة لسه في فراغ غامق كبير.» FrontSide drew the underside only while the camera was strictly below
+     the plane AND square to it; any wall shot taken a little high lost it and the background showed over the
+     wall. DoubleSide draws it from both halves, so the room reads closed from every angle inside it. The aerial
+     frame is kept by switching the mesh off by CODE, not by culling: it is visible exactly while the camera is
+     under the slab. A soft self-lit tone keeps the underside from going black — the lights in this scene sit
+     under it, so it would otherwise be the darkest surface in the office. */
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(V6.W + 0.6, V6.D + 0.6),
     new THREE.MeshStandardMaterial({ color: 0xe7ebef, roughness: 0.97, metalness: 0.0,
-      emissive: 0x8a97a6, emissiveIntensity: 0.42, side: THREE.FrontSide }));
+      emissive: 0x8a97a6, emissiveIntensity: 0.42, side: THREE.DoubleSide }));
   ceil.rotation.x = Math.PI / 2;           /* normal points down, into the room */
   ceil.position.set(0, V6.H - 0.02, 0);
   ceil.receiveShadow = false; ceil.castShadow = false;
   scene.add(ceil);
+  CEIL = ceil;
+  try { window.__ceiling = ceil; } catch(e){}
 } catch(e){}
 const wx = x => x - 16;
 const wz = z => 11 - z;
@@ -6639,6 +6652,8 @@ function applyCam(){
   }
   if (camera.position.y < 0.45) camera.position.y = 0.45;
   camera.lookAt(camState.target);
+  /* the slab exists for every frame taken from inside the office and for none taken from above it */
+  if (CEIL) CEIL.visible = camera.position.y < (V6.H - 0.02);
 }
 function flyTo(target, radius, theta, phi, ms){
   camVel.th = 0; camVel.ph = 0; zoomTo = null;
@@ -23574,7 +23589,12 @@ function profStyle(){
   if (document.getElementById('prof-css')) return;
   const st = document.createElement('style'); st.id = 'prof-css';
   st.textContent =
-    '#prof{position:fixed;inset:0;z-index:60;display:none;background:rgba(4,10,18,.62);backdrop-filter:blur(3px)}' +
+    /* ===== THE SHEET STARTS UNDER THE RED BAR, NOT BEHIND IT =====
+       «بانر الجلسة بيقعد فوق هيدر البروفايل — مش عايزه يغطي البروفايل وزر الإغلاق.» The bar is fixed at the
+       top of the window, so a sheet anchored at inset:0 began underneath it and its title and close button
+       were the two things it hid. The bar publishes its own height as --sess-h and every full-height sheet
+       starts below it; with no bar the variable is 0 and the sheet is where it always was. */
+    '#prof{position:fixed;inset:var(--sess-h,0px) 0 0 0;z-index:60;display:none;background:rgba(4,10,18,.62);backdrop-filter:blur(3px)}' +
     '#prof.on{display:block}' +
     '#prof .pf-sheet{position:absolute;left:0;right:0;bottom:0;top:34px;background:#0b1f3a;border-radius:22px 22px 0 0;' +
       'border:1px solid rgba(230,182,76,.35);display:flex;flex-direction:column;overflow:hidden;direction:rtl}' +
