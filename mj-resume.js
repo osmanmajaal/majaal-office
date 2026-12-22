@@ -5,7 +5,8 @@
    على الجدولين دول بترجع كائن فاضي من غير أي طلب شبكة. القراءة منهم شغالة زي ما هي.
    المفتاح: window.__MJ_LEAN = false يرجّع كل حاجة زي الأصل. */
 (function () {
-  if (window.__MJ_LEAN === false) return;
+  /* الحضور رجع (طلب محمد). التشخيص لسه مقفول: debug_log بس. */
+  var KILL = (window.__MJ_LEAN === false) ? ['debug_log'] : ['person_presence', 'debug_log'];
   var MUT = ['insert', 'upsert', 'update', 'delete'];
   function stub() {
     var o = { data: null, error: null, count: null, status: 200, statusText: 'OK' };
@@ -22,7 +23,7 @@
       var origFrom = SB.from.bind(SB);
       SB.from = function (t) {
         var q = origFrom(t);
-        if (t === 'person_presence' || t === 'debug_log') {
+        if (KILL.indexOf(t) !== -1) {
           for (var i = 0; i < MUT.length; i++) {
             try { q[MUT[i]] = stub; } catch (e) {}
           }
@@ -30,7 +31,7 @@
         return q;
       };
       SB.__mjLeanFrom = 1;
-      try { window.__mjLeanKilled = { presence: 1, debug_log: 1, at: Date.now() }; } catch (e) {}
+      try { window.__mjLeanKilled = { killed: KILL.slice(), at: Date.now() }; } catch (e) {}
       return true;
     } catch (e) { return false; }
   }

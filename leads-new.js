@@ -700,7 +700,7 @@ var painted = 0;
 
   /* الألوان الفعلية اللي المتصفح طبقها على الصف — من الرقم مش من اللقطة */
   function actStyleLog(box) {
-    if (window.__MJ_LEAN !== false) return;   /* الوضع الخفيف: مفيش كتابة تشخيص */
+    if (window.__MJ_DEBUG_WRITES !== true) return;   /* التشخيص مقفول */
     try {
       var a = box.querySelector('.lx-act');
       if (!a) return;
@@ -1109,7 +1109,7 @@ var painted = 0;
   }
   /* سطر واحد في debug_log عشان المرة الجاية اللي حد يدوس فيها يبان بالرقم: اتقرا ولا لأ، وكام مللي */
   function leadOpenLog(id, ok, ms, src) {
-    if (window.__MJ_LEAN !== false) return;   /* الوضع الخفيف: مفيش كتابة تشخيص */
+    if (window.__MJ_DEBUG_WRITES !== true) return;   /* التشخيص مقفول */
     try { db().from('debug_log').insert({ phase: 'lead-open', extra: { id: String(id || ''), ok: !!ok, ms: Math.round(ms || 0), src: src } }).then(function () {}, function () {}); } catch (e) {}
   }
 
