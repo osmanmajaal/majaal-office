@@ -467,8 +467,11 @@
       box.innerHTML = rows.map(function (e) {
         var t = String(e.occurred_at || '').slice(11, 16);
         var k = e.kind === 'assignment' ? 'توزيع' : e.kind === 'whatsapp_out' ? 'إرسال' : e.kind === 'stage_change' ? 'مرحلة' : 'حركة';
+        /* ===== صف من غير اسم مش صف يتشال =====
+           محمد: «آخر حركة فاضية رغم إن فيه ١٧ متابعة النهاردة». السبب إن آخر صفوف lead_events
+           actor_name وperson_id بتاعهم فاضي، والكود كان بيرمي الصف لو مفيش اسم — فالقايمة تطلع فاضية
+           وهي فيها حركة. دلوقتي الحركة بتتعرض باسمها، والاسم لو موجود بيتحط قبله. */
         var who = e.actor_name || (NAMEOF[e.person_id] || '') || '';
-        if (!who) return '';
         painted++;
         var line = [who, e.title || k].filter(Boolean).join(' ');
         if (e.body) line += ' — ' + e.body;
