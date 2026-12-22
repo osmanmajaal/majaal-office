@@ -174,7 +174,11 @@
   function cardHTML(r) {
     var tab = OPEN_TAB[r.id] || '';
     var late = daysLate(r.next_follow_up);
-    var st = r.outcome ? ['خلص', 'g'] : late > 0 ? ['متابعة', 'r'] : r.contacted_at ? ['اتبعت', 'a'] : ['جديد', 'n'];
+    /* الشيب مرحلة، مش «خلص» على كل كارت: فاتت متابعته = متابعة · اتبعتله = اتبعت · اتكلم بس = اتواصل · ولا حاجة = جديد */
+    var st = late > 0 ? ['متابعة', 'r']
+      : r.outcome ? ['اتبعت', 'a']
+      : r.contacted_at ? ['اتواصل', 'a']
+      : ['جديد', 'n'];
     var h = '<div class="lc" data-card="' + esc(r.id) + '">'
       + '<div class="lc-h" data-open="' + esc(r.id) + '">'
       + '<div class="lc-top"><b>' + esc(r.name) + '</b><span class="lx-tag ' + st[1] + '">' + st[0] + '</span></div>'
