@@ -155,6 +155,7 @@
   + '.lc-pane{padding:12px 15px;font-size:12.5px;color:#C7D5E4;line-height:1.8}'
   + '.lc-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 15px 14px}'
   + '.lc-acts.three{grid-template-columns:1fr 1fr 1fr;padding-top:12px}'
+  + '.lc-done{display:block;width:calc(100% - 30px);margin:0 15px 14px;background:transparent;border:1px dashed #33506E;color:#D9A94E;border-radius:10px;padding:9px;font:inherit;font-size:11.5px;font-weight:800}'
   + '.lc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}'
   + '.lc-h{cursor:pointer}'
   + '.lc-acts button{border:1px solid #33506E;background:#152537;color:#EAF1F8;border-radius:10px;padding:10px;font:inherit;font-size:12px;font-weight:700}'
@@ -185,7 +186,8 @@
       + '<button class="primary" data-tel="' + esc(r.phone || '') + '">اتصال</button>'
       + '<button class="primary" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">واتساب</button>'
       + '<button data-act="snooze" data-lead="' + esc(r.id) + '">تأجيل</button>'
-      + '</div>';
+      + '</div>'
+      + '<button class="lc-done" data-sent="' + esc(r.id) + '">تم الإرسال ✓</button>';
     if (tab) {
       h += '<div class="lc-tabs">' + TABS.map(function (t) {
           return '<button data-tab="' + t[0] + '" data-lead="' + esc(r.id) + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
@@ -580,6 +582,16 @@
       return;
     }
     if (t.closest('[data-assign]')) { e.preventDefault(); return assignSel(); }
+    var sn = t.closest('[data-sent]');
+    if (sn) {
+      e.preventDefault();
+      var sid = sn.getAttribute('data-sent');
+      db().rpc('lead_wa_sent', { p_lead_id: sid, p_body: null, p_angle: null, p_source: 'manual' }).then(function (r) {
+        if (r && r.error) return toast('مش اتسجل: ' + (r.error.message || ''));
+        toast('اتسجل إرسال يدوي'); go(CUR);
+      }, function () { toast('مش اتسجل'); });
+      return;
+    }
     var tl = t.closest('[data-tel]');
     if (tl) { e.preventDefault(); var ph = String(tl.getAttribute('data-tel') || '').replace(/[^0-9+]/g, ''); location.href = 'tel:' + ph; return; }
     var op = t.closest('[data-open]');
