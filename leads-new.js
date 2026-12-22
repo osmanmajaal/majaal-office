@@ -1128,14 +1128,25 @@ var painted = 0;
       var rows = r.data || [];
       window.__lxRows = window.__lxRows || {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; });
       try {
-      box.innerHTML = rows.length ? ('<div class="lx-sec"><b>' + num(rows.length) + ' مسودة</b><span>موافق · تعديل · ارفض</span></div>' + rows.map(function (x) {
-        return '<div class="lc"><div class="lc-h"><div class="lc-top"><b>' + esc(x.name) + '</b><span class="lx-tag a">مسودة</span></div>'
-          + '<div class="lc-m">' + esc(x.business_type || '') + (x.city ? ' — ' + esc(x.city) : '') + '</div>'
-          + '<div class="lc-m" style="color:#C7D5E4;margin-top:6px">' + esc(String(x.wa_message || '').slice(0, 160)) + '…</div></div>'
-          + '<div class="lc-acts three"><button class="primary" data-approve="' + esc(x.id) + '">موافق</button>'
-          + '<button data-act="note" data-lead="' + esc(x.id) + '">تعديل</button>'
-          + '<button data-reject="' + esc(x.id) + '">ارفض</button></div></div>';
-      }).join('')) : '<div class="lx-empty">مفيش مسودات</div>';
+      /* ===== قراراتي وقرارات الفريق =====
+         القايمة كانت واحدة مسطّحة. دلوقتي اتقسمت: اللي مستني محمد نفسه، واللي مستني حد في الفريق —
+         وكل صف بيقول صاحبه وبيفتح صفحته. */
+      var myPid = (ME && ME.person_id) || '';
+      var mine = rows.filter(function (x) { return !myPid || x.assigned_to === myPid; });
+      var team = rows.filter(function (x) { return myPid && x.assigned_to !== myPid; });
+      function draftGroup(title, list, withWho) {
+        if (!list.length) return '';
+        return '<div class="lx-sec"><b>' + esc(title) + '</b><span>' + num(list.length) + '</span></div>' + list.map(function (x) {
+          return '<div class="lc"><div class="lc-h"><div class="lc-top"><b>' + esc(x.name) + '</b><span class="lx-tag a">مسودة</span></div>'
+            + '<div class="lc-m">' + esc(x.business_type || '') + (x.city ? ' — ' + esc(x.city) : '') + '</div>'
+            + (withWho ? '<div class="lc-m" data-person="' + esc(x.assigned_to || '') + '" style="color:#8fc0ff">مستنية: ' + esc(NAMEOF[x.assigned_to] || x.assigned_to || 'مش متعيّن') + ' ›</div>' : '')
+            + '<div class="lc-m" style="color:#C7D5E4;margin-top:6px">' + esc(String(x.wa_message || '').slice(0, 160)) + '…</div></div>'
+            + '<div class="lc-acts three"><button class="primary" data-approve="' + esc(x.id) + '">موافق</button>'
+            + '<button data-act="note" data-lead="' + esc(x.id) + '">تعديل</button>'
+            + '<button data-reject="' + esc(x.id) + '">ارفض</button></div></div>';
+        }).join('');
+      }
+      box.innerHTML = rows.length ? (draftGroup('مستنية عليّ أنا', mine, false) + draftGroup('مستنية على الفريق', team, true)) : '';
       } catch (e) { box.innerHTML = '<div class="lx-empty">' + esc(arErr(e, 'مش قادر أعرض الأرقام')) + '</div>'; }
     }, function (e) { var b2 = el('lx-drafts'); if (b2) b2.innerHTML = err(e); });
   }
@@ -1217,42 +1228,32 @@ var painted = 0;
     body(top('أرقام ' + (p.name || 'الموظف'), 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
     loadPeopleStats().then(function () {
       var st = statsFor(pid) || { assigned: p.assigned || 0, contacted: p.sent || 0, replied: p.replied || 0, converted: 0, due: p.due || 0, late: 0 };
-      return rpcOnce('leads_nums', { p_person: pid, p_limit: 50, p_offset: 0 }).then(function (r) {
+      /* ===== صفحة واحدة للشخص، لنفسه ولغيره =====
+         نفس الصفحة بيفتحها المدير من «الفريق» وبيعرضها الموظف على نفسه: قرارات مستنية، متابعات
+         مستنية، وشغله بالأرقام والتقييم. مفيش نسختين. */
+      var cli = (window.SB && window.SB.from) ? window.SB : db();
+      var draftsP = cli.from('leads').select(LEAD_COLS).eq('assigned_to', pid).like('wa_state', 'مسودة%').limit(30);
+      var dueP = cli.from('leads').select(LEAD_COLS).eq('assigned_to', pid).not('next_follow_up', 'is', null).lte('next_follow_up', new Date().toISOString()).limit(30);
+      return Promise.all([rpcOnce('leads_nums', { p_person: pid, p_limit: 50, p_offset: 0 }), draftsP, dueP]).then(function (res) {
+        var r = res[0], dr = res[1], du = res[2];
         var d = (r && r.data) || {};
         var rows = (d.filter && d.filter.rows) || [];
-        var box = rows.length ? rows.map(function (x) { return cardHTML(x, false); }).join('')
-          : '<div class="lx-empty">مفيش أرقام مسندة له لسه</div>';
-        body(top('أرقام ' + (p.name || 'الموظف'), num(st.assigned || 0) + ' رقم مسند', true)
-          + '<div class="lx-wrap">' + statHeader(st, p.name || 'الموظف') + '<div id="lx-list">' + box + '</div></div>');
-        try { window.__lxRows = window.__lxRows || {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; }); } catch (e) {}
+        var drafts = (dr && dr.data) || [], dues = (du && du.data) || [];
+        window.__lxRows = window.__lxRows || {};
+        rows.concat(drafts, dues).forEach(function (x) { if (x && x.id) window.__lxRows[x.id] = x; });
+        var html = statHeader(st, p.name || 'الموظف');
+        if (drafts.length) html += '<div class="lx-sec"><b>قرارات مستنية منه</b><span>' + num(drafts.length) + '</span></div>'
+          + drafts.map(function (x) { return cardHTML(x, false); }).join('');
+        if (dues.length) html += '<div class="lx-sec"><b>متابعات مستنية</b><span>' + num(dues.length) + '</span></div>'
+          + dues.map(function (x) { return cardHTML(x, false); }).join('');
+        html += '<div class="lx-sec"><b>شغله</b><span>' + num(rows.length) + ' رقم</span></div>'
+          + (rows.length ? rows.map(function (x) { return cardHTML(x, false); }).join('') : '<div class="lx-empty">مفيش أرقام مسندة له لسه</div>');
+        body(top((pid === ((ME || {}).person_id || '') ? 'أرقامي' : 'صفحة ' + (p.name || 'الموظف')), num(st.assigned || 0) + ' رقم مسند', true)
+          + '<div class="lx-wrap">' + html + '</div>');
       }, function (e) {
         body(top('أرقام ' + (p.name || 'الموظف'), '', true) + '<div class="lx-wrap">' + statHeader(st, p.name || 'الموظف') + err(e) + '</div>');
       });
     });
-  }
-
-  function loadTeam(pid) {
-    var p = (HOME && (HOME.people || []).filter(function (x) { return x.person_id === pid; })[0]) || { name: 'التيم ليدر' };
-    body(top('فريق ' + p.name, 'اختار عضو تشوف أرقامه', true) + '<div class="lx-wrap"><div id="lx-team"><div class="lx-empty">بيحمّل…</div></div></div>');
-    db().rpc('leads_team_of', { p_lead: pid }).then(function (r) {
-      var box = el('lx-team'); if (!box) return;
-      if (r.error) return box.innerHTML = err(r.error);
-      var t = r.data || {}, ms = t.members || [];
-      var html = '<div class="lx-prow" data-person="' + esc(pid) + '">'
-        + '<div class="av gold">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
-        + '<div class="b"><b>أرقام ' + esc(p.name) + ' نفسه</b><i>كل أرقامه</i></div>'
-        + '<div class="n">' + num(t.own || 0) + '<small>رقم</small></div><div class="chev">›</div></div>'
-        + '<div class="lx-sec"><b>الفريق</b><span>' + num(ms.length) + ' عضو</span></div>';
-      html += ms.length ? ms.map(function (m) {
-        return '<div class="lx-prow" data-person="' + esc(m.person_id) + '">'
-          + '<div class="av">' + esc((m.name || '؟').slice(0, 1)) + '</div>'
-          + '<div class="b"><b>' + esc(m.name) + '</b><i>' + esc(roleAr(m.role_key)) + '</i>'
-          + '<div class="tags"><span class="lx-tag a">اتبعت ' + num(m.sent) + '</span>'
-          + '<span class="lx-tag r">متابعة ' + num(m.due) + '</span></div></div>'
-          + '<div class="n">' + num(m.assigned) + '<small>رقم</small></div><div class="chev">›</div></div>';
-      }).join('') : '<div class="lx-empty">مفيش أعضاء في فريقه لسه</div>';
-      box.innerHTML = html;
-    }, function () { var b2 = el('lx-team'); if (b2) b2.innerHTML = '<div class="lx-empty">مش قادر أجيب الفريق</div>'; });
   }
 
   /* ===== تقييم الموظف من شغله، مش من رأي =====
@@ -1301,24 +1302,6 @@ var painted = 0;
       + '<div class="lx-strip">' + cells.map(function (c) {
           return '<div><b>' + num(c[1]) + '</b><span>' + esc(c[0]) + '</span></div>';
         }).join('') + '</div></div>';
-  }
-
-  function loadPerson(pid) {
-    var p = (HOME && (HOME.people || []).filter(function (x) { return x.person_id === pid; })[0]) || { name: 'الموظف' };
-    body(top('أرقام ' + p.name, (p.assigned || 0) + ' رقم', true)
-      + '<div class="lx-wrap"><div class="lx-strip">'
-      + '<div><b>' + ar(p.assigned) + '</b><span>الكل</span></div>'
-      + '<div><b class="gold">' + ar(p.sent) + '</b><span>اتبعت</span></div>'
-      + '<div><b class="green">' + ar(p.replied) + '</b><span>رد</span></div>'
-      + '<div><b>' + ar(p.due) + '</b><span>متابعة</span></div>'
-      + '</div><div id="lx-list"><div class="lx-empty">بيحمّل…</div></div></div>');
-    db().rpc('leads_list', { p_bucket: 'all', p_person: pid, p_limit: 60, p_offset: 0 }).then(function (r) {
-      var box = el('lx-list'); if (!box) return;
-      if (r.error) return box.innerHTML = err(r.error);
-      var rows = (r.data && r.data.rows) || [];
-      window.__lxRows = window.__lxRows || {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; });
-      box.innerHTML = rows.length ? rows.map(cardHTML).join('') : '<div class="lx-empty">مفيش أرقام معاه</div>';
-    });
   }
 
   var BOARD = [['new', 'جديدة مستنية توزيع'], ['distributed', 'موزعة'], ['followup', 'محتاجة متابعة'], ['done', 'خلصت']];
