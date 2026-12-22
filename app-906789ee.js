@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2241-v1.7.78';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2246-v1.7.79';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.78';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.79';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -30487,20 +30487,24 @@ $('#cv-send').addEventListener('click', convoSend);
 /* the long press lives on the thread, one set of listeners, and it never cancels the click that opens
    things: a completed hold swallows the click that follows it, and nothing else does. */
 (function(){
-  const th = $('#cv-thread');
-  if (!th) return;
-  th.addEventListener('pointerdown', msgMenuPressStart);
-  th.addEventListener('pointermove', msgMenuPressMove);
-  th.addEventListener('pointerup', msgMenuPressEnd);
-  th.addEventListener('pointercancel', msgMenuPressEnd);
-  th.addEventListener('scroll', msgMenuPressEnd, { passive: true });
-  th.addEventListener('contextmenu', e => {
+  /* ===== السحب والضغط الطويل على مستوى الصفحة · THE GESTURE LIVES ON THE DOCUMENT =====
+     These were bound to `#cv-thread` once, at load. The conversation screen is rebuilt every time a thread is
+     opened, so that element is replaced and every listener goes with it — which is why a swipe on a message did
+     nothing, and why the long press only worked on a screen that had not been rebuilt yet. The handlers already
+     guard themselves with `closest('.cv-msg[data-msg]')`, so they can live on the document and survive every
+     re-render. A pointer that is not on a message returns at the first line and costs nothing. */
+  document.addEventListener('pointerdown', msgMenuPressStart, true);
+  document.addEventListener('pointermove', msgMenuPressMove, true);
+  document.addEventListener('pointerup', msgMenuPressEnd, true);
+  document.addEventListener('pointercancel', msgMenuPressEnd, true);
+  document.addEventListener('scroll', msgMenuPressEnd, { capture: true, passive: true });
+  document.addEventListener('contextmenu', e => {
     const el = e.target.closest && e.target.closest('.cv-msg[data-msg]');
     if (!el) return;
     e.preventDefault();                                  /* a phone's own long-press menu would cover ours */
     const r = el.getBoundingClientRect();
     msgMenuOpen(el, el.getAttribute('data-msg'), r.left + r.width / 2, r.top);
-  });
+  }, true);
   document.addEventListener('pointerdown', e => {
     const m = $('#cv-msgmenu');
     if (m && !m.contains(e.target)) msgMenuClose();
