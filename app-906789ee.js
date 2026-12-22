@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2249-v1.7.80';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2254-v1.7.81';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.80';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.81';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -16588,6 +16588,9 @@ function draftChip(){
       c.style.cssText = 'font-size:10px;font-weight:700;color:#f0b429;border:1px solid rgba(240,180,41,.5);' +
         'border-radius:6px;padding:1px 5px;margin-inline-start:6px;vertical-align:middle';
       c.textContent = 'مسودة';
+      c.style.cursor = 'pointer';
+      c.title = 'استرجاع المسودة';
+      c.onclick = function(){ try { __draftFor = ''; draftRestore(); } catch(e){} };
       nm.parentElement.appendChild(c);
     }
   } catch(e){}
@@ -25121,7 +25124,9 @@ function convoRender(){
 
   const cp = $('#cv-composer');
   const p = convoPeer();
-  try { draftRestore(); } catch(e){}
+  /* ===== THE BOX HE OPENS IS EMPTY =====
+     A draft is still saved while he types, but opening a thread no longer puts old words back into the box.
+     The «مسودة» chip next to the name says unsent words exist, and tapping it is the way back to them. */
   try { draftChip(); } catch(e){}
   /* the reactions of the rows on screen, read from their own table once per set of messages */
   try { syncGroupPeople(); } catch(e){}
@@ -25133,7 +25138,6 @@ function convoRender(){
   try { rxLoad(convoList(p)); } catch(e){}
   /* anything that failed earlier and was never sent comes back with the thread */
   try { failStoreHydrate(p); } catch(e){}
-  try { restoreDraft(); } catch(e){}
   /* ===== TWO ROOMS, TWO FEELINGS =====
      A conversation with a colleague should feel like WhatsApp; a conversation with an AI employee should feel like a
      chat assistant — open answers on the page, a wide composer, no bubble on every reply. One class on the layer is
@@ -25146,6 +25150,17 @@ function convoRender(){
       cvEl.classList.toggle('mode-ai', ai);
       cvEl.classList.toggle('mode-human', !ai);
     }
+  } catch(e){}
+  /* ===== AN AI COLLEAGUE HAS NO PHONE AND NO CAMERA =====
+     His profile is a different profile, not the human one with two dead buttons on it: the call and the video
+     button are not drawn at all on his thread, and they come back the moment a human thread opens. */
+  try {
+    let _aiT = false;
+    try { _aiT = !!(p && isAIThread(p)); } catch(e){ _aiT = false; }
+    ['cv-call', 'cv-vcall'].forEach(function(id){
+      const el = document.getElementById(id);
+      if (el) el.style.display = _aiT ? 'none' : '';
+    });
   } catch(e){}
   /* a project that is not this person's task any more is not a place to stand */
   if (cvProj && cvProj !== '__general' && !(DB.tasks || []).some(t => t && t.id === cvProj && t.person === (p && p.id))) cvProj = '';
