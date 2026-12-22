@@ -28,7 +28,7 @@
   function el(id) { return document.getElementById(id); }
 
   var CSS = ''
-  + '#ldx{position:fixed;inset:0;z-index:2140;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
+  + '#ldx{position:fixed;inset:0;z-index:3200;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
   + '#ldx.on{display:block}'
   + '#ldx *{box-sizing:border-box}'
   + '.lx-top{position:sticky;top:0;left:0;right:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'
@@ -87,7 +87,7 @@
   + '.lx-btn.line{background:#fff;border:1px solid #d8cfb8;color:#16202e}'
   + '.lx-btn.dark{background:#16202e;color:#fff}'
   + '.lx-btn:disabled{opacity:.55}'
-  + '.lx-bar{position:fixed;left:0;right:0;bottom:0;z-index:2141;background:#16202e;color:#fff;padding:11px 14px;display:flex;align-items:center;gap:12px}'
+  + '.lx-bar{position:fixed;left:0;right:0;bottom:0;z-index:3201;background:#16202e;color:#fff;padding:11px 14px;display:flex;align-items:center;gap:12px}'
   + '.lx-bar b{flex:1;font-size:12.5px}'
   + '.lx-bar button{background:#e0a93b;color:#16202e;border:0;border-radius:10px;padding:11px 20px;font:inherit;font-weight:900;font-size:13px}'
   + '.lx-cols{display:grid;grid-template-columns:1fr;gap:12px}'
@@ -247,7 +247,12 @@
       }
     } catch (e) {}
   }
-  function open() { mount(); el('ldx').classList.add('on'); tabOn(); go('home'); }
+  function open() {
+    mount();
+    /* الباب القديم يتقفل قبل ما الجديد يفتح — كان بيفتح فوقه وخلّى النجمة تودّي للقديمة */
+    try { var old = document.getElementById('leads'); if (old) { old.classList.remove('open'); old.style.display = 'none'; } } catch (e) {}
+    el('ldx').classList.add('on'); tabOn(); go('home');
+  }
   function close() { var d = el('ldx'); if (d) d.classList.remove('on'); }
 
   function top(title, sub, back) {
