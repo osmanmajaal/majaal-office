@@ -181,3 +181,29 @@ window.__MJ_DEBUG_WRITES = (window.__MJ_DEBUG_WRITES === true);
   })();
   setTimeout(function () { send('late'); }, 25000);
 })();
+
+/* ===== تسجيل أول ٦ ثواني من الفتحة (تشخيص مؤقت) =====
+   كل ٥٠ مللي بنسجّل: مين ظاهر — شاشة المحادثات، شل v5، الكانفس، سكيلتون التحميل — والكلاسات على body.
+   الهدف: نعرف بعيننا إيه أول حاجة بتترسم بدل التخمين. */
+(function () {
+  try {
+    var T = [], t0 = (performance && performance.now) ? performance.now() : Date.now();
+    function now(){ return Math.round(((performance && performance.now) ? performance.now() : Date.now()) - t0); }
+    function vis(el){ try { return el && el.offsetParent !== null ? 'vis' : 'hid'; } catch (e) { return '?'; } }
+    function snap() {
+      try {
+        var c = document.getElementById('convo');
+        var v = document.getElementById('v5');
+        var s = document.getElementById('scene');
+        var k = document.getElementById('boot-sk');
+        T.push({ t: now(),
+          convo: c ? (c.classList.contains('open') ? 'open' : 'closed') : 'none',
+          v5: v ? ((v.className || '') + '|' + vis(v)) : 'none',
+          scene: vis(s), sk: vis(k),
+          body: (document.body && document.body.className) || '' });
+      } catch (e) {}
+    }
+    var n = 0, iv = setInterval(function () { snap(); if (++n > 120) clearInterval(iv); }, 50);
+    window.__bootTrace = T;
+  } catch (e) {}
+})();
