@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2038-v1.7.58';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2115-v1.7.59';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.58';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.59';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -13146,6 +13146,7 @@ async function boot(){
         r = await afterAuth();
       }
       if (r === true){
+        try { window.__bootTries = 0; } catch(e){}
         if (INVITED && !(function(){ try { return sessionStorage.getItem('majaal_pw_set') === '1'; } catch(e){ return false; } })()){
           try { history.replaceState(null, '', location.pathname); } catch(e){}
           inviteScreen();
@@ -13159,17 +13160,51 @@ async function boot(){
          because signing out is what removes them. */
       /* a disabled account gets its own sentence, not «the session ended» — the session did not end, the door did */
       if (r === '__inactive'){
-        try { await SB.auth.signOut(); } catch(e){}
+        /* local, not global: a suspended account must not take his other devices' sessions with it */
+        try { await SB.auth.signOut({ scope: 'local' }); } catch(e){ try { await SB.auth.signOut(); } catch(e2){} }
         lkErr('الحساب موقوف، كلّم مدير الشركة');
         return;
       }
+      /* ===== مفيش نت مش تسجيل خروج · A SLOW NETWORK IS NOT A SIGN-OUT =====
+         This line used to be `await SB.auth.signOut()`, and signOut() defaults to scope 'global': it revokes the
+         refresh token on EVERY device of the account. It ran whenever afterAuth() answered anything but true —
+         which includes the ordinary case of one table read failing on a slow line, because afterAuth() treats a
+         failed read the same way it treats a dead session. So one bad minute on the phone did not just show him
+         the lock screen: it killed the session on his other devices too, and the sentence he read was «الجلسة
+         خلصت على الجهاز ده» while nothing had actually ended.
+         A transient answer now retries with backoff, and nothing signs out from here. The token stays where it
+         is, so the next open — or the browser coming back online — recovers by itself. The menu's own sign-out
+         (doSignOut) stays the only thing that ends a session, which is what it should be. */
       const wasSignedIn = hasStoredSession();
-      await SB.auth.signOut();
+      const _dataFail = (typeof r === 'string');
+      const _retryable = _dataFail || (r === false && wasSignedIn);
+      try { window.__bootTries = (window.__bootTries || 0) + 1; } catch(e){ try { window.__bootTries = 1; } catch(e2){} }
+      if (_retryable && (window.__bootTries || 1) <= 3){
+        lkErr((window.__bootTries || 1) === 1 ? 'النت بطيء — بنحاول تاني…' : 'لسه بنحاول نوصلك — استنى شوية');
+        try { clearTimeout(window.__bootRetryT); } catch(e){}
+        try { window.__bootRetryT = setTimeout(function(){ try { boot(); } catch(e){} }, (window.__bootTries || 1) === 1 ? 1500 : 4500); } catch(e){}
+        return;
+      }
+      if (_dataFail){ lkErr('مش قادر أوصل للسيرفر — جرّب تاني'); return; }
       if (wasSignedIn){ const e = $('#lk-err'); if (e) e.textContent = ''; lkEnded(); }
       else lkErr(typeof r === 'string' ? r : 'ادخل تاني');
     }
   } catch (e) {}
 }
+/* ===== الشبكة رجعت، فالباب يتفتح لوحده =====
+   The retries above are bounded, so a phone that was out of signal long enough ends on the lock screen with the
+   token still in place. When the network comes back, that token is enough — the boot is simply run again instead
+   of asking him to type a password he never needed to type. */
+try {
+  window.addEventListener('online', function(){
+    try {
+      const lk = document.getElementById('lock');
+      if (!lk || !lk.classList.contains('open')) return;
+      window.__bootTries = 0;
+      boot();
+    } catch(e){}
+  });
+} catch(e){}
 try { var __b = document.getElementById('lk-build'); if (__b) __b.textContent = PUBLIC_VERSION; } catch(e){}
 /* THE FOOTER LABEL IS READ, NOT REMEMBERED. It was a hand-bumped constant, so 118 shipped with 115 written
    on its own lock screen and the one line either of us uses to tell builds apart was lying. version.json is
