@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1740-v1.7.34';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1803-v1.7.35';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.34';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.35';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -12673,7 +12673,7 @@ async function lkTry(){
      دخل. الرسالة كانت بتقول «بيانات غلط» لأي فشل: شبكة، 429، 500. كل حالة ليها جملتها دلوقتي، والمجهول بيقول
      «مشكلة في السيرفر» مش «باسورد غلط» — لأن التانية بتخلي الواحد يعيد كتابة باسورد صح. */
   let result = false, netErr = null;
-  const timeout = new Promise(function(res){ setTimeout(function(){ res('__timeout'); }, 15000); });
+  /* السيرفر بيرد في ٨–١٣ ثانية، والـ١٥ كانت بتقطع الدخول قبل ما يوصل: ٣٠ ثانية + حالة واضحة */ const __slow = setTimeout(function(){ try { if (btn){ btn.textContent = 'السيرفر بطيء — بنحاول…'; } } catch(e){} }, 8000); const timeout = new Promise(function(res){ setTimeout(function(){ res('__timeout'); }, 30000); });
   try {
     const r = await Promise.race([ SB.auth.signInWithPassword({ email: emailFor(un), password: pw }), timeout ]);
     if (r === '__timeout'){
@@ -12684,7 +12684,7 @@ async function lkTry(){
       else netErr = error;
     }
   } catch (e) { netErr = e; }
-  if (btn){ btn.textContent = 'افتح المكتب'; btn.disabled = false; }
+  clearTimeout(__slow); if (btn){ btn.textContent = 'افتح المكتب'; btn.disabled = false; }
   if (result === true) return;
   if (typeof result === 'string' && result) { lkErr(result); return; }
   lkErr(lkReason(netErr));
