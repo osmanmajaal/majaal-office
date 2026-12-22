@@ -176,7 +176,7 @@
       : 'لسه ما اتكلمش';
     var h = '<div class="lc" data-card="' + esc(r.id) + '">'
       + '<div class="lc-h"><b>' + esc(r.name) + '</b>'
-      + '<div class="lc-m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div>'
+      + '<div class="lc-m">' + esc(r.business_type || '') + (r.city ? ' — ' + esc(r.city) : '') + '</div>'
       + '<div class="lc-stats">'
       + (r.rating ? '<span>تقييم <i>' + esc(String(r.rating)) + '</i></span>' : '')
       + (r.followers ? '<span>متابعين <i>' + num(r.followers) + '</i></span>' : '')
@@ -207,7 +207,7 @@
       + (r.wa_message ? '<br><br><b style="color:#D9A94E">الرسالة الجاهزة:</b><br>' + esc(r.wa_message) : '') + '</div>';
     return '<div>' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '')
       + '<br>الحالة: ' + (r.outcome ? esc(r.outcome) : r.contacted_at ? 'اتبعت' : 'جديد')
-      + (r.priority ? '<br>الأولوية: ' + esc(r.priority) : '') + '</div>';
+      + (r.priority ? '<br>الأولوية: ' + esc(({A:'أ',B:'ب',C:'ج'})[String(r.priority).toUpperCase()] || r.priority) : '') + '</div>';
   }
   function loadLog(id) {
     var box = el('log-' + id); if (!box) return;
