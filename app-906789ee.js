@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1859-v1.7.48';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1902-v1.7.49';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.48';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.49';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -1910,12 +1910,12 @@ async function v5Boot(){
        طول الجلسة. وده اللي بيعمل «0 جروب» لحسابين الاتنين، وبيخلي شاشة الجروب فاضية. */
     try { if (!DB.threads || !DB.threads.length || DB.threadsState === 'fail') await loadShell(); } catch(e){}
     try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e){}
-    try { var sk = document.getElementById('boot-sk'); if (sk) sk.remove(); } catch(e){}
+    try { if (window.__mjSkRetire) window.__mjSkRetire(); else { if (window.__mjSkRetire) window.__mjSkRetire(); else { var sk = document.getElementById('boot-sk'); if (sk) sk.remove(); } } } catch(e){}
   })();
   /* 3) a room that never loads is optional: after eight seconds the office is a button, not a gate */
   setTimeout(function(){
     try {
-      var sk = document.getElementById('boot-sk'); if (sk) sk.remove();
+      if (window.__mjSkRetire) window.__mjSkRetire(); else { var sk = document.getElementById('boot-sk'); if (sk) sk.remove(); }
       document.documentElement.classList.add('scene-slow');
     } catch(e){}
   }, 8000);

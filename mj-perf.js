@@ -250,3 +250,31 @@ window.__MJ_DEBUG_WRITES = (window.__MJ_DEBUG_WRITES === true);
     setTimeout(function () { try { clearInterval(iv); } catch (e) {} release('timeout'); }, 6000);
   } catch (e) {}
 })();
+
+/* ===== السكيلتون ما يمشيش قبل أول فريم حقيقي =====
+   القياس: السكيلتون كان بيظهر عند ١٤ مللي ويمشي عند ٧٨ مللي، والكانفس أول فريم ليه عند ٩٬٢٦٩ مللي —
+   يعني ~٩ ثواني صفحة فاضية، وأي شاشة تانية بترسم فيها هي «الفلاش». الإزالة بقت معلّقة على أول فريم،
+   وبحد أقصى ٨ ثواني عشان ما يعلقش. */
+(function () {
+  try {
+    window.__mjSkRetire = function () {
+      var sk = document.getElementById('boot-sk');
+      if (!sk) return;
+      if (sk.getAttribute('data-retiring') === '1') return;
+      try { sk.setAttribute('data-retiring', '1'); } catch (e) {}
+      var done = false, t0 = Date.now();
+      function go() {
+        if (done) return; done = true;
+        try { sk.remove(); } catch (e) {}
+        try { window.__mjSkGoneAt = Math.round((performance && performance.now) ? performance.now() : Date.now()); } catch (e) {}
+      }
+      var iv = setInterval(function () {
+        try {
+          var r = window.__renderer;
+          if (r && r.info && r.info.render && r.info.render.frame > 0) { clearInterval(iv); go(); }
+        } catch (e) {}
+        if (Date.now() - t0 > 8000) { clearInterval(iv); go(); }
+      }, 40);
+    };
+  } catch (e) {}
+})();
