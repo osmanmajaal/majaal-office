@@ -21,7 +21,7 @@ const WARDROBE = [
   [0.55, 0.78, 0.82],   /* teal         */
   [0.82, 0.62, 0.52]    /* clay         */
 ];
-const CAST_KEYS = ['mgr','hr','acc','cnt','data','dev','dsg','med','prog','qa','sales','sec','sls','soc','uiux','vid'];
+const CAST_KEYS = ['mgr','hr','acc','cnt','data','dev','dsg','med','prog','qa','sales','sec','sls','soc','uiux','vid','photo','rsl','amm','hab'];
 function cairoDayNumber(){
   try {
     const d = new Date(Date.now() + 2 * 3600 * 1000);   /* Cairo is UTC+2, no DST since 2023 */
@@ -77,6 +77,14 @@ const CAST = [
   ['esl','m','male-adult-12',0,'اسلام نيازي','p-mj-esl','human'],
   ['krn','m','male-adult-04',0,'كريم نيازي','p-mj-krn','human'],
   ['wld','m','male-adult-16',0,'وليد الغرباوي','p-mj-wld','human']
+,
+  /* ===== الأربعة اللي كانوا من غير جسم =====
+     محمد: «شريف نبيل مالوش كاراكتر». السبب إن CAST جدول مكتوب بالإيد فيه ٢٥ شخص، وفيه ٤ موظفين نشطين
+     مش موجودين فيه أصلاً — فماكانش ليهم صف ولا جسم. اتضافوا هنا بالأجسام الفاضية من الباك. */
+  ['photo','m','male-adult-16',0,'شريف نبيل','p-mj-photo'],
+  ['rsl','m','male-adult-04',0,'محمود نجاد','p-rs-mahmoud','human'],
+  ['amm','m','male-adult-04',0,'عمار','p-mj-ammar','human'],
+  ['hab','f','female-adult-02',0,'حبيبة','p-mj-habiba','human']
 ];
 /* WHO HAS A BODY, PUBLISHED. The room gives a seat, and therefore a character, to whoever is on the
    list until the seats run out — so with more employees than seats the person who loses their place is
