@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2118-v1.7.60';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2121-v1.7.61';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.60';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.61';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -2122,7 +2122,16 @@ async function loadAllOnce(){
   /* ===== NO SESSION, NO READ =====
      A fixture page is exempt (it reads nothing). Everything else waits for the session: a table read without one
      goes out on the anonymous key, comes back 42501, and is indistinguishable from an empty office. */
-  if (!(await sbSession(true))){
+  /* ===== مفيش جلسة؟ تتأكد تاني قبل ما تسيب الشاشة =====
+     A null session here used to end the read on the first answer. supabase-js answers null for the moment it is
+     refreshing the token, and that moment is exactly the one right after a sign-in. Three answers before it is
+     believed, and the cached session afterAuth() already holds is used first. */
+  let _sess = await sbSession();
+  for (let _a = 0; !_sess && _a < 3; _a++){
+    await new Promise(function(r){ setTimeout(r, _a === 0 ? 300 : 900); });
+    _sess = await sbSession();
+  }
+  if (!_sess){
     try { window.__loadOrder = ['no-session']; } catch(e){}
     /* the bar is up before a single read is attempted: an empty office must never be presented as a normal one */
     try { sessionBar(true); } catch(e){}
@@ -12805,6 +12814,13 @@ async function afterAuth(){
   try {
     const s0 = await SB.auth.getSession();
     user = (s0 && s0.data && s0.data.session) ? s0.data.session.user : null;
+    /* ===== الجلسة اللي في الإيد هي اللي كل قراءة بعد كده تستعملها =====
+       The session read right here is the session every read below must use. Caching it stops loadAllOnce from
+       asking for it again — and asking again is what failed: supabase-js answers null while it refreshes, and
+       right after a sign-in it refreshes. Measured live at 19:20 on 1.7.60: this read had the session and the
+       profile, the token was a valid 822-character JWT, and the re-read inside loadAllOnce answered null, so the
+       office never opened and the lock screen kept a sentence about office data. */
+    if (s0 && s0.data && s0.data.session){ try { __sbSession = s0.data.session; __sessResolved = true; } catch(e){} }
   } catch (e) {}
   if (!user){
     try { const r = await SB.auth.getUser(); user = r && r.data ? r.data.user : null; } catch (e) {}
