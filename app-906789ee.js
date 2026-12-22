@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2124-v1.7.62';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2128-v1.7.63';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.62';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.63';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -2268,7 +2268,13 @@ async function loadAllOnce(){
   };
   if (typeof v5Boot === 'function') _safeTail('v5Boot', v5Boot);
   if (typeof paintBrand === 'function') _safeTail('paintBrand', paintBrand);
-  if (typeof rosterMark === 'function') _safeTail('rosterMark', rosterMark);
+  /* ===== «Cannot access 'ROSTER' before initialization» =====
+     rosterMark() writes to `const ROSTER`, which is declared far below this line in the same script. Called from
+     here it runs before that declaration has initialised and throws a temporal-dead-zone error — measured live at
+     19:27 — and because this call sits at the end of the function that returns the answer, the throw turned a
+     finished load into «مش قادر أجيب بيانات المكتب». Deferred by one turn, so the script has finished initialising
+     by the time it runs. */
+  try { setTimeout(function(){ try { if (typeof rosterMark === 'function') rosterMark(); } catch(e){ try { window.__rosterErr = String((e && e.message) || e); } catch(_){} } }, 0); } catch(e){}
   _safeTail('normalize', normalize);
   try { SNAP = MajaalSync.toRows(DB); LAST_SEEN = new Date().toISOString(); }
   catch(e){ try { window.__loadErr = { where: 'toRows', msg: String((e && e.message) || e), at: new Date().toISOString() }; } catch(_){} }
@@ -12866,6 +12872,8 @@ async function afterAuth(){
     try {
       if (window.__mjReady && window.__mjReady.tables){
         try { lkHide(); } catch(e){}
+        /* the spinner over the office is its own element, and it does not belong to #lock */
+        try { var _lb2 = document.getElementById('lk-boot'); if (_lb2) _lb2.style.display = 'none'; } catch(e){}
         try { afterLogin(); } catch(e){}
         try { document.body.setAttribute('data-boot', 'ready'); } catch(e){}
         return true;
@@ -12878,6 +12886,9 @@ async function afterAuth(){
     return 'مش قادر أجيب بيانات المكتب — جرّب تاني';
   }
   lkHide();
+  /* the «بنجهّز المكتب…» spinner is a separate element from the lock screen: leaving it up draws a finished
+     office behind a loading screen, which is the same locked door wearing a different face */
+  try { var _lb3 = document.getElementById('lk-boot'); if (_lb3) _lb3.style.display = 'none'; } catch(e){}
   afterLogin();
   try { if (window.__ensurePush) window.__ensurePush(); } catch(e){}
   /* «ضيف أول عميل» IS NOT A GREETING, IT IS A FACT ABOUT THE ACCOUNT. It was decided by `DB.accounts.length`,
