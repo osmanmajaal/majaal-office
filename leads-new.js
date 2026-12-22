@@ -9,7 +9,7 @@
   'use strict';
   var URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
   var KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
-  var ME = null, HOME = null, CUR = 'home', ARG = null, SEL = {};
+  var ME = null, HOME = null, CUR = 'home', ARG = null, SEL = {}, NAMEOF = {};
 
   function db() {
     try { if (typeof SB !== 'undefined' && SB && SB.rpc) return SB; } catch (e) {}
@@ -22,6 +22,9 @@
     });
   }
   function ar(n) { return String(n == null ? 0 : n); }
+  function num(n) { try { return Number(n || 0).toLocaleString('ar-EG'); } catch(e) { return ar(n); } }
+  var ROLE_AR = { saleslead: 'مدير مبيعات', sales: 'سيلز', owner: 'صاحب الشركة', manager: 'مدير' };
+  function roleAr(k) { return ROLE_AR[k] || k || ''; }
   function el(id) { return document.getElementById(id); }
 
   var CSS = ''
@@ -123,7 +126,11 @@
       + (back ? '<span class="lx-mark">م</span>' : '<span style="width:34px"></span>')
       + '</div>';
   }
-  function body(html) { var b = el('ldx-body'); if (b) b.innerHTML = html; var d = el('ldx'); if (d) d.scrollTop = 0; }
+  function body(html) {
+    var b = el('ldx-body'); if (b) b.innerHTML = html;
+    var d = el('ldx');
+    if (d) { d.scrollTop = 0; requestAnimationFrame(function () { d.scrollTop = 0; }); }
+  }
   function err(e) { return '<div class="lx-empty">مش قادر أجيب الأرقام دلوقتي — ' + esc(String((e && e.message) || e || '')) + '<br><br><button class="lx-btn line" data-close="1" style="max-width:220px;margin:0 auto">ارجع للمكتب</button></div>'; }
 
   function homeHTML(h) {
@@ -136,17 +143,17 @@
       + '<div class="lx-card tap" data-go="'+gTeam+'"><div class="lx-ic gold">' + ar(c.team) + '</div>'
       + '<div class="lx-b"><b>الفريق</b><span>مين معاه كام رقم</span></div><span style="color:#c3cbd6">›</span></div>'
       + '<div class="lx-card tap" data-go="'+gTeam+'"><div class="lx-ic">#</div>'
-      + '<div class="lx-b"><b>الأرقام</b><span>منهم ' + ar(t.unassigned) + ' غير موزع</span></div>'
-      + '<div class="lx-num">' + ar(t.total) + '</div></div>'
+      + '<div class="lx-b"><b>الأرقام</b><span>منهم ' + num(t.unassigned) + ' غير موزع</span></div>'
+      + '<div class="lx-num">' + num(t.total) + '</div></div>'
       + '<div class="lx-half">'
-      + '<div class="lx-card tap" data-go="'+gBoard+'"><b>ليدز جديدة</b><div class="lx-num">' + ar(c.new_leads) + '</div>'
-      + (c.new_leads ? '<span class="lx-tag a">' + ar(c.new_leads) + ' مستنية</span>' : '') + '</div>'
-      + '<div class="lx-card tap" data-go="'+gBoard+'"><b>متابعات النهاردة</b><div class="lx-num">' + ar(c.due_today) + '</div>'
-      + (c.due_today ? '<span class="lx-tag r">' + ar(c.due_today) + ' متأخرة</span>' : '<span class="lx-tag g">مفيش متأخر</span>') + '</div>'
+      + '<div class="lx-card tap" data-go="'+gBoard+'"><b>ليدز جديدة</b><div class="lx-num">' + num(c.new_leads) + '</div>'
+      + (c.new_leads ? '<span class="lx-tag a">' + num(c.new_leads) + ' مستنية</span>' : '') + '</div>'
+      + '<div class="lx-card tap" data-go="'+gBoard+'"><b>متابعات النهاردة</b><div class="lx-num">' + num(c.due_today) + '</div>'
+      + (c.due_today ? '<span class="lx-tag r">' + num(c.due_today) + ' متأخرة</span>' : '<span class="lx-tag g">مفيش متأخر</span>') + '</div>'
       + '</div>'
       + '<div class="lx-card tap" data-go="'+gBoard+'"><div class="lx-ic">!</div>'
       + '<div class="lx-b"><b>محتاج قرار منك</b><span>ليدز مستنية موافقة قبل التوزيع</span></div>'
-      + '<div class="lx-num">' + ar(c.needs_decision) + '</div></div>'
+      + '<div class="lx-num">' + num(c.needs_decision) + '</div></div>'
       + '<div class="lx-sec"><b>آخر حركة</b><span>كل الحركة</span></div>'
       + '<div id="lx-acts"><div class="lx-empty">بيحمّل…</div></div>'
       + '</div>';
@@ -156,21 +163,21 @@
     var t = h.totals || {}, ps = h.people || [];
     var html = '<div class="lx-wrap">'
       + '<div class="lx-strip">'
-      + '<div><b>' + ar(t.total) + '</b><span>إجمالي الأرقام</span></div>'
-      + '<div><b class="gold">' + ar(t.assigned) + '</b><span>موزع</span></div>'
-      + '<div><b>' + ar(t.unassigned) + '</b><span>غير موزع</span></div>'
-      + '<div><b class="green">' + ar(t.contacted) + '</b><span>اتبعت واتساب</span></div>'
+      + '<div><b>' + num(t.total) + '</b><span>إجمالي الأرقام</span></div>'
+      + '<div><b class="gold">' + num(t.assigned) + '</b><span>موزع</span></div>'
+      + '<div><b>' + num(t.unassigned) + '</b><span>غير موزع</span></div>'
+      + '<div><b class="green">' + num(t.contacted) + '</b><span>اتبعت واتساب</span></div>'
       + '</div>'
       + '<div class="lx-sec"><b>الفريق</b><span>دوس على أي حد تشوف أرقامه</span></div>'
       + '<div class="lx-grid">';
     ps.forEach(function (p) {
       html += '<div class="lx-p" data-person="' + esc(p.person_id) + '">'
         + '<div class="h"><div class="av' + (p.role_key === 'saleslead' ? ' gold' : '') + '">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
-        + '<div><b>' + esc(p.name) + '</b><i>' + esc(p.role_key === 'saleslead' ? 'مدير مبيعات' : p.role_key === 'sales' ? 'سيلز' : p.role_key) + '</i></div></div>'
-        + '<div class="n">' + ar(p.assigned) + ' <small>رقم</small></div>'
+        + '<div><b>' + esc(p.name) + '</b><i>' + esc(roleAr(p.role_key)) + '</i></div></div>'
+        + '<div class="n">' + num(p.assigned) + ' <small>رقم</small></div>'
         + '<div class="tags"><span class="lx-tag a">اتبعت ' + ar(p.sent) + '</span>'
-        + '<span class="lx-tag g">رد ' + ar(p.replied) + '</span>'
-        + '<span class="lx-tag r">متابعة ' + ar(p.due) + '</span></div></div>';
+        + '<span class="lx-tag g">رد ' + num(p.replied) + '</span>'
+        + '<span class="lx-tag r">متابعة ' + num(p.due) + '</span></div></div>';
     });
     html += '</div>';
     if (t.unassigned > 0 && (h.me.scope === 'all' || h.me.scope === 'team')) {
@@ -231,6 +238,7 @@
     db().rpc('leads_home').then(function (r) {
       if (r.error) return body(top('الليدز', 'الأرقام والمتابعات') + '<div class="lx-wrap">' + err(r.error) + '</div>');
       HOME = r.data; ME = r.data.me;
+      NAMEOF = {}; (r.data.people || []).forEach(function (p) { NAMEOF[p.person_id] = p.name; });
       body(homeHTML(HOME));
       loadActs();
     }, function (e) { body(top('الليدز', '') + '<div class="lx-wrap">' + err(e) + '</div>'); });
@@ -238,13 +246,16 @@
 
   function loadActs() {
     var box = el('lx-acts'); if (!box) return;
-    db().from('lead_events').select('id,kind,title,body,occurred_at,actor_name').order('occurred_at', { ascending: false }).limit(6).then(function (r) {
+    db().from('lead_events').select('id,kind,title,body,occurred_at,actor_name,person_id').order('occurred_at', { ascending: false }).limit(6).then(function (r) {
       var rows = (r && r.data) || [];
       if (!rows.length) { box.innerHTML = '<div class="lx-empty">مفيش حركة لسه</div>'; return; }
       box.innerHTML = rows.map(function (e) {
         var t = String(e.occurred_at || '').slice(11, 16);
         var k = e.kind === 'assignment' ? 'توزيع' : e.kind === 'whatsapp_out' ? 'إرسال' : e.kind === 'stage_change' ? 'مرحلة' : 'حركة';
-        return '<div class="lx-act"><i>' + esc(t) + '</i><b>' + esc((e.actor_name || '') + ' ' + (e.title || k) + (e.body ? ' — ' + e.body : '')) + '</b></div>';
+        var who = e.actor_name || (NAMEOF[e.person_id] || '') || '';
+        var line = [who, e.title || k].filter(Boolean).join(' ');
+        if (e.body) line += ' — ' + e.body;
+        return '<div class="lx-act"><i>' + esc(t) + '</i><b>' + esc(line) + '</b></div>';
       }).join('');
     }, function () { box.innerHTML = '<div class="lx-empty">مفيش حركة</div>'; });
   }
