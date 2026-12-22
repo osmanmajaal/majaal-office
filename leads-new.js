@@ -33,6 +33,8 @@
   + '#ldx{position:fixed;inset:0;z-index:3900;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
   + '#ldx.on{display:block}'
   + 'body.ldx-on #bottomnav{display:flex !important;z-index:4100 !important}'
+  + '#bottomnav{direction:rtl}'
+  + '#bottomnav .nav, #bottomnav button{direction:rtl}'
   + '#ldx *{box-sizing:border-box}'
   + '.lx-top{position:sticky;top:0;left:0;right:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'
   + '.lx-top .lx-ttl{flex:1;text-align:center}'
@@ -143,7 +145,8 @@
   + '.lx-top{background:#0E1B2A}'
   + '.lx-wrap{max-width:760px}'
   + '.lx-search{background:#1D3147;border:1px solid #27405B}'
-  + '.lx-filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}'
+  + '.lx-filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;position:relative;z-index:20;pointer-events:auto}'
+  + '.lx-filters select,.lx-filters input{appearance:auto;-webkit-appearance:menulist;-webkit-tap-highlight-color:transparent;touch-action:manipulation}'
   + '.lx-f{background:#1D3147;color:#E8EEF6;border:1px solid #27405B;border-radius:10px;padding:9px 10px;font:inherit;font-size:13px;width:100%}'
   + '#lx-f-clear{grid-column:1/-1;width:100%;padding:9px;font-size:13px}'
   + '.lx-search input{color:#EAF1F8}'
@@ -312,7 +315,7 @@
     return '<div class="lx-top"><button class="lx-back" data-close="1">رجوع ›</button>'
       + '<div class="lx-ttl"><h1>الليدز</h1><p>الأرقام والمتابعات</p></div><span style="width:66px"></span></div>'
       + '<div class="lx-wrap">'
-      + '<div class="lx-search"><input id="lx-q" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off"><span style="color:#9aa5b4">⌕</span></div>'
+      + '<div class="lx-search"><input id="lx-q" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off"></div>'
       + '<div class="lx-card tap" data-go="tree"><div class="lx-ic gold">' + ar(c.team) + '</div>'
       + '<div class="lx-b"><b>الفريق</b><span>مين معاه كام رقم</span></div><span style="color:#c3cbd6">›</span></div>'
       + '<div class="lx-card tap" data-go="nums"><div class="lx-ic">#</div>'
@@ -659,7 +662,7 @@
     var shown = (document.getElementById('lx-nrows') || {}).childElementCount || NUMS.rows.length;
     var html = top('كل الأرقام', num(NUMS.rows.length) + ' معروض من ' + num(NUMS.total), true)
       + '<div class="lx-wrap">'
-      + '<div class="lx-search"><input id="lx-nq" placeholder="ابحث بالاسم أو الرقم أو النشاط" autocomplete="off" value="' + esc(NUMS.q) + '"><span style="color:#9aa5b4">⌕</span></div>'
+      + '<div class="lx-search"><input id="lx-nq" placeholder="ابحث بالاسم أو الرقم أو النشاط" autocomplete="off" value="' + esc(NUMS.q) + '"></div>'
       + filtBar()
       + '<div id="lx-nrows">' + NUMS.rows.map(numRowHTML).join('') + '</div>'
       + (NUMS.rows.length < NUMS.total ? '<button class="lx-btn gold" id="lx-more" style="width:100%;margin:10px 0">المزيد</button>' : '<div class="lx-empty">دي كل الأرقام</div>')
@@ -687,6 +690,11 @@
     });
     var clr = el('lx-f-clear');
     if (clr) clr.onclick = function () { NUMS.q = ''; NUMS.city = ''; NUMS.biz = ''; NUMS.person = ''; NUMS.state = ''; saveFilters(); loadNums(false); };
+    /* العدّاد بيتكتب من نفس الأرقام اللي اترسمت، ومحدّث بعد كل تحميل */
+    try {
+      var cnt = document.querySelector('#ldx .lx-ttl p');
+      if (cnt) cnt.textContent = num(NUMS.rows.length) + ' معروض من ' + num(NUMS.total);
+    } catch (e) {}
     paintActs(NUMS.rows.slice(-50));
   }
 
@@ -927,6 +935,9 @@
     if (!root) return;
     if (t.closest('[data-close]')) { e.preventDefault(); return close(); }
     if (t.closest('[data-back]')) { e.preventDefault(); return back(); }
+    /* صف في قايمة «كل الأرقام» يفتح كارت الليد — كان مالوش handler خالص */
+    var lr = t.closest('#lx-nrows .lx-row[data-lead]');
+    if (lr) { e.preventDefault(); return go('lead', lr.getAttribute('data-lead')); }
     var g = t.closest('[data-go]');
     if (g && root.contains(g)) { e.preventDefault(); return go(g.getAttribute('data-go')); }
     var tm = t.closest('[data-team]');
