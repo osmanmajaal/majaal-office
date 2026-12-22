@@ -527,11 +527,19 @@
     });
   }
 
+  /* ===== السجل قبل واتساب، مش بعده =====
+     كان بيفتح wa.me الأول وبعدين يكتب. على الموبايل فتح واتساب بياخد التاب، والطلب بيتلغي — فالرسالة
+     بتتبعت ومفيش صف بيتكتب. دلوقتي: ننتظر الكتابة، وبعدها نفتح. ولو الكتابة فشلت بنفتح برضه ونقول للمستخدم. */
   function openWa(id, phone) {
     var p = String(phone || '').replace(/[^0-9]/g, '');
     if (p.indexOf('0') === 0) p = '20' + p.slice(1);
-    try { window.open('https://wa.me/' + p, '_blank'); } catch (e) {}
-    db().rpc('lead_wa_sent', { p_lead_id: id, p_body: null, p_angle: null, p_source: 'manual' }).then(function () { toast('اتسجل إرسال'); }, function () {});
+    var url = 'https://wa.me/' + p;
+    var go = function () { try { window.open(url, '_blank'); } catch (e) { location.href = url; } };
+    db().rpc('lead_wa_sent', { p_lead_id: id, p_body: null, p_angle: null, p_source: 'manual' }).then(function (r) {
+      if (r && r.error) toast('فاتح واتساب — بس الإرسال مش اتسجل');
+      else toast('اتسجل إرسال');
+      go();
+    }, function () { toast('فاتح واتساب — بس الإرسال مش اتسجل'); go(); });
   }
   function reply(id) {
     var opts = ['رد — مهتم', 'رد — مش مهتم', 'مفيش رد', 'متابعة بكرة'];
