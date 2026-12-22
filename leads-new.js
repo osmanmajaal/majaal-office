@@ -517,15 +517,8 @@
       + '</div>';
   }
   function agentRowHTML(r) {
-    var st = r.outcome ? ['تم', 'g'] : (r.contacted_at ? ['اتبعت', 'a'] : ['جديد', 'n']);
-    if (r.next_follow_up && !r.outcome) st = ['متابعة', 'r'];
-    return '<div class="lx-row" data-lead="' + esc(r.id) + '">'
-      + '<div class="t"><div><b>' + esc(r.name) + '</b>'
-      + '<div class="m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div></div>'
-      + '<span class="lx-tag ' + st[1] + '">' + st[0] + '</span></div>'
-      + '<div class="ph">' + esc(r.phone || '') + '</div>'
-      + '<div class="acts"><button class="lx-btn line" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">افتح واتساب</button>'
-      + '<button class="lx-btn gold" data-reply="' + esc(r.id) + '">سجّل الرد</button></div></div>';
+    /* مفيش كارت تاني: نفس الكارت اللي في الليدز بالظبط */
+    return '<div class="lx-crow">' + cardHTML(r, false) + '</div>';
   }
 
   /* ===== الرجوع خطوة واحدة لورا، مش لأول صفحة =====
@@ -1137,11 +1130,10 @@ var painted = 0;
       function draftGroup(title, list, withWho) {
         if (!list.length) return '';
         return '<div class="lx-sec"><b>' + esc(title) + '</b><span>' + num(list.length) + '</span></div>' + list.map(function (x) {
-          return '<div class="lc"><div class="lc-h"><div class="lc-top"><b>' + esc(x.name) + '</b><span class="lx-tag a">مسودة</span></div>'
-            + '<div class="lc-m">' + esc(x.business_type || '') + (x.city ? ' — ' + esc(x.city) : '') + '</div>'
-            + (withWho ? '<div class="lc-m" data-person="' + esc(x.assigned_to || '') + '" style="color:#8fc0ff">مستنية: ' + esc(NAMEOF[x.assigned_to] || x.assigned_to || 'مش متعيّن') + ' ›</div>' : '')
-            + '<div class="lc-m" style="color:#C7D5E4;margin-top:6px">' + esc(String(x.wa_message || '').slice(0, 160)) + '…</div></div>'
-            + '<div class="lc-acts three"><button class="primary" data-approve="' + esc(x.id) + '">موافق</button>'
+          /* نفس الكارت بالظبط، ومعاه صف القرار بس */
+          return '<div class="lx-crow">' + cardHTML(x, false)
+            + (withWho ? '<div class="lc-m" data-person="' + esc(x.assigned_to || '') + '" style="color:#8fc0ff;padding:0 15px">مستنية: ' + esc(NAMEOF[x.assigned_to] || x.assigned_to || 'مش متعيّن') + ' ›</div>' : '')
+            + '<div class="lc-acts three" style="padding:8px 15px 12px"><button class="primary" data-approve="' + esc(x.id) + '">موافق</button>'
             + '<button data-act="note" data-lead="' + esc(x.id) + '">تعديل</button>'
             + '<button data-reject="' + esc(x.id) + '">ارفض</button></div></div>';
         }).join('');
