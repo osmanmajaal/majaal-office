@@ -29,6 +29,19 @@
   function roleAr(k) { return ROLE_AR[k] || k || ''; }
   function el(id) { return document.getElementById(id); }
 
+  /* ===== قياس سرعة فتح الشاشة =====
+     «الليدز بتاخد ٢٨ ثانية» — من غير رقم مقاس مش بنعرف دي شبكة ولا رسم ولا باندل.
+     بنسجل سطرين في debug_log لكل فتحة: أول رسم (shell) وأول بيانات (data). */
+  var PT = null;
+  function perfNow() { try { return Math.round(performance.now()); } catch (e) { return 0; } }
+  function perfStart(scr) { PT = { s: scr, t: perfNow(), rpc: null, shell: 0 }; }
+  function perfMark(kind, extra) {
+    if (!PT) return;
+    var p = { s: PT.s, kind: kind, ms: perfNow() - PT.t };
+    if (extra) for (var k in extra) p[k] = extra[k];
+    try { db().from('debug_log').insert({ phase: 'screen-perf', extra: p }).then(function () {}, function () {}); } catch (e) {}
+  }
+
   var CSS = ''
   + '#ldx{position:fixed;inset:0;z-index:3900;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
   + '#ldx.on{display:block}'
@@ -292,6 +305,7 @@
   }
   function body(html) {
     var b = el('ldx-body'); if (b) b.innerHTML = html;
+    if (PT && !PT.shell) { PT.shell = 1; perfMark('shell'); }
     var d = el('ldx');
     if (d) { d.scrollTop = 0; requestAnimationFrame(function () { d.scrollTop = 0; }); }
   }
@@ -405,6 +419,7 @@
     NAVING = false;
     try { history.pushState({ lx: STACK.length }, ''); } catch (e) {}
     CUR = scr; ARG = arg || null;
+    perfStart(scr);
     if (scr === 'home') return loadHome();
     if (scr === 'people') return renderPeople();
     if (scr === 'person') return loadPerson(arg);
@@ -448,7 +463,9 @@
           loadActs();
         }, function () {});
       }
+      if (PT) PT.rpc = perfNow() - PT.t;
       body(homeHTML(HOME));
+      perfMark('data', { rpc_ms: PT ? PT.rpc : null, people: (HOME.people || []).length });
       loadActs();
     }, function (e) { body(top('الليدز', '', true) + '<div class="lx-wrap">' + err(e) + '</div>'); });
   }
@@ -612,6 +629,7 @@
     Promise.all(jobs).then(function () {
       NUMS.busy = false;
       paintNums();
+      perfMark('data', { rows: NUMS.rows.length, total: NUMS.total });
     }, function () { NUMS.busy = false; });
   }
 
