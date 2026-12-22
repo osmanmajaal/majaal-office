@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2214-v1.7.72';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2219-v1.7.73';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.72';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.73';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6546,6 +6546,13 @@ function batchStatic(){
     if (!o.isMesh) return;
     meshesBefore++;
     if (o.isInstancedMesh || o.isSkinnedMesh) return;
+    /* ===== العربية مش جدار · A CAR IS NOT A WALL =====
+       The private cars are merged into the static batch like the furniture, and a merged mesh cannot be hidden
+       afterwards — measured tonight: `real-car-lambo` and `real-car-rolls` both read `visible: false` and the
+       render still showed them parked, because the picture comes from the merged copy. A car has to arrive and
+       leave with the person, so it is left out of the batch and drawn as its own object. */
+    if (/^real-car/i.test(String(o.name || ''))) return;
+    if (o.parent && /^real-car/i.test(String(o.parent.name || ''))) return;
     if (skip.has(o) || !o.visible) return;
     if (o.userData && (o.userData.slot || o.userData.personId || o.userData.deliv)) return;
     const g = o.geometry;
