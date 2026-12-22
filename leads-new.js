@@ -289,7 +289,7 @@
       + '<div class="lx-search"><input id="lx-q" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off"><span style="color:#9aa5b4">⌕</span></div>'
       + '<div class="lx-card tap" data-go="'+gTeam+'"><div class="lx-ic gold">' + ar(c.team) + '</div>'
       + '<div class="lx-b"><b>الفريق</b><span>مين معاه كام رقم</span></div><span style="color:#c3cbd6">›</span></div>'
-      + '<div class="lx-card tap" data-go="'+gTeam+'"><div class="lx-ic">#</div>'
+      + '<div class="lx-card tap" data-go="nums"><div class="lx-ic">#</div>'
       + '<div class="lx-b"><b>الأرقام</b><span>منهم ' + num(t.unassigned) + ' غير موزع</span></div>'
       + '<div class="lx-num">' + num(t.total) + '</div></div>'
       + '<div class="lx-half">'
@@ -377,6 +377,7 @@
     if (scr === 'board') return loadBoard();
     if (scr === 'mine') return loadMine();
     if (scr === 'researcher') return loadResearcher();
+    if (scr === 'nums') return loadNums();
   }
   function back() {
     if (CUR === 'home') { close(); try { var o = document.querySelector('[data-nav="office"]'); if (o) o.className = 'nav on'; var l2 = document.querySelector('[data-nav="leads"]'); if (l2) l2.className = 'nav'; } catch(e) {} return true; }
@@ -436,6 +437,81 @@
       }).join('');
       if (!painted) box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
     }, function () { box.innerHTML = '<div class="lx-empty">مفيش حركة</div>'; });
+  }
+
+  /* ===== كل الأرقام — قايمة واحدة بصفحات =====
+     الرقم · النشاط · متعيّن لمين · في تيم مين · آخر حركة. الصفحة بتقرا leads_list بصفحات ٥٠ صف،
+     ومبتجيبش الـ٧٩٣٠ مرة واحدة. أسماء الناس من employees، والتيمات من lead_teams، وآخر حركة من
+     lead_events للصفوف اللي على الشاشة بس. */
+  var NUMS = { rows: [], off: 0, q: '', total: 0, busy: false };
+  var TEAMOF = null;
+
+  function loadNums(more) {
+    if (!more) { NUMS.rows = []; NUMS.off = 0; }
+    if (NUMS.busy) return;
+    NUMS.busy = true;
+    var first = !more;
+    if (first) body(top('كل الأرقام', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    var jobs = [];
+    if (!TEAMOF) jobs.push(db().from('lead_teams').select('lead_owner,member').then(function (r) {
+      TEAMOF = {};
+      ((r && r.data) || []).forEach(function (x) { (TEAMOF[x.member] = TEAMOF[x.member] || []).push(x.lead_owner); });
+    }, function () { TEAMOF = {}; }));
+    jobs.push(db().rpc('leads_list', { p_bucket: 'all', p_q: NUMS.q || null, p_limit: 50, p_offset: NUMS.off }).then(function (r) {
+      var d = (r && r.data) || {};
+      NUMS.rows = NUMS.rows.concat(d.rows || []);
+      NUMS.off += (d.rows || []).length;
+      NUMS.total = d.total || 0;
+    }, function (e) { NUMS.busy = false; body(top('كل الأرقام', '', true) + '<div class="lx-wrap">' + err(e) + '</div>'); throw e; }));
+    Promise.all(jobs).then(function () {
+      NUMS.busy = false;
+      paintNums();
+    }, function () { NUMS.busy = false; });
+  }
+
+  function numRowHTML(r) {
+    var who = NAMEOF[r.assigned_to] || (r.assigned_to ? r.assigned_to : 'مش متعيّن');
+    var teams = (TEAMOF && TEAMOF[r.assigned_to]) ? TEAMOF[r.assigned_to].map(function (t) { return NAMEOF[t] || t; }).join(' · ') : '';
+    return '<div class="lx-row" data-lead="' + esc(r.id) + '">'
+      + '<div class="t"><div><b>' + esc(r.name || '') + '</b>'
+      + '<div class="m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div></div></div>'
+      + '<div class="ph">' + esc(r.phone || '') + '</div>'
+      + '<div class="m">متعيّن: ' + esc(who) + (teams ? ' · تيم ' + esc(teams) : '') + '</div>'
+      + '<div class="m" id="la-' + esc(r.id) + '">آخر حركة: —</div>'
+      + '</div>';
+  }
+
+  function paintNums() {
+    var html = top('كل الأرقام', num(NUMS.total) + ' رقم · ' + num(NUMS.rows.length) + ' معروض', true)
+      + '<div class="lx-wrap">'
+      + '<div class="lx-search"><input id="lx-nq" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off" value="' + esc(NUMS.q) + '"><span style="color:#9aa5b4">⌕</span></div>'
+      + '<div id="lx-nrows">' + NUMS.rows.map(numRowHTML).join('') + '</div>'
+      + (NUMS.rows.length < NUMS.total ? '<button class="lx-btn gold" id="lx-more" style="width:100%;margin:10px 0">المزيد</button>' : '<div class="lx-empty">دي كل الأرقام</div>')
+      + '</div>';
+    body(html);
+    var more = el('lx-more');
+    if (more) more.onclick = function () { loadNums(true); };
+    var q = el('lx-nq');
+    if (q) q.onkeydown = function (ev) { if (ev.key === 'Enter') { NUMS.q = q.value.trim(); loadNums(false); } };
+    paintActs(NUMS.rows.slice(-50));
+  }
+
+  /* آخر حركة لكل صف معروض — طلب واحد للصفوف دي بس، مش طلب لكل ليد */
+  function paintActs(rows) {
+    var ids = rows.map(function (r) { return r.id; });
+    if (!ids.length) return;
+    db().from('lead_events').select('lead_id,kind,title,occurred_at').in('lead_id', ids).order('occurred_at', { ascending: false }).limit(300).then(function (r) {
+      var seen = {};
+      ((r && r.data) || []).forEach(function (e) {
+        if (seen[e.lead_id]) return;
+        seen[e.lead_id] = true;
+        var box = el('la-' + e.lead_id);
+        if (!box) return;
+        var k = e.kind === 'assignment' ? 'توزيع' : e.kind === 'whatsapp_out' ? 'إرسال' : e.kind === 'stage_change' ? 'مرحلة' : (e.title || 'حركة');
+        var when = String(e.occurred_at || '').slice(0, 10);
+        box.textContent = 'آخر حركة: ' + k + (when ? ' · ' + when : '');
+      });
+    }, function () {});
   }
 
   function renderPeople() {
