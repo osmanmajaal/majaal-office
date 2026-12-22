@@ -143,6 +143,9 @@
   + '.lx-top{background:#0E1B2A}'
   + '.lx-wrap{max-width:760px}'
   + '.lx-search{background:#1D3147;border:1px solid #27405B}'
+  + '.lx-filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}'
+  + '.lx-f{background:#1D3147;color:#E8EEF6;border:1px solid #27405B;border-radius:10px;padding:9px 10px;font:inherit;font-size:13px;width:100%}'
+  + '#lx-f-clear{grid-column:1/-1;width:100%;padding:9px;font-size:13px}'
   + '.lx-search input{color:#EAF1F8}'
   + '.lx-search input::placeholder{color:#7C90A8}'
   + '.lx-chip{background:#1D3147;border-color:#27405B;color:#C7D5E4}'
@@ -569,7 +572,12 @@
      الرقم · النشاط · متعيّن لمين · في تيم مين · آخر حركة. الصفحة بتقرا leads_list بصفحات ٥٠ صف،
      ومبتجيبش الـ٧٩٣٠ مرة واحدة. أسماء الناس من employees، والتيمات من lead_teams، وآخر حركة من
      lead_events للصفوف اللي على الشاشة بس. */
-  var NUMS = { rows: [], off: 0, q: '', total: 0, busy: false };
+  var NUMS = { rows: [], off: 0, q: '', total: 0, busy: false, city: '', biz: '', person: '', state: '' };
+  var FACETS = { cities: [], biz: [] };
+  /* الفلاتر بتفضل محفوظة لما تخرج وترجع للشاشة */
+  try { var _sf = JSON.parse(localStorage.getItem('mj_leads_filters') || '{}');
+    ['q','city','biz','person','state'].forEach(function (k) { if (_sf[k]) NUMS[k] = _sf[k]; }); } catch (e) {}
+  function saveFilters() { try { localStorage.setItem('mj_leads_filters', JSON.stringify({ q: NUMS.q, city: NUMS.city, biz: NUMS.biz, person: NUMS.person, state: NUMS.state })); } catch (e) {} }
   var TEAMOF = null;
 
   function loadNums(more) {
@@ -583,7 +591,13 @@
       TEAMOF = {};
       ((r && r.data) || []).forEach(function (x) { (TEAMOF[x.member] = TEAMOF[x.member] || []).push(x.lead_owner); });
     }, function () { TEAMOF = {}; }));
-    jobs.push(db().rpc('leads_list', { p_bucket: 'all', p_q: NUMS.q || null, p_limit: 50, p_offset: NUMS.off }).then(function (r) {
+    if (!FACETS.cities.length) jobs.push(db().rpc('leads_facets').then(function (r) {
+      var d = (r && r.data) || {}; FACETS.cities = d.cities || []; FACETS.biz = d.biz || [];
+    }, function () {}));
+    jobs.push(db().rpc('leads_filter', {
+      p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
+      p_person: NUMS.person || null, p_state: NUMS.state || null,
+      p_limit: 50, p_offset: NUMS.off }).then(function (r) {
       var d = (r && r.data) || {};
       NUMS.rows = NUMS.rows.concat(d.rows || []);
       NUMS.off += (d.rows || []).length;
@@ -607,11 +621,29 @@
       + '</div>';
   }
 
+  var STATE_LABEL = [['', 'كل الحالات'], ['new', 'مش متكلم'], ['distributed', 'متوزّع ومش متكلم'], ['followup', 'محتاج متابعة'], ['done', 'اتكلم وخلص']];
+  function opt(v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; }
+  function filtBar() {
+    var people = (HOME && HOME.people) || [];
+    var h = '<div class="lx-filters">';
+    h += '<select id="lx-f-city" class="lx-f"><option value="">كل المناطق</option>'
+      + FACETS.cities.map(function (c) { return opt(c.v, c.v + ' (' + num(c.n) + ')', NUMS.city); }).join('') + '</select>';
+    h += '<select id="lx-f-biz" class="lx-f"><option value="">كل الأنشطة</option>'
+      + FACETS.biz.map(function (b) { return opt(b.v, b.v + ' (' + num(b.n) + ')', NUMS.biz); }).join('') + '</select>';
+    h += '<select id="lx-f-person" class="lx-f"><option value="">كل الموظفين</option>'
+      + people.map(function (p) { return opt(p.person_id, p.name || p.person_id, NUMS.person); }).join('') + '</select>';
+    h += '<select id="lx-f-state" class="lx-f">' + STATE_LABEL.map(function (x) { return opt(x[0], x[1], NUMS.state); }).join('') + '</select>';
+    h += '<button id="lx-f-clear" class="lx-btn line" style="padding:8px 10px">مسح</button>';
+    h += '</div>';
+    return h;
+  }
+
   function paintNums() {
     var shown = (document.getElementById('lx-nrows') || {}).childElementCount || NUMS.rows.length;
     var html = top('كل الأرقام', num(NUMS.rows.length) + ' معروض من ' + num(NUMS.total), true)
       + '<div class="lx-wrap">'
-      + '<div class="lx-search"><input id="lx-nq" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off" value="' + esc(NUMS.q) + '"><span style="color:#9aa5b4">⌕</span></div>'
+      + '<div class="lx-search"><input id="lx-nq" placeholder="ابحث بالاسم أو الرقم أو النشاط" autocomplete="off" value="' + esc(NUMS.q) + '"><span style="color:#9aa5b4">⌕</span></div>'
+      + filtBar()
       + '<div id="lx-nrows">' + NUMS.rows.map(numRowHTML).join('') + '</div>'
       + (NUMS.rows.length < NUMS.total ? '<button class="lx-btn gold" id="lx-more" style="width:100%;margin:10px 0">المزيد</button>' : '<div class="lx-empty">دي كل الأرقام</div>')
       + '</div>';
@@ -619,7 +651,13 @@
     var more = el('lx-more');
     if (more) more.onclick = function () { loadNums(true); };
     var q = el('lx-nq');
-    if (q) q.onkeydown = function (ev) { if (ev.key === 'Enter') { NUMS.q = q.value.trim(); loadNums(false); } };
+    if (q) q.onkeydown = function (ev) { if (ev.key === 'Enter') { NUMS.q = q.value.trim(); saveFilters(); loadNums(false); } };
+    ['city','biz','person','state'].forEach(function (k) {
+      var sel = el('lx-f-' + k);
+      if (sel) sel.onchange = function () { NUMS[k] = sel.value; saveFilters(); loadNums(false); };
+    });
+    var clr = el('lx-f-clear');
+    if (clr) clr.onclick = function () { NUMS.q = ''; NUMS.city = ''; NUMS.biz = ''; NUMS.person = ''; NUMS.state = ''; saveFilters(); loadNums(false); };
     paintActs(NUMS.rows.slice(-50));
   }
 
