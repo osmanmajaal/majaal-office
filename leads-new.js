@@ -1104,7 +1104,19 @@ var painted = 0;
             + '<button data-reject="' + esc(x.id) + '">ارفض</button></div></div>';
         }).join('');
       }
-      box.innerHTML = rows.length ? (draftGroup('مستنية عليّ أنا', mine, false) + draftGroup('مستنية على الفريق', team, true)) : '';
+      /* ===== ثلاث تقسيمات، وكل عضو لوحده =====
+         محمد: «محتاج قرار منك / مستنية على الفريق / مش متعين» — كوم واحد ٥٧. المطلوب: اللي مستني محمد،
+         واللي مستني الفريق، وكل عضو في قسم باسمه وعدّاده، والمش متعين في قسم لوحده. */
+      var unassigned = team.filter(function (x) { return !x.assigned_to; });
+      var byPerson = {};
+      team.forEach(function (x) { if (x.assigned_to) { (byPerson[x.assigned_to] = byPerson[x.assigned_to] || []).push(x); } });
+      var order = Object.keys(byPerson).sort(function (a, b) { return byPerson[b].length - byPerson[a].length; });
+      var out = draftGroup('مستنية عليّ أنا', mine, false);
+      order.forEach(function (pid) {
+        out += draftGroup('مستنية على ' + (NAMEOF[pid] || pid), byPerson[pid], false);
+      });
+      out += draftGroup('مستنية — مش متعيّن', unassigned, false);
+      box.innerHTML = rows.length ? out : '';
       } catch (e) { box.innerHTML = '<div class="lx-empty">' + esc(arErr(e, 'مش قادر أعرض الأرقام')) + '</div>'; }
     }, function (e) { var b2 = el('lx-drafts'); if (b2) b2.innerHTML = err(e); });
   }
