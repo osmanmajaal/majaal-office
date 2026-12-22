@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl" class="light">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: https://eyrwntegoxuvxutvgujh.supabase.co wss://eyrwntegoxuvxutvgujh.supabase.co; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; script-src 'self' 'wasm-unsafe-eval' 'sha256-ih8bK3b0iBbF0ZiKoKDDEUNoRtcNV4xstdF8Rl4UYm0='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: https://eyrwntegoxuvxutvgujh.supabase.co wss://eyrwntegoxuvxutvgujh.supabase.co; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; script-src 'self' 'wasm-unsafe-eval' 'sha256-+mcI9aNhVo9ky9/a+2RLPNRKxV77DihLchkfS5c22Io='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 
 
 <meta charset="utf-8">
@@ -11,8 +11,8 @@
 <title>مجال أجنسي</title>
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<link rel="manifest" href="manifest.json?v=mj-20261222-0915-v1.6.47">
-<link rel="apple-touch-icon" sizes="192x192" href="icon192.png?v=mj-20261222-0915-v1.6.47">
+<link rel="manifest" href="manifest.json?v=mj-20261222-1109-v1.6.48">
+<link rel="apple-touch-icon" sizes="192x192" href="icon192.png?v=mj-20261222-1109-v1.6.48">
 <meta name="apple-mobile-web-app-title" content="مكتب مجال">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -89,7 +89,6 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 .lk-ico.on{color:#f0c96a;background:rgba(230,182,76,.18)}
 .lk-ico svg{width:18px;height:18px;display:block;pointer-events:none}
 #lk-eye{left:44px}
-#lk-copy-pass,#lk-copy-user{left:6px}
 .lk-ok{position:absolute;top:-8px;left:0;transform:translateY(-100%);background:rgba(230,182,76,.96);color:#1a1204;
   font:800 10.5px/1 system-ui,sans-serif;padding:4px 8px;border-radius:8px;opacity:0;transition:opacity .18s;
   pointer-events:none;white-space:nowrap}
@@ -103,7 +102,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 #lk-forgot:active{color:#e6b64c}
 .lk-err{min-height:18px;margin-top:10px;font-size:11.5px;color:#ff9b91;font-weight:700}
 .lk-foot{margin-top:18px;font-size:10px;color:#5f7590}
-/* the build id gets its own line: on 360 the sentence plus «mj-20261222-0915-v1.6.47» wrapped in the middle of
+/* the build id gets its own line: on 360 the sentence plus «mj-20261222-1109-v1.6.48» wrapped in the middle of
    the id and read as two broken strings. Latin id, LTR, its own row. */
 .lk-ver{display:block;margin-top:4px;font-size:10px;color:#4d6076;direction:ltr;unicode-bidi:embed;letter-spacing:.3px}
 #lock.shake .lock-in{animation:lkshake .34s}
@@ -111,8 +110,8 @@ body.sales-only #bottomnav{display:none}
 body.sales-only #v5 .v5-nav{display:none}
 </style>
 
-<link rel="stylesheet" href="app-a5022e45.css?v=mj-20261222-0915-v1.6.47">
-<noscript><link rel="stylesheet" href="app-a5022e45.css?v=mj-20261222-0915-v1.6.47"></noscript>
+<link rel="stylesheet" href="app-a5022e45.css?v=mj-20261222-1109-v1.6.48">
+<noscript><link rel="stylesheet" href="app-a5022e45.css?v=mj-20261222-1109-v1.6.48"></noscript>
 <style>
 /* ===== مكتبة الأعمال ===== */
 .lb-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -164,8 +163,8 @@ body.sales-only #v5 .v5-nav{display:none}
 .lb-defnote{font-size:10px;color:#f0c96a;line-height:1.6;margin:-2px 2px 8px;
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
-<script defer src="supabase.js?v=mj-20261222-0915-v1.6.47"></script>
-<script defer src="sync-core.js?v=mj-20261222-0915-v1.6.47"></script>
+<script defer src="supabase.js?v=mj-20261222-1109-v1.6.48"></script>
+<script defer src="sync-core.js?v=mj-20261222-1109-v1.6.48"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -268,8 +267,8 @@ body.sales-only #v5 .v5-nav{display:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261222-0915-v1.6.47">
-<link rel="stylesheet" href="mj-docs.css?v=mj-20261222-0915-v1.6.47">
+<link rel="stylesheet" href="v5.css?v=mj-20261222-1109-v1.6.48">
+<link rel="stylesheet" href="mj-docs.css?v=mj-20261222-1109-v1.6.48">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -579,11 +578,10 @@ body.sales-only #v5 .v5-nav{display:none}
     <div class="lk-field one">
       <label for="lk-user">اسم المستخدم</label>
       <div class="lk-wrap">
-        <input id="lk-user" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="majaal" value="">
-        <button class="lk-ico" type="button" id="lk-copy-user" aria-label="انسخ اسم المستخدم" title="انسخ اسم المستخدم"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.4"/><path d="M15 5.2V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.2"/></svg></button>
+        <input id="lk-user" type="text" name="mjl-id" autocomplete="off" autocapitalize="none" spellcheck="false" autocorrect="off" inputmode="text">
+        
         <span class="lk-ok" aria-live="polite"></span>
       </div>
-      <div class="lk-hint">اسم المستخدم زي majaal من غير @</div>
     </div>
     <div class="lk-field">
       <label for="lk-pass">كلمة السر</label>
@@ -593,7 +591,7 @@ body.sales-only #v5 .v5-nav{display:none}
           <svg class="ic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>
           <svg class="ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M2.5 12S6 5.7 12 5.7c1.8 0 3.4.5 4.8 1.3"/><path d="M21.5 12S18 18.3 12 18.3c-1.8 0-3.4-.5-4.8-1.3"/><circle cx="12" cy="12" r="2.6"/><path d="M4 20 20 4"/></svg>
         </button>
-        <button class="lk-ico" type="button" id="lk-copy-pass" aria-label="انسخ كلمة السر" title="انسخ كلمة السر"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.4"/><path d="M15 5.2V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.2"/></svg></button>
+        
         <span class="lk-ok" aria-live="polite"></span>
       </div>
     </div>
@@ -607,19 +605,19 @@ body.sales-only #v5 .v5-nav{display:none}
 <div id="toast"></div>
 <div id="loading"><div><div class="spin"></div><p>بنجهّز المكتب…</p></div></div>
 
-<script defer src="app-8a5f7249.js?v=mj-20261222-0915-v1.6.47"></script>
-<script defer src="pricing-engine.js?v=mj-20261222-0915-v1.6.47"></script>
-<script defer src="mj-docs.js?v=mj-20261222-0915-v1.6.47"></script>
-<script defer src="mj-crm.js?v=mj-20261222-0915-v1.6.47"></script>
-<script defer src="mj-money.js?v=mj-20261222-0915-v1.6.47"></script>
-<script defer src="mj-results.js?v=mj-20261222-0915-v1.6.47"></script>
-<script defer src="mj-knowledge.js?v=mj-20261222-0915-v1.6.47"></script>
-<link rel="stylesheet" href="mj-followup.css?v=mj-20261222-0915-v1.6.47">
-<script defer src="mj-followup.js?v=mj-20261222-0915-v1.6.47"></script>
-<script defer src="mj-flow.js?v=mj-20261222-0915-v1.6.47"></script>
-<script defer src="tts.js?v=mj-20261222-0915-v1.6.47"></script>
-<script defer src="cars-module.js?v=mj-20261222-0915-v1.6.47"></script>
-<script defer src="app-906789ee.js?v=mj-20261222-0915-v1.6.47"></script>
+<script defer src="app-8a5f7249.js?v=mj-20261222-1109-v1.6.48"></script>
+<script defer src="pricing-engine.js?v=mj-20261222-1109-v1.6.48"></script>
+<script defer src="mj-docs.js?v=mj-20261222-1109-v1.6.48"></script>
+<script defer src="mj-crm.js?v=mj-20261222-1109-v1.6.48"></script>
+<script defer src="mj-money.js?v=mj-20261222-1109-v1.6.48"></script>
+<script defer src="mj-results.js?v=mj-20261222-1109-v1.6.48"></script>
+<script defer src="mj-knowledge.js?v=mj-20261222-1109-v1.6.48"></script>
+<link rel="stylesheet" href="mj-followup.css?v=mj-20261222-1109-v1.6.48">
+<script defer src="mj-followup.js?v=mj-20261222-1109-v1.6.48"></script>
+<script defer src="mj-flow.js?v=mj-20261222-1109-v1.6.48"></script>
+<script defer src="tts.js?v=mj-20261222-1109-v1.6.48"></script>
+<script defer src="cars-module.js?v=mj-20261222-1109-v1.6.48"></script>
+<script defer src="app-906789ee.js?v=mj-20261222-1109-v1.6.48"></script>
 <script defer src="reports.js?v=1"></script>
 <style>
 #posts{position:fixed;inset:var(--sess-h,0px) 0 0 0;z-index:34;background:var(--bg);display:none;flex-direction:column;max-width:100vw}
@@ -817,16 +815,16 @@ body.sales-only #v5 .v5-nav{display:none}
 .pc-file a{color:var(--gold);text-decoration:none;font-weight:700}
 .pc-shot{width:100%}
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261222-0915-v1.6.47">
-<link rel="stylesheet" href="mj-chat.css?v=mj-20261222-0915-v1.6.47">
-<script defer src="mh-hire.js?v=mj-20261222-0915-v1.6.47"></script>
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261222-1109-v1.6.48">
+<link rel="stylesheet" href="mj-chat.css?v=mj-20261222-1109-v1.6.48">
+<script defer src="mh-hire.js?v=mj-20261222-1109-v1.6.48"></script>
 
 
 
 
 
 
-<script type="module" src="app-8bf8660e.js?v=mj-20261222-0915-v1.6.47"></script>
+<script type="module" src="app-8bf8660e.js?v=mj-20261222-1109-v1.6.48"></script>
 
 
 <script>
@@ -837,7 +835,7 @@ body.sales-only #v5 .v5-nav{display:none}
 (function(){
   var scripts = [].slice.call(document.querySelectorAll('script[src]'));
   var total = scripts.length, done = 0, failed = '';
-  var txt = null, bar = null, note = null, box = null;
+  var bar = null, note = null, box = null;
   function ui(){
     if (box) return box;
     var lock = document.getElementById('lock'); if (!lock) return null;
@@ -845,30 +843,26 @@ body.sales-only #v5 .v5-nav{display:none}
     box.id = 'lk-boot';
     box.style.cssText = 'position:fixed;left:0;right:0;bottom:26px;text-align:center;z-index:99999;direction:rtl;color:#e8eef7';
     box.innerHTML =
-      '<div id="lk-boot-tx" style="font-size:12.5px;opacity:.9;margin-bottom:9px">بيحمّل… ٠ من ' + total + '</div>' +
       '<div style="width:190px;height:4px;border-radius:99px;background:rgba(255,255,255,.14);margin:0 auto;overflow:hidden">' +
       '<i id="lk-boot-bar" style="display:block;height:100%;width:0%;background:#e6b64c;transition:width .25s"></i></div>' +
       '<div id="lk-boot-note" style="font-size:11px;opacity:.62;margin-top:9px;min-height:15px;line-height:1.7"></div>' +
       '<div id="lk-boot-err" style="display:none;margin-top:10px;font-size:12px;color:#ffb7ab;line-height:1.9"></div>';
     (lock.querySelector('.lock-in') || lock).appendChild(box);
-    txt = document.getElementById('lk-boot-tx');
     bar = document.getElementById('lk-boot-bar');
     note = document.getElementById('lk-boot-note');
     return box;
   }
   function paint(){
-    ui(); if (!txt) return;
-    /* ===== «بيحمّل… ١٤ من ١٤» بيفضل على الشاشة بعد ما التحميل يخلص =====
-       العدّاد كان بيكتب آخر رقم وميقفلش. دلوقتي لما كل الملفات توصل، السطر والبار بيتشالوا — الشاشة بتسيب
-       اللوجين لوحده بدل ما تقول له «بيحمّل» وهو خلص من زمان. */
+    ui(); if (!bar) return;
+    /* ===== مفيش سطر عدّاد على شاشة الدخول =====
+       كان مكتوب «بيحمّل… ٠ من ١٧» بأرقام لاتينية جوه سطر عربي، فاتقرا مقلوب ومقطوع. السطر اتشال خلاص:
+       البار لوحده بيورّي التحميل، والرسالة بتظهر بس لو ملف ما وصلش. */
     if (!failed && total && done >= total){
-      txt.textContent = '';
-      txt.style.display = 'none';
-      if (bar){ bar.style.width = '100%'; try { if (bar.parentNode) bar.parentNode.style.display = 'none'; } catch(e){} }
+      try { if (bar.parentNode) bar.parentNode.style.display = 'none'; } catch(e){}
       return;
     }
-    txt.textContent = failed ? ('وقف تحميل ' + failed) : ('بيحمّل… ' + done + ' من ' + total);
-    if (bar) bar.style.width = Math.round(done / Math.max(1, total) * 100) + '%';
+    if (failed){ try { if (bar.parentNode) bar.parentNode.style.display = 'none'; } catch(e){} return; }
+    bar.style.width = Math.round(done / Math.max(1, total) * 100) + '%';
   }
   function fail(name){
     if (failed) return;
@@ -910,10 +904,10 @@ body.sales-only #v5 .v5-nav{display:none}
            the whole numbers bar and every v5 screen were simply missing. Chained: the screens load only after the
            data layer has run. */
         var coreS = document.createElement('script');
-        coreS.src = 'v5-core.js?v=mj-20261222-0915-v1.6.47';
+        coreS.src = 'v5-core.js?v=mj-20261222-1109-v1.6.48';
         coreS.onload = function(){
           var uiS = document.createElement('script');
-          uiS.src = 'v5-ui.js?v=mj-20261222-0915-v1.6.47';
+          uiS.src = 'v5-ui.js?v=mj-20261222-1109-v1.6.48';
           uiS.onload = function(){ try { document.dispatchEvent(new CustomEvent('majaal:late')); } catch(e){} };
           document.body.appendChild(uiS);
         };
@@ -921,9 +915,21 @@ body.sales-only #v5 .v5-nav{display:none}
       }, 300);
     });
   }
+  /* ===== «إصدار —» لازم يبقى رقم حقيقي =====
+     اللابل كان بيتكتب من الـapp بعد ما يحمّل، فلو التحميل بطيء الشاشة تقعد تقول «إصدار —». هنا بنقرا
+     version.json (ملف صغير على نفس الأصل) ونكتب الرقم بدري، والـapp بيكتبه تاني بعد كده لو حب. */
+  try {
+    var vb = document.getElementById('lk-build');
+    if (vb && (!vb.textContent || vb.textContent === '—')){
+      fetch('version.json', { cache: 'no-store' }).then(function(r){ return r.json(); }).then(function(v){
+        var val = v && (v.public || v.version || v.build) ? String(v.public || v.version || v.build) : '';
+        if (val && vb && (!vb.textContent || vb.textContent === '—')) vb.textContent = val;
+      }).catch(function(){});
+    }
+  } catch(e){}
   window.__bootProgress = function(){ return { done: done, total: total, failed: failed }; };
 })();
 </script>
-<script src="mj-debug.js?v=mj-20261222-0915-v1.6.47"></script>
+<script src="mj-debug.js?v=mj-20261222-1109-v1.6.48"></script>
 </body>
 </html>
