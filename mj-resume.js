@@ -205,3 +205,57 @@
     } else if (STALL) { STALL = 0; }
   }, 5000);
 })();
+
+/* ===== البناء الجديد يوصل في نفس الفتحة =====
+   محمد كان بيفتح التطبيق ويشوف بناء قديم لأن الوركر الجديد بيستنى. دلوقتي: عند الفتح بنسأل version.json
+   (مش من الكاش)، ولو البناء اللي شغال مختلف عن اللي على السيرفر بنطلب من الوركر الجديد ياخد التحكم،
+   وأول `controllerchange` بنعمل reload واحد بس — محروس بمفتاح في sessionStorage، فمفيش إعادة تحميل تانية. */
+(function () {
+  try {
+    var KEY = 'mj_build_applied';
+    function running() {
+      try {
+        var c = navigator.serviceWorker && navigator.serviceWorker.controller;
+        if (!c || !c.scriptURL) return '';
+        return new URL(c.scriptURL).searchParams.get('v') || '';
+      } catch (e) { return ''; }
+    }
+    try {
+      if (navigator.serviceWorker) {
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          try {
+            var want = window.__mjWantBuild || '';
+            if (want && sessionStorage.getItem(KEY) === want) return;
+            if (want) sessionStorage.setItem(KEY, want);
+          } catch (e) {}
+          try { location.reload(); } catch (e) {}
+        });
+      }
+    } catch (e) {}
+    if (!window.fetch) return;
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
+      if (!v || !v.build) return;
+      window.__mjWantBuild = String(v.build);
+      var cur = running();
+      if (!cur || cur === v.build) return;
+      try { if (sessionStorage.getItem(KEY) === v.build) return; } catch (e) {}
+      try {
+        navigator.serviceWorker.getRegistration().then(function (reg) {
+          if (!reg) { try { sessionStorage.setItem(KEY, v.build); } catch (e) {} location.reload(); return; }
+          try { reg.update(); } catch (e) {}
+          if (reg.waiting) { try { reg.waiting.postMessage({ type: 'mj-skip-waiting' }); } catch (e) {} }
+          if (reg.installing) {
+            reg.installing.addEventListener('statechange', function () {
+              if (reg.waiting) { try { reg.waiting.postMessage({ type: 'mj-skip-waiting' }); } catch (e) {} }
+            });
+          }
+          setTimeout(function () {
+            try { if (running() === v.build) return; } catch (e) {}
+            try { if (sessionStorage.getItem(KEY) === v.build) return; sessionStorage.setItem(KEY, v.build); } catch (e) {}
+            location.reload();
+          }, 2500);
+        });
+      } catch (e) {}
+    }).catch(function () {});
+  } catch (e) {}
+})();

@@ -10,7 +10,7 @@
    from another origin (Supabase, the auth endpoints), and anything under /auth/ or /rest/. A cached token or a
    cached POST answer would break signing in, which is worse than being offline.
    ============================================================ */
-self.SW_VERSION = 'mj-20261222-1820-v1.7.38';   /* informational: the real key is the ?v= the page registers with */
+self.SW_VERSION = 'mj-20261222-1825-v1.7.39';   /* informational: the real key is the ?v= the page registers with */
 const SW_BUILD = (function(){
   try { return new URL(self.location.href).searchParams.get('v') || ''; } catch(e){ return ''; }
 })();
@@ -39,7 +39,11 @@ self.addEventListener('install', function(e){
      `controllerchange` وتعيد تحميل نفسها — ومع النشر المتكرر ده بيحصل تحت إيد محمد وهو شغال.
      دلوقتي الوركر الجديد **بيستنى**، والبناء بيتطبق في الفتحة الجاية. لو الصفحة طلبت التحديث
      بنفسها (رسالة mj-skip-waiting) بيستلم فورًا زي الأول. */
-  /* self.skipWaiting() اتشال من هنا بقصد */
+  /* ===== واخد التطبيق على طول، والصفحة هي اللي تعيد التحميل مرة واحدة =====
+     الاستنى كان معناه إن البناء يوصل في الفتحة اللي بعد الجاية، ومحمد كان بيفتح ويشوف القديم.
+     دلوقتي الوركر الجديد بياخد التحكم فورًا، والصفحة بتسمع `controllerchange` وتعمل reload واحد
+     محروس بـsessionStorage، فمفيش لوب ومفيش فلاش. */
+  try { self.skipWaiting(); } catch(x){}
   e.waitUntil((async function(){
     try { await precacheShell(); } catch(x){}
   })());
@@ -53,6 +57,8 @@ self.addEventListener('activate', function(e){
         .map(function(k){ return caches.delete(k); }));
     } catch(x){}
     await self.clients.claim();
+    try { const list = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' });
+      list.forEach(function(c){ try { c.postMessage({ type: 'mj-activated', build: SW_BUILD }); } catch(x){} }); } catch(x){}
   })());
 });
 /* ===== THE SHELL LIST COMES FROM index.html ITSELF =====

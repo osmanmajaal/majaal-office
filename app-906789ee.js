@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1820-v1.7.38';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1825-v1.7.39';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.38';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.39';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -24063,13 +24063,6 @@ async function openLeadFromUrl(){
     id = String(q.get('lead') || ''); ev = String(q.get('event') || '');
   } catch(e){ return false; }
   if (!id) return false;
-  /* ===== لينك الليد يروح للشاشة الجديدة =====
-     الشاشة القديمة اتشالت، فالديب لينك كان هيضيع. بيفتح الجديدة ويفتح الكارت بالـid. */
-  try { if (window.MJ_LEADS && typeof window.MJ_LEADS.openLead === 'function') {
-    window.MJ_LEADS.open();
-    setTimeout(function(){ try { window.MJ_LEADS.openLead(id); } catch(e){} }, 60);
-    return true; } } catch(e){}
-
   try {
     await openLeads();
     /* WAIT FOR THE ROWS, DO NOT GUESS AT A DELAY. This used one fixed 300ms sleep, which is enough on a warm
@@ -24102,10 +24095,63 @@ async function openLeadFromUrl(){
 }
 async function openLeads(){
   /* ===== مدخل واحد لشاشة الليدز =====
-     الشريط السفلي (النجمة) كان بيفتح الشاشة القديمة `#leads`، وقائمة الليدز بتفتح الجديدة `#ldx`.
-     محمد: «النجمة بيفتح الصفحة القديمة». الشاشة القديمة ومسارها اتشالوا — كل مدخل بيمر من هنا
-     ويروح على MJ_LEADS.open()، ومفيش رجوع للقديمة لو الجديدة مش موجودة. */
+     الشريط السفلي (الليدز) كان بيفتح الشاشة القديمة `#leads`، والنجمة «الكل» بتفتح الجديدة `#ldx`.
+     محمد: «تاب الليدز بيفتح الصفحة القديمة». دلوقتي كل مدخل بيمر من هنا ويروح على MJ_LEADS.open()،
+     ومفيش رجوع للقديمة لو الجديدة مش موجودة — شاشة واحدة بس. */
   try { if (window.MJ_LEADS && typeof window.MJ_LEADS.open === 'function') { window.MJ_LEADS.open(); return; } } catch (e) {}
+  return;
+
+  /* THE LINK IS HONOURED WHENEVER THE LIST OPENS, not only on the one boot path that happened to run it: a
+     notification can arrive while the app is already open, and a timer that fired before the data landed would
+     otherwise swallow the lead id for the rest of the session. */
+  setTimeout(function(){ try { if (!document.getElementById('leadsheet').classList.contains('open')) openLeadFromUrl(); } catch(e){} }, 0);
+  layerOpen($('#leads'), 'leads');
+  /* the frame first: header, search, chips and the skeleton are painted before the first request is made */
+  leadsState.loaded = !!leadsState.loaded;
+  leadsRender();
+  /* the way into the send queue, next to the close button */
+  const top = $('#ld-top');
+  if (top && !document.getElementById('waq-open')){
+    const b = document.createElement('button');
+    b.id = 'waq-open'; b.className = 'ibtn sm'; b.title = 'ابعت اللي وافق عليه';
+    b.setAttribute('aria-label', 'ابعت اللي وافق عليه'); b.textContent = '✈';
+    b.onclick = waqOpen;
+    const cl = document.getElementById('ld-close');
+    if (cl) top.insertBefore(b, cl); else top.appendChild(b);
+  }
+  LEADS_SCROLLED = false;     /* a fresh open has not been scrolled yet */
+  const hadRows = !!(leadsState.rows && leadsState.rows.length);
+  if (!hadRows && LEADS_PAGE_CACHE.rows.length){
+    /* STALE FIRST, THEN THE TRUTH. The last page he saw is on screen in the same frame the screen opens,
+       marked «بيتحدّث…», and the fresh page replaces it. Nothing is invented: it is the same rows the server
+       sent, from earlier in this same session, and the mark goes away the moment the new page lands. */
+    leadsState.rows = LEADS_PAGE_CACHE.rows;
+    leadsState.loaded = true;
+    if (LEADS_PAGE_CACHE.total != null) SERVER_COUNTS.leads = LEADS_PAGE_CACHE.total;
+  }
+  const fresh = function(){
+    /* THE TWO CALLS GO OUT TOGETHER. They were awaited one after the other — 1.7s then 1.7s on his line — and
+       neither needs the other: the facets draw the chips, the page draws the cards. Each repaints as it lands,
+       so the chips appear while the cards are still coming. */
+    /* ONE CALL. `leads_boot` carries the page, the total, the facets and the notifications, so there is nothing
+       left to run beside it — the three separate round trips are gone. */
+    return (async function(){
+      await loadLeads();
+      leadsState.loaded = true;
+      try { leadsRender(); } catch(e){}
+    })().then(function(){ leadsState.stale = false; try { leadsRender(); } catch(e){} });
+  };
+  if (hadRows || LEADS_PAGE_CACHE.rows.length){
+    /* something is already on screen: refresh behind it and say so, instead of a blank six seconds */
+    leadsState.stale = true;
+    try { leadsRender(); } catch(e){}
+    fresh();
+    /* the notifications came with the boot call */
+    return;
+  }
+  await fresh();
+  leadsRender();
+  try { leadsPerfCapture(); } catch(e){}
 }
 function closeLeads(){
   leadsState.sel = {};            /* a ticked card that survives the screen closing is a trap */
