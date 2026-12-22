@@ -504,6 +504,19 @@
       Object.keys(TEAMOF).forEach(function (m) {
         TEAMOF[m].forEach(function (o) { if (leaders.indexOf(o) < 0) leaders.push(o); });
       });
+      /* NO TEAM TABLE, NO EMPTY TREE: if lead_teams gives nothing back, the roles still say who leads —
+         saleslead is a team leader and sales sit under him. The tree says which source it used. */
+      var fromRoles = false;
+      if (!leaders.length) {
+        fromRoles = true;
+        leaders = ps.filter(function (p) { return p.role_key === 'saleslead'; }).map(function (p) { return p.person_id; });
+        TEAMOF = TEAMOF || {};
+        leaders.forEach(function (L) {
+          ps.filter(function (p) { return p.role_key === 'sales'; }).forEach(function (p) {
+            (TEAMOF[p.person_id] = TEAMOF[p.person_id] || []).push(L);
+          });
+        });
+      }
       var ownerId = (ps.filter(function (p) { return p.role_key === 'owner'; })[0] || { person_id: 'p-mj-owner' }).person_id;
       var kids = leaders.filter(function (x) { return x !== ownerId; });
       var html = top('الفريق', num(ps.length) + ' حد · ' + num(kids.length) + ' تيم', true)
@@ -573,6 +586,7 @@
   }
 
   function paintNums() {
+    var shown = (document.getElementById('lx-nrows') || {}).childElementCount || NUMS.rows.length;
     var html = top('كل الأرقام', num(NUMS.total) + ' رقم · ' + num(NUMS.rows.length) + ' معروض', true)
       + '<div class="lx-wrap">'
       + '<div class="lx-search"><input id="lx-nq" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off" value="' + esc(NUMS.q) + '"><span style="color:#9aa5b4">⌕</span></div>'
