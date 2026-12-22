@@ -536,10 +536,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-1225-v1.6.59';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-1228-v1.6.60';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.6.59';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.6.60';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -19904,7 +19904,13 @@ function roleDefaults(role){
      shows that default instead of a row of empty switches that read as «مقفول».
      This is the ONE function both the permissions panel and the access checks read, so the screen and the behaviour
      cannot disagree. */
-  else { CAP_KEYS.forEach(function(k){ out[k] = true; }); }
+  /* ===== UNKNOWN IS NOT OWNER =====
+     أي دور مش معروف (أو فاضي) كان بياخد ال٢١ مفتاح كلهم. دلوقتي: الأدوار المعروفة زي ما هي، وأي دور جديد
+     أو فاضي ياخد شاشات الشغل بس — مش التسليمات ولا الفلوس ولا الليدز ولا الفريق. */
+  else if (r === 'staff' || r === 'manager' || r === 'employee' || r === 'sales' || r === 'saleslead'){
+    /* keep CAP_OPEN_DEFAULT — the office's own work, not a permission over people */
+  }
+  else { CAP_KEYS.forEach(function(k){ out[k] = false; }); out.office = true; }
   /* ===== NOT BY ROLE: BY NAME =====
      «صلاحياتها أنا ومنة وأنس فقط». Accepting a delivery is the one permission a role must not hand out — the
      owner role grants everything else by default and it must not grant this. Only the three person ids in
@@ -19974,8 +19980,8 @@ function roleKeyNow(){
     const pid = pv ? (pv.personId || '') : ((CURRENT && CURRENT.personId) || '');
     const nm = pv ? (pv.name || '') : ((CURRENT && CURRENT.name) || '');
     const r = roleRow(pid, nm);
-    return (r && r.key) ? r.key : 'owner';
-  } catch(e){ return 'owner'; }
+    return (r && r.key) ? r.key : 'staff';
+  } catch(e){ return 'staff'; }
 }
 function roleTabs(){
   try {
@@ -19983,7 +19989,15 @@ function roleTabs(){
     const pid = pv ? (pv.personId || '') : ((CURRENT && CURRENT.personId) || '');
     const nm = pv ? (pv.name || '') : ((CURRENT && CURRENT.name) || '');
     const r = roleRow(pid, nm);
-    return (r && Array.isArray(r.tabs)) ? r.tabs : null;
+    if (r && Array.isArray(r.tabs)) return r.tabs;
+    const c = capsOf(pv || undefined);
+    const seats = ['scene'];
+    if (c.chats !== false) seats.push('chats');
+    if (c.leads_view) seats.push('leads');
+    if (c.deliveries) seats.push('deliv');
+    if (c.posts) seats.push('posts');
+    if (c.money) seats.push('money');
+    return seats.slice(0, 5);
   } catch(e){ return null; }
 }
 let RO_TEST_OV = null;   /* test only: answers a role without signing in as them (window.__roTest) */
@@ -19994,7 +20008,8 @@ function canWrite(area, ov){
     const pid = String(o ? o.personId : ((CURRENT && CURRENT.personId) || ''));
     const nm = String(o ? o.name : ((CURRENT && CURRENT.name) || ''));
     const r = roleRow(pid, nm);
-    if (!r || !Array.isArray(r.ro)) return true;
+    if (!r) return String(area || '') !== 'pricing';
+    if (!Array.isArray(r.ro)) return true;
     return r.ro.indexOf(String(area || '')) < 0;
   } catch(e){ return true; }
 }
@@ -20508,9 +20523,9 @@ try {
 try { window.__drawerMe = drawerMe; } catch(e){}
 try {
   window.__capsOf = capsOf; window.__canWrite = canWrite;
-  window.__roTest = function(o){ RO_TEST_OV = o || null; };
+  if (/[?&]debug=1/.test(location.search)) window.__roTest = function(o){ RO_TEST_OV = o || null; };
   window.__tabsNow = function(){ return roleTabs(); };
-  window.__previewAs = function(pid){
+  if (/[?&]debug=1/.test(location.search)) window.__previewAs = function(pid){
     try { if (typeof PROFILES !== 'undefined' && PROFILES && pid && !PROFILES.some(function(r){ return String(r.personId||'') === String(pid); })){
       const pr = (typeof P === 'function' ? (P(pid) || {}) : {});
       PROFILES.push({ personId: String(pid), name: String(pr.name || ''), role: String(pr.role || ''), caps: {} });
