@@ -109,9 +109,9 @@
   + '.tr-av{width:44px;height:44px;border-radius:50%;overflow:hidden;background:#16202e;color:#fff;display:grid;place-items:center;font-weight:900;flex:0 0 auto}'
   + '.tr-av img{width:100%;height:100%;object-fit:cover;display:block}'
   + '.tr-b{flex:1;min-width:0}'
-  + '.tr-b b{display:block;font-size:13.5px;font-weight:800}'
-  + '.tr-b i{font-style:normal;font-size:11px;color:#7a8697}'
-  + '.tr-nums{display:flex;gap:8px;margin-top:3px;font-size:10.5px;color:#5b6675;flex-wrap:wrap}'
+  + '.tr-b b{display:block;font-size:13.5px;font-weight:800;color:#16202e}'
+  + '.tr-b i{font-style:normal;font-size:11px;color:#5b6675}'
+  + '.tr-nums{display:flex;gap:8px;margin-top:3px;font-size:10.5px;color:#3f4a58;flex-wrap:wrap}'
   + '.tr-nums .late{color:#d2354a;font-weight:800}'
   + '.tr-node.root{border-color:#e0a93b;background:#fffaf0}'
   + '.tr-node.lead{border-color:#cfe0f5}'
@@ -478,8 +478,19 @@
       + '<span class="' + (p.due ? 'late' : '') + '">' + num(p.due) + ' متأخر</span></div></div></div>';
   }
 
+  var TREE_WAIT = 0;
   function renderTree() {
-    if (!HOME) return loadHome();
+    /* THE TREE CANNOT BE DRAWN FROM AN EMPTY ANSWER. HOME.people arrives after the first paint, and drawing
+       before it produced «٠ حد · ٠ تيم» with everyone under «من غير تيم». Wait for it, then draw once. */
+    if (!HOME || !((HOME.people || []).length)) {
+      if (TREE_WAIT > 12) return body(top('الفريق', '', true) + '<div class="lx-wrap"><div class="lx-empty">مش قادر أجيب الفريق دلوقتي</div></div>');
+      TREE_WAIT++;
+      body(top('الفريق', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+      loadHome();
+      setTimeout(renderTree, 700);
+      return;
+    }
+    TREE_WAIT = 0;
     var ps = HOME.people || [];
     var byId = {}; ps.forEach(function (p) { byId[p.person_id] = p; });
     var jobs = [];
@@ -507,7 +518,8 @@
       var loose = ps.filter(function (p) {
         var id = p.person_id;
         if (id === ownerId || kids.indexOf(id) >= 0) return false;
-        return Object.keys(TEAMOF).indexOf(id) < 0 && p.role_key !== 'owner';
+        if (p.role_key === 'owner' || p.role_key === 'manager') return false;
+        return Object.keys(TEAMOF).indexOf(id) < 0;
       });
       if (loose.length) {
         html += '<div class="tr-branch">' + '<div class="tr-node lead" style="pointer-events:none"><div class="tr-av"><span>؟</span></div><div class="tr-b"><b>من غير تيم</b><i>محتاجين توزيع</i></div></div>'
