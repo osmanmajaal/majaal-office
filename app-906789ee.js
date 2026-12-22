@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2206-v1.7.70';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261222-2210-v1.7.71';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.70';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.71';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5173,7 +5173,12 @@ function placeAll(){
        VISIBLE. Nothing here deletes a body — hiding is `visible=false`, so coming back online is a frame, not a
        page reload. */
     if (p){ buildCharacter(p, d); try { awayPlateFor(d, p); } catch(e){} }
-    else if (o.empty){ o.empty.label.visible = true; o.empty.plus.visible = true; }
+    /* ===== لافتة من غير صاحبها · A LABEL WITH NOBODY UNDER IT =====
+       This branch turned the desk's name plate on whenever no character was built for that desk — so an empty
+       chair carried the owner's name with nobody sitting in it, which is exactly what he saw and read as broken.
+       The name belongs to the person: no person in the room, no name in the room. The «+» stays, because it is an
+       invitation to fill the desk, not a claim about who is in it. */
+    else if (o.empty){ o.empty.label.visible = false; o.empty.plus.visible = true; }
   });
   /* ---------- everyone the app loads is in the office ----------
      The sixteen plan seats are filled above. Anyone else on his list stands at the reception counter
