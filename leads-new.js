@@ -11,6 +11,25 @@
   var KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
   var ME = null, HOME = null, CUR = 'home', ARG = null, SEL = {}, NAMEOF = {}, BYPASS = false;
 
+  /* ===== مهلة ومحاولة واحدة =====
+     الرد على شبكة بطيئة ممكن ياخد ٤٥ ثانية، والانتظار ده ورا سبينر أسوأ من رسالة. أي نداء من الشاشة دي
+     بياخد مهلة ٩ ثواني، وبعدها محاولة واحدة بس. مش حلقة إعادة محاولة — الشاشة بتقول «بيحاول» وتقف. */
+  function withTimeout(p, ms) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var t = setTimeout(function () { if (!done) { done = true; reject(new Error('timeout')); } }, ms || 9000);
+      p.then(function (v) { if (!done) { done = true; clearTimeout(t); resolve(v); } },
+             function (e) { if (!done) { done = true; clearTimeout(t); reject(e); } });
+    });
+  }
+  function rpcOnce(name, args, ms) {
+    return withTimeout(db().rpc(name, args || {}), ms || 9000).then(function (r) {
+      if (r && r.error) throw r.error;
+      return r;
+    }).catch(function () {
+      return withTimeout(db().rpc(name, args || {}), ms || 9000);
+    });
+  }
   function db() {
     /* عميل المكتب الحقيقي هو window.SB — أي عميل تاني بيعمل قفل على نفس الجلسة والطلب بيعلّق */
     try { if (window.SB && window.SB.rpc) return window.SB; } catch (e) {}
@@ -538,7 +557,7 @@
       var c = window.__lxScreenCache;
       if (!force && c && Date.now() - c.at < 60000) return;
       if (!window.SB || !window.SB.rpc) return;
-      window.SB.rpc('leads_screen').then(function (r) {
+      rpcOnce('leads_screen').then(function (r) {
         if (r && r.data && r.data.home) { window.__lxScreenCache = { at: Date.now(), data: r.data }; saveScreenCache(r.data); }
       }, function () {});
     } catch (e) {}
@@ -584,7 +603,7 @@
     if (c && c.data && c.data.home) {
       if (applyHome(c.data.home, c.data.events)) { prefetchScreen(true); return; }
     }
-    db().rpc('leads_screen').then(function (r) {
+    rpcOnce('leads_screen').then(function (r) {
       if (r.error || !r.data || !r.data.home) return loadHomeLegacy();
       window.__lxScreenCache = { at: Date.now(), data: r.data };
       saveScreenCache(r.data);
@@ -787,11 +806,26 @@ var painted = 0;
      «كل الأرقام» كانت بتضرب تلات طلبات مع بعض: lead_teams + leads_facets + leads_filter. على شبكة
      موبايل تلات رحلات متوازية لسه تلات رحلات. `leads_nums()` بترجع التلاتة في رد واحد. */
   function loadNums(more) {
-    if (!more) { NUMS.rows = []; NUMS.off = 0; }
+    /* ===== الصفوف اللي على الجهاز بتترسم قبل الشبكة =====
+       «كل الأرقام» كانت ٨.١ ثانية على شاشة بيضا. دلوقتي لو فيه صفوف من فتحة سابقة، بتترسم فورًا
+       وفوقها سطر صغير إنها بتتحدّث، والقراءة الجديدة بتحل مكانها لما توصل. */
+    if (!more) {
+      NUMS.off = 0;
+      NUMS.rows = [];
+      if (window.__lxNumsCache && window.__lxNumsCache.length) {
+        NUMS.rows = window.__lxNumsCache.slice();
+        NUMS.total = window.__lxNumsTotal || NUMS.rows.length;
+        paintNums();
+        paintNumsStale();
+        /* الكاش اترسم على الشاشة؛ القراءة الجديدة بتبني القايمة من أول وجديد عشان مايتكررش صف */
+        NUMS.rows = [];
+        NUMS.off = 0;
+      }
+    }
     if (NUMS.busy) return;
     NUMS.busy = true;
     if (!more) body(top('كل الأرقام', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
-    db().rpc('leads_nums', {
+    rpcOnce('leads_nums', {
       p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
       p_person: NUMS.person || null, p_state: NUMS.state || null,
       p_limit: 50, p_offset: NUMS.off }).then(function (r) {
@@ -806,6 +840,7 @@ var painted = 0;
         (d.teams || []).forEach(function (x) { (TEAMOF[x.member] = TEAMOF[x.member] || []).push(x.lead_owner); });
       }
       NUMS.busy = false;
+      try { window.__lxNumsCache = NUMS.rows.slice(0, 200); window.__lxNumsTotal = NUMS.total; } catch (e) {}
       paintNums();
       perfMark('data', { rows: NUMS.rows.length, total: NUMS.total, one: 1 });
     }, function () { NUMS.busy = false; loadNumsLegacy(more); });
@@ -906,6 +941,19 @@ var painted = 0;
       map[key].push(r);
     });
     return order.map(function (k) { return { key: k, rows: map[k] }; });
+  }
+  /* سطر صغير فوق الصفوف: دي آخر أرقام وصلت، وبنحدّثها دلوقتي */
+  function paintNumsStale() {
+    try {
+      var box = el('lx-nrows');
+      if (!box) return;
+      var d = document.createElement('div');
+      d.id = 'lx-stale';
+      d.style.cssText = 'font-size:11px;color:#7a8697;padding:6px 2px 8px;text-align:center';
+      d.textContent = 'دي آخر أرقام وصلت — بيحدّث…';
+      box.parentNode.insertBefore(d, box);
+      setTimeout(function () { try { d.remove(); } catch (e) {} }, 9000);
+    } catch (e) {}
   }
   function paintNums() {
     var shown = (document.getElementById('lx-nrows') || {}).childElementCount || NUMS.rows.length;
