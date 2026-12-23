@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-1149-v1.7.88';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-1158-v1.7.89';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.88';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.89';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6077,9 +6077,9 @@ function buildCharacter(person, desk){
        floor and the chair's cushion was 0.07 m under the thigh, which is what read as a man slumped over his
        desk. The knee does not move; the shin stops where the floor is, and the shoe stands on it. Measured
        after the change: shoe bottom 0.00 m, hip 0.545 m, crown 1.19 m. */
-    const b = pmBone([sgn * (hipX + 0.014), 0.545, -0.33], [sgn * (hipX + 0.008), 0.195, -0.41], 0.064, 0.050);
+    const b = pmBone([sgn * (hipX + 0.014), 0.545, -0.33], [sgn * (hipX + 0.008), 0.235, -0.41], 0.064, 0.050);
     push(legsSit, b.geo, TROUSER, b.m);
-    push(legsSit, S(0.060, 10, 8), SHOE, pm(sgn * (hipX + 0.008), 0.195, -0.46, 0.9, 0.72, 1.6));
+    push(legsSit, S(0.060, 10, 8), SHOE, pm(sgn * (hipX + 0.008), 0.235, -0.46, 0.9, 0.72, 1.6));
 
     const c = pmBone([sgn * hipX, 0.545, 0.005], [sgn * (hipX + 0.004), 0.300, -0.010], 0.084, 0.066);
     push(legsStand, c.geo, TROUSER, c.m);
@@ -6129,19 +6129,19 @@ function buildCharacter(person, desk){
     ap(eb.geo, crease2, eb.m);
     const rolled = (L.role === 'content' || L.role === 'video');
     const foreCol = rolled ? SKIN : SLEEVE;
-    const fo = pmBone([sgn * (sw + 0.008), 0.780, -0.190], [sgn * (sw - 0.030), 0.774, -0.470], 0.035, 0.024);
+    const fo = pmBone([sgn * (sw + 0.008), 0.780, -0.190], [sgn * (sw - 0.030), 0.768, -0.330], 0.035, 0.024);
     ap(fo.geo, foreCol, fo.m);
     /* sleeve hem: a band where the sleeve ends, at the elbow if it is rolled up */
     if (rolled){
       const hem = pmBone([sgn * (sw + 0.006), 0.796, -0.198], [sgn * (sw + 0.006), 0.774, -0.214], 0.044, 0.041);
       ap(hem.geo, SLEEVE, hem.m);
     } else {
-      const hem = pmBone([sgn * (sw - 0.026), 0.775, -0.440], [sgn * (sw - 0.028), 0.775, -0.458], 0.031, 0.030);
+      const hem = pmBone([sgn * (sw - 0.026), 0.769, -0.300], [sgn * (sw - 0.028), 0.769, -0.318], 0.031, 0.030);
       ap(hem.geo, crease2, hem.m);
     }
     /* hand: wrist, palm, knuckles, four curled fingers and a thumb */
-    const hx = sgn * (sw - 0.038), hy = 0.772, hz = -0.505;
-    ap(S(0.025, 10, 8), SKIN, pm(sgn * (sw - 0.030), 0.774, -0.474, 1.00, 0.90, 1.00));
+    const hx = sgn * (sw - 0.038), hy = 0.766, hz = -0.365;
+    ap(S(0.025, 10, 8), SKIN, pm(sgn * (sw - 0.030), 0.768, -0.334, 1.00, 0.90, 1.00));
     ap(BX, SKIN, pm(hx, hy, hz, 0.056, 0.030, 0.082));
     ap(S(0.029, 12, 8), SKIN, pm(hx, hy - 0.001, hz - 0.044, 1.02, 0.74, 0.80));
     for (let i = 0; i < 4; i++){
@@ -6955,7 +6955,7 @@ const MOTION = {
            shoes 1 to 4 cm under the floor, because the drop was written against the hip while the floor is
            what the eye checks. 0.152 is the authored height of the sole in the seated build, so the body is
            lowered by exactly its own sole and every person — 1.39 or 1.48 scale — stands on the floor. */
-        g2.position.y = -0.152 * g2.scale.y;
+        g2.position.y = -0.235 * g2.scale.y;
         c.sit.visible = !casted; c.stand.visible = false; c.walkA.visible = false; c.walkB.visible = false;
         const typing = c.working ? (0.10 + Math.sin(now * 0.011 + c.phase) * 0.10) : 0;
         c.armL.rotation.x = -0.02 + typing;
