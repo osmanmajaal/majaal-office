@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-2245-v1.9.0';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-2310-v1.9.1';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.9.0';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.9.1';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5171,6 +5171,21 @@ try {
   };
 } catch(e){}
 try { window.__placeAll = function(){ try { placeAll(); } catch(e){ return 'err:' + ((e && e.message) || e); } return Object.keys(charObjects).length; }; } catch(e){}
+
+/* ===== THE DUPLICATE-SEAT PROBE =====
+   Answers «هل فيه شخص على مكتبه أكتر من جسم؟» from the scene itself, not from the data: how many groups
+   carry each person id, and how many cast bodies hang inside one group. */
+try { window.__dupScan = function(){
+  const by = {}, dupGroups = [], multiBody = [];
+  scene.children.forEach(function(o){ const id = o && o.userData && o.userData.personId; if (!id) return; (by[id] = by[id] || []).push(o); });
+  Object.keys(by).forEach(function(id){
+    if (by[id].length > 1) dupGroups.push({ id: id, groups: by[id].length });
+    const g = by[id][0]; let n = 0;
+    try { g.children.forEach(function(ch){ if (ch && ch.userData && ch.userData.castBody) n++; }); } catch(e){}
+    if (n > 1) multiBody.push({ id: id, bodies: n });
+  });
+  return { people: Object.keys(by).length, dupGroups: dupGroups, multiBody: multiBody, dupeRepairs: window.__dupeRepairs || 0 };
+}; } catch(e){}
 try {
   window.__rosterInject = function(list){
     try { DB.people = (list || []).map(function(p){ return { id:String(p.id), name:String(p.name || p.id), role:p.role || 'staff', gender:p.gender || 'm', phone:'', deskId:p.desk || '' }; }); } catch(e){ return 'err-db'; }
@@ -6283,6 +6298,17 @@ function buildCharacter(person, desk){
   g.position.copy(seat); g.rotation.y = desk.rot + Math.PI;   /* the sitter faces the desk: measured, the body's front pointed away from the desk surface */
   g.userData.personId = person.id;
   g.traverse(o => { if (o.isMesh) o.userData.personId = person.id; });
+  /* ===== ONE PERSON, ONE BODY IN THE ROOM =====
+     A person whose look changes is rebuilt: the old group is taken out and a new one is built. Every path
+     that builds a body comes through here, so the rule is enforced here: before the new group joins the
+     scene, any other group that already carries this person's id is removed. Normally the caller removed it
+     already and this finds nothing (`__dupeRepairs` stays 0); if it ever finds one the counter says so, and
+     the room still shows one person on one chair. */
+  try {
+    const stale = scene.children.filter(o => o && o !== g && o.userData && o.userData.personId === person.id);
+    for (const s of stale){ try { scene.remove(s); } catch(e){} }
+    if (stale.length) window.__dupeRepairs = (window.__dupeRepairs || 0) + stale.length;
+  } catch(e){}
   scene.add(g);
 
   charObjects[person.id] = {

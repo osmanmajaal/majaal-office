@@ -550,6 +550,15 @@ const bootCast = async function(force){
       const c = chars[id];
       if (!c || !c.group) continue;
       if (c.__castBody) continue;                     /* already wearing a body on this group */
+      /* ===== TWO CALLS, ONE BODY =====
+         `attachAll` runs on every rebuild and `repairMixers` calls it again once a second. Two passes that both
+         look at a character before either has marked it will both attach, and the chair gets two people on it.
+         The pending mark closes that window: whoever sets it first owns the attach, the second call leaves.
+         A watchdog clears it, so a throw halfway through cannot leave a person bodiless for the session. */
+      if (c.__castPending) continue;
+      c.__castPending = true;
+      try { clearTimeout(c.__castPendT); } catch(e){}
+      try { c.__castPendT = setTimeout(function(){ try { c.__castPending = false; } catch(e){} }, 4000); } catch(e){}
       if (!bodies[key] || !bodies[key].scene){ RIG.errors.push('no body for ' + name + ' (' + key + ')'); continue; }
       const obj = skClone(bodies[key].scene);
       /* ===== A BODY IS MEASURED WHEN IT IS FINISHED, NOT WHEN IT IS CLONED =====
@@ -1077,7 +1086,19 @@ const bootCast = async function(force){
       ['core','sit','stand','walkA','walkB','armL','armR'].forEach(k => {
         try { const part = c[k]; if (part && part.parent) part.parent.remove(part); } catch(e){}
       });
+      /* ===== A CHAIR HOLDS ONE BODY =====
+         Whatever brought a second body onto this group — a re-attach that raced the rebuild, a clone that came
+         back after the character was replaced — it is removed here before the new one goes on. The geometry is
+         not disposed on purpose: `skClone` shares geometry and materials with the source pack, so disposing one
+         clone's buffers would blank every other body wearing that model. Removal is what the eye needs. */
+      try {
+        const stale = c.group.children.filter(function(o){ return o && o.userData && o.userData.castBody; });
+        for (const st of stale){ try { c.group.remove(st); } catch(e){} }
+        if (stale.length) RIG.dupeBodies = (RIG.dupeBodies || 0) + stale.length;
+      } catch(e){}
+      try { obj.userData.castBody = true; } catch(e){}
       c.group.add(obj); c.__castBody = obj;
+      try { c.__castPending = false; clearTimeout(c.__castPendT); } catch(e){}
       /* the hip bone the height keeper watches, found once here rather than searched every frame */
       const pelBone = obj.getObjectByName('Bip01_Pelvis') || null;
       const spineBone = obj.getObjectByName('Bip01_Spine') || null;
