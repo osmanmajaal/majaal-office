@@ -21,7 +21,7 @@ const WARDROBE = [
   [0.55, 0.78, 0.82],   /* teal         */
   [0.82, 0.62, 0.52]    /* clay         */
 ];
-const CAST_KEYS = ['mgr','hr','acc','cnt','data','dev','dsg','med','prog','qa','sales','sec','sls','soc','uiux','vid'];
+const CAST_KEYS = ['mgr','hr','acc','cnt','data','dev','dsg','med','prog','qa','sales','sec','sls','soc','uiux','vid','photo','rsl','amm','hab'];
 function cairoDayNumber(){
   try {
     const d = new Date(Date.now() + 2 * 3600 * 1000);   /* Cairo is UTC+2, no DST since 2023 */
@@ -71,12 +71,20 @@ const CAST = [
      marks a real person so the conversations split keeps treating them as the team rather than as office
      staff. The five with 0 in the fourth field have no photograph yet: they keep the body's own scanned
      face, and their real head map goes to assets/faces/<key>_head.webp with that 0 turned into a 1. */
-  ['owner','m','male-adult-02',1,'محمد عثمان','p-mj-owner','human'],
+  ['owner','m','owner-near-eefd1810',1,'محمد عثمان','p-mj-owner','human'],
   ['mnl','f','female-adult-10',0,'منة الله حامد','p-mj-mnl','human'],
   ['sys','m','male-adult-17',0,'محمد سيستم','p-mj-sys','human'],
   ['esl','m','male-adult-12',0,'اسلام نيازي','p-mj-esl','human'],
   ['krn','m','male-adult-04',0,'كريم نيازي','p-mj-krn','human'],
   ['wld','m','male-adult-16',0,'وليد الغرباوي','p-mj-wld','human']
+,
+  /* ===== الأربعة اللي كانوا من غير جسم =====
+     محمد: «شريف نبيل مالوش كاراكتر». السبب إن CAST جدول مكتوب بالإيد فيه ٢٥ شخص، وفيه ٤ موظفين نشطين
+     مش موجودين فيه أصلاً — فماكانش ليهم صف ولا جسم. اتضافوا هنا بالأجسام الفاضية من الباك. */
+  ['photo','m','owner-near-eefd1810',1,'شريف نبيل','p-mj-photo'],
+  ['rsl','m','male-adult-04',0,'محمود نجاد','p-rs-mahmoud','human'],
+  ['amm','m','male-adult-04',0,'عمار','p-mj-ammar','human'],
+  ['hab','f','female-adult-02',0,'حبيبة','p-mj-habiba','human']
 ];
 /* WHO HAS A BODY, PUBLISHED. The room gives a seat, and therefore a character, to whoever is on the
    list until the seats run out — so with more employees than seats the person who loses their place is
@@ -1192,13 +1200,14 @@ const bootCast = async function(force){
        and sank every seated body a quarter of a metre into its chair — measured: hip 0.426 with the feet 0.675 m
        below it, i.e. 0.25 m under the floor once the legs are folded correctly. The target is the same 0.426
        multiplied by the group's own scale. */
-    const seatTopFor = function(c){
-      try {
-        const s = new T.Vector3();
-        c.group.getWorldScale(s);
-        return 0.426 * (s.y || 1) + 0.04;   /* +0.04: the sole sits 4 cm under the ankle bone */
-      } catch(e){ return 0.426; }
-    };
+    /* ===== THE PELVIS IS NOT THE CUSHION, AND IT IS NOT A SCALE =====
+       This returned 0.426 × the body's own scale, so a body scaled 1.455 was placed with its pelvis at 0.657 m
+       — measured on the built scene — while the chair's cushion topped out at 0.35. That 0.31 m of air under the
+       hip is the whole of «قاعد نازل» and the legs through the desk: the clip's legs hang from the pelvis, so
+       raising the pelvis lifted the feet off the floor and pushed the knees into the desk.
+       The chair is furniture at a fixed height (0.42 m cushion, the same number the desk chair is built on), and
+       a pelvis sits 0.10 m above the cushion it rests on. One constant, no scale factor: 0.52 m in world. */
+    const seatTopFor = function(c){ return 0.52; };
     const settleSeated = function(){
     try {
       const SEAT_TOP = 0.426;
