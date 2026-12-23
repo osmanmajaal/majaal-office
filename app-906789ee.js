@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-1158-v1.7.89';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-1214-v1.7.90';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.89';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.90';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -4989,7 +4989,7 @@ function slotLabel(roleKey){
 }
 function buildDesk(d, roleKey){
   const g = new THREE.Group();
-  g.position.set(d.x, 0, d.z); g.rotation.y = d.rot; scene.add(g);
+  g.position.set(d.x - Math.sin(d.rot)*0.45, 0, d.z - Math.cos(d.rot)*0.45); g.rotation.y = d.rot; scene.add(g);
   const white = mat(0xf0f3f8, { roughness: 0.42, metalness: 0.05 });
   const top = new THREE.Mesh(BOX, white); top.scale.set(1.6, 0.06, 0.82); top.position.set(0, 0.735, 0);
   top.castShadow = true; top.receiveShadow = true; g.add(top);
@@ -6955,7 +6955,7 @@ const MOTION = {
            shoes 1 to 4 cm under the floor, because the drop was written against the hip while the floor is
            what the eye checks. 0.152 is the authored height of the sole in the seated build, so the body is
            lowered by exactly its own sole and every person — 1.39 or 1.48 scale — stands on the floor. */
-        g2.position.y = -0.235 * g2.scale.y;
+        g2.position.y = -0.192 * g2.scale.y;
         c.sit.visible = !casted; c.stand.visible = false; c.walkA.visible = false; c.walkB.visible = false;
         const typing = c.working ? (0.10 + Math.sin(now * 0.011 + c.phase) * 0.10) : 0;
         c.armL.rotation.x = -0.02 + typing;
