@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-1214-v1.7.90';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-1225-v1.7.91';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.90';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.91';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6955,7 +6955,7 @@ const MOTION = {
            shoes 1 to 4 cm under the floor, because the drop was written against the hip while the floor is
            what the eye checks. 0.152 is the authored height of the sole in the seated build, so the body is
            lowered by exactly its own sole and every person — 1.39 or 1.48 scale — stands on the floor. */
-        g2.position.y = -0.192 * g2.scale.y;
+        g2.position.y = -0.192 * g2.scale.y - 0.025;   /* the room floor plane is at y=-0.025, not 0: measured, feet sat 2.5 cm above it */
         c.sit.visible = !casted; c.stand.visible = false; c.walkA.visible = false; c.walkB.visible = false;
         const typing = c.working ? (0.10 + Math.sin(now * 0.011 + c.phase) * 0.10) : 0;
         c.armL.rotation.x = -0.02 + typing;
