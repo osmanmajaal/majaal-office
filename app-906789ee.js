@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-0135-v1.9.2';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-0210-v1.9.4';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.9.2';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.9.4';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5170,6 +5170,41 @@ try {
     } catch(e){ return 'err:' + ((e && e.message) || e); }
   };
 } catch(e){}
+/* ===== THE SEAT REPORT =====
+   Every seated body's sole gap and how far its hip ended up above the cushion. One call answers «هل فيه واحد
+   قاعد في الهوا؟» with numbers instead of a guess. */
+try { window.__seatReport = function(){
+  try {
+    const R = window.__castRig || null;
+    const d = (R && R.seatDeltas) || [];
+    if (!d.length) return { bodies: 0, note: 'no cast bodies settled in this session' };
+    const gaps = d.map(x => x.soleGap).sort(function(a,b){ return a-b; });
+    const hips = d.map(x => x.hipOverSeat).sort(function(a,b){ return a-b; });
+    return { bodies: d.length,
+      soleGap: { min: gaps[0], median: gaps[(gaps.length/2)|0], max: gaps[gaps.length-1] },
+      hipOverSeat: { min: hips[0], median: hips[(hips.length/2)|0], max: hips[hips.length-1] },
+      worst: d.slice().sort(function(a,b){ return Math.abs(b.soleGap) - Math.abs(a.soleGap); }).slice(0,5) };
+  } catch(e){ return { error: String(e && e.message) }; }
+}; } catch(e){}
+/* ===== CAN EVERYBODY WALK OUT OF THEIR OWN ROOM? =====
+   The grid is the only router now, so a desk the grid cannot reach is a person who never moves again — and
+   that would look exactly like the fault he is reporting. One call, once per session, lists every character
+   whose back node has no route from where he stands. */
+try { window.__reachReport = function(){
+  const rows = [];
+  try {
+    Object.keys(charObjects).forEach(function(id){
+      const c = charObjects[id];
+      if (!c || !c.group || c.backNode == null) return;
+      let t = null; try { t = NAV.node(c.backNode); } catch(e){}
+      if (!t) { rows.push({ id: id, node: c.backNode, reachable: false, steps: 0, why: 'no node' }); return; }
+      let p = null;
+      try { p = NAVGRID.find(c.group.position.x, c.group.position.z, t.x, t.z); } catch(e){}
+      rows.push({ id: id, node: c.backNode, reachable: !!(p && p.length > 1), steps: p ? p.length : 0 });
+    });
+  } catch(e){ return { error: String(e && e.message) }; }
+  return { total: rows.length, unreachable: rows.filter(function(r){ return !r.reachable; }) };
+}; } catch(e){}
 try { window.__placeAll = function(){ try { placeAll(); } catch(e){ return 'err:' + ((e && e.message) || e); } return Object.keys(charObjects).length; }; } catch(e){}
 
 /* ===== THE DUPLICATE-SEAT PROBE =====
@@ -6318,6 +6353,7 @@ function buildCharacter(person, desk){
     label: label, label2: label2, tagY: tagY, ring: deskObjects[desk.id].ring, deskId: desk.id,
     phase: Math.random() * 6.28, state: 'desk', path: null, pi: 0, t: 0,
     working: false, heading: desk.rot, swing: 0, timer: 0, partner: null,
+    rest: Math.random() * 30,   /* a different first errand for every person, not a room that stands up together */
     wardT: 45 + Math.random() * 120, wardI: 0
   };
   return g;
@@ -6911,6 +6947,32 @@ const MOTION = {
         const dx = target.x - c.group.position.x, dz = target.z - c.group.position.z;
         const dist = Math.hypot(dx, dz);
         const speed = WALK_SPEED * dt;
+        /* ===== PEOPLE ARE OBSTACLES TOO =====
+           The grid blocks furniture, desks, walls and glass, and knows nothing about the twenty-nine bodies
+           standing in the room: a walker routed straight through his colleagues («بيعدي فوق الموظفين»).
+           Two cheap rules, no raycast and no extra draw calls:
+             · a soft push when two bodies share the same floor spot, so nobody ever stands inside anybody;
+             · a stop when someone is within 55 cm ahead, with a 2.5 s escape so two people meeting in a
+               corridor cannot lock each other in place for the rest of the session. */
+        let blockD = 1e9;
+        for (const oid in charObjects){
+          if (oid === ids[i]) continue;
+          const oc = charObjects[oid];
+          if (!oc || !oc.group || oc.group.visible === false) continue;
+          const ox = oc.group.position.x - c.group.position.x;
+          const oz = oc.group.position.z - c.group.position.z;
+          const od = Math.hypot(ox, oz);
+          if (od < blockD) blockD = od;
+          if (od > 0.001 && od < 0.42){
+            const push = (0.42 - od) * 0.5;
+            c.group.position.x -= ox / od * push;
+            c.group.position.z -= oz / od * push;
+          }
+        }
+        if (blockD < 0.55){
+          c.blockT = (c.blockT || 0) + dt;
+          if (c.blockT < 2.5) c.pauseT = Math.max(c.pauseT || 0, 0.25);
+        } else { c.blockT = 0; }
         if (dist <= speed){
           c.group.position.x = target.x; c.group.position.z = target.z;
           if (target.pause) c.pauseT = target.pause;
@@ -7241,8 +7303,14 @@ const MOTION = {
     /* --- scheduler: at most three movers, one event every 4-9 s --- */
     this.next -= dt;
     if (this.next <= 0){
-      this.next = (60 + Math.random() * 90) / officeRhythm();   /* one errand every one to two and a half minutes, not every few seconds */
-      if (this.movers < 2){
+      /* ===== EVERY EMPLOYEE MOVES, AND NOT ALL AT ONCE =====
+         «عايز مفيش موظف ما يبقش ليه حركة، كلهم يبقى ليهم حركة بس بأوقات متفارقة.» One errand every one to two
+         and a half minutes across twenty-nine people left most of the room seated for the whole session. The
+         roll is now per person (a random rest after every errand, plus a random first rest at build) and the
+         scheduler fires far more often, so everybody gets up during a normal visit while no more than three
+         are on their feet at any moment. */
+      this.next = (16 + Math.random() * 22) / officeRhythm();
+      if (this.movers < 3){
         const idle = ids.filter(id => {
           const c = charObjects[id];
           return c.state === 'desk' && !c.working && !c.path && (c.rest || 0) <= 0 && id !== this.lastMover;

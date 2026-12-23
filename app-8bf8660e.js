@@ -123,6 +123,8 @@ function makeTray(T){
 /* the scratch vector is made where the module's THREE binding actually exists, not at module scope */
 let TRAY_V = null;
 const RIG = { height: 1.75, bodies: {}, ready: false, placed: [], errors: [] };
+/* the rig's own numbers, readable from the console: seat deltas, thin bodies, clip errors */
+try { window.__castRig = RIG; } catch(e){}
 window.__cast = RIG;
 /* THE WAIT IS SHOWN, NOT HIDDEN. The room comes up furnished in about a second and the real bodies
    arrive 15-25 seconds later on a phone, because nineteen bodies (3.29 MB) are fetched in one batch and
@@ -1288,6 +1290,38 @@ const bootCast = async function(force){
         pel.getWorldPosition(V);
         if (!RIG.settleLog) RIG.settleLog = (m.name || '') + ' hipBefore=' + samples[0]
           + ' objY=' + obj.position.y.toFixed(3) + ' hipAfter=' + V.y.toFixed(3) + ' iters=' + it;
+        /* ===== THE FEET CARRY THE HEIGHT, NOT THE HIP =====
+           «كل الكركترز كلهم مكسورين رجليهم.» This settled the PELVIS on the cushion and never looked at a
+           foot, so whatever the seated clip does with the legs is what the room got: feet hanging in the air
+           or buried under the floor, and a knee cut by the desk. The app's own primitive body already settled
+           the other way round — sole on the floor, hip wherever it lands. One rule for both now: the sole goes
+           on the floor, and the pelvis follows. If that lifts the hip above the cushion by a centimetre or
+           two, a man sitting tall is honest; feet in the air is not. */
+        try {
+          const FLOOR_Y = -0.025;   /* the room floor plane, measured — not 0 */
+          let lowest = null;
+          if (m.footBones && m.footBones.length){
+            const F = new T.Vector3();
+            for (const fb of m.footBones){
+              fb.getWorldPosition(F);
+              if (lowest === null || F.y < lowest) lowest = F.y;
+            }
+          }
+          if (lowest !== null){
+            /* a foot bone sits about 6 cm above the sole on this rig */
+            const sole = lowest - 0.06;
+            const gap = sole - FLOOR_Y;
+            if (Math.abs(gap) > 0.02){
+              obj.position.y -= gap;
+              obj.updateMatrixWorld(true);
+              pel.getWorldPosition(V);
+            }
+            m.soleGap = +(gap).toFixed(3);
+            m.hipOverSeat = +(V.y - seatHere).toFixed(3);
+            if (!RIG.seatDeltas) RIG.seatDeltas = [];
+            RIG.seatDeltas.push({ name: String(m.name || ''), soleGap: m.soleGap, hipOverSeat: m.hipOverSeat });
+          }
+        } catch(e){ RIG.seatErr = e.message; }
       }
     } catch(e){ RIG.settleErr = e.message; }
     };
