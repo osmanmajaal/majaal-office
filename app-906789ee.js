@@ -326,14 +326,14 @@ const DESKS = [
      rows that is also the only divider the two clusters get — a rug and a low partition, never a wall.
      Aisle between benches along a row: 2.80 − 1.60 = 1.20 m, the minimum he asked for. */
   /* --- كلستر السوشيال: الصف الأمامي، أربع بنشات --- */
-  { id:'d-dsg',  x:  5.20, z: -2.25, rot:Math.PI, room:'lab', person:'p-mj-dsg',       role:'design'    },
-  { id:'d-vid',  x:  5.20, z: -0.75, rot:0,       room:'lab', person:'p-mj-vid',       role:'video'     },
-  { id:'d-cnt',  x:  8.00, z: -2.25, rot:Math.PI, room:'lab', person:'p-mj-cnt',       role:'content'   },
-  { id:'d-data', x:  8.00, z: -0.75, rot:0,       room:'lab', person:'p-mj-data',      role:'dataentry' },
-  { id:'d-soc',  x: 10.80, z: -2.25, rot:Math.PI, room:'lab', person:'p-mj-soc',       role:'social'    },
-  { id:'x-dsg',  x: 10.80, z: -0.75, rot:0,       room:'lab', person:'p-mj-mnl',       role:'qa'        },
-  { id:'d-med',  x: 13.60, z: -2.25, rot:Math.PI, room:'lab', person:'p-mj-med',       role:'media'     },
-  { id:'x-cnt',  x: 13.60, z: -0.75, rot:0,       room:'lab', person:'p-mj-sys', role:'manager'   },
+  { id:'d-dsg',  x:  5.20, z: -2.05, rot:Math.PI, room:'lab', person:'p-mj-dsg',       role:'design'    },
+  { id:'d-vid',  x:  5.20, z: -0.55, rot:0,       room:'lab', person:'p-mj-vid',       role:'video'     },
+  { id:'d-cnt',  x:  8.00, z: -2.05, rot:Math.PI, room:'lab', person:'p-mj-cnt',       role:'content'   },
+  { id:'d-data', x:  8.00, z: -0.55, rot:0,       room:'lab', person:'p-mj-data',      role:'dataentry' },
+  { id:'d-soc',  x: 10.80, z: -2.05, rot:Math.PI, room:'lab', person:'p-mj-soc',       role:'social'    },
+  { id:'x-dsg',  x: 10.80, z: -0.55, rot:0,       room:'lab', person:'p-mj-mnl',       role:'qa'        },
+  { id:'d-med',  x: 13.60, z: -2.05, rot:Math.PI, room:'lab', person:'p-mj-med',       role:'media'     },
+  { id:'x-cnt',  x: 13.60, z: -0.55, rot:0,       room:'lab', person:'p-mj-sys', role:'manager'   },
   /* --- كلستر البرمجة: الصف الخلفي، تلات بنشات، والرأس في النص --- */
   { id:'d-dev',  x:  6.60, z:  1.45, rot:Math.PI, room:'lab', person:'p-mj-dev',  role:'manager'   },
   { id:'d-prog', x:  6.60, z:  2.95, rot:0,       room:'lab', person:'p-mj-prog', role:'developer' },
@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-2110-v1.7.98';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-2135-v1.7.99';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.98';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.99';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3840,16 +3840,12 @@ function glassRun(x1, z1, x2, z2, opt){
   });
   const posts = [a].concat(opt.gaps ? opt.gaps.reduce((o, g) => o.concat([g[0], g[1]]), []) : [], [b]);
   posts.forEach(p => {
-    /* ===== NO PARTITION POST STANDS IN A PARKING BAY =====
-       A run draws a 2.6 m post at each end and at every door edge. Two of them were landing inside the garage
-       floor (measured at plan 2.76, 2.81) and read as loose columns standing in the middle of the cars. A post
-       inside the garage is only legitimate on a corner line — plan x 6.5 / 9 or plan z 6.5 / 8.5 — so any
-       other one is not drawn. Nothing else about the run changes: the glass, the dado and the frames stay. */
-    const px = horiz ? p : x1, pz = horiz ? z1 : p;
-    const corner = Math.abs(px - 6.5) < 0.2 || Math.abs(px - 9) < 0.2 || Math.abs(pz - 6.5) < 0.2 || Math.abs(pz - 8.5) < 0.2;
-    if (!corner && px > 0.2 && px < 8.8 && pz > 0.2 && pz < 8.3) return;
     if (horiz) box(0.07, h, 0.09, METAL, wx(p), h / 2, wz(z1));
-    else box(0.09, h, 0.07, METAL, wx(p), h / 2, wz(p));
+    /* ===== THE VERTICAL POST WAS DRAWN ON THE DIAGONAL =====
+       `wx(p)` put every post of a vertical run at (p, p) instead of on its own wall line at x1 — thirty-odd
+       posts standing in the middle of rooms, and every vertical glass wall missing its end posts. The post
+       belongs on the run's x, at the position p along z. */
+    else box(0.09, h, 0.07, METAL, wx(x1), h / 2, wz(p));
   });
   (opt.gaps || []).forEach(g => {
     const L = g[1] - g[0], c = (g[0] + g[1]) / 2, top = opt.doorTop || 2.15;
@@ -4522,7 +4518,7 @@ glassRun(19, 0, 19, 6.5, { gaps: [[1.2, 2.8]], dado: 0.85 });
    poking through the south wall. The wall between the garage and the studio is gone — the studio is empty now
    that both operations clusters sit in the hall — so the garage is plan 6.5 x 14.5 with room to walk round both
    cars and to open a door on either side. */
-glassRun(6.5, 6.5, 12, 6.5, { dado: 0.85 });
+glassRun(9, 6.5, 12, 6.5, { dado: 0.85 });   /* the run started at plan 6.5 — 2.5 m of glass wall standing inside the garage. It starts on the garage line now. */
 glassRun(12, 6.5, 19, 6.5, { gaps: [[15.0, 17.0]] });      /* reception sees the courtyard through glass */
 glassRun(19, 6.5, 32, 6.5, { dado: 0.85 });
 /* ===== the wing's own partitions: one corridor, one hall ===== */
