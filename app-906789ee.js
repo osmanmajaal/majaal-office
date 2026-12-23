@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261222-2254-v1.7.81';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-0800-v1.7.82';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.81';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.82';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -14502,6 +14502,20 @@ async function sindLoad(force){
                who: (String(x.sender) === 'owner') ? 'me' : 'them',
                ts: Date.parse(x.created_at) || Date.now() };
     });
+    /* ===== THE ROW IN THE LIST COMES FROM THE ROWS THE THREAD SHOWS =====
+       «سند» was invisible in المحادثات: the list is built from each person's `chat` array, and his words live in
+       `sind_messages`, which that array never held — so the list drew nothing for him. The same messages the thread
+       already reads are mirrored onto his person row here, so the preview, the time and the unread count are the
+       ones the list already computes for every other thread. No second counter, no second copy of the table. */
+    try {
+      const _sp = (DB.people || []).find(function(x){ return x && String(x.id) === SIND_PID; });
+      if (_sp) _sp.chat = SIND_MSGS.map(function(m){
+        const _f = (m.files && m.files[0]) || null;
+        return { id: m.id, who: m.who, text: m.body, ts: m.ts,
+                 senderPersonId: (m.who === 'me') ? String(myPersonId() || '') : SIND_PID,
+                 filePath: String((_f && (_f.path || _f.url || _f.name)) || '') };
+      });
+    } catch(e){}
     SIND_AT = Date.now();
     return SIND_MSGS;
   } catch(e){ return SIND_MSGS; }
