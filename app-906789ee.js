@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-1225-v1.7.91';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-1238-v1.7.92';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.91';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.92';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -4989,7 +4989,7 @@ function slotLabel(roleKey){
 }
 function buildDesk(d, roleKey){
   const g = new THREE.Group();
-  g.position.set(d.x - Math.sin(d.rot)*0.45, 0, d.z - Math.cos(d.rot)*0.45); g.rotation.y = d.rot; scene.add(g);
+  g.position.set(d.x, 0, d.z); g.rotation.y = d.rot; scene.add(g);
   const white = mat(0xf0f3f8, { roughness: 0.42, metalness: 0.05 });
   const top = new THREE.Mesh(BOX, white); top.scale.set(1.6, 0.06, 0.82); top.position.set(0, 0.735, 0);
   top.castShadow = true; top.receiveShadow = true; g.add(top);
