@@ -273,9 +273,9 @@ const DESKS = [
   /* --- الموارد البشرية --- */
   { id:'d-hr',   x: -7.00, z: -8.60, rot:Math.PI, room:'hr',         person:'p-mj-hr',        role:'hr'         },
   /* --- الحسابات: تلات مكاتب على نفس الطرابيزة --- */
-  { id:'x-acc2', x:  6.20, z:-10.20, rot:Math.PI, room:'accounting', person:'p-mj-esl',       role:'accounting' },
-  { id:'d-acc',  x:  6.20, z: -8.40, rot:Math.PI, room:'accounting', person:'p-mj-acc',       role:'accounting' },
-  { id:'x-acc3', x:  6.20, z: -6.60, rot:Math.PI, room:'accounting', person:'p-mj-krn',  role:'accounting' },
+  { id:'x-acc2', x:  6.20, z:-9.70, rot:Math.PI, room:'accounting', person:'p-mj-esl',       role:'accounting' },
+  { id:'d-acc',  x:  6.20, z: -7.90, rot:Math.PI, room:'accounting', person:'p-mj-acc',       role:'accounting' },
+  { id:'x-acc3', x:  6.20, z: -6.10, rot:Math.PI, room:'accounting', person:'p-mj-krn',  role:'accounting' },
   /* --- المبيعات: ستاشر مكتب في قاعة المبيعات الجديدة (الجناح الشمالي) ---
      «قاعة سيلز لوحدها بمقاس ١٦ مكتب — مش ٤. ممرات ١.٢م على الأقل.» Eight benches of two, four to a row, the
      pair facing across the table, exactly the pattern the operations hall uses: bench pitch 2.80 m with a
@@ -326,14 +326,14 @@ const DESKS = [
      rows that is also the only divider the two clusters get — a rug and a low partition, never a wall.
      Aisle between benches along a row: 2.80 − 1.60 = 1.20 m, the minimum he asked for. */
   /* --- كلستر السوشيال: الصف الأمامي، أربع بنشات --- */
-  { id:'d-dsg',  x:  5.20, z: -2.95, rot:Math.PI, room:'lab', person:'p-mj-dsg',       role:'design'    },
-  { id:'d-vid',  x:  5.20, z: -1.45, rot:0,       room:'lab', person:'p-mj-vid',       role:'video'     },
-  { id:'d-cnt',  x:  8.00, z: -2.95, rot:Math.PI, room:'lab', person:'p-mj-cnt',       role:'content'   },
-  { id:'d-data', x:  8.00, z: -1.45, rot:0,       room:'lab', person:'p-mj-data',      role:'dataentry' },
-  { id:'d-soc',  x: 10.80, z: -2.95, rot:Math.PI, room:'lab', person:'p-mj-soc',       role:'social'    },
-  { id:'x-dsg',  x: 10.80, z: -1.45, rot:0,       room:'lab', person:'p-mj-mnl',       role:'qa'        },
-  { id:'d-med',  x: 13.60, z: -2.95, rot:Math.PI, room:'lab', person:'p-mj-med',       role:'media'     },
-  { id:'x-cnt',  x: 13.60, z: -1.45, rot:0,       room:'lab', person:'p-mj-sys', role:'manager'   },
+  { id:'d-dsg',  x:  5.20, z: -2.25, rot:Math.PI, room:'lab', person:'p-mj-dsg',       role:'design'    },
+  { id:'d-vid',  x:  5.20, z: -0.75, rot:0,       room:'lab', person:'p-mj-vid',       role:'video'     },
+  { id:'d-cnt',  x:  8.00, z: -2.25, rot:Math.PI, room:'lab', person:'p-mj-cnt',       role:'content'   },
+  { id:'d-data', x:  8.00, z: -0.75, rot:0,       room:'lab', person:'p-mj-data',      role:'dataentry' },
+  { id:'d-soc',  x: 10.80, z: -2.25, rot:Math.PI, room:'lab', person:'p-mj-soc',       role:'social'    },
+  { id:'x-dsg',  x: 10.80, z: -0.75, rot:0,       room:'lab', person:'p-mj-mnl',       role:'qa'        },
+  { id:'d-med',  x: 13.60, z: -2.25, rot:Math.PI, room:'lab', person:'p-mj-med',       role:'media'     },
+  { id:'x-cnt',  x: 13.60, z: -0.75, rot:0,       room:'lab', person:'p-mj-sys', role:'manager'   },
   /* --- كلستر البرمجة: الصف الخلفي، تلات بنشات، والرأس في النص --- */
   { id:'d-dev',  x:  6.60, z:  1.45, rot:Math.PI, room:'lab', person:'p-mj-dev',  role:'manager'   },
   { id:'d-prog', x:  6.60, z:  2.95, rot:0,       room:'lab', person:'p-mj-prog', role:'developer' },
@@ -379,11 +379,11 @@ const DEPT_ZONES = {
                  note:'قاعة الأوبريشن: أربعتاشر كرسي في سبع بنشات قصاد بعض، السوشيال في الصف الأمامي والبرمجة في الخلفي، وبينهم ممر رئيسي.' },
   sales:       { x: -4.6, z:-20.7, w: 20.0, d: 12.2, room:'sales',
                  note:'قاعة المبيعات: ٢٤ مكتب في ٦ أعمدة × ٤ صفوف، ممر ٢.٠٤م بين الأعمدة و٢.٧م بين الصفين، من الحيطة الغربية لحد زجاج ركن العميل.' },
-  accounts:    { x:  6.0, z: -8.0, w: 5.0, d: 7.5, room:'accounting',
+  accounts:    { x:  6.0, z: -8.0, w: 5.0, d: 6.0, room:'accounting',
                  note:'الحسابات: كرسي نادر، الخزنة، ودولاب الملفات.' },
-  hr:          { x: -7.0, z: -8.0, w: 5.5, d: 7.5, room:'hr',
+  hr:          { x: -7.0, z: -8.0, w: 5.5, d: 6.0, room:'hr',
                  note:'الموارد البشرية: كرسي منى، طاولة المقابلة، ومكتبة التدريب.' },
-  manager:     { x:  0.0, z: -8.0, w: 8.0, d: 7.5, room:'manager',
+  manager:     { x:  0.0, z: -8.0, w: 8.0, d: 6.0, room:'manager',
                  note:'مكتب مدير الشركة على راس المحور، بزجاج على الحوش.' },
   open:        { x:  0.0, z:  0.5, w: 12.0, d: 8.0, room:'courtyard',
                  note:'الحوش: الطاولة الطويلة والضيافة — بيت الشركة.' }
@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-1526-v1.7.96';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-2040-v1.7.97';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.96';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.97';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6586,7 +6586,14 @@ function batchStatic(){
        render still showed them parked, because the picture comes from the merged copy. A car has to arrive and
        leave with the person, so it is left out of the batch and drawn as its own object. */
     if (/^real-car/i.test(String(o.name || ''))) return;
-    if (o.parent && /^real-car/i.test(String(o.parent.name || ''))) return;
+    /* ===== A CAR PART IS A PART AT ANY DEPTH =====
+       The wheels live in a Group inside the car, and so does the glass. This test only looked at the direct
+       parent, so every nested part was merged into the static batch and taken out of the car: measured, the
+       four wheel groups came back with no children (bbox NaN). When the bay moves or the car leaves with its
+       owner, the parts that were merged stay behind — «الكاوتش محطوط لوحده وفي عواميد في نص العربية». */
+    let _anc = o.parent, _inCar = false;
+    while (_anc){ if (/^real-car/i.test(String(_anc.name || ''))){ _inCar = true; break; } _anc = _anc.parent; }
+    if (_inCar) return;
     if (skip.has(o) || !o.visible) return;
     if (o.userData && (o.userData.slot || o.userData.personId || o.userData.deliv)) return;
     const g = o.geometry;
