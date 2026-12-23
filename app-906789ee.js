@@ -296,8 +296,8 @@ const DESKS = [
   { id:'d-sales',x: -10.00, z: -17.20, rot:0,       room:'sales', person:'p-mj-sales',    role:'saleslead' },
   { id:'d-sls',  x: -10.00, z: -18.70, rot:Math.PI, room:'sales', person:'p-mj-sls',      role:'sales'     },
   { id:'x-sls2', x:  -6.40, z: -17.20, rot:0,       room:'sales', person:'p-mj-ammar',  role:'sales'     },
-  { id:'s-06',   x:  -6.40, z: -18.70, rot:Math.PI, room:'sales', person:'p-mj-photo',     role:'sales'     },
-  { id:'s-07',   x:  -2.80, z: -17.20, rot:0,       room:'sales', person:null,            role:'sales'     },
+  { id:'s-06',   x:  -6.40, z: -18.70, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
+  { id:'s-07',   x:  -2.80, z: -17.20, rot:0,       room:'sales', person:'p-rs-mahmoud',  role:'sales'     },
   { id:'s-08',   x:  -2.80, z: -18.70, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
   { id:'s-09',   x: -13.60, z: -21.40, rot:0,       room:'sales', person:null,            role:'sales'     },
   { id:'s-10',   x: -13.60, z: -22.90, rot:Math.PI, room:'sales', person:null,            role:'sales'     },
@@ -340,7 +340,8 @@ const DESKS = [
   { id:'d-mgr2', x:  9.40, z:  1.45, rot:Math.PI, room:'lab', person:'p-mj-mgr',  role:'manager'   },
   { id:'d-qa',   x:  9.40, z:  2.95, rot:0,       room:'lab', person:'p-mj-qa',   role:'qa'        },
   { id:'d-uiux', x: 12.20, z:  1.45, rot:Math.PI, room:'lab', person:'p-mj-uiux', role:'uiux'      },
-  { id:'d-sec',  x: 12.20, z:  2.95, rot:0,       room:'lab', person:'p-mj-sec',  role:'security'  }
+  { id:'d-sec',  x: 12.20, z:  2.95, rot:0,       room:'lab', person:'p-mj-sec',  role:'security'  },
+  { id:'x-photo',x: 13.60, z:  1.45, rot:Math.PI, room:'lab', person:'p-mj-photo', role:'photo'     }
 ];
 /* ===== NO SPARE SEATS =====
    The overflow list existed because the roster was longer than the plan. The chart now has a chair for every
@@ -586,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-1005-v1.7.87';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-1149-v1.7.88';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.87';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.88';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5328,7 +5329,7 @@ function placeAll(){
     if (o && o.empty){ o.empty.label.visible = false; o.empty.plus.visible = false; }
     buildCharacter(p, seat);
     const c = charObjects[p.id];
-    if (c && seat.station){ c.sit.visible = true; c.stand.visible = false; c.station = true; c.state = 'station'; c.working = true; }
+    if (c && seat.station){ c.sit.visible = false; c.stand.visible = true; c.station = true; c.state = 'station'; c.working = true; }
     /* everybody the overflow pass seats gets the same «مش هنا» plate as a plan desk */
     try { awayPlateFor(seat, p); } catch(e){}
   });
