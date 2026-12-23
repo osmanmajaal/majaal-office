@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-0804-v1.7.83';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-0936-v1.7.84';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.83';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.84';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7276,6 +7276,25 @@ function camClampTarget(){
   camState.target.y = clamp(camState.target.y, CAM.yMin, CAM.yMax);
 }
 const phiMinNow = () => (camState.radius < 10 ? 0.5 : CAM.phiMin);
+/* ===== A LENS THAT CAN BE AIMED FROM OUTSIDE =====
+   The draw loop owns the camera and rewrites it from camState every frame, so a screenshot could not be framed from
+   the page: setting camera.position was undone before the next paint. This writes the state the loop reads instead,
+   so a check can frame one desk row. Diagnosis only; nothing in the office reads it. */
+try {
+  window.__camSet = function(o){
+    o = o || {};
+    if (o.r != null) camState.radius = clamp(Number(o.r) || camState.radius, CAM.rMin, CAM.rMax);
+    if (o.th != null) camState.theta = Number(o.th) || 0;
+    if (o.ph != null) camState.phi = clamp(Number(o.ph) || camState.phi, CAM.phiMin, CAM.phiMax);
+    if (o.tx != null || o.ty != null || o.tz != null) camState.target.set(
+      o.tx != null ? Number(o.tx) : camState.target.x,
+      o.ty != null ? Number(o.ty) : camState.target.y,
+      o.tz != null ? Number(o.tz) : camState.target.z);
+    try { camClampTarget(); } catch(e){}
+    camAnim = null; zoomTo = null; camVel.th = 0; camVel.ph = 0; panVel.x = 0; panVel.y = 0; zoomVel = 0;
+    return { r: camState.radius, th: camState.theta, ph: camState.phi, t: camState.target.toArray() };
+  };
+} catch(e){}
 /* A NEAR-LEVEL VIEW MAY NOT PUT THE LENS OUTSIDE THE BUILDING. Zoomed far out and looking level, the eye
    ends up out over the courtyard's edge with an exterior wall filling the middle of the frame as a flat
    grey band — a wall seen from outside, not a room. A steep view is the opposite case: that is the map
