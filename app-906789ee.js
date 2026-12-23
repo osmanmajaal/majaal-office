@@ -273,9 +273,9 @@ const DESKS = [
   /* --- الموارد البشرية --- */
   { id:'d-hr',   x: -7.00, z: -8.60, rot:Math.PI, room:'hr',         person:'p-mj-hr',        role:'hr'         },
   /* --- الحسابات: تلات مكاتب على نفس الطرابيزة --- */
-  { id:'x-acc2', x:  6.20, z:-9.70, rot:Math.PI, room:'accounting', person:'p-mj-esl',       role:'accounting' },
-  { id:'d-acc',  x:  6.20, z: -7.90, rot:Math.PI, room:'accounting', person:'p-mj-acc',       role:'accounting' },
-  { id:'x-acc3', x:  6.20, z: -6.10, rot:Math.PI, room:'accounting', person:'p-mj-krn',  role:'accounting' },
+  { id:'x-acc2', x:  6.20, z:-9.50, rot:Math.PI, room:'accounting', person:'p-mj-esl',       role:'accounting' },
+  { id:'d-acc',  x:  6.20, z: -7.70, rot:Math.PI, room:'accounting', person:'p-mj-acc',       role:'accounting' },
+  { id:'x-acc3', x:  6.20, z: -5.90, rot:Math.PI, room:'accounting', person:'p-mj-krn',  role:'accounting' },
   /* --- المبيعات: ستاشر مكتب في قاعة المبيعات الجديدة (الجناح الشمالي) ---
      «قاعة سيلز لوحدها بمقاس ١٦ مكتب — مش ٤. ممرات ١.٢م على الأقل.» Eight benches of two, four to a row, the
      pair facing across the table, exactly the pattern the operations hall uses: bench pitch 2.80 m with a
@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-2135-v1.7.99';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-2200-v1.8.0';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.99';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.8.0';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -4968,11 +4968,15 @@ function awayPlateFor(d, p){
       { text: 'مش هنا', size: 40, color: 'rgba(230,182,76,.78)', weight: 800, y: 106 }
     ], { w: 512, h: 140, bg: 'rgba(9,22,40,0.30)', border: 'rgba(230,182,76,0.26)', lw: 4, r: 26 });
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, opacity: 0.9 }));
-    /* bigger than a room sign: it has to be readable from the default camera on a phone */
-    /* drawn ABOVE the room signs: at 18 the studio's own sign painted over the name and only «مش هنا» survived */
-    sp.scale.set(3.30, 0.92, 1); sp.renderOrder = 26;
-    /* above the room signs: at desk height the studio's own sign crossed the name (his words: «هيخلي المكتب يبان مكركب») */
-    sp.position.set(0, 2.55, 0.72);
+    /* ===== «مش هنا» IS A NOTE ON THE DESK, NOT A BANNER ON THE WALL =====
+       Measured on 1.7.99: 3.30 x 0.92 m at 2.55 m — bigger than a room sign and twice a name plate, drawn with
+       depthTest off so it painted over walls and glass. In the accounting room two of them plus a name read as
+       one huge label smeared across the glass («كريم نيازي» · «اسلام نيازي» · «مش هنا»). It is now 1.30 x 0.36 at
+       1.15 m — on the desk, at the size of a card — and it is depth-tested, so a wall hides it the way a wall
+       should. */
+    sp.scale.set(1.30, 0.36, 1); sp.renderOrder = 26;
+    sp.material.depthTest = true;
+    sp.position.set(0, 1.15, 0.72);
     sp.visible = false;
     o.group.add(sp); o.away = sp; o.awayFor = String(p.id);
     return sp;
@@ -5385,7 +5389,7 @@ function makeLabel(name, roleLabel){
      twenty-five labels all flagged visible and not one readable name on screen. A name is a label on
      the room, not a thing in it: it draws over the geometry, in the order set below. */
   const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex2, transparent: true, depthWrite: false, depthTest: false }));
-  sp2.scale.set(2.5, 0.76, 1); sp2.renderOrder = 41; sp2.visible = false;
+  sp2.scale.set(1.85, 0.56, 1); sp2.renderOrder = 41; sp2.visible = false;   /* 2.5 x 0.76 read as a banner over the desks; a name is a tag */
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
   sp.scale.set(1.5, 0.46, 1); sp.renderOrder = 40;
   return { main: sp, name: sp2 };
