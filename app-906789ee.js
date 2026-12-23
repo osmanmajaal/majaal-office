@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-2040-v1.7.97';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-2110-v1.7.98';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.97';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.98';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3840,6 +3840,14 @@ function glassRun(x1, z1, x2, z2, opt){
   });
   const posts = [a].concat(opt.gaps ? opt.gaps.reduce((o, g) => o.concat([g[0], g[1]]), []) : [], [b]);
   posts.forEach(p => {
+    /* ===== NO PARTITION POST STANDS IN A PARKING BAY =====
+       A run draws a 2.6 m post at each end and at every door edge. Two of them were landing inside the garage
+       floor (measured at plan 2.76, 2.81) and read as loose columns standing in the middle of the cars. A post
+       inside the garage is only legitimate on a corner line — plan x 6.5 / 9 or plan z 6.5 / 8.5 — so any
+       other one is not drawn. Nothing else about the run changes: the glass, the dado and the frames stay. */
+    const px = horiz ? p : x1, pz = horiz ? z1 : p;
+    const corner = Math.abs(px - 6.5) < 0.2 || Math.abs(px - 9) < 0.2 || Math.abs(pz - 6.5) < 0.2 || Math.abs(pz - 8.5) < 0.2;
+    if (!corner && px > 0.2 && px < 8.8 && pz > 0.2 && pz < 8.3) return;
     if (horiz) box(0.07, h, 0.09, METAL, wx(p), h / 2, wz(z1));
     else box(0.09, h, 0.07, METAL, wx(p), h / 2, wz(p));
   });
@@ -4591,11 +4599,12 @@ windowPanel(1.8, 1.35, wx(0) + 0.03, 1.92, wz(17.5), Math.PI / 2);
 
 /* ---------- sales: the two desks, the client corner, the pipeline on the wall ---------- */
 (function(){
-  sofa(7.15, 1.55, Math.PI / 2, 2.1);
-  tableTop(1.0, 0.6, 8.6, 1.55, 0xf0f3f8, 0x9aa7b8, 0.42);
-  box(0.26, 0.03, 0.20, 0x2f6fb8, wx(8.5), 0.47, wz(1.5));        /* pitch deck on the table */
-  box(0.26, 0.03, 0.20, 0xe6b64c, wx(8.5), 0.50, wz(1.52));
-  wallScreen(6.58, 3.4, Math.PI / 2, 1.5, 0.9);
+  /* ===== THE OLD SALES CORNER WAS STILL PARKED IN THE GARAGE =====
+     Measured on 1.7.97: a sofa, a low table, two little pitch-deck boards, a 1.5 x 0.9 wall screen and a
+     «المبيعات» floor label stood at plan x 6.5..9.4, z 1.5..5.9 — inside the garage, across the two parking
+     bays. That is the sales room this block was written for before the sales hall moved to the north wing;
+     the real client corner is built further down at plan 22..32. The wall screen floating there is the panel
+     he called «تليفزيون». Removed. The low glass screen to reception stays: a divider in the reception. */
   glassRun(12, 0.2, 12, 3.7, { h: 1.35 });                        /* low screen to reception */
 /* ===== فاصل خفيف بين الكلسترين، مش حيطة =====
    «بينهم فاصل خفيف (سجادة أو بارتشن منخفض) مش حيطة.» The hall holds the social benches in its front row and the
@@ -4607,8 +4616,7 @@ glassRun(21.0, 11.0, 31.0, 11.0, { h: 1.10, dado: 0.18 });
 /* ألوان دافية: حجر رملي وطين محروق، مش رمادي — «حجر ودفء، مش شبكة غامقة» */
 rugPatch(20.6, 11.4, 30.9, 14.1, 0x9c8467);     /* سجادة كلستر السوشيال — الصف الأمامي */
 rugPatch(20.6,  7.9, 30.9, 10.6, 0x8a7358);     /* سجادة كلستر البرمجة — الصف الخلفي */
-  plantP(6.9, 5.9, 0.9);
-  floorName('المبيعات', 9.4, 3.4, 1.9);
+  /* plantP(6.9, 5.9) and the «المبيعات» floor name stood in the garage too: removed with the corner above. */
 })();
 
 /* ---------- the sales hall's client corner ----------
@@ -4927,8 +4935,12 @@ rugPatch(20.6,  7.9, 30.9, 10.6, 0x8a7358);     /* سجادة كلستر الب�
     { pid: 'p-mj-anas',  grp: car2G }    /* رولز رويس فانتوم */
   ];
   shelfRun(0.42, 3.2, 2.4, Math.PI / 2, { h: 1.3, rows: 2, binders: [0x3a4657, 0x2f3b4a, 0xc79a37] });
-  cyl(0.32, 0.32, 0.22, 14, 0x1c2532, wx(5.6), 0.11, wz(5.5));
-  cyl(0.32, 0.32, 0.22, 14, 0x1c2532, wx(5.6), 0.34, wz(5.5));
+  /* ===== THE DRUMS WERE PARKED IN THE ROLLS' BAY =====
+     plan (5.6, 5.5) is inside the Rolls' own footprint (plan x 5.36..7.44, z 1.42..7.18), so from the default
+     camera two stacked drums read as a loose wheel lying in the middle of the car. Against the east glass,
+     0.5 m off it and clear of both bays. */
+  cyl(0.32, 0.32, 0.22, 14, 0x1c2532, wx(8.5), 0.11, wz(1.0));
+  cyl(0.32, 0.32, 0.22, 14, 0x1c2532, wx(8.5), 0.34, wz(1.0));
   wallRegister(box(5.4, 0.30, 0.26, 0x8b98a6, wx(3.3), 2.62, wz(0.10)));  /* rolled shutter */
   for (let i = 0; i < 12; i++) box(0.03, 0.26, 0.28, 0x6f7d8c, wx(0.7 + i * 0.44), 2.62, wz(0.10));
   floorName('الجراج', 3.2, 1.1, 1.8);
