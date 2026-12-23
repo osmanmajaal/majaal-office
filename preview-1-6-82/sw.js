@@ -10,13 +10,22 @@
    from another origin (Supabase, the auth endpoints), and anything under /auth/ or /rest/. A cached token or a
    cached POST answer would break signing in, which is worse than being offline.
    ============================================================ */
-self.SW_VERSION = 'mj-20261222-1340-v1.6.82';   /* informational: the real key is the ?v= the page registers with */
+self.SW_VERSION = 'mj-20261223-0800-v1.7.82';   /* informational: the real key is the ?v= the page registers with */
 const SW_BUILD = (function(){
   try { return new URL(self.location.href).searchParams.get('v') || ''; } catch(e){ return ''; }
 })();
 const SHELL_CACHE = 'mj-shell-' + (SW_BUILD || 'dev');
 const CAST_CACHE = 'mj-cast-' + (SW_BUILD || 'dev');
 const KEEP = [SHELL_CACHE, CAST_CACHE];
+/* ===== كاش الملفات مش مربوط بالبناء =====
+   الكاش كان مفتاحه رقم البناء، وكل بناء كان بيكلّف محمد الـ١.١٦ ميجا كلها تاني. الملفات اللي اسمها فيه
+   بصمة المحتوى (`app-906789ee.js`) مش بتتغير غير لما المحتوى يتغير — فمفتاحها اسم الملف بس، وبتتخدم
+   من الكاش للأبد. الملفات اللي اسمها ثابت (`leads-new.js`) بتتخدم من الكاش فورًا وبتتحدّث في الخلفية
+   (stale-while-revalidate)، فالبناء اللي بيلمس ملف واحد بيكلّف حجم الملف ده مش الميجا.
+   الكاش ده **مش بيتمسح** عند تفعيل بناء جديد. */
+const ASSET_CACHE = 'mj-assets-v1';
+const HASHED = /-[0-9a-f]{8}\.(js|css)$/i;
+function assetKey(u){ return new URL(u.pathname, u.origin).href; }
 
 self.addEventListener('install', function(e){
   /* ===== THE NEW WORKER TAKES OVER, IT DOES NOT WAIT FOR A TAP =====
@@ -25,6 +34,15 @@ self.addEventListener('install', function(e){
      shell, so the button still looked like a link and the videos still preloaded. A build that does not arrive is
      a build that was never shipped. The caches are keyed by build and purged on activate, so taking over cannot
      mix two builds together. */
+  /* ===== البناء الجديد ما بياخدش التطبيق المفتوح =====
+     كان `skipWaiting()` هنا بيخلّي أي بناء جديد يستلم التحكم على طول، والصفحة المفتوحة تسمع
+     `controllerchange` وتعيد تحميل نفسها — ومع النشر المتكرر ده بيحصل تحت إيد محمد وهو شغال.
+     دلوقتي الوركر الجديد **بيستنى**، والبناء بيتطبق في الفتحة الجاية. لو الصفحة طلبت التحديث
+     بنفسها (رسالة mj-skip-waiting) بيستلم فورًا زي الأول. */
+  /* ===== واخد التطبيق على طول، والصفحة هي اللي تعيد التحميل مرة واحدة =====
+     الاستنى كان معناه إن البناء يوصل في الفتحة اللي بعد الجاية، ومحمد كان بيفتح ويشوف القديم.
+     دلوقتي الوركر الجديد بياخد التحكم فورًا، والصفحة بتسمع `controllerchange` وتعمل reload واحد
+     محروس بـsessionStorage، فمفيش لوب ومفيش فلاش. */
   try { self.skipWaiting(); } catch(x){}
   e.waitUntil((async function(){
     try { await precacheShell(); } catch(x){}
@@ -34,10 +52,13 @@ self.addEventListener('activate', function(e){
   e.waitUntil((async function(){
     try {
       const keys = await caches.keys();
-      await Promise.all(keys.filter(function(k){ return k.indexOf('mj-') === 0 && KEEP.indexOf(k) < 0; })
+      /* مفيش مسح لكاش الملفات: هو اللي بيخلي الفتحة التانية ببلاش */
+      await Promise.all(keys.filter(function(k){ return k.indexOf('mj-') === 0 && k !== ASSET_CACHE && KEEP.indexOf(k) < 0; })
         .map(function(k){ return caches.delete(k); }));
     } catch(x){}
     await self.clients.claim();
+    try { const list = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' });
+      list.forEach(function(c){ try { c.postMessage({ type: 'mj-activated', build: SW_BUILD }); } catch(x){} }); } catch(x){}
   })());
 });
 /* ===== THE SHELL LIST COMES FROM index.html ITSELF =====
@@ -90,7 +111,15 @@ async function precacheShell(){
   add('media-f5a83c8c37.jpg');
   await Promise.all(Array.from(urls).map(async function(u){
     try { const hit = await cache.match(u); if (hit){ report.skipped++; return; } } catch(e){}
-    try { const r = await fetch(u, { cache: 'no-store' }); if (r && r.ok){ await cache.put(u, r.clone()); report.added++; } else { report.failed.push(u.replace(base, '') + ' ' + (r ? r.status : 'x')); } }
+    try {
+      const r = await fetch(u, { cache: 'no-store' });
+      if (r && r.ok){
+        await cache.put(u, r.clone());
+        /* ونفس الملف في كاش الملفات الثابت بمفتاح الاسم — البناء الجاي يلاقيه بدل ما ينزّله تاني */
+        try { const ac = await caches.open(ASSET_CACHE); await ac.put(assetKey(new URL(u)), r.clone()); } catch(x){}
+        report.added++;
+      } else { report.failed.push(u.replace(base, '') + ' ' + (r ? r.status : 'x')); }
+    }
     catch(e){ report.failed.push(u.replace(base, '') + ' ERR ' + (e && e.message)); }
   }));
   report.total = urls.size;
@@ -209,15 +238,28 @@ self.addEventListener('fetch', function(e){
     return;
   }
   if (/\.(js|css)$/i.test(u.pathname)){
+    const key = assetKey(u);
+    const hashed = HASHED.test(u.pathname);
     e.respondWith((async function(){
-      try {
-        const res = await fetch(req, { cache: 'no-store' });
-        try { if (res && res.ok && res.type !== 'opaque'){ const c = await caches.open(SHELL_CACHE); await c.put(req, res.clone()); } } catch(x){}
-        return res;
-      } catch(x){
-        try { const c = await caches.open(SHELL_CACHE); const hit = await c.match(req, { ignoreSearch: true }); if (hit) return hit; } catch(y){}
-        return new Response('', { status: 504 });
+      const c = await caches.open(ASSET_CACHE);
+      const hit = await c.match(key);
+      if (hashed){
+        /* الاسم فيه بصمة المحتوى: الكاش هو المصدر، والشبكة بس لو مش موجود */
+        if (hit) return hit;
+        try {
+          const res = await fetch(req);
+          try { if (res && res.ok && res.type !== 'opaque') await c.put(key, res.clone()); } catch(x){}
+          return res;
+        } catch(x){ return new Response('', { status: 504 }); }
       }
+      /* اسم ثابت: الكاش فورًا والتحديث في الخلفية */
+      const net = fetch(req, { cache: 'no-store' }).then(async function(res){
+        try { if (res && res.ok && res.type !== 'opaque') await c.put(key, res.clone()); } catch(x){}
+        return res;
+      }).catch(function(){ return null; });
+      if (hit){ net.catch(function(){}); return hit; }
+      const res = await net;
+      return res || new Response('', { status: 504 });
     })());
   }
 });
