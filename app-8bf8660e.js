@@ -1374,7 +1374,23 @@ const bootCast = async function(force){
                  rotation.x at 0 the knee is 0.585 m in FRONT of the hip and level with it, and the calf at 0.3 drops
                  the foot 0.564 m to the floor. Those two numbers are the fold. */
               lt.rotation.x += (0.0 - lt.rotation.x) * 0.9;
-              lc.rotation.x += (0.3 - lc.rotation.x) * 0.9;
+              /* THE CALF ANGLE IS SOLVED PER BODY, NOT A CONSTANT.
+                 Measured on a live seated body at scale 1.50: at calf 0.3 rad the ankle sits 0.153 m under the
+                 floor, and the ankle rises 0.385 m per radian of calf fold (0.3/0.5/0.7/0.9/1.1 measured on
+                 one body: -0.178 / -0.166 / -0.131 / -0.075 / +0.002). So each body's own angle is solved once
+                 from its own ankle height instead of a constant that is right for one scale and wrong for the
+                 rest of the cast. */
+              if (m.calfFold == null){
+                m.foldN = (m.foldN || 0) + 1;
+                if (m.foldN >= 24){
+                  const fb0 = (m.footBones && m.footBones[0]) || null;
+                  if (fb0){
+                    const AV = new T.Vector3(); fb0.getWorldPosition(AV);
+                    m.calfFold = Math.max(0.30, Math.min(1.35, 1.02 + (-0.025 - AV.y) / 0.385));
+                  } else { m.calfFold = 1.02; }
+                }
+              }
+              lc.rotation.x += (((m.calfFold == null) ? 1.02 : m.calfFold) - lc.rotation.x) * 0.9;
               if (rt){ rt.rotation.x = lt.rotation.x; rt.rotation.y = lt.rotation.y; rt.rotation.z = lt.rotation.z; }
               if (rc){ rc.rotation.x = lc.rotation.x; rc.rotation.y = lc.rotation.y; rc.rotation.z = lc.rotation.z; }
               /* the foot too: measured, the clip leaves it pointing down, ankle at -0.038 and toe at -0.249, i.e. the
