@@ -1098,6 +1098,23 @@ const bootCast = async function(force){
       } catch(e){}
       try { obj.userData.castBody = true; } catch(e){}
       c.group.add(obj); c.__castBody = obj;
+      /* ===== A BODY WITH HOLES IN IT IS NOT A BODY =====
+         «أنا مش موجود خالص، موجود رجليا بس جسمي مش موجود.» When a model loads but some of its meshes never
+         build, the app hides the whole primitive figure because the cast thinks it has a body, and the room
+         gets a pair of legs walking on its own. The count is taken when the body is finished: a real body is
+         a dozen meshes or more, so anything under six is a broken model — it comes off and the primitive body
+         stays, which is a simple figure but never a pair of legs with nobody above them. */
+      try {
+        let vis = 0; obj.traverse(function(o){ if (o && o.isMesh) vis++; });
+        c.__castMeshes = vis;
+        if (vis < 6){
+          try { c.group.remove(obj); } catch(e){}
+          c.__castBody = null; c.__castPending = false; c.__castPendT = null;
+          RIG.thinBodies = (RIG.thinBodies || 0) + 1;
+          RIG.errors.push('thin body ' + name + ' (' + key + ') meshes=' + vis);
+          continue;
+        }
+      } catch(e){}
       try { c.__castPending = false; clearTimeout(c.__castPendT); } catch(e){}
       /* the hip bone the height keeper watches, found once here rather than searched every frame */
       const pelBone = obj.getObjectByName('Bip01_Pelvis') || null;
@@ -1142,7 +1159,10 @@ const bootCast = async function(force){
       mx.setTime(Math.random() * 2);
       /* the live mixer rows, exposed so a probe can ask what a body is actually wearing instead of guessing */
       if (!RIG.mixers) RIG.mixers = mixers;
-      mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, pelBone: pelBone, spineBone: spineBone, neckBone: neckBone, footBones: footBones, primParts: primParts, bb: bbFit ? { minY: bbFit.min.y, h: hFit } : null });
+      mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, pelBone: pelBone, spineBone: spineBone, neckBone: neckBone, footBones: footBones, primParts: primParts, bb: bbFit ? { minY: bbFit.min.y, h: hFit } : null,
+        /* the idle below adds to the pose the clip wrote, so the rest angle is kept as the base */
+        neckBaseY: neckBone ? neckBone.rotation.y : 0, neckBaseX: neckBone ? neckBone.rotation.x : 0,
+        neckBaseZ: neckBone ? neckBone.rotation.z : 0, idlePhase: Math.random() * 6.283 });
       /* THE BUFFET MAN CARRIES A TRAY. Only his body, built once per attach, so a rebuild makes a new one. */
       if (String(key) === 'buf'){
         try {
@@ -1366,6 +1386,14 @@ const bootCast = async function(force){
         if (m.prim) for (let i = 0; i < m.prim.length; i++) m.prim[i].visible = false;
         if (m.primParts) for (let i = 0; i < m.primParts.length; i++){ if (m.primParts[i].visible) m.primParts[i].visible = false; }
         m.mx.update(mixDt);
+        /* ===== A HEAD THAT NEVER MOVES IS A MANNEQUIN =====
+           «وشهم باصص لقدام». The clip holds the head still, so every person in the room stared at the same
+           point for ever. A slow turn and a small nod on top of the clip, a different phase per body. */
+        if (m.neckBone && m.c && m.c.__castBody){
+          const ih = now * 0.001 + (m.idlePhase || 0);
+          m.neckBone.rotation.y = (m.neckBaseY || 0) + Math.sin(ih * 0.60) * 0.11;
+          m.neckBone.rotation.x = (m.neckBaseX || 0) + Math.sin(ih * 0.37) * 0.05;
+        }
         /* ===== THE SEATED BODY IS 0.85 m UNDER THE FLOOR =====
            «كل موظف لازم يبقى قاعد عدل: رجليه على الأرض.» Measured on the attached models: the pelvis lands on the
            seat at 0.40-0.43 m as designed, but the lowest point of the same body is at MINUS 0.85 — the sit clip

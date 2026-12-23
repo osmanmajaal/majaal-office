@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-2310-v1.9.1';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-0135-v1.9.2';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.9.1';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.9.2';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6812,7 +6812,20 @@ const MOTION = {
       const here = c.group ? c.group.position : null;
       if (here && tgt) p = NAVGRID.find(here.x, here.z, tgt.x, tgt.z);
     } catch(e){ p = null; }
-    if (!p || p.length < 2) p = NAV.path(from, node);
+    /* ===== A ROUTE THE GRID CANNOT FIND IS NOT A ROUTE =====
+       This fell back to the hand-drawn graph, whose only obstacle test was «is this near a desk»: every walk
+       the grid could not route became a straight line across the tables, the walls and the glass — which is
+       exactly what he saw («بيعدي فوق الموظفين وفوق الترابيزات»). A walk with no grid route does not start
+       now, and every refusal is counted so we know how many walks were crossing furniture. */
+    if (!p || p.length < 2){
+      try {
+        const L = window.__noRoute || (window.__noRoute = { n: 0, samples: [] });
+        L.n++;
+        if (L.samples.length < 20) L.samples.push({ from: String(from), to: String(node), x: +(+c.group.position.x).toFixed(2), z: +(+c.group.position.z).toFixed(2) });
+        if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('no-route', { from: from, to: node, n: L.n });
+      } catch(e){}
+      return false;
+    }
     if (!p || p.length < 2) return false;
     c.path = p; c.pi = 1; c.onArrive = onArrive || null; c.destNode = node;
     c.state = 'walk';
@@ -6978,6 +6991,15 @@ const MOTION = {
          body is the body and the built one stays hidden in every pose; without it, the built body IS the body and
          every part of it comes back. */
       const casted = !!c.__castBody;
+      /* ===== A HEAD THAT NEVER MOVES IS A MANNEQUIN =====
+         «وشهم باصص لقدام». The neck was pinned to zero on purpose (a frontal photo yaws badly), so nobody had
+         a single degree of head movement anywhere in the room. This is not an animation: a slow turn of the
+         head and a small nod, a different phase per person, so the room reads alive instead of frozen. */
+      if (c.headMount && !casted){
+        const th = now * 0.001 + (c.phase || 0);
+        c.headMount.rotation.y = Math.sin(th * 0.60) * 0.11;
+        c.headMount.rotation.x = Math.sin(th * 0.37) * 0.05;
+      }
       try {
         if (c.core) c.core.visible = !casted;
         if (c.armL) c.armL.visible = !casted;
