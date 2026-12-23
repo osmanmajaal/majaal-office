@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-2200-v1.8.0';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-2245-v1.9.0';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.8.0';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.9.0';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -4337,8 +4337,14 @@ function cyclorama(x1, z1, x2, z2){
   box(0.06, 1.55, d, 0xf2f4f7, wx(x1) + 0.03, 0.80, wz((z1 + z2) / 2));
   const curve = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, w, 16, 1, false, 0, Math.PI / 2),
     new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.9, side: THREE.DoubleSide }));
-  curve.rotation.z = Math.PI / 2; curve.rotation.y = Math.PI / 2;
-  curve.position.set(wx((x1 + x2) / 2), 0.32, wz(z2) - 0.32);
+  /* ===== THE SWEEP RAN THROUGH THE WALL =====
+     The join is a quarter cylinder of radius 0.30 extruded along the sweep's WIDTH. Two rotations were applied,
+     the second of which (rotation.y) swung the axis from x to z — so the 4.2 m sweep stood as a pipe running
+     4.2 m through the room and 0.16 m into the wall at world z −11, at 0.32..0.62 m high. Measured on 1.8.0:
+     bbox 0.30 x 0.30 x 4.20 at (−12.7, 0.32, −11.0). One rotation keeps the axis along x, and the join sits
+     0.30 m INSIDE the room's back face instead of straddling it. */
+  curve.rotation.z = Math.PI / 2;
+  curve.position.set(wx((x1 + x2) / 2), 0.32, wz(z2) + 0.32);
   scene.add(curve);
 }
 function testBench(x, z, len, rot){
