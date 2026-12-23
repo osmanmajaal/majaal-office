@@ -21,7 +21,7 @@ const WARDROBE = [
   [0.55, 0.78, 0.82],   /* teal         */
   [0.82, 0.62, 0.52]    /* clay         */
 ];
-const CAST_KEYS = ['mgr','hr','acc','cnt','data','dev','dsg','med','prog','qa','sales','sec','sls','soc','uiux','vid'];
+const CAST_KEYS = ['mgr','hr','acc','cnt','data','dev','dsg','med','prog','qa','sales','sec','sls','soc','uiux','vid','photo','rsl','amm','hab'];
 function cairoDayNumber(){
   try {
     const d = new Date(Date.now() + 2 * 3600 * 1000);   /* Cairo is UTC+2, no DST since 2023 */
@@ -71,12 +71,20 @@ const CAST = [
      marks a real person so the conversations split keeps treating them as the team rather than as office
      staff. The five with 0 in the fourth field have no photograph yet: they keep the body's own scanned
      face, and their real head map goes to assets/faces/<key>_head.webp with that 0 turned into a 1. */
-  ['owner','m','male-adult-02',1,'محمد عثمان','p-mj-owner','human'],
+  ['owner','m','owner-near-eefd1810',1,'محمد عثمان','p-mj-owner','human'],
   ['mnl','f','female-adult-10',0,'منة الله حامد','p-mj-mnl','human'],
   ['sys','m','male-adult-17',0,'محمد سيستم','p-mj-sys','human'],
   ['esl','m','male-adult-12',0,'اسلام نيازي','p-mj-esl','human'],
   ['krn','m','male-adult-04',0,'كريم نيازي','p-mj-krn','human'],
   ['wld','m','male-adult-16',0,'وليد الغرباوي','p-mj-wld','human']
+,
+  /* ===== الأربعة اللي كانوا من غير جسم =====
+     محمد: «شريف نبيل مالوش كاراكتر». السبب إن CAST جدول مكتوب بالإيد فيه ٢٥ شخص، وفيه ٤ موظفين نشطين
+     مش موجودين فيه أصلاً — فماكانش ليهم صف ولا جسم. اتضافوا هنا بالأجسام الفاضية من الباك. */
+  ['photo','m','owner-near-eefd1810',1,'شريف نبيل','p-mj-photo'],
+  ['rsl','m','male-adult-04',0,'محمود نجاد','p-rs-mahmoud','human'],
+  ['amm','m','male-adult-04',0,'عمار','p-mj-ammar','human'],
+  ['hab','f','female-adult-02',0,'حبيبة','p-mj-habiba','human']
 ];
 /* WHO HAS A BODY, PUBLISHED. The room gives a seat, and therefore a character, to whoever is on the
    list until the seats run out — so with more employees than seats the person who loses their place is
@@ -1192,13 +1200,14 @@ const bootCast = async function(force){
        and sank every seated body a quarter of a metre into its chair — measured: hip 0.426 with the feet 0.675 m
        below it, i.e. 0.25 m under the floor once the legs are folded correctly. The target is the same 0.426
        multiplied by the group's own scale. */
-    const seatTopFor = function(c){
-      try {
-        const s = new T.Vector3();
-        c.group.getWorldScale(s);
-        return 0.426 * (s.y || 1) + 0.04;   /* +0.04: the sole sits 4 cm under the ankle bone */
-      } catch(e){ return 0.426; }
-    };
+    /* ===== THE PELVIS IS NOT THE CUSHION, AND IT IS NOT A SCALE =====
+       This returned 0.426 × the body's own scale, so a body scaled 1.455 was placed with its pelvis at 0.657 m
+       — measured on the built scene — while the chair's cushion topped out at 0.35. That 0.31 m of air under the
+       hip is the whole of «قاعد نازل» and the legs through the desk: the clip's legs hang from the pelvis, so
+       raising the pelvis lifted the feet off the floor and pushed the knees into the desk.
+       The chair is furniture at a fixed height (0.42 m cushion, the same number the desk chair is built on), and
+       a pelvis sits 0.10 m above the cushion it rests on. One constant, no scale factor: 0.52 m in world. */
+    const seatTopFor = function(c){ return 0.52; };
     const settleSeated = function(){
     try {
       const SEAT_TOP = 0.426;
@@ -1437,19 +1446,10 @@ const bootCast = async function(force){
              group's local space (the group is scaled 1.45-1.55). Re-done four times a second, so a body that
              arrives late or changes pose still gets a plate over its head. */
           if (m.headBone === undefined) { try { m.headBone = rt.getObjectByName('Bip01_Head') || null; } catch(e){ m.headBone = null; } }
-          /* ===== THE HEAD IS ONE FIFTH OF THE BODY, NOT ONE SEVENTH =====
-             «راس الموظف كبيرة أوي… واخدة حوالي ربع طول الجسم، والطبيعي سُدس لسُبع.»
-             Measured on a real body in the room, not by eye: the head mesh is 0.346 m tall, and the body it
-             sits on is about 1.75 m standing, so the head is 19.8% of the body — one in five. A real adult is
-             one in 7.5. The pack models a stylised big head and it is what makes the whole office read as a
-             toy. The head bone is scaled to 0.80 once per body, which takes 0.346 m to 0.277 m, i.e. one in
-             6.3 of the body — inside the range he asked for, and the plate's skull offset is scaled with it so
-             the name card does not rise off the smaller head. */
-          if (m.headBone && m.headScaled === undefined){
-            m.headScaled = 0.80;
-            try { m.headBone.scale.multiplyScalar(m.headScaled); } catch(e){}
-          }
-          const HEAD_K = m.headScaled || 1;
+          /* ===== THE HEAD IS THE PACK'S OWN SIZE, 1.00 =====
+             A 0.80 scale was tried and reverted: «دي كانت أحسن، ما كانش فيها مشكلة». The body is the pack's
+             and its head is not ours to change. Nothing here scales a bone. */
+          const HEAD_K = 1;
           if (m.headBone && m.c && m.c.label && (now - (m.tagT || 0) > 120)){
             m.tagT = now;
             try {
@@ -1470,7 +1470,7 @@ const bootCast = async function(force){
                 fov = cam.fov || 48;
               }
               const mpp = 2 * dist * Math.tan(fov * Math.PI / 360) / (window.innerHeight || 844);
-              const anchor = new T.Vector3(KEEP_V.x, KEEP_V.y + 0.25 * HEAD_K + gapPx * mpp, KEEP_V.z);
+              const anchor = new T.Vector3(KEEP_V.x, KEEP_V.y + 0.25 + gapPx * mpp, KEEP_V.z);
               rt.parent.worldToLocal(anchor);
               m.c.label.position.copy(anchor);
               if (m.c.label2) m.c.label2.position.copy(anchor);

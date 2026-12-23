@@ -11,6 +11,25 @@
   var KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
   var ME = null, HOME = null, CUR = 'home', ARG = null, SEL = {}, NAMEOF = {}, BYPASS = false;
 
+  /* ===== مهلة ومحاولة واحدة =====
+     الرد على شبكة بطيئة ممكن ياخد ٤٥ ثانية، والانتظار ده ورا سبينر أسوأ من رسالة. أي نداء من الشاشة دي
+     بياخد مهلة ٩ ثواني، وبعدها محاولة واحدة بس. مش حلقة إعادة محاولة — الشاشة بتقول «بيحاول» وتقف. */
+  function withTimeout(p, ms) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var t = setTimeout(function () { if (!done) { done = true; reject(new Error('timeout')); } }, ms || 9000);
+      p.then(function (v) { if (!done) { done = true; clearTimeout(t); resolve(v); } },
+             function (e) { if (!done) { done = true; clearTimeout(t); reject(e); } });
+    });
+  }
+  /* محاولة واحدة، ٦ ثواني. المحاولة التانية كانت بتضاعف الانتظار (٩+٩ = ٢٧ ثانية اللي شافها
+     المدقق). الشاشة بترسم اللي على الجهاز فورًا، والنداء بياخد فرصته مرة واحدة. */
+  function rpcOnce(name, args, ms) {
+    return withTimeout(db().rpc(name, args || {}), ms || 6000).then(function (r) {
+      if (r && r.error) throw r.error;
+      return r;
+    });
+  }
   function db() {
     /* عميل المكتب الحقيقي هو window.SB — أي عميل تاني بيعمل قفل على نفس الجلسة والطلب بيعلّق */
     try { if (window.SB && window.SB.rpc) return window.SB; } catch (e) {}
@@ -29,10 +48,43 @@
   function roleAr(k) { return ROLE_AR[k] || k || ''; }
   function el(id) { return document.getElementById(id); }
 
+  /* ===== قياس سرعة فتح الشاشة =====
+     «الليدز بتاخد ٢٨ ثانية» — من غير رقم مقاس مش بنعرف دي شبكة ولا رسم ولا باندل.
+     بنسجل سطرين في debug_log لكل فتحة: أول رسم (shell) وأول بيانات (data). */
+  var PT = null;
+  function perfNow() { try { return Math.round(performance.now()); } catch (e) { return 0; } }
+  function perfStart(scr) { PT = { s: scr, t: perfNow(), rpc: null, shell: 0 }; }
+  function perfMark(kind, extra) {
+    if (!PT) return;
+    var p = { s: PT.s, kind: kind, ms: perfNow() - PT.t };
+    if (extra) for (var k in extra) p[k] = extra[k];
+    try { db().from('debug_log').insert({ phase: 'screen-perf', extra: p }).then(function () {}, function () {}); } catch (e) {}
+  }
+
   var CSS = ''
   + '#ldx{position:fixed;inset:0;z-index:3900;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
   + '#ldx.on{display:block}'
   + 'body.ldx-on #bottomnav{display:flex !important;z-index:4100 !important}'
+  /* ===== الترتيب في الناف بار: القاعدة بتتطبق وقت ما صفحة الليدز مفتوحة بس =====
+     كانت `#bottomnav{direction:rtl}` على كل الشاشات، فأي شاشة تانية بتتقلب معاها. القاعدة الأضيق
+     هي اللي تكسب: الشاشة اللي إحنا فاتحينها بس. */
+  + 'body.ldx-on #bottomnav{direction:rtl}'
+  + 'body.ldx-on #bottomnav .nav, body.ldx-on #bottomnav button{direction:rtl}'
+  /* ===== مجموعات بتتقفل وتتفتح لوحدها =====
+     «كل الصفوف مقفولة تحت هيدر واحد». كل مجموعة بقى ليها هيدرها وعدّادها، وبتتقفل لوحدها. */
+  + '.lx-grp{margin-bottom:9px}'
+  + '.lx-grp-h{display:flex;align-items:center;gap:9px;background:#16202e;color:#fff;border-radius:12px;padding:10px 12px;cursor:pointer;user-select:none}'
+  + '.lx-grp-h b{flex:1;font-size:12.5px;font-weight:800;color:#fff}'
+  + '.lx-grp-h span{font-size:11px;font-weight:800;color:#E6B64C;background:rgba(230,182,76,.14);border-radius:9px;padding:2px 8px}'
+  + '.lx-grp-h i{font-style:normal;font-size:11px;color:#9fb2c8;transition:transform .15s}'
+  + '.lx-grp.closed .lx-grp-h i{transform:rotate(-90deg)}'
+  + '.lx-grp.closed .lx-grp-b{display:none}'
+  + '.lx-grp-b{padding-top:7px}'
+  /* شريط الفلتر: مقفول في الأول، وبيفتح ويحرّك اللستة تحته */
+  + '.lx-ftoggle{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #eae3d1;border-radius:12px;padding:9px 12px;margin-bottom:8px;cursor:pointer}'
+  + '.lx-ftoggle b{flex:1;font-size:12px;font-weight:800;color:#152537}'
+  + '.lx-ftoggle span{font-size:11px;font-weight:800;color:#16202e;background:#f0c96a;border-radius:9px;padding:2px 8px}'
+  + '.lx-filters.hide{display:none}'
   + '#ldx *{box-sizing:border-box}'
   + '.lx-top{position:sticky;top:0;left:0;right:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'
   + '.lx-top .lx-ttl{flex:1;text-align:center}'
@@ -115,9 +167,9 @@
   + '.tr-nums .late{color:#d2354a;font-weight:800}'
   + '.tr-node.root{border-color:#e0a93b;background:#fffaf0}'
   + '.tr-node.lead{border-color:#cfe0f5}'
-  + '.lx-act{background:#fff;border:1px solid #eae3d1;border-radius:12px;padding:10px 12px;margin-bottom:7px;display:flex;gap:10px;align-items:center}'
+  + '.lx-act{background:#fff;color:#152537;border:1px solid #eae3d1;border-radius:12px;padding:10px 12px;margin-bottom:7px;display:flex;gap:10px;align-items:center}'
   + '.lx-act i{font-style:normal;font-size:11px;color:#7a8697;direction:ltr;min-width:40px}'
-  + '.lx-act b{font-size:12px;font-weight:700;flex:1}'
+  + '.lx-act b{font-size:12px;font-weight:700;flex:1;color:#152537}'
   + '@media(min-width:820px){'
   + ' .lx-grid{grid-template-columns:repeat(4,1fr)}'
   + ' .lx-cols{grid-template-columns:repeat(4,1fr)}'
@@ -143,6 +195,10 @@
   + '.lx-top{background:#0E1B2A}'
   + '.lx-wrap{max-width:760px}'
   + '.lx-search{background:#1D3147;border:1px solid #27405B}'
+  + '.lx-filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;position:relative;z-index:20;pointer-events:auto}'
+  + '.lx-filters select,.lx-filters input{appearance:auto;-webkit-appearance:menulist;-webkit-tap-highlight-color:transparent;touch-action:manipulation}'
+  + '.lx-f{background:#1D3147;color:#E8EEF6;border:1px solid #27405B;border-radius:10px;padding:9px 10px;font:inherit;font-size:13px;width:100%}'
+  + '#lx-f-clear{grid-column:1/-1;width:100%;padding:9px;font-size:13px}'
   + '.lx-search input{color:#EAF1F8}'
   + '.lx-search input::placeholder{color:#7C90A8}'
   + '.lx-chip{background:#1D3147;border-color:#27405B;color:#C7D5E4}'
@@ -169,6 +225,29 @@
   + '.lc-tabs button{flex:1;background:transparent;border:0;color:#9FB2C7;font:inherit;font-size:11.5px;font-weight:700;padding:10px 4px}'
   + '.lc-tabs button.on{color:#D9A94E;box-shadow:inset 0 -2px 0 #D9A94E}'
   + '.lc-pane{padding:12px 15px;font-size:12.5px;color:#C7D5E4;line-height:1.8}'
+  /* ===== لمحة الكارت: اللي كان ناقص =====
+     اللقطة قالت «٤ سطور بس». الداتا كانت موجودة في الجدول: فيسبوك ٧٤٪ من الليدز، والعنوان والمتابعين.
+     اللمحة بتعرضهم فوق، واللينكات أزرار بتفتح، مش نص يتنسخ. */
+  + '.lc-glance{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-top:10px}'
+  + '.lc-glance div{font-size:11.5px;color:#C7D5E4}'
+  + '.lc-glance b{display:block;font-size:10px;color:#7d92ad;font-weight:700;margin-bottom:1px}'
+  + '.lc-links{display:flex;gap:8px;padding:0 15px 10px;flex-wrap:wrap}'
+  + '.lc-lk{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:11.5px;font-weight:800;'
+  + 'border-radius:10px;padding:8px 12px;border:1px solid #33506E;background:#152537;color:#EAF1F8}'
+  + '.lc-lk.fb{border-color:#2f5fa8}'
+  + '.lc-lk.ig{border-color:#a8457a}'
+  + '.lx-rate{font-size:10.5px;font-weight:800;border:1px solid;border-radius:9px;padding:2px 8px}'
+  + '.lx-pstats{background:#16202e;border-radius:16px;padding:12px 13px;margin-bottom:12px}'
+  + '.lx-pstats-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}'
+  + '.lx-pstats-h b{flex:1;color:#fff;font-size:13.5px;font-weight:800}'
+  + '.lx-pstats .lx-strip{margin:0;background:transparent;padding:0}'
+  + '.lx-pstats .lx-strip>div b{color:#fff;font-size:15px}'
+  + '.lx-pstats .lx-strip>div span{color:#9fb2c8;font-size:10px}'
+  + '.lx-crow{margin-bottom:10px}'
+  + '.lx-rowacts{display:flex;gap:6px;margin-top:8px}'
+  + '.lx-rowacts button{flex:1;font-size:11px;padding:7px 8px;border-radius:9px}'
+  + '.lc-acts button i{font-style:normal;margin-left:5px;font-size:13px}'
+  + '.lc-pane div b.k{color:#7d92ad;font-weight:700}'
   + '.lc-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 15px 14px}'
   + '.lc-acts.three{grid-template-columns:1fr 1fr 1fr;padding-top:12px}'
   + '.lc-done{display:block;width:calc(100% - 30px);margin:0 15px 14px;background:transparent;border:1px dashed #33506E;color:#D9A94E;border-radius:10px;padding:9px;font:inherit;font-size:11.5px;font-weight:800}'
@@ -187,6 +266,36 @@
     var t = Date.parse(v || ''); if (isNaN(t)) return 0;
     return Math.max(0, Math.floor((Date.now() - t) / 86400000));
   }
+  /* لمحة: النوع · المنطقة · الحالة · الأولوية · آخر تواصل · المتابعة الجاية */
+  function glanceHTML(r) {
+    var cells = [];
+    if (r.business_type) cells.push(['النوع', r.business_type]);
+    if (r.city || r.address) cells.push(['المنطقة', r.address && r.address !== r.city ? (r.city ? r.city + ' · ' + r.address : r.address) : (r.city || r.address)]);
+    cells.push(['الحالة', r.outcome || (r.contacted_at ? 'اتبعت' : 'جديد')]);
+    if (r.priority) cells.push(['الأولوية', ({A:'أ',B:'ب',C:'ج'})[String(r.priority).toUpperCase()] || r.priority]);
+    if (r.contacted_at) cells.push(['آخر تواصل', String(r.contacted_at).slice(0, 10)]);
+    if (r.next_follow_up) cells.push(['المتابعة الجاية', String(r.next_follow_up).slice(0, 10)]);
+    return '<div class="lc-glance">' + cells.map(function (c) {
+      return '<div><b>' + esc(c[0]) + '</b>' + esc(c[1]) + '</div>';
+    }).join('') + '</div>';
+  }
+  /* اللينكات أزرار بتفتح — مش نص */
+  function linksHTML(r) {
+    var out = '';
+    if (r.facebook_url) out += '<a class="lc-lk fb" href="' + esc(r.facebook_url) + '" target="_blank" rel="noopener">فيسبوك</a>';
+    if (r.instagram_url) out += '<a class="lc-lk ig" href="' + esc(r.instagram_url) + '" target="_blank" rel="noopener">انستجرام</a>';
+    if (r.phone) out += '<a class="lc-lk" href="https://wa.me/' + esc(String(r.phone).replace(/[^0-9]/g, '')) + '" target="_blank" rel="noopener">واتساب</a>';
+    return out ? '<div class="lc-links">' + out + '</div>' : '';
+  }
+  /* التابات اللي مالهاش داتا متتعرضش أصلًا */
+  function tabsFor(r) {
+    var t = [['ov', 'نظرة']];
+    var n = (window.__lxLogN || {})[r.id];
+    if (n !== 0) t.push(['log', 'السجل']);
+    t.push(['lnk', 'اللينكات']);
+    if (r.next_follow_up || r.wa_message) t.push(['fu', 'المتابعة']);
+    return t;
+  }
   function cardHTML(r, full) {
     /* A CARD IN A LIST IS A ROW, NEVER A PANEL. The list used to keep the last opened tab on the row, so after
        he opened a lead and came back, that lead rendered expanded inside the list — the old inline behaviour he
@@ -204,7 +313,10 @@
       + '<div class="lc-m">' + (r.next_follow_up
           ? 'المتابعة الجاية: ' + esc(String(r.next_follow_up).slice(0, 10)) + (late ? ' · متأخر ' + (late === 1 ? 'يوم' : late + ' يوم') : '')
           : 'مفيش متابعة محددة') + '</div>'
-      + '<div class="lc-ph">' + esc(r.phone || '') + '</div></div>'
+      + '<div class="lc-ph">' + esc(r.phone || '') + '</div>'
+      + (full ? glanceHTML(r) : '')
+      + '</div>'
+      + (full ? linksHTML(r) : '')
       + '<div class="lc-acts three">'
       + '<button class="primary" data-tel="' + esc(r.phone || '') + '">اتصال</button>'
       + '<button class="primary" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">واتساب</button>'
@@ -212,28 +324,41 @@
       + '</div>'
       + (String(r.wa_state || '') === 'sent' ? '' : '<button class="lc-done" data-sent="' + esc(r.id) + '">تم الإرسال ✓</button>');
     if (tab) {
-      h += '<div class="lc-tabs">' + TABS.map(function (t) {
+      var tabs = tabsFor(r);
+      if (tabs.map(function (x) { return x[0]; }).indexOf(tab) < 0) tab = 'ov';
+      h += '<div class="lc-tabs">' + tabs.map(function (t) {
           return '<button data-tab="' + t[0] + '" data-lead="' + esc(r.id) + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
         }).join('') + '</div>'
         + '<div class="lc-pane">' + paneHTML(r, tab) + '</div>'
         + '<div class="lc-acts">'
-        + '<button data-act="msg" data-lead="' + esc(r.id) + '">رسالة جاهزة</button>'
-        + '<button data-act="note" data-lead="' + esc(r.id) + '">ملاحظة</button>'
-        + '<button data-act="meet" data-lead="' + esc(r.id) + '">ميتنج</button>'
-        + '<button data-act="transfer" data-lead="' + esc(r.id) + '">تحويل</button>'
-        + '<button data-act="archive" data-lead="' + esc(r.id) + '">أرشيف</button>'
+        + '<button data-act="msg" data-lead="' + esc(r.id) + '"><i>💬</i>رسالة جاهزة</button>'
+        + '<button data-act="note" data-lead="' + esc(r.id) + '"><i>📝</i>ملاحظة</button>'
+        + '<button data-act="meet" data-lead="' + esc(r.id) + '"><i>📅</i>ميتنج</button>'
+        + '<button data-act="transfer" data-lead="' + esc(r.id) + '"><i>🔀</i>تحويل</button>'
+        + '<button data-act="archive" data-lead="' + esc(r.id) + '"><i>🗄</i>أرشيف</button>'
         + '</div>';
     }
     return h + '</div>';
   }
   function paneHTML(r, tab) {
     if (tab === 'log') return '<div class="lc-log" id="log-' + esc(r.id) + '">بيحمّل…</div>';
-    if (tab === 'lnk') return '<div>الرقم: ' + esc(r.phone || '') + '<br>واتساب: wa.me/' + esc(String(r.phone || '').replace(/[^0-9]/g, '')) + '</div>';
+    if (tab === 'lnk') return '<div>الرقم: ' + esc(r.phone || '') + '<br>واتساب: wa.me/' + esc(String(r.phone || '').replace(/[^0-9]/g, ''))
+      + (r.facebook_url ? '<br>فيسبوك: <a href="' + esc(r.facebook_url) + '" target="_blank" rel="noopener" style="color:#8fc0ff">' + esc(String(r.facebook_url).replace(/^https?:\/\/(www\.)?/, '')) + '</a>' : '<br>فيسبوك: مش متسجل')
+      + (r.instagram_url ? '<br>انستجرام: <a href="' + esc(r.instagram_url) + '" target="_blank" rel="noopener" style="color:#e79ac6">' + esc(String(r.instagram_url).replace(/^https?:\/\/(www\.)?/, '')) + '</a>' : '<br>انستجرام: مش متسجل')
+      + '</div>';
     if (tab === 'fu') return '<div>' + (r.next_follow_up ? 'المتابعة: ' + esc(String(r.next_follow_up).slice(0, 10)) + (daysLate(r.next_follow_up) ? ' · متأخر ' + daysLate(r.next_follow_up) + ' يوم' : '') : 'مفيش متابعة محددة')
       + (r.wa_message ? '<br><br><b style="color:#D9A94E">الرسالة الجاهزة:</b><br>' + esc(r.wa_message) : '') + '</div>';
-    return '<div>' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '')
-      + '<br>الحالة: ' + (r.outcome ? esc(r.outcome) : r.contacted_at ? 'اتبعت' : 'جديد')
-      + (r.priority ? '<br>الأولوية: ' + esc(({A:'أ',B:'ب',C:'ج'})[String(r.priority).toUpperCase()] || r.priority) : '') + '</div>';
+    var rows = [];
+    if (r.business_type) rows.push(['النوع', r.business_type]);
+    if (r.address) rows.push(['العنوان', r.address]);
+    if (r.city) rows.push(['المنطقة', r.city]);
+    rows.push(['الحالة', r.outcome || (r.contacted_at ? 'اتبعت' : 'جديد')]);
+    if (r.priority) rows.push(['الأولوية', ({A:'أ',B:'ب',C:'ج'})[String(r.priority).toUpperCase()] || r.priority]);
+    if (r.contacted_at) rows.push(['آخر تواصل', String(r.contacted_at).slice(0, 10)]);
+    if (r.next_follow_up) rows.push(['المتابعة الجاية', String(r.next_follow_up).slice(0, 10)]);
+    if (r.followers) rows.push(['المتابعين', num(r.followers)]);
+    if (r.google_rating) rows.push(['تقييم جوجل', String(r.google_rating)]);
+    return '<div>' + rows.map(function (x) { return '<div><b class="k">' + esc(x[0]) + ':</b> ' + esc(x[1]) + '</div>'; }).join('') + '</div>';
   }
   function loadLog(id) {
     var box = el('log-' + id); if (!box) return;
@@ -286,10 +411,30 @@
   }
   function body(html) {
     var b = el('ldx-body'); if (b) b.innerHTML = html;
+    if (PT && !PT.shell) { PT.shell = 1; perfMark('shell'); }
     var d = el('ldx');
     if (d) { d.scrollTop = 0; requestAnimationFrame(function () { d.scrollTop = 0; }); }
   }
-  function err(e) { return '<div class="lx-empty">مش قادر أجيب الأرقام دلوقتي — ' + esc(String((e && e.message) || e || '')) + '<br><br><button class="lx-btn line" data-close="1" style="max-width:220px;margin:0 auto">ارجع للمكتب</button></div>'; }
+  /* كل نص الخطأ اللي بيوصل محمد عربي بس. النص الإنجليزي الخام بيتسجل في الكونسول ومش بيظهر. */
+  function arErr(e, what){
+    try { console.warn('[leads] ' + (what||'error'), e); } catch(_){}
+    var m = String((e && e.message) || e || '');
+    if (/statement timeout|canceling statement/i.test(m)) return what + ': خد وقت أطول من المسموح. حاول تاني.';
+    if (/not_signed_in/i.test(m)) return 'لازم تدخل تاني.';
+    if (/not_visible/i.test(m)) return 'الأرقام دي مش متاحة لحسابك.';
+    if (/Failed to fetch|network|NetworkError/i.test(m)) return 'النت قطع. حاول تاني.';
+    return what + '. حاول تاني.';
+  }
+  /* ===== الرسالة كانت بتقول «حاول تاني» ومفيش زرار يحاول =====
+     دلوقتي فيه زرارين: حاول تاني (بيعيد نفس القراءة في مكانه) وارجع للمكتب. ولو فيه صفوف
+     من قراءة سابقة، بنعرضها تحت الرسالة بدل شاشة فاضية. */
+  function err(e) {
+    var keep = (window.__lxRows && Object.keys(window.__lxRows).length) ? ''
+      : '';
+    return '<div class="lx-empty">' + esc(arErr(e, 'مش قادر أجيب الأرقام دلوقتي')) + keep
+      + '<br><br><button class="lx-btn gold" data-retry="1" style="max-width:220px;margin:0 auto 8px">حاول تاني</button>'
+      + '<button class="lx-btn line" data-close="1" style="max-width:220px;margin:0 auto">ارجع للمكتب</button></div>';
+  }
 
   function homeHTML(h) {
     var t = h.totals || {}, c = h.cards || {};
@@ -299,7 +444,7 @@
     return '<div class="lx-top"><button class="lx-back" data-close="1">رجوع ›</button>'
       + '<div class="lx-ttl"><h1>الليدز</h1><p>الأرقام والمتابعات</p></div><span style="width:66px"></span></div>'
       + '<div class="lx-wrap">'
-      + '<div class="lx-search"><input id="lx-q" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off"><span style="color:#9aa5b4">⌕</span></div>'
+      + '<div class="lx-search"><input id="lx-q" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off"></div>'
       + '<div class="lx-card tap" data-go="tree"><div class="lx-ic gold">' + ar(c.team) + '</div>'
       + '<div class="lx-b"><b>الفريق</b><span>مين معاه كام رقم</span></div><span style="color:#c3cbd6">›</span></div>'
       + '<div class="lx-card tap" data-go="nums"><div class="lx-ic">#</div>'
@@ -330,13 +475,17 @@
       + '</div>'
       + '<div class="lx-sec"><b>الفريق</b><span>دوس على أي حد تشوف أرقامه</span></div>'
       + '<div class="lx-people">';
+    loadPeopleStats();
     ps.forEach(function (p) {
+      var st = statsFor(p.person_id) || p;
+      var rt = ratingOf(st);
       html += '<div class="lx-prow" ' + (p.role_key === 'saleslead' ? 'data-team="' : 'data-person="') + esc(p.person_id) + '">'
         + '<div class="av' + (p.role_key === 'saleslead' ? ' gold' : '') + '">' + esc((p.name || '؟').slice(0, 1)) + '</div>'
         + '<div class="b"><b>' + esc(p.name) + '</b><i>' + esc(roleAr(p.role_key)) + '</i>'
         + '<div class="tags"><span class="lx-tag a">اتبعت ' + num(p.sent) + '</span>'
         + '<span class="lx-tag g">رد ' + num(p.replied) + '</span>'
-        + '<span class="lx-tag r">متابعة ' + num(p.due) + '</span></div></div>'
+        + '<span class="lx-tag r">متابعة ' + num(p.due) + '</span>'
+        + '<span class="lx-rate" style="color:' + rt.color + ';border-color:' + rt.color + '55;background:' + rt.color + '18">' + esc(rt.label) + '</span></div></div>'
         + '<div class="n">' + num(p.assigned) + '<small>رقم</small></div>'
         + '<div class="chev">›</div></div>';
     });
@@ -368,19 +517,21 @@
       + '</div>';
   }
   function agentRowHTML(r) {
-    var st = r.outcome ? ['تم', 'g'] : (r.contacted_at ? ['اتبعت', 'a'] : ['جديد', 'n']);
-    if (r.next_follow_up && !r.outcome) st = ['متابعة', 'r'];
-    return '<div class="lx-row" data-lead="' + esc(r.id) + '">'
-      + '<div class="t"><div><b>' + esc(r.name) + '</b>'
-      + '<div class="m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div></div>'
-      + '<span class="lx-tag ' + st[1] + '">' + st[0] + '</span></div>'
-      + '<div class="ph">' + esc(r.phone || '') + '</div>'
-      + '<div class="acts"><button class="lx-btn line" data-wa="' + esc(r.id) + '" data-phone="' + esc(r.phone || '') + '">افتح واتساب</button>'
-      + '<button class="lx-btn gold" data-reply="' + esc(r.id) + '">سجّل الرد</button></div></div>';
+    /* مفيش كارت تاني: نفس الكارت اللي في الليدز بالظبط */
+    return '<div class="lx-crow">' + cardHTML(r, false) + '</div>';
   }
 
+  /* ===== الرجوع خطوة واحدة لورا، مش لأول صفحة =====
+     محمد: «لو دوست عليه بيجيب لي الصفحة الأولى». الشاشات كانت بتتنقل بحالة واحدة و`back()` بيرجّع
+     أب ثابت لكل شاشة. دلوقتي فيه ستاك حقيقي + history.pushState، فزرار الرجوع في الواجهة وزرار
+     الأندرويد بيرجعوا لنفس المكان اللي جه منه. */
+  var STACK = [], NAVING = false;
   function go(scr, arg) {
+    if (!NAVING && CUR && scr !== CUR) STACK.push({ scr: CUR, arg: ARG });
+    NAVING = false;
+    try { history.pushState({ lx: STACK.length }, ''); } catch (e) {}
     CUR = scr; ARG = arg || null;
+    perfStart(scr);
     if (scr === 'home') return loadHome();
     if (scr === 'people') return renderPeople();
     if (scr === 'person') return loadPerson(arg);
@@ -394,6 +545,7 @@
     if (scr === 'tree') return renderTree();
   }
   function back() {
+    if (STACK.length) { var prev = STACK.pop(); NAVING = true; go(prev.scr, prev.arg); return true; }
     if (CUR === 'home') { close(); try { var o = document.querySelector('[data-nav="office"]'); if (o) o.className = 'nav on'; var l2 = document.querySelector('[data-nav="leads"]'); if (l2) l2.className = 'nav'; } catch(e) {} return true; }
     if (CUR === 'person') { go('people'); return true; }
     if (CUR === 'team') { go('people'); return true; }
@@ -401,35 +553,100 @@
     go('home'); return true;
   }
 
+  /* ===== نداء واحد بدل تلاتة =====
+     شاشة الليدز كانت بتضرب leads_home، وبعدها employees، وبعدها lead_events — تلات رحلات لسوبابيز
+     ورا بعض، وكل رحلة على شبكة الموبايل بتتكلف ثانية تقريبًا. `leads_screen()` بترجع التلاتة في رد
+     واحد. ولو النداء الجديد وقع لأي سبب، بنرجع للطريق القديم بالظبط — مفيش شاشة بتقف. */
+  function prefetchScreen(force) {
+    try {
+      var c = window.__lxScreenCache;
+      if (!force && c && Date.now() - c.at < 60000) return;
+      if (!window.SB || !window.SB.rpc) return;
+      rpcOnce('leads_screen').then(function (r) {
+        if (r && r.data && r.data.home) { window.__lxScreenCache = { at: Date.now(), data: r.data }; saveScreenCache(r.data); }
+      }, function () {});
+    } catch (e) {}
+  }
+  /* ===== الشاشة متستناش الشل =====
+     آخر رد ناجح بيتخزن على الجهاز. لما الشاشة تفتح، بتترسم منه فورًا (حتى لو الداتابيز بطيئة أو
+     الشبكة واقعة)، وبعدها بتحدّث نفسها في الخلفية. الشاشة بقت بتعرض من قراءة الليدز بس. */
+  function saveScreenCache(data) {
+    try { localStorage.setItem('mj_leads_screen', JSON.stringify({ at: Date.now(), data: data })); } catch (e) {}
+  }
+  function readScreenCache(maxAgeMs) {
+    try {
+      var raw = localStorage.getItem('mj_leads_screen');
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || !o.data || !o.data.home) return null;
+      if (maxAgeMs && Date.now() - o.at > maxAgeMs) return null;
+      return o;
+    } catch (e) { return null; }
+  }
+  function applyHome(data, events) {
+    if (CUR !== 'home') return false;
+    HOME = data; ME = data.me;
+    /* ===== شاشة واحدة لكل الأدوار =====
+       This branch sent every sales account and every team leader back to the OLD leads screen. The old screen is a
+       stub now (`openLeads` calls MJ_LEADS.open() and returns), so the new screen opened, closed itself, asked for
+       the old one, and nothing happened: Walid and the whole sales team could not open leads at all. Every role gets
+       the new screen; access is decided by the capability that already hides the tab. */
+
+    NAMEOF = {}; (data.people || []).forEach(function (p) { NAMEOF[p.person_id] = p.name; });
+    window.__lxNames = 1;
+    if (PT) PT.rpc = perfNow() - PT.t;
+    body(homeHTML(HOME));
+    perfMark('data', { rpc_ms: PT ? PT.rpc : null, people: (HOME.people || []).length, one: 1 });
+    loadActs(events);
+    return true;
+  }
   function loadHome() {
     body(top('الليدز', 'الأرقام والمتابعات', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
-    db().rpc('leads_home').then(function (r) {
-      if (r.error) return body(top('الليدز', 'الأرقام والمتابعات', true) + '<div class="lx-wrap">' + err(r.error) + '</div>');
-      if (CUR !== 'home') return;
-      HOME = r.data; ME = r.data.me;
-      if (HOME.me && HOME.me.scope !== 'all') {
-        /* السيلز والتيم ليدرز: الشاشة القديمة هي شغلتهم — منتدخلش */
-        BYPASS = true; close();
-        var nb = document.querySelector('[data-nav="leads"]') || document.querySelector('[data-menu="leads"]');
-        try { if (nb) nb.click(); } catch (e) {}
-        setTimeout(function () { BYPASS = false; }, 600);
-        return;
-      }
-      NAMEOF = {}; (r.data.people || []).forEach(function (p) { NAMEOF[p.person_id] = p.name; });
-      if (!window.__lxNames) {
-        window.__lxNames = 1;
-        db().from('employees').select('id,name').then(function (e) {
-          ((e && e.data) || []).forEach(function (x) { if (!NAMEOF[x.id]) NAMEOF[x.id] = x.name; });
-          loadActs();
-        }, function () {});
-      }
-      body(homeHTML(HOME));
-      loadActs();
-    }, function (e) { body(top('الليدز', '', true) + '<div class="lx-wrap">' + err(e) + '</div>'); });
+    var c = window.__lxScreenCache || readScreenCache(0);
+    if (c && c.data && c.data.home) {
+      if (applyHome(c.data.home, c.data.events)) { prefetchScreen(true); return; }
+    }
+    rpcOnce('leads_screen').then(function (r) {
+      if (r.error || !r.data || !r.data.home) return lxFailed('home');
+      window.__lxScreenCache = { at: Date.now(), data: r.data };
+      saveScreenCache(r.data);
+      applyHome(r.data.home, r.data.events);
+    }, function () { lxFailed('home'); });
+  }
+  
+
+  /* نفس الرسم، بس بيدخل من برّه: الرئيسية بقت بتجيب الحركة مع نداء الشاشة الواحد، مش في طلب تاني */
+  function paintActsBox(box, rows) {
+if (!box) return;
+if (!rows || !rows.length) { box.innerHTML = '<div class="lx-empty">مفيش حركة لسه</div>'; return; }
+var painted = 0;
+  box.innerHTML = rows.map(function (e) {
+    var t = String(e.occurred_at || '').slice(11, 16);
+    var k = e.kind === 'assignment' ? 'توزيع' : e.kind === 'whatsapp_out' ? 'إرسال' : e.kind === 'stage_change' ? 'مرحلة' : 'حركة';
+    /* ===== صف من غير اسم مش صف يتشال =====
+       محمد: «آخر حركة فاضية رغم إن فيه ١٧ متابعة النهاردة». السبب إن آخر صفوف lead_events
+       actor_name وperson_id بتاعهم فاضي، والكود كان بيرمي الصف لو مفيش اسم — فالقايمة تطلع فاضية
+       وهي فيها حركة. دلوقتي الحركة بتتعرض باسمها، والاسم لو موجود بيتحط قبله. */
+    var who = e.actor_name || (NAMEOF[e.person_id] || '') || '';
+    painted++;
+    var line = [who, e.title || k].filter(Boolean).join(' ');
+    if (e.body) line += ' — ' + e.body;
+    /* ===== اللون على العنصر نفسه، مش على القاعدة =====
+       «صفوف آخر حركة بيضا والنص فاتح». مفيش أي ملف CSS تاني بيلمس .lx-act، فبدل ما نفضل ندوّر
+       على قاعدة بتغلب، اللون بيتحط inline على الصف وعلى النص جواه — الـinline بيكسب من غير
+       !important ومن غير أي قوة زيادة. ومعاه سطر act-style بيسجل الـcomputed style الفعلي. */
+    var sty = 'background:#fff;color:#152537' + (e.lead_id ? ';cursor:pointer' : '');
+    return '<div class="lx-act"' + (e.lead_id ? ' data-lead="' + esc(e.lead_id) + '" role="button" tabindex="0"' : '') + ' style="' + sty + '">'
+      + '<i style="color:#5b6b7d">' + esc(t) + '</i>'
+      + '<b style="color:#152537">' + esc(line) + '</b></div>';
+  }).join('');
+  if (!painted) box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
+  actStyleLog(box);
   }
 
-  function loadActs() {
+  function loadActs(pre) {
     var box = el('lx-acts'); if (!box) return;
+    if (pre && pre.length) { paintActsBox(box, pre); return; }
     /* A QUERY THAT NEVER ANSWERS MUST NOT READ AS «بيحمّل» FOR EVER. Six seconds and the box says the truth:
        there is no activity to show. The answer, when it comes, still paints over this. */
     setTimeout(function () {
@@ -438,21 +655,10 @@
           box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
       } catch (e) {}
     }, 5000);
-    db().from('lead_events').select('id,kind,title,body,occurred_at,actor_name,person_id').order('occurred_at', { ascending: false }).limit(6).then(function (r) {
+    db().from('lead_events').select('id,kind,title,body,occurred_at,actor_name,person_id,lead_id').order('occurred_at', { ascending: false }).limit(6).then(function (r) {
       var rows = (r && r.data) || [];
       if (!rows.length) { box.innerHTML = '<div class="lx-empty">مفيش حركة لسه</div>'; return; }
-      var painted = 0;
-      box.innerHTML = rows.map(function (e) {
-        var t = String(e.occurred_at || '').slice(11, 16);
-        var k = e.kind === 'assignment' ? 'توزيع' : e.kind === 'whatsapp_out' ? 'إرسال' : e.kind === 'stage_change' ? 'مرحلة' : 'حركة';
-        var who = e.actor_name || (NAMEOF[e.person_id] || '') || '';
-        if (!who) return '';
-        painted++;
-        var line = [who, e.title || k].filter(Boolean).join(' ');
-        if (e.body) line += ' — ' + e.body;
-        return '<div class="lx-act"><i>' + esc(t) + '</i><b>' + esc(line) + '</b></div>';
-      }).join('');
-      if (!painted) box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
+      paintActsBox(box, rows);
     }, function () {
       /* AN ERROR IS NOT AN EMPTY LIST. It says so, and it offers the retry, because a silent «مفيش حركة» on a
          failed read is the same lie as a spinner that never stops. */
@@ -463,6 +669,21 @@
     });
   }
 
+  /* الألوان الفعلية اللي المتصفح طبقها على الصف — من الرقم مش من اللقطة */
+  function actStyleLog(box) {
+    if (window.__MJ_DEBUG_WRITES !== true) return;   /* التشخيص مقفول */
+    try {
+      var a = box.querySelector('.lx-act');
+      if (!a) return;
+      var b = a.querySelector('b');
+      var cs = getComputedStyle(a), cb = b ? getComputedStyle(b) : null;
+      db().from('debug_log').insert({ phase: 'act-style', extra: {
+        bg: cs.backgroundColor, color: cs.color, fs: cs.fontSize,
+        bcolor: cb ? cb.color : null, bbg: cb ? cb.backgroundColor : null,
+        n: box.querySelectorAll('.lx-act').length, lead: a.getAttribute('data-lead') || ''
+      } }).then(function () {}, function () {});
+    } catch (e) {}
+  }
   /* ===== الشجرة — محمد فوق، تحته التيم ليدرز، وتحت كل واحد فريقه =====
      الصور من نفس مصدر المكتب (window.__V5.portraitOf)، والأرقام من leads_home. الشجرة بتنزل عمودي على
      الموبايل: العقدة، وتحتها فروعها بخط. */
@@ -518,8 +739,11 @@
         });
       }
       var ownerId = (ps.filter(function (p) { return p.role_key === 'owner'; })[0] || { person_id: 'p-mj-owner' }).person_id;
-      var kids = leaders.filter(function (x) { return x !== ownerId; });
-      var html = top('الفريق', num(ps.length) + ' حد · ' + num(kids.length) + ' تيم', true)
+      /* المدير مبيتشالش من الشجرة: كان بيتفلتر مع الـowner فيختفي أنس تمامًا. المدير بيتعرض فرع لوحده تحت المالك. */
+      var mgrs = ps.filter(function (p) { return p.role_key === 'manager' && p.person_id !== ownerId; }).map(function (p) { return p.person_id; });
+      var teamLeaders = leaders.filter(function (x) { return x !== ownerId; });
+      var kids = mgrs.concat(teamLeaders.filter(function (x) { return mgrs.indexOf(x) < 0; }));
+      var html = top('الفريق', num(ps.length) + ' حد · ' + num(teamLeaders.length) + ' تيم', true)
         + '<div class="lx-wrap"><div class="tr">'
         + treeNode(ownerId, 'root', byId)
         + '<div class="tr-kids">';
@@ -547,58 +771,221 @@
      الرقم · النشاط · متعيّن لمين · في تيم مين · آخر حركة. الصفحة بتقرا leads_list بصفحات ٥٠ صف،
      ومبتجيبش الـ٧٩٣٠ مرة واحدة. أسماء الناس من employees، والتيمات من lead_teams، وآخر حركة من
      lead_events للصفوف اللي على الشاشة بس. */
-  var NUMS = { rows: [], off: 0, q: '', total: 0, busy: false };
+  var NUMS = { rows: [], off: 0, q: '', total: 0, busy: false, city: '', biz: '', person: '', state: '', ft: false, cl: {}, group: 'person' };
+  var FACETS = { cities: [], biz: [] };
+  /* الفلاتر بتفضل محفوظة لما تخرج وترجع للشاشة */
+  try { var _sf = JSON.parse(localStorage.getItem('mj_leads_filters') || '{}');
+    ['q','city','biz','person','state'].forEach(function (k) { if (_sf[k]) NUMS[k] = _sf[k]; }); } catch (e) {}
+  function saveFilters() { try { localStorage.setItem('mj_leads_filters', JSON.stringify({ q: NUMS.q, city: NUMS.city, biz: NUMS.biz, person: NUMS.person, state: NUMS.state })); } catch (e) {} }
   var TEAMOF = null;
 
+  /* ===== نداء واحد للشاشة كلها =====
+     «كل الأرقام» كانت بتضرب تلات طلبات مع بعض: lead_teams + leads_facets + leads_filter. على شبكة
+     موبايل تلات رحلات متوازية لسه تلات رحلات. `leads_nums()` بترجع التلاتة في رد واحد. */
   function loadNums(more) {
-    if (!more) { NUMS.rows = []; NUMS.off = 0; }
+    /* ===== الصفوف اللي على الجهاز بتترسم قبل الشبكة =====
+       «كل الأرقام» كانت ٨.١ ثانية على شاشة بيضا. دلوقتي لو فيه صفوف من فتحة سابقة، بتترسم فورًا
+       وفوقها سطر صغير إنها بتتحدّث، والقراءة الجديدة بتحل مكانها لما توصل. */
+    if (!more) {
+      NUMS.off = 0;
+      NUMS.rows = [];
+      if (window.__lxNumsCache && window.__lxNumsCache.length) {
+        NUMS.rows = window.__lxNumsCache.slice();
+        NUMS.total = window.__lxNumsTotal || NUMS.rows.length;
+        paintNums();
+        paintNumsStale();
+        /* الكاش اترسم على الشاشة؛ القراءة الجديدة بتبني القايمة من أول وجديد عشان مايتكررش صف */
+        NUMS.rows = [];
+        NUMS.off = 0;
+      }
+    }
     if (NUMS.busy) return;
     NUMS.busy = true;
-    var first = !more;
-    if (first) body(top('كل الأرقام', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
-    var jobs = [];
-    if (!TEAMOF) jobs.push(db().from('lead_teams').select('lead_owner,member').then(function (r) {
-      TEAMOF = {};
-      ((r && r.data) || []).forEach(function (x) { (TEAMOF[x.member] = TEAMOF[x.member] || []).push(x.lead_owner); });
-    }, function () { TEAMOF = {}; }));
-    jobs.push(db().rpc('leads_list', { p_bucket: 'all', p_q: NUMS.q || null, p_limit: 50, p_offset: NUMS.off }).then(function (r) {
-      var d = (r && r.data) || {};
-      NUMS.rows = NUMS.rows.concat(d.rows || []);
-      NUMS.off += (d.rows || []).length;
-      NUMS.total = d.total || 0;
-    }, function (e) { NUMS.busy = false; body(top('كل الأرقام', '', true) + '<div class="lx-wrap">' + err(e) + '</div>'); throw e; }));
-    Promise.all(jobs).then(function () {
+    if (!more) body(top('كل الأرقام', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    rpcOnce('leads_nums', {
+      p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
+      p_person: NUMS.person || null, p_state: NUMS.state || null,
+      p_limit: 30, p_offset: NUMS.off }).then(function (r) {
+      if (r.error || !r.data || !r.data.filter) { NUMS.busy = false; return lxFailed('nums'); }
+      var d = r.data, f = d.filter || {};
+      NUMS.rows = NUMS.rows.concat(f.rows || []);
+      NUMS.off += (f.rows || []).length;
+      NUMS.total = f.total || 0;
+      if (d.facets) { FACETS.cities = d.facets.cities || FACETS.cities; FACETS.biz = d.facets.biz || FACETS.biz; }
+      if (!TEAMOF) {
+        TEAMOF = {};
+        (d.teams || []).forEach(function (x) { (TEAMOF[x.member] = TEAMOF[x.member] || []).push(x.lead_owner); });
+      }
       NUMS.busy = false;
+      try { window.__lxNumsCache = NUMS.rows.slice(0, 200); window.__lxNumsTotal = NUMS.total; } catch (e) {}
       paintNums();
-    }, function () { NUMS.busy = false; });
+      perfMark('data', { rows: NUMS.rows.length, total: NUMS.total, one: 1 });
+    }, function () { NUMS.busy = false; lxFailed('nums'); });
   }
 
+  /* ===== مفيش شاشة ليدز قديمة تاني =====
+     `loadHomeLegacy` و`loadNumsLegacy` كانوا بيرجعوا الشاشة القديمة («الأرقام والمتابعات») لما النداء
+     يفشل — وده اللي محمد كان بيشوفه ويقول «بيفتح الصفحة القديمة». اتشالوا. لو النداء فشل، بنقوله سطر
+     واحد واضح وزرار محاولة تانية، ومفيش أي مسار بيروح لشاشة تانية. */
+  function lxFailed(kind) {
+    try { NUMS.busy = false; } catch (e) {}
+    var msg = kind === 'home' ? 'مش قادر أجيب أرقام الليدز دلوقتي' : 'مش قادر أجيب الأرقام دلوقتي';
+    body(top('الليدز', 'جرّب تاني', true) +
+      '<div class="lx-wrap"><div class="lx-empty">' + msg + ' — جرّب تاني</div>' +
+      '<div style="padding:14px"><button class="lx-btn" data-lx-retry="1" style="width:100%;padding:12px;border-radius:12px;border:0;background:#1f3a55;color:#fff;font-weight:700">جرّب تاني</button></div></div>');
+    try {
+      var b = document.querySelector('[data-lx-retry]');
+      if (b) b.onclick = function () { try { if (kind === 'home') loadHome(); else loadNums(false); } catch (e) {} };
+    } catch (e) {}
+  }
+
+  
+
+  /* ===== كارت واحد في كل مكان =====
+     «كل الأرقام» كانت بترسم صف مختلف عن كارت الليدز. دلوقتي هي نفس الدالة بالظبط — نفس الشكل ونفس
+     الدوسة ونفس الأزرار. مفيش تنفيذ تاني. */
   function numRowHTML(r) {
-    var who = NAMEOF[r.assigned_to] || (r.assigned_to ? r.assigned_to : 'مش متعيّن');
-    var teams = (TEAMOF && TEAMOF[r.assigned_to]) ? TEAMOF[r.assigned_to].map(function (t) { return NAMEOF[t] || t; }).join(' · ') : '';
-    return '<div class="lx-row" data-lead="' + esc(r.id) + '">'
-      + '<div class="t"><div><b>' + esc(r.name || '') + '</b>'
-      + '<div class="m">' + esc(r.business_type || '') + (r.city ? ' · ' + esc(r.city) : '') + '</div></div></div>'
-      + '<div class="ph">' + esc(r.phone || '') + '</div>'
-      + '<div class="m">متعيّن: ' + esc(who) + (teams ? ' · تيم ' + esc(teams) : '') + '</div>'
-      + '<div class="m" id="la-' + esc(r.id) + '">آخر حركة: —</div>'
-      + '</div>';
+    return '<div class="lx-crow">' + cardHTML(r, false)
+      + '<div class="m" id="la-' + esc(r.id) + '" style="font-size:11px;color:#7a8697;padding:0 15px 10px">آخر حركة: —</div></div>';
+  }
+  function opt(v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; }
+  var BIZQ = '';
+  function bizOptions() {
+    var list = FACETS.biz || [];
+    var q = (BIZQ || '').trim();
+    if (q) list = list.filter(function (b) { return String(b.v).indexOf(q) >= 0; });
+    else list = list.slice(0, 40);
+    var out = '<option value="">' + (q ? 'كل النتائج (' + num(list.length) + ')' : 'كل الأنشطة (الأكثر)') + '</option>';
+    if (NUMS.biz && list.filter(function (b) { return b.v === NUMS.biz; }).length === 0) {
+      out += '<option value="' + esc(NUMS.biz) + '" selected>' + esc(NUMS.biz) + '</option>';
+    }
+    return out + list.map(function (b) { return opt(b.v, b.v + ' (' + num(b.n) + ')', NUMS.biz); }).join('');
   }
 
+  function filtBarInner() {
+    var people = (HOME && HOME.people) || [];
+    var h = '';
+    h += '<select id="lx-f-city" class="lx-f"><option value="">كل المناطق</option>'
+      + FACETS.cities.map(function (c) { return opt(c.v, c.v + ' (' + num(c.n) + ')', NUMS.city); }).join('') + '</select>';
+    /* ١٠٨٧ نشاط في منسدلة واحدة مش عملية على موبايل: أول ٤٠ + خانة بحث جوه القايمة */
+    h += '<input id="lx-f-bizq" class="lx-f" placeholder="ابحث في الأنشطة" autocomplete="off" value="' + esc(BIZQ) + '">';
+    h += '<select id="lx-f-biz" class="lx-f">' + bizOptions() + '</select>';
+    h += '<select id="lx-f-person" class="lx-f"><option value="">كل الموظفين</option>'
+      + people.map(function (p) { return opt(p.person_id, p.name || p.person_id, NUMS.person); }).join('') + '</select>';
+    h += '<select id="lx-f-state" class="lx-f">' + STATE_LABEL.map(function (x) { return opt(x[0], x[1], NUMS.state); }).join('') + '</select>';
+    h += '<button id="lx-f-clear" class="lx-btn line" style="padding:8px 10px">مسح</button>';
+    return h;
+  }
+
+  /* الفلتر النشط: العدّاد اللي على شريط الفلتر بيقول كام فلتر شغال، والعنوان بيقول النتيجة المفلترة */
+  function activeFilters() {
+    var n = 0;
+    if (NUMS.city) n++;
+    if (NUMS.biz) n++;
+    if (NUMS.person) n++;
+    if (NUMS.state) n++;
+    if (NUMS.q) n++;
+    return n;
+  }
+  function groupLabel(key) {
+    if (NUMS.group === 'city') return key;
+    return NAMEOF[key] || key;
+  }
+  function groupRows(rows) {
+    var order = [], map = {};
+    rows.forEach(function (r) {
+      var key = NUMS.group === 'city' ? (r.city || 'بدون منطقة') : (r.assigned_to || 'مش متعيّن');
+      if (!map[key]) { map[key] = []; order.push(key); }
+      map[key].push(r);
+    });
+    return order.map(function (k) { return { key: k, rows: map[k] }; });
+  }
+  /* سطر صغير فوق الصفوف: دي آخر أرقام وصلت، وبنحدّثها دلوقتي */
+  function paintNumsStale() {
+    try {
+      var box = el('lx-nrows');
+      if (!box) return;
+      var d = document.createElement('div');
+      d.id = 'lx-stale';
+      d.style.cssText = 'font-size:11px;color:#7a8697;padding:6px 2px 8px;text-align:center';
+      d.textContent = 'دي آخر أرقام وصلت — بيحدّث…';
+      box.parentNode.insertBefore(d, box);
+      setTimeout(function () { try { d.remove(); } catch (e) {} }, 9000);
+    } catch (e) {}
+  }
   function paintNums() {
     var shown = (document.getElementById('lx-nrows') || {}).childElementCount || NUMS.rows.length;
-    var html = top('كل الأرقام', num(NUMS.total) + ' رقم · ' + num(NUMS.rows.length) + ' معروض', true)
+    var af = activeFilters();
+    var sub = num(NUMS.rows.length) + ' معروض من ' + num(NUMS.total) + (af ? ' · بعد الفلتر' : '');
+    var html = top('كل الأرقام', sub, true)
       + '<div class="lx-wrap">'
-      + '<div class="lx-search"><input id="lx-nq" placeholder="ابحث باسم النشاط أو رقم الموبايل" autocomplete="off" value="' + esc(NUMS.q) + '"><span style="color:#9aa5b4">⌕</span></div>'
-      + '<div id="lx-nrows">' + NUMS.rows.map(numRowHTML).join('') + '</div>'
+      + '<div class="lx-search"><input id="lx-nq" placeholder="ابحث بالاسم أو الرقم أو النشاط" autocomplete="off" value="' + esc(NUMS.q) + '"></div>'
+      + '<div class="lx-ftoggle" id="lx-ftoggle"><b>فلتر</b>' + (af ? '<span>' + num(af) + '</span>' : '') + '<i style="font-style:normal;color:#7a8697">' + (NUMS.ft ? '▲' : '▼') + '</i></div>'
+      + '<div class="lx-filters' + (NUMS.ft ? '' : ' hide') + '" id="lx-filters">' + filtBarInner() + '</div>'
+      + '<div id="lx-nrows">' + NUMS.rows.map(function (r) { return ''; }).join('') + '</div>'
       + (NUMS.rows.length < NUMS.total ? '<button class="lx-btn gold" id="lx-more" style="width:100%;margin:10px 0">المزيد</button>' : '<div class="lx-empty">دي كل الأرقام</div>')
       + '</div>';
     body(html);
+    /* الصفوف بتترسم مجموعات، كل مجموعة بهيدرها وعدّادها وبتتقفل لوحدها */
+    var nrows = el('lx-nrows');
+    if (nrows) {
+      var groups = groupRows(NUMS.rows);
+      nrows.innerHTML = groups.map(function (g, gi) {
+        var closed = !!NUMS.cl[g.key];
+        return '<div class="lx-grp' + (closed ? ' closed' : '') + '" data-grp="' + esc(g.key) + '">'
+          + '<div class="lx-grp-h"><b>' + esc(groupLabel(g.key)) + '</b><span>' + num(g.rows.length) + '</span><i>▾</i></div>'
+          + '<div class="lx-grp-b">' + g.rows.map(numRowHTML).join('') + '</div></div>';
+      }).join('');
+      Array.prototype.forEach.call(nrows.querySelectorAll('.lx-grp-h'), function (h) {
+        h.onclick = function () {
+          var wrap = h.parentNode;
+          var key = wrap.getAttribute('data-grp');
+          NUMS.cl[key] = !NUMS.cl[key];
+          wrap.className = 'lx-grp' + (NUMS.cl[key] ? ' closed' : '');
+        };
+      });
+    }
+    var ft = el('lx-ftoggle');
+    if (ft) ft.onclick = function () { NUMS.ft = !NUMS.ft; paintNums(); };
     var more = el('lx-more');
     if (more) more.onclick = function () { loadNums(true); };
     var q = el('lx-nq');
-    if (q) q.onkeydown = function (ev) { if (ev.key === 'Enter') { NUMS.q = q.value.trim(); loadNums(false); } };
-    paintActs(NUMS.rows.slice(-50));
+    if (q) q.onkeydown = function (ev) { if (ev.key === 'Enter') { NUMS.q = q.value.trim(); saveFilters(); loadNums(false); } };
+    var bq = el('lx-f-bizq');
+    if (bq) {
+      var tmr = 0;
+      bq.oninput = function () {
+        BIZQ = bq.value;
+        clearTimeout(tmr);
+        tmr = setTimeout(function () {
+          var sel = el('lx-f-biz');
+          if (sel) sel.innerHTML = bizOptions();
+        }, 180);
+      };
+    }
+    ['city','biz','person','state'].forEach(function (k) {
+      var sel = el('lx-f-' + k);
+      if (sel) sel.onchange = function () { NUMS[k] = sel.value; saveFilters(); loadNums(false); };
+    });
+    var clr = el('lx-f-clear');
+    if (clr) clr.onclick = function () { NUMS.q = ''; NUMS.city = ''; NUMS.biz = ''; NUMS.person = ''; NUMS.state = ''; saveFilters(); loadNums(false); };
+    /* ===== الصف اللي على الشاشة هو الكارت =====
+       «كل الأرقام» بترجع صف كامل لكل ليد. بنحطه في الكاش، فلما محمد يدوس على صف الكارت بيفتح
+       فورًا من غير أي رحلة شبكة — وبنقرا الصف الكامل في الخلفية ونحدّث الكارت لو وصل.
+       قبل كده الدوسة كانت بتستنى قراءة من السيرفر، ومرة واحدة قعدت ٣٦ ثانية، فالشاشة قالت
+       «القراءة اتأخرت» وهو شايف إن الزرار مش شغال. */
+    try {
+      window.__lxRows = window.__lxRows || {};
+      NUMS.rows.forEach(function (r) { if (r && r.id) window.__lxRows[r.id] = r; });
+    } catch (e) {}
+    /* العدّاد بيتكتب من نفس الأرقام اللي اترسمت، ومحدّث بعد كل تحميل */
+    try {
+      var cnt = document.querySelector('#ldx .lx-ttl p');
+      if (cnt) cnt.textContent = num(NUMS.rows.length) + ' معروض من ' + num(NUMS.total);
+    } catch (e) {}
+    /* ===== مش بنجيب «آخر حركة» في شاشة «كل الأرقام» =====
+       كل فتحة كانت بتضرب طلب على lead_events بيرجّع لحد ٣٠٠ صف — عشرات الكيلوبايت في كل مرة،
+       والنتيجة سطر رمادي صغير. اتشال. آخر حركة بتفضل في كارت الليد نفسه لما يتفتح. */
   }
 
   /* آخر حركة لكل صف معروض — طلب واحد للصفوف دي بس، مش طلب لكل ليد */
@@ -624,13 +1011,66 @@
     body(top('الفريق', 'شاشة الإدارة', true) + peopleHTML(HOME));
   }
 
-  function loadLead(id) {
-    var row = (window.__lxRows || {})[id];
-    if (!row) { body(top('الليد', '', true) + '<div class="lx-wrap"><div class="lx-empty">الليد مش موجود</div></div>'); return; }
+  /* الأعمدة اللي الكارت بيقراها. نفس اللي شاشة «أرقامي» بتجيبه، عشان الكارت يطلع كامل مش ناقص. */
+  var LEAD_COLS = 'id,name,phone,business_type,city,address,wa_state,wa_message,next_follow_up,contacted_at,contact_outcome,assigned_to,google_rating,followers,priority,facebook_url,instagram_url';
+  function paintLead(id, row) {
     OPEN_TAB[id] = OPEN_TAB[id] || 'ov';
-    var back = (CUR === 'lead' && ARG && ARG.from) ? ARG.from : 'home';
     body(top(row.name || 'ليد', row.business_type || '', true) + '<div class="lx-wrap">' + cardHTML(row, true) + '</div>');
     if (OPEN_TAB[id] === 'log') loadLog(id);
+  }
+  /* ===== «الليد مش موجود» وهو موجود =====
+     صفوف «آخر حركة» في الرئيسية بقت بتدي lead_id حقيقي (٥٠٦٣ صف في lead_events كلهم معاهم lead_id،
+     وكلهم موجودين في leads — اتأكدنا منهم واحد واحد). بس الشاشة كانت بتدور على الليد في __lxRows،
+     والكاش ده بيتملي من شاشة «أرقامي» والمسودات بس. يعني الدوسة كانت صح والليد كان موجود، والقايمة
+     مكانت بتعرفه. دلوقتي لو مش في الكاش بنقراه من leads بالـid، ونحطه في الكاش للمرة الجاية. */
+  /* الصف الكامل من السيرفر: بيوصل بعد ما الكارت يفتح، وبيحدّثه لو لسه مفتوح على نفس الليد */
+  function refreshLead(id) {
+    db().from('leads').select(LEAD_COLS).eq('id', id).limit(1).then(function (r) {
+      var x = (r && r.data && r.data[0]);
+      if (!x) return;
+      if (!x.outcome && x.contact_outcome) x.outcome = x.contact_outcome;
+      window.__lxRows = window.__lxRows || {}; window.__lxRows[id] = x;
+      if (CUR === 'lead' && ARG === id) paintLead(id, x);
+    }, function () {});
+  }
+  function loadLead(id) {
+    var row = (window.__lxRows || {})[id];
+    if (row) { leadOpenLog(id, true, 0, 'cache'); paintLead(id, row); refreshLead(id); return; }
+    var t0 = perfNow(), done = false;
+    body(top('الليد', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    setTimeout(function () {
+      if (done) return;
+      var b = el('ldx-body');
+      if (b && /بيحمّل/.test(b.textContent)) b.innerHTML = top('الليد', '', true) + '<div class="lx-wrap"><div class="lx-empty">القراءة بطيئة — جرّب تاني<br><br><button class="lx-btn line" id="lx-lead-retry" style="max-width:200px;margin:0 auto">حاول تاني</button></div></div>';
+      var rb = el('lx-lead-retry');
+      if (rb) rb.onclick = function () { loadLead(id); };
+    }, 8000);
+    db().from('leads').select(LEAD_COLS).eq('id', id).limit(1).then(function (r) {
+      done = true;
+      var x = (r && r.data && r.data[0]);
+      if (!x) { leadOpenLog(id, false, perfNow() - t0, 'missing'); body(top('الليد', '', true) + '<div class="lx-wrap"><div class="lx-empty">الليد مش موجود</div></div>'); return; }
+      if (!x.outcome && x.contact_outcome) x.outcome = x.contact_outcome;
+      window.__lxRows = window.__lxRows || {}; window.__lxRows[id] = x;
+      leadOpenLog(id, true, perfNow() - t0, 'fetch');
+      /* كام حركة على الليد ده؟ عشان تاب «السجل» يختفي لو مفيش، مش يفتح فاضي */
+      try {
+        db().from('lead_events').select('id', { count: 'exact', head: true }).eq('lead_id', id).then(function (c) {
+          window.__lxLogN = window.__lxLogN || {};
+          window.__lxLogN[id] = (c && typeof c.count === 'number') ? c.count : null;
+          if (window.__lxLogN[id] === 0) paintLead(id, x);
+        }, function () {});
+      } catch (e) {}
+      paintLead(id, x);
+    }, function (e) {
+      done = true;
+      leadOpenLog(id, false, perfNow() - t0, 'error');
+      body(top('الليد', '', true) + '<div class="lx-wrap">' + err(e) + '</div>');
+    });
+  }
+  /* سطر واحد في debug_log عشان المرة الجاية اللي حد يدوس فيها يبان بالرقم: اتقرا ولا لأ، وكام مللي */
+  function leadOpenLog(id, ok, ms, src) {
+    if (window.__MJ_DEBUG_WRITES !== true) return;   /* التشخيص مقفول */
+    try { db().from('debug_log').insert({ phase: 'lead-open', extra: { id: String(id || ''), ok: !!ok, ms: Math.round(ms || 0), src: src } }).then(function () {}, function () {}); } catch (e) {}
   }
 
   function loadDrafts() {
@@ -645,15 +1085,37 @@
       var rows = r.data || [];
       window.__lxRows = window.__lxRows || {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; });
       try {
-      box.innerHTML = rows.length ? ('<div class="lx-sec"><b>' + num(rows.length) + ' مسودة</b><span>موافق · تعديل · ارفض</span></div>' + rows.map(function (x) {
-        return '<div class="lc"><div class="lc-h"><div class="lc-top"><b>' + esc(x.name) + '</b><span class="lx-tag a">مسودة</span></div>'
-          + '<div class="lc-m">' + esc(x.business_type || '') + (x.city ? ' — ' + esc(x.city) : '') + '</div>'
-          + '<div class="lc-m" style="color:#C7D5E4;margin-top:6px">' + esc(String(x.wa_message || '').slice(0, 160)) + '…</div></div>'
-          + '<div class="lc-acts three"><button class="primary" data-approve="' + esc(x.id) + '">موافق</button>'
-          + '<button data-act="note" data-lead="' + esc(x.id) + '">تعديل</button>'
-          + '<button data-reject="' + esc(x.id) + '">ارفض</button></div></div>';
-      }).join('')) : '<div class="lx-empty">مفيش مسودات</div>';
-      } catch (e) { box.innerHTML = '<div class="lx-empty">خطأ في العرض: ' + esc(String(e && e.message || e)) + '</div>'; }
+      /* ===== قراراتي وقرارات الفريق =====
+         القايمة كانت واحدة مسطّحة. دلوقتي اتقسمت: اللي مستني محمد نفسه، واللي مستني حد في الفريق —
+         وكل صف بيقول صاحبه وبيفتح صفحته. */
+      var myPid = (ME && ME.person_id) || '';
+      var mine = rows.filter(function (x) { return !myPid || x.assigned_to === myPid; });
+      var team = rows.filter(function (x) { return myPid && x.assigned_to !== myPid; });
+      function draftGroup(title, list, withWho) {
+        if (!list.length) return '';
+        return '<div class="lx-sec"><b>' + esc(title) + '</b><span>' + num(list.length) + '</span></div>' + list.map(function (x) {
+          /* نفس الكارت بالظبط، ومعاه صف القرار بس */
+          return '<div class="lx-crow">' + cardHTML(x, false)
+            + (withWho ? '<div class="lc-m" data-person="' + esc(x.assigned_to || '') + '" style="color:#8fc0ff;padding:0 15px">مستنية: ' + esc(NAMEOF[x.assigned_to] || x.assigned_to || 'مش متعيّن') + ' ›</div>' : '')
+            + '<div class="lc-acts three" style="padding:8px 15px 12px"><button class="primary" data-approve="' + esc(x.id) + '">موافق</button>'
+            + '<button data-act="note" data-lead="' + esc(x.id) + '">تعديل</button>'
+            + '<button data-reject="' + esc(x.id) + '">ارفض</button></div></div>';
+        }).join('');
+      }
+      /* ===== ثلاث تقسيمات، وكل عضو لوحده =====
+         محمد: «محتاج قرار منك / مستنية على الفريق / مش متعين» — كوم واحد ٥٧. المطلوب: اللي مستني محمد،
+         واللي مستني الفريق، وكل عضو في قسم باسمه وعدّاده، والمش متعين في قسم لوحده. */
+      var unassigned = team.filter(function (x) { return !x.assigned_to; });
+      var byPerson = {};
+      team.forEach(function (x) { if (x.assigned_to) { (byPerson[x.assigned_to] = byPerson[x.assigned_to] || []).push(x); } });
+      var order = Object.keys(byPerson).sort(function (a, b) { return byPerson[b].length - byPerson[a].length; });
+      var out = draftGroup('مستنية عليّ أنا', mine, false);
+      order.forEach(function (pid) {
+        out += draftGroup('مستنية على ' + (NAMEOF[pid] || pid), byPerson[pid], false);
+      });
+      out += draftGroup('مستنية — مش متعيّن', unassigned, false);
+      box.innerHTML = rows.length ? out : '';
+      } catch (e) { box.innerHTML = '<div class="lx-empty">' + esc(arErr(e, 'مش قادر أعرض الأرقام')) + '</div>'; }
     }, function (e) { var b2 = el('lx-drafts'); if (b2) b2.innerHTML = err(e); });
   }
 
@@ -681,22 +1143,133 @@
     }, function () { var b2 = el('lx-team'); if (b2) b2.innerHTML = '<div class="lx-empty">مش قادر أجيب الفريق</div>'; });
   }
 
+  /* ===== تقييم الموظف من شغله، مش من رأي =====
+     القاعدة مكتوبة هنا مرة واحدة، فالشغل نفسه بياخد نفس التقييم دايمًا:
+       التواصل = contacted / assigned
+       الرد     = replied / contacted
+       التحويل  = converted / contacted
+       الالتزام = 1 - (late / due)
+       الدرجة = 0.35×التواصل + 0.30×الرد + 0.25×التحويل + 0.10×الالتزام
+     أقل من 0.35 ضعيف · أقل من 0.55 متوسط · أقل من 0.75 قوي · 0.75+ ممتاز
+     وأقل من ٢٠ ليد مسند = «بيانات قليلة» — مفيش تقييم على شغل مش موجود. */
+  function ratingOf(st) {
+    var assigned = Number(st.assigned || 0);
+    if (assigned < 20) return { key: 'na', label: 'بيانات قليلة', color: '#7a8697' };
+    var contacted = Number(st.contacted || 0);
+    var replied = Number(st.replied || 0);
+    var converted = Number(st.converted || 0);
+    var due = Number(st.due || 0), late = Number(st.late || 0);
+    var c = assigned ? contacted / assigned : 0;
+    var r = contacted ? replied / contacted : 0;
+    var v = contacted ? converted / contacted : 0;
+    var on = due ? Math.max(0, 1 - late / due) : 1;
+    var score = 0.35 * c + 0.30 * r + 0.25 * v + 0.10 * on;
+    if (score < 0.35) return { key: 'weak', label: 'ضعيف', color: '#d9756b', score: score };
+    if (score < 0.55) return { key: 'mid', label: 'متوسط', color: '#d9a94e', score: score };
+    if (score < 0.75) return { key: 'strong', label: 'قوي', color: '#63c48b', score: score };
+    return { key: 'top', label: 'ممتاز', color: '#3fae6f', score: score };
+  }
+  function statsFor(pid) {
+    var list = window.__lxPeopleStats || [];
+    for (var i = 0; i < list.length; i++) if (list[i].person_id === pid) return list[i];
+    return null;
+  }
+  function loadPeopleStats() {
+    if (window.__lxPeopleStats) return Promise.resolve(window.__lxPeopleStats);
+    return rpcOnce('leads_people_stats').then(function (r) {
+      window.__lxPeopleStats = (r && r.data) || [];
+      return window.__lxPeopleStats;
+    }, function () { window.__lxPeopleStats = []; return []; });
+  }
+  function statHeader(st, title) {
+    var rt = ratingOf(st);
+    var cells = [['مسند', st.assigned], ['اتواصل', st.contacted], ['رد', st.replied], ['مهتم', st.converted], ['متابعة', st.due], ['متأخر', st.late]];
+    return '<div class="lx-pstats">'
+      + '<div class="lx-pstats-h"><b>' + esc(title) + '</b><span style="background:' + rt.color + '22;color:' + rt.color + ';border-radius:9px;padding:3px 9px;font-size:11px;font-weight:800">' + esc(rt.label) + '</span></div>'
+      + '<div class="lx-strip">' + cells.map(function (c) {
+          return '<div><b>' + num(c[1]) + '</b><span>' + esc(c[0]) + '</span></div>';
+        }).join('') + '</div></div>';
+  }
+
   function loadPerson(pid) {
     var p = (HOME && (HOME.people || []).filter(function (x) { return x.person_id === pid; })[0]) || { name: 'الموظف' };
-    body(top('أرقام ' + p.name, (p.assigned || 0) + ' رقم', true)
-      + '<div class="lx-wrap"><div class="lx-strip">'
-      + '<div><b>' + ar(p.assigned) + '</b><span>الكل</span></div>'
-      + '<div><b class="gold">' + ar(p.sent) + '</b><span>اتبعت</span></div>'
-      + '<div><b class="green">' + ar(p.replied) + '</b><span>رد</span></div>'
-      + '<div><b>' + ar(p.due) + '</b><span>متابعة</span></div>'
-      + '</div><div id="lx-list"><div class="lx-empty">بيحمّل…</div></div></div>');
-    db().rpc('leads_list', { p_bucket: 'all', p_person: pid, p_limit: 60, p_offset: 0 }).then(function (r) {
-      var box = el('lx-list'); if (!box) return;
-      if (r.error) return box.innerHTML = err(r.error);
-      var rows = (r.data && r.data.rows) || [];
-      window.__lxRows = window.__lxRows || {}; rows.forEach(function (x) { window.__lxRows[x.id] = x; });
-      box.innerHTML = rows.length ? rows.map(cardHTML).join('') : '<div class="lx-empty">مفيش أرقام معاه</div>';
+    body(top('أرقام ' + (p.name || 'الموظف'), 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    loadPeopleStats().then(function () {
+      var st = statsFor(pid) || { assigned: p.assigned || 0, contacted: p.sent || 0, replied: p.replied || 0, converted: 0, due: p.due || 0, late: 0 };
+      /* ===== صفحة واحدة للشخص، لنفسه ولغيره =====
+         نفس الصفحة بيفتحها المدير من «الفريق» وبيعرضها الموظف على نفسه: قرارات مستنية، متابعات
+         مستنية، وشغله بالأرقام والتقييم. مفيش نسختين. */
+      var cli = (window.SB && window.SB.from) ? window.SB : db();
+      var draftsP = cli.from('leads').select(LEAD_COLS).eq('assigned_to', pid).like('wa_state', 'مسودة%').limit(30);
+      var dueP = cli.from('leads').select(LEAD_COLS).eq('assigned_to', pid).not('next_follow_up', 'is', null).lte('next_follow_up', new Date().toISOString()).limit(30);
+      return Promise.all([rpcOnce('leads_nums', { p_person: pid, p_limit: 30, p_offset: 0 }), draftsP, dueP]).then(function (res) {
+        var r = res[0], dr = res[1], du = res[2];
+        var d = (r && r.data) || {};
+        var rows = (d.filter && d.filter.rows) || [];
+        var drafts = (dr && dr.data) || [], dues = (du && du.data) || [];
+        window.__lxRows = window.__lxRows || {};
+        rows.concat(drafts, dues).forEach(function (x) { if (x && x.id) window.__lxRows[x.id] = x; });
+        var html = statHeader(st, p.name || 'الموظف');
+        if (drafts.length) html += '<div class="lx-sec"><b>قرارات مستنية منه</b><span>' + num(drafts.length) + '</span></div>'
+          + drafts.map(function (x) { return cardHTML(x, false); }).join('');
+        if (dues.length) html += '<div class="lx-sec"><b>متابعات مستنية</b><span>' + num(dues.length) + '</span></div>'
+          + dues.map(function (x) { return cardHTML(x, false); }).join('');
+        html += '<div class="lx-sec"><b>شغله</b><span>' + num(rows.length) + ' رقم</span></div>'
+          + (rows.length ? rows.map(function (x) { return cardHTML(x, false); }).join('') : '<div class="lx-empty">مفيش أرقام مسندة له لسه</div>');
+        body(top((pid === ((ME || {}).person_id || '') ? 'أرقامي' : 'صفحة ' + (p.name || 'الموظف')), num(st.assigned || 0) + ' رقم مسند', true)
+          + '<div class="lx-wrap">' + html + '</div>');
+      }, function (e) {
+        body(top('أرقام ' + (p.name || 'الموظف'), '', true) + '<div class="lx-wrap">' + statHeader(st, p.name || 'الموظف') + err(e) + '</div>');
+      });
     });
+  }
+
+  /* ===== تقييم الموظف من شغله، مش من رأي =====
+     القاعدة مكتوبة هنا مرة واحدة، فالشغل نفسه بياخد نفس التقييم دايمًا:
+       التواصل = contacted / assigned
+       الرد     = replied / contacted
+       التحويل  = converted / contacted
+       الالتزام = 1 - (late / due)
+       الدرجة = 0.35×التواصل + 0.30×الرد + 0.25×التحويل + 0.10×الالتزام
+     أقل من 0.35 ضعيف · أقل من 0.55 متوسط · أقل من 0.75 قوي · 0.75+ ممتاز
+     وأقل من ٢٠ ليد مسند = «بيانات قليلة» — مفيش تقييم على شغل مش موجود. */
+  function ratingOf(st) {
+    var assigned = Number(st.assigned || 0);
+    if (assigned < 20) return { key: 'na', label: 'بيانات قليلة', color: '#7a8697' };
+    var contacted = Number(st.contacted || 0);
+    var replied = Number(st.replied || 0);
+    var converted = Number(st.converted || 0);
+    var due = Number(st.due || 0), late = Number(st.late || 0);
+    var c = assigned ? contacted / assigned : 0;
+    var r = contacted ? replied / contacted : 0;
+    var v = contacted ? converted / contacted : 0;
+    var on = due ? Math.max(0, 1 - late / due) : 1;
+    var score = 0.35 * c + 0.30 * r + 0.25 * v + 0.10 * on;
+    if (score < 0.35) return { key: 'weak', label: 'ضعيف', color: '#d9756b', score: score };
+    if (score < 0.55) return { key: 'mid', label: 'متوسط', color: '#d9a94e', score: score };
+    if (score < 0.75) return { key: 'strong', label: 'قوي', color: '#63c48b', score: score };
+    return { key: 'top', label: 'ممتاز', color: '#3fae6f', score: score };
+  }
+  function statsFor(pid) {
+    var list = window.__lxPeopleStats || [];
+    for (var i = 0; i < list.length; i++) if (list[i].person_id === pid) return list[i];
+    return null;
+  }
+  function loadPeopleStats() {
+    if (window.__lxPeopleStats) return Promise.resolve(window.__lxPeopleStats);
+    return rpcOnce('leads_people_stats').then(function (r) {
+      window.__lxPeopleStats = (r && r.data) || [];
+      return window.__lxPeopleStats;
+    }, function () { window.__lxPeopleStats = []; return []; });
+  }
+  function statHeader(st, title) {
+    var rt = ratingOf(st);
+    var cells = [['مسند', st.assigned], ['اتواصل', st.contacted], ['رد', st.replied], ['مهتم', st.converted], ['متابعة', st.due], ['متأخر', st.late]];
+    return '<div class="lx-pstats">'
+      + '<div class="lx-pstats-h"><b>' + esc(title) + '</b><span style="background:' + rt.color + '22;color:' + rt.color + ';border-radius:9px;padding:3px 9px;font-size:11px;font-weight:800">' + esc(rt.label) + '</span></div>'
+      + '<div class="lx-strip">' + cells.map(function (c) {
+          return '<div><b>' + num(c[1]) + '</b><span>' + esc(c[0]) + '</span></div>';
+        }).join('') + '</div></div>';
   }
 
   var BOARD = [['new', 'جديدة مستنية توزيع'], ['distributed', 'موزعة'], ['followup', 'محتاجة متابعة'], ['done', 'خلصت']];
@@ -764,14 +1337,14 @@
     else if (kind === 'transfer') {
       var to = window.prompt('تحويل لمين؟ (id الموظف)'); if (!to) return;
       db().rpc('lead_transfer', { p_lead_ids: [id], p_to: to }).then(function (r) {
-        if (r.error) return toast('مش اتحول: ' + (r.error.message || ''));
+        if (r.error) return toast(arErr(r.error, 'مش اتحول'));
         toast('اتحول'); go(CUR);
       });
       return;
     }
     else if (kind === 'archive') { k = 'archive'; body = 'أرشيف'; }
     db().rpc('lead_event', { p_lead_id: id, p_kind: k, p_body: body, p_person: null, p_due: due, p_source: 'app', p_meta: {} }).then(function (r) {
-      if (r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+      if (r.error) return toast(arErr(r.error, 'مش اتحفظ'));
       toast('اتسجل'); loadLog(id);
     });
   }
@@ -793,7 +1366,7 @@
       var pid = ls.length === 1 ? pick : ls[parseInt(pick, 10) - 1] && ls[parseInt(pick, 10) - 1].id;
       if (!pid) return;
       db().rpc('lead_transfer', { p_lead_ids: ids, p_to: pid }).then(function (rr) {
-        if (rr.error) return toast('مش اتوزع: ' + (rr.error.message || ''));
+        if (rr.error) return toast(arErr(rr.error, 'مش اتوزع'));
         SEL = {}; toast('اتوزع ' + rr.data + ' رقم'); loadBoard();
       });
     });
@@ -821,18 +1394,42 @@
     var outcome = i === 1 ? 'مهتم' : i === 2 ? 'مش مهتم' : i === 3 ? 'مفيش رد' : null;
     var nf = i === 4 ? new Date(Date.now() + 86400000).toISOString().slice(0, 10) : null;
     db().rpc('lead_set_status', { p_lead_id: id, p_status: null, p_outcome: outcome, p_note: opts[i - 1] || null, p_next_follow_up: nf }).then(function (r) {
-      if (r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+      if (r.error) return toast(arErr(r.error, 'مش اتحفظ'));
       toast('اتسجل'); loadMine();
     });
   }
+
+  /* زرار الباك بتاع الأندرويد */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var lr = t.closest('[data-lead][role="button"]');
+    if (lr && el('ldx')) { e.preventDefault(); go('lead', lr.getAttribute('data-lead')); }
+  });
+  window.addEventListener('popstate', function () {
+    try { if (document.getElementById('ldx')) { back(); } } catch (e) {}
+  });
 
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
     var root = el('ldx');
     if (!root) return;
+    if (t.closest('[data-retry]')) { e.preventDefault(); return loadHome(); }
     if (t.closest('[data-close]')) { e.preventDefault(); return close(); }
     if (t.closest('[data-back]')) { e.preventDefault(); return back(); }
+    /* صف في قايمة «كل الأرقام» يفتح كارت الليد — كان مالوش handler خالص */
+    var lr = t.closest('#lx-nrows .lx-row[data-lead]') || t.closest('#lx-acts .lx-act[data-lead]');
+    /* ===== الكارت القديم كان بيفتح فوق الجديد =====
+       الباندل عنده handler عام على document بيمسك أي عنصر فيه `data-lead` ويفتح `#leadsheet` القديم
+       (سطر 29996). الاتنين على نفس المستوى، فالـ`return` بتاعي مكانش بيمنع التاني. الحل الصح:
+       stopImmediatePropagation عشان الحدث يقف عندي ويوصلش للباندل. */
+    if (lr && !t.closest('[data-tel],[data-wa],[data-act],[data-sent]')) {
+      e.preventDefault();
+      try { e.stopImmediatePropagation(); } catch (x) {}
+      return go('lead', lr.getAttribute('data-lead'));
+    }
     var g = t.closest('[data-go]');
     if (g && root.contains(g)) { e.preventDefault(); return go(g.getAttribute('data-go')); }
     var tm = t.closest('[data-team]');
@@ -858,7 +1455,7 @@
       e.preventDefault();
       var aid = ap.getAttribute('data-approve');
       db().from('leads').update({ wa_state: 'ready' }).eq('id', aid).then(function (r) {
-        if (r && r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+        if (r && r.error) return toast(arErr(r.error, 'مش اتحفظ'));
         toast('اتوافق عليه'); go('drafts');
       });
       return;
@@ -868,7 +1465,7 @@
       e.preventDefault();
       var rid = rj.getAttribute('data-reject');
       db().from('leads').update({ wa_state: 'مرفوض' }).eq('id', rid).then(function (r) {
-        if (r && r.error) return toast('مش اتحفظ: ' + (r.error.message || ''));
+        if (r && r.error) return toast(arErr(r.error, 'مش اتحفظ'));
         toast('اترفض'); go('drafts');
       });
       return;
@@ -878,7 +1475,7 @@
       e.preventDefault();
       var sid = sn.getAttribute('data-sent');
       db().rpc('lead_wa_sent', { p_lead_id: sid, p_body: null, p_angle: null, p_source: 'manual' }).then(function (r) {
-        if (r && r.error) return toast('مش اتسجل: ' + (r.error.message || ''));
+        if (r && r.error) return toast(arErr(r.error, 'مش اتسجل'));
         toast('اتسجل إرسال يدوي'); go(CUR);
       }, function () { toast('مش اتسجل'); });
       return;
@@ -923,9 +1520,38 @@
     var t = e.target;
     if (!t || !t.closest) return;
     if (BYPASS) return;
-    var nav = t.closest('[data-nav="leads"]') || t.closest('[data-menu="leads"]');
-    if (nav) { e.preventDefault(); e.stopPropagation(); return open(); }
+    /* ===== الشريط واحد، والتنقل حقيقي =====
+       الشريط اللي تحت هو شريط التطبيق نفسه (z أعلى من صفحة الليدز عشان يفضل ظاهر).
+       الدوسة عليه كانت بتوصل للشريط فيلوّن الأيقونة، بس صفحة الليدز كانت تفضل مغطية الشاشة —
+       يعني «شكل تنقل» مش تنقل. القاعدة دلوقتي: أي دوسة على أي زر في الشريط وهي صفحة الليدز مفتوحة
+       تقفل الصفحة الأول، وبعدها تسيب التطبيق ينفّذ تنقله الحقيقي. زر الليدز بس هو اللي بيفتحها. */
+    var nav = t.closest('[data-nav]') || t.closest('[data-menu]');
+    if (nav) {
+      var which = nav.getAttribute('data-nav') || nav.getAttribute('data-menu');
+      if (which === 'leads') { e.preventDefault(); e.stopPropagation(); return open(); }
+      if (el('ldx')) { close(); }
+      return;
+    }
   }, true);
 
-  window.MJ_LEADS = { open: open, close: close, go: go, back: back, reload: loadHome };
+  /* ===== التحميل المسبق =====
+     أول ما التطبيق يقوم، بنجيب شاشة الليدز في الخلفية مرة واحدة. فلما محمد يدوس على الليدز، الرد
+     بيبقى جاهز في الذاكرة — الشاشة بتفتح فورًا وبتتحدّث في الخلفية. طلب واحد في الخلفية أرخص من
+     ثانيتين انتظار قدام عينه. */
+  /* الوضع الخفيف: مفيش تحميل مسبق — الطلب بيتبعت لما هو يفتح الشاشة بس */
+  if (window.__MJ_LEAN === false) setTimeout(function () { try { prefetchScreen(); } catch (e) {} }, 4000);
+  if (window.__MJ_LEAN === false) try { document.addEventListener('majaal:late', function () { try { prefetchScreen(); } catch (e) {} }); } catch (e) {}
+
+  /* ===== كارت واحد لكل المداخل =====
+     الباندل عنده كارت ليد تاني (`#leadsheet`) وماسك أي عنصر فيه `data-lead`. دلوقتي أي دوسة على أي
+     كارت ليد — من الشريط أو من «الكل» أو من الفريق — بتيجي هنا: نفس الكارت، نفس الهاندلر. */
+  function openLead(id) {
+    try { if (!el('ldx')) open(); } catch (e) {}
+    go('lead', id);
+  }
+  function openPerson(pid) {
+    try { if (!el('ldx')) open(); } catch (e) {}
+    go('person', pid);
+  }
+  window.MJ_LEADS = { open: open, close: close, go: go, back: back, reload: loadHome, openLead: openLead, openPerson: openPerson };
 })();

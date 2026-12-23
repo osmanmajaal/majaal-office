@@ -1677,3 +1677,7 @@ html.light #dr-body .std-sec{
   color:#eaf1f9;
   --txt:#eaf1f9; --mut:#9fb0c6; --mut2:#9fb0c6; --dim:#9fb0c6;
 }
+
+/* الشريط في كل الشاشات من اليمين لليسار — كان بيتقلب حسب اتجاه الصفحة */
+#bottomnav{direction:rtl}
+#bottomnav .nav,#bottomnav button{direction:rtl}
