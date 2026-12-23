@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-1351-v1.7.93';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-1359-v1.7.94';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.93';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.94';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6258,7 +6258,7 @@ function buildCharacter(person, desk){
   const seat = desk.station
     ? new THREE.Vector3(desk.x, 0, desk.z)
     : new THREE.Vector3(0, 0, 0.86).applyAxisAngle(CHAR_Y, desk.rot).add(new THREE.Vector3(desk.x, 0, desk.z));
-  g.position.copy(seat); g.rotation.y = desk.rot;
+  g.position.copy(seat); g.rotation.y = desk.rot + Math.PI;   /* the sitter faces the desk: measured, the body's front pointed away from the desk surface */
   g.userData.personId = person.id;
   g.traverse(o => { if (o.isMesh) o.userData.personId = person.id; });
   scene.add(g);
@@ -6867,7 +6867,7 @@ const MOTION = {
             if (c.state === 'desk' && this.seats[ids[i]]){
               const d = this.seats[ids[i]];
               const seat = new THREE.Vector3(0, 0, 0.72).applyAxisAngle(CHAR_Y, d.rot).add(new THREE.Vector3(d.x, 0, d.z));
-              c.group.position.copy(seat); c.group.rotation.y = d.rot; c.heading = d.rot;
+              c.group.position.copy(seat); c.group.rotation.y = d.rot + Math.PI; c.heading = d.rot + Math.PI;
               c.stand.visible = false; c.sit.visible = true;
             }
           }
