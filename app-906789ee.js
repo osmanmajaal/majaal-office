@@ -586,10 +586,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-0800-v1.7.82';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-0804-v1.7.83';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.82';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.83';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -19221,6 +19221,22 @@ function visiblePeople(){
      it may talk to were exactly the people it could not see. A human needs no thread and no team: he is in the
      office, so he is in the list. The only person left out is yourself.
      AN AGENT still needs both: the account may talk to it (`mayChatWith` — teams/kinds) and its own switch is on. */
+  /* ===== سند HAS WORDS, SO HE IS A CONVERSATION =====
+     The list below is people; the conversation list (chats() in the v5 layer) keeps an agent only when his `chat`
+     array has something in it. سند's words live in `sind_messages`, so his array was empty and he was drawn nowhere.
+     The rows the thread already reads are mirrored onto his row here, every time this list is built, so a rebuild of
+     the roster cannot lose them. Same messages, same preview, same unread rule as every other thread. */
+  try {
+    const _sp = (DB.people || []).find(function(x){ return x && String(x.id) === SIND_PID; });
+    if (_sp && SIND_MSGS.length){
+      _sp.chat = SIND_MSGS.map(function(m){
+        const _f = (m.files && m.files[0]) || null;
+        return { id: m.id, who: m.who, text: m.body, ts: m.ts,
+                 senderPersonId: (m.who === 'me') ? String(myPersonId() || '') : SIND_PID,
+                 filePath: String((_f && (_f.path || _f.url || _f.name)) || '') };
+      });
+    }
+  } catch(e){}
   const _me = String((function(){ try { return myPersonId() || ''; } catch(e){ return ''; } })());
   /* ===== A GROUP IS ONE OF MY CONVERSATIONS =====
      The list is built from people, and a group is not a person — so it was in the office and not in the chats list.

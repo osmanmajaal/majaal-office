@@ -96,7 +96,7 @@
   }
   var _injectV5 = function(){
     if (_v5injected) return; _v5injected = true;
-    var uiSrc = 'v5-ui.js?v=mj-20261223-0800-v1.7.82';
+    var uiSrc = 'v5-ui.js?v=mj-20261223-0804-v1.7.83';
     var goUi = function(){
       _v5load(uiSrc, 3, function(){
         try { document.dispatchEvent(new CustomEvent('majaal:late')); } catch(e){}
@@ -107,7 +107,7 @@
     setTimeout(function(){
       /* core may already be here: it is now a deferred shell script */
       if (window.V5) { goUi(); return; }
-      _v5load('v5-core.js?v=mj-20261223-0800-v1.7.82', 3, goUi, function(tries){
+      _v5load('v5-core.js?v=mj-20261223-0804-v1.7.83', 3, goUi, function(tries){
         try { if (window.__mjDbg && window.__mjDbg.log) window.__mjDbg.log('v5-core-fail', { tries: tries }); } catch(e){}
         /* the login screen is the fallback, never a frozen loader */
         try { if (typeof lkShow === 'function') lkShow(); } catch(e){}
