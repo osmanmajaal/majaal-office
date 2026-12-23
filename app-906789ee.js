@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-1238-v1.7.92';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-1351-v1.7.93';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.92';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.93';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -19364,7 +19364,7 @@ function unreadOf(list){
   /* MINE IS A PER-VIEWER QUESTION. The stored `who` column was written from the owner's side, so on a staff
      account his messages read as «me» and theirs as «them» — the count would be exactly inverted. convoIsMine()
      already resolves this from the row's author, and it is the same test the bubbles use. */
-  return (list || []).filter(m => m && !convoIsMine(m) && !isReadByMe(m) && !rxMine(m) && !ack(m) && !isDelForAll(m)).length;
+  return (list || []).filter(m => m && String(m.id).indexOf('sind-') !== 0 && !convoIsMine(m) && !isReadByMe(m) && !rxMine(m) && !ack(m) && !isDelForAll(m)).length;
 }
 /* the last thing actually said in a thread: system notes are not somebody waiting for an answer */
 function lastRealOf(p){
