@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261223-1434-v1.7.95';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261223-1526-v1.7.96';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.7.95';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.7.96';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -2752,7 +2752,11 @@ function normalize(){
      seats them on the first free one, in order. */
   try {
     const SEAT_IDS = {};
-    DESKS.concat(EXTRA_SEATS).forEach(function(s){ SEAT_IDS[s.id] = true; });
+    /* THE COUNTERS ARE SEATS TOO. نورهان's row carries d-rcp and سيد's d-buf, and both live in STATIONS,
+       not in DESKS — so this list called their ids strangers, cleared them, and the filler sat نورهان on a
+       free desk in the middle of the office instead of behind the reception counter. deskOf() already
+       resolves both lists; this is the same union. */
+    DESKS.concat(EXTRA_SEATS, STATIONS).forEach(function(s){ SEAT_IDS[s.id] = true; });
     DB.people.forEach(function(p){ if (p && p.deskId && !SEAT_IDS[p.deskId]) p.deskId = ''; });
   } catch(e){}
   const takenSeats = {};
