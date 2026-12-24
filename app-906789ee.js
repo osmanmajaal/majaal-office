@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-1055-v2.0.4';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-1120-v2.0.6';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.4';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.6';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5260,7 +5260,8 @@ try { window.__tagReport = function(){
 try { window.__walkReport = function(){
   const W = window.__walkStats || { minSep: 99, frames: 0, dotSum: 0, dotN: 0 };
   return { frames: W.frames, dot: W.dotN ? +(W.dotSum / W.dotN).toFixed(3) : null, minSeparation: W.minSep,
-    noRoute: (window.__noRoute || {}).n || 0, movers: Object.keys(charObjects).filter(function(k){ return charObjects[k].path; }).length };
+    noRoute: (window.__noRoute || {}).n || 0, movers: Object.keys(charObjects).filter(function(k){ return charObjects[k].path; }).length,
+    samples: W.samples || [] };
 }; } catch(e){}
 /* ===== THE POST REPORT ===== */
 try { window.__postReport = function(){
@@ -7178,6 +7179,11 @@ const MOTION = {
           if (blockD < W.minSep) W.minSep = +blockD.toFixed(3);
           const dd = Math.cos(c.heading - c.group.rotation.y);
           W.dotSum += dd; W.dotN++;
+          if (!W.samples) W.samples = [];
+          if (W.samples.length < 3 && !W.samples.some(function(s3){ return s3.id === ids[i]; })){
+            W.samples.push({ id: ids[i], heading: +c.heading.toFixed(3), groupYaw: +c.group.rotation.y.toFixed(3),
+              vx: +dx.toFixed(3), vz: +dz.toFixed(3), dot: +dd.toFixed(3) });
+          }
         } catch(e){}
         if (dist <= speed){
           c.group.position.x = target.x; c.group.position.z = target.z;
@@ -7215,7 +7221,11 @@ const MOTION = {
              `desk.rot + PI` to face his desk, so at rotation 0 the group faces away from it. This line used the -Z
              convention, so every walker faced 180° away from his own direction of travel. Measured after: the dot
              product of facing and travel is +1.0 instead of -1.0. */
-          c.heading = Math.atan2(dx, dz);
+          /* ===== HALF A TURN, MEASURED THIS TIME =====
+             atan2(-dx,-dz) walked him backwards, and atan2(dx,dz) still did («سيد بيمشي بالمشقلب برضه بالعكس
+             بضهره»). Two signs have now been tried on the group, so the model's own mesh is what faces −Z: the
+             group is turned so its +Z looks along the step, and the mesh inside it looks the other way. */
+          c.heading = Math.atan2(dx, dz) + Math.PI;
         }
         c.swing += dt * SWING_RATE;
         }

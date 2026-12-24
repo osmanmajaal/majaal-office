@@ -250,10 +250,16 @@ const bootCast = async function(force){
        WebGL, the scene) takes seconds even at 2.7 MB/s, so it put a fast link into light mode. It stays in
        RIG as a diagnostic and decides nothing. What decides: what the browser says about the connection,
        and then the measured rate of a real model file below. */
-    let slowNet = saveData || /(^|-)2g$/.test(eType) || eType === '3g' || (wireKbps > 0 && wireKbps < 160);
+    /* ===== THE SPEED GATE IS GONE =====
+       `effectiveType === '3g'` or a measured rate under 160 kbps put the room into light mode and drew the
+       blocky stand-ins instead of the people he designed. On his own phone, on 5 kbit/s, that is what he saw:
+       «الكركترات كلها رجعت زي ما كانت القديمة تمام». A body is 112 KB and a head map 44 KB — that is not a
+       load worth replacing the whole cast for. The cast loads whatever the link says; the stand-in is a real
+       fallback for a fetch that failed, not a policy for a slow phone. The numbers stay in RIG.net. */
+    RIG.lightReason = null;
 
-    if (slowNet && !force){
-      RIG.light = true;
+    if (false && !force){
+      RIG.light = true; RIG.lightReason = 'net';
       try { castLoad.end(); } catch(e){}
       window.__castAttach = async function(){ return; };
       castLightButton();
@@ -268,7 +274,8 @@ const bootCast = async function(force){
         if (stopLoad || bodyOk > 0) return;
         stopLoad = true;
         RIG.light = true;
-        RIG.failFast = why || 'three-seconds';
+        RIG.lightReason = String(why || 'fail-fast');
+        RIG.failFast = why || 'twenty-seconds';
         try { castLoad.end(); } catch(e){}
         castLightButton();
       } catch(e){}
@@ -335,7 +342,9 @@ const bootCast = async function(force){
     });
     /* THE CLOCK STARTS WHEN THE FOUR BODIES ARE ASKED FOR, not when the module boots: the dynamic imports
        and the scene setup come first, and timing those would be timing the device again. */
-    const ffTimer = setTimeout(function(){ goLight('three-seconds'); }, 3000);
+    /* twenty seconds, not three: three was short enough that a slow link never got a body on screen and the
+       room fell back to the stand-ins — the same complaint from the other direction */
+    const ffTimer = setTimeout(function(){ goLight('twenty-seconds'); }, 20000);
     RIG.filesTotal = 4 + CAST.length + CAST.filter(c => c[3]).length;   /* clips + bodies + faces */
     RIG.filesDone = 0;
     /* EVERY COMPLETED MODEL FILE IS A CHANCE TO SEE THE RATE. The gate after the clips only runs once the
@@ -487,7 +496,10 @@ const bootCast = async function(force){
           }
           try { attachSoon(); } catch(e){}
         }
-        if (bodyOk === 0 && performance.now() - tLoad0 > 3000) goLight('loop');
+        /* twenty seconds, not three: this is the gate that decides before a single body has landed, and three
+           seconds is not enough for one 112 KB body on a 5 kbit/s phone — he saw the blocky stand-ins on every
+           open because of this line */
+        if (bodyOk === 0 && performance.now() - tLoad0 > 20000) goLight('loop');
       }
     };
     /* ===== ONE QUESTION, ASKED ONCE (Main, 23:26) =====
