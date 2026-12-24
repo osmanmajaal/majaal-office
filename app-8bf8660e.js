@@ -1504,6 +1504,18 @@ const bootCast = async function(force){
         if (m.headTune && m.headBone && m.c && m.c.__castBody){
           try { m.headBone.rotation[m.headTune.axis] += m.headTune.r; } catch(e){}
         }
+        /* ===== ONE MAN, ONE EXCEPTION =====
+           Sid is the only character in the room whose seat is a STATION rather than a desk, and he is the only
+           one whose body still walks a half turn out (dot −1 while the whole room reads +1). Two general rules
+           have already been tried and the arithmetic on him still disagrees, so the exception is written down
+           instead of hidden in a formula: while he WALKS his body takes the half turn; standing at his counter
+           it takes none. One line, one person, and a screenshot decides whether it is right. */
+        if (m.id === 'p-mj-buf' && m.mx && m.c && m.c.__castBody){
+          try {
+            const root2 = m.mx.getRoot();
+            root2.rotation.y = (String(m.c.state || '') === 'walk') ? Math.PI : 0;
+          } catch(e){}
+        }
         /* ===== A MAN AT A DESK IS TYPING, NOT FROZEN =====
            «المفروض وهو قاعد على المكتب يكون بيكتب.» The seated clip holds the arms still, so twenty people sat
            with their hands on a keyboard and nothing moving. The arms are already aimed at the keyboard above;
