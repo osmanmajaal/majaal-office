@@ -1520,31 +1520,7 @@ const bootCast = async function(force){
            The face axis is captured once, in the head bone's own local space, so `__faceDir` can measure how far
            the clip moves the head away from the pose the model was authored with. */
         if (RIG.headX == null) RIG.headX = 0;
-        try {
-          const hb0 = obj.getObjectByName('Bip01_Head');
-          if (hb0){
-            /* ===== THE REFERENCE IS THE BIND POSE, NOT WHATEVER POSE THE BODY HAPPENS TO BE IN =====
-               This used to read the live world matrices at the instant the body attached, so a body that attached
-               while the idle clip was already playing recorded the idle head instead of the authored one. That is
-               the whole of «شريف نابيل لوحده pitch -15.1 والاوضة كلها -14.9»: one body captured a different pose.
-               The bind pose cannot race — it is the same for every body on the same skeleton and the skeleton keeps
-               it in its own boneInverses. */
-            const axb = faceAxisFromBind(obj);
-            if (axb){
-              obj.userData.faceAxisLocal = axb;
-              obj.userData.faceAxisSrc = 'bind';
-            } else {
-              obj.updateMatrixWorld(true);
-              const f0 = bodyForwardOf(obj);
-              if (f0){
-                const q0 = hb0.getWorldQuaternion(new T.Quaternion()).invert();
-                const ax = f0.clone().applyQuaternion(q0).normalize();
-                obj.userData.faceAxisLocal = { x: ax.x, y: ax.y, z: ax.z };
-                obj.userData.faceAxisSrc = 'live';
-              }
-            }
-          }
-        } catch(e){}
+        /* the face axis is NOT captured here any more - it is taken in the tick, on the first seated frame */
       } catch(e){}
       /* ===== NO CROWN CAP. TWO ATTEMPTS, BOTH WRONG, AND THE ROOM WINS =====
          «القبة خلصت. اشيلها خالص — مش تعديل، إلغاء.» The call is gone, not switched off: a cap measured from
@@ -1856,6 +1832,32 @@ const bootCast = async function(force){
         if (m.prim) for (let i = 0; i < m.prim.length; i++) m.prim[i].visible = false;
         if (m.primParts) for (let i = 0; i < m.primParts.length; i++){ if (m.primParts[i].visible) m.primParts[i].visible = false; }
         m.mx.update(mixDt);
+        /* ===== THE FACE AXIS IS TAKEN ON THE FIRST SEATED FRAME =====
+           Two wrong references in a row. At attach it raced the mixer, so a body that mounted while another clip
+           was playing recorded that clip's head. From `boneInverses` it was measured in the skeleton's bind space,
+           which is not the world: that one read 78-82 degrees of pitch and 179.8 of yaw on all 29 bodies while the
+           photograph showed the face straight at the camera - a reference half a turn out, and a number that has to
+           lose to the picture. It is taken here instead: the first frame this body is actually seated with its seat
+           clip at weight 1, at clip time 0, after the mixer has written the pose. Same moment, same clip, same
+           answer for every body, measured in the world the camera is looking at. */
+        if (seated && !m.__faceAxis){
+          try {
+            const T3 = window.THREE || T;
+            const r0b = m.mx.getRoot();
+            if (m.aS){ m.aS.time = 0; }
+            m.mx.update(0);
+            r0b.updateMatrixWorld(true);
+            const f0 = bodyForwardOf(r0b);
+            const hb0 = r0b.getObjectByName('Bip01_Head');
+            if (f0 && hb0){
+              const q0 = hb0.getWorldQuaternion(new T3.Quaternion()).invert();
+              const ax = f0.clone().applyQuaternion(q0).normalize();
+              m.__faceAxis = { x: ax.x, y: ax.y, z: ax.z };
+              r0b.userData.faceAxisLocal = m.__faceAxis;
+              r0b.userData.faceAxisSrc = 'tick0';
+            }
+          } catch(e){}
+        }
         /* ===== A HEAD THAT NEVER MOVES IS A MANNEQUIN =====
            «وشهم باصص لقدام». The clip holds the head still, so every person in the room stared at the same
            point for ever. A slow turn and a small nod on top of the clip, a different phase per body. */
