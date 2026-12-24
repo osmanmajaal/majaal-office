@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-2114-v2.0.37';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-2219-v2.0.38';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.37';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.38';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7965,7 +7965,7 @@ function fitCamera(){
   /* PORTRAIT LENS IS WIDER ON PURPOSE. At 48 the phone frame is a keyhole: one desk, one face, no room.
      56 vertical at 0.45 aspect buys the partitions, the far desks and the people behind without the
      edge stretch that 66 showed in the near corner. Landscape keeps 50: it was not the broken one. */
-  camera.fov = isPortrait() ? 58 : 50;
+  camera.fov = isPortrait() ? 48 : 50;
   camera.updateProjectionMatrix();
 }
 /* THE CHEAP VERSION WAS TRIED AND REJECTED. Caching the walls in an array (12 meshes) and casting only
@@ -8250,7 +8250,7 @@ const PRESETS = {
          (x 4..16, z -4..4, fifteen desks): eye at (13.0, 2.85, 3.5) looking at the zone centre (5.0, 0.9, -2.0),
          i.e. r 9.90 at th 0.9685, ph 1.3726, six people on their desks and the partitions receding behind them.
          The look point is the room, not a person. «رجّع الكاميرا» reads this same preset, so it comes home here. */
-      ? { t: new THREE.Vector3(5.0, 0.90, -2.0), r: 9.90, th: 0.9685, ph: 1.3726 }
+      ? { t: new THREE.Vector3(6.2, 1.20, -8.6), r: 3.2, th: 3.95, ph: 1.28 }
       /* LANDSCAPE WAS NEARLY LEVEL, so the top of the frame was the dark above the partitions — «السقف باين في
          النص». Tilted down and pulled back: desks, floor and the far walls in shot, no ceiling. */
       : { t: new THREE.Vector3(0.0, 0.8, -8.0), r: 36.0, th: 1.1006, ph: 0.70 };
@@ -8289,7 +8289,7 @@ function flyToPerson(p){
   const pos = new THREE.Vector3(); c.group.getWorldPosition(pos);
   const d = deskOf(c.deskId);
   flyTo(new THREE.Vector3(pos.x, isPortrait() ? 0.42 : 0.6, pos.z),
-        isPortrait() ? 3.4 : 2.6,
+        isPortrait() ? 2.2 : 2.6,
         (d ? d.rot : 0) + Math.PI + (isPortrait() ? 0.44 : 0.38),
         isPortrait() ? 1.0 : 1.04);
 }
