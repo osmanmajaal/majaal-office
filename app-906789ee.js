@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-1545-v2.0.34';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-2056-v2.0.35';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.34';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.35';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7962,7 +7962,10 @@ const rMaxNow = () => {
 const isPortrait = () => window.innerWidth / window.innerHeight < 0.85;
 function fitCamera(){
   camera.aspect = window.innerWidth / window.innerHeight;
-  camera.fov = isPortrait() ? 48 : 50;
+  /* PORTRAIT LENS IS WIDER ON PURPOSE. At 48 the phone frame is a keyhole: one desk, one face, no room.
+     56 vertical at 0.45 aspect buys the partitions, the far desks and the people behind without the
+     edge stretch that 66 showed in the near corner. Landscape keeps 50: it was not the broken one. */
+  camera.fov = isPortrait() ? 56 : 50;
   camera.updateProjectionMatrix();
 }
 /* THE CHEAP VERSION WAS TRIED AND REJECTED. Caching the walls in an array (12 meshes) and casting only
@@ -8242,7 +8245,11 @@ const PRESETS = {
          empty floor across the bottom half and cut the far side off — his words, and his screenshot. These are
          the numbers of the frame I looked at before shipping it: pulled back, tilted higher, the departments
          and the desks both in shot. Same target, so «رجّع الكاميرا» still comes home. */
-      ? { t: new THREE.Vector3(6.2, 1.20, -8.6), r: 3.2, th: 3.95, ph: 1.28 }
+      /* 3.2 m WAS A DESK PORTRAIT, NOT A ROOM. On a 412x915 phone it put one face across the whole glass and
+         hid the office he opened the app to see. The lens cannot leave the room either: past about 9 m the
+         partitions and the far wall fill the frame, and above y 2.98 the ceiling does. So the pull-back stops
+         at 8.0 and the tilt comes up to 1.42; same target and same direction, so «رجّع الكاميرا» still comes home. */
+      ? { t: new THREE.Vector3(6.2, 1.20, -8.6), r: 8.0, th: 3.95, ph: 1.42 }
       /* LANDSCAPE WAS NEARLY LEVEL, so the top of the frame was the dark above the partitions — «السقف باين في
          النص». Tilted down and pulled back: desks, floor and the far walls in shot, no ceiling. */
       : { t: new THREE.Vector3(0.0, 0.8, -8.0), r: 36.0, th: 1.1006, ph: 0.70 };
