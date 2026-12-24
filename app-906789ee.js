@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-0210-v1.9.4';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-0245-v1.9.5';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.9.4';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.9.5';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5981,6 +5981,31 @@ function hidePrimParts(c){
   } catch(e){}
   return c;
 }
+/* ===== GIVING THE PRIMITIVE BODY BACK =====
+   `hidePrimParts` hides every mesh in the group and nothing ever showed them again, so a character whose cast
+   body is taken away has NO body at all — the office went empty with its name tags still hanging in the air.
+   This is the other half: show the meshes, then let the pose decide which legs are on screen, and mark the
+   character so the cast's own «no body, hide everything» pass leaves him alone from now on. */
+function showPrimParts(c){
+  try {
+    if (!c) return c;
+    c.__primRestored = true;
+    if (c.group) c.group.traverse(o => { if (o && o.isMesh) o.visible = true; });
+    const st = String(c.state || 'desk');
+    const seated = (st === 'desk' || st === 'station' || st === 'board' || st === '');
+    if (c.core) c.core.visible = true;
+    if (c.armL) c.armL.visible = true;
+    if (c.armR) c.armR.visible = true;
+    if (c.torso) c.torso.visible = true;
+    if (c.head) c.head.visible = true;
+    if (c.sit) c.sit.visible = seated;
+    if (c.stand) c.stand.visible = !seated && st !== 'walk';
+    if (c.walkA) c.walkA.visible = (st === 'walk');
+    if (c.walkB) c.walkB.visible = false;
+  } catch(e){}
+  return c;
+}
+try { window.__restorePrimitive = showPrimParts; } catch(e){}
 function buildCharacter(person, desk){
   const L = deriveLook(person);
   const fem = L.gender === 'f';

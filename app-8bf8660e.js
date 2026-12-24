@@ -1107,13 +1107,21 @@ const bootCast = async function(force){
          a dozen meshes or more, so anything under six is a broken model — it comes off and the primitive body
          stays, which is a simple figure but never a pair of legs with nobody above them. */
       try {
-        let vis = 0; obj.traverse(function(o){ if (o && o.isMesh) vis++; });
-        c.__castMeshes = vis;
-        if (vis < 6){
+        /* A BODY IS ONE MESH. Measured on the pack: male-adult-08.glb holds ONE mesh with three primitives and
+           eighty-three bones, so counting meshes called every real body «broken» and took the whole cast off
+           the floor. What a failed load loses is geometry, not mesh count: the test is vertices. */
+        let vis = 0, verts = 0;
+        obj.traverse(function(o){
+          if (o && o.isMesh){ vis++; const g = o.geometry; if (g && g.attributes && g.attributes.position) verts += g.attributes.position.count; }
+        });
+        c.__castMeshes = vis; c.__castVerts = verts;
+        if (vis === 0 || verts < 300){
           try { c.group.remove(obj); } catch(e){}
           c.__castBody = null; c.__castPending = false; c.__castPendT = null;
           RIG.thinBodies = (RIG.thinBodies || 0) + 1;
-          RIG.errors.push('thin body ' + name + ' (' + key + ') meshes=' + vis);
+          RIG.errors.push('thin body ' + name + ' (' + key + ') meshes=' + vis + ' verts=' + verts);
+          /* and the primitive body comes back at once, or the chair is empty */
+          try { if (typeof window.__restorePrimitive === 'function') window.__restorePrimitive(c); } catch(e){}
           continue;
         }
       } catch(e){}
@@ -1398,6 +1406,7 @@ const bootCast = async function(force){
           for (const cid in ALL){
             const c = ALL[cid];
             if (!c || c.__castBody || !c.group) continue;
+            if (c.__primRestored) continue;   /* his primitive body was given back on purpose: leave it alone */
             ['core','sit','stand','walkA','walkB','armL','armR','torso','head'].forEach(k => {
               try { const part = c[k]; if (part && part.visible) part.visible = false; } catch(e){}
             });
