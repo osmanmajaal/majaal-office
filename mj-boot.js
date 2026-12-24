@@ -50,7 +50,7 @@
     + '</div>'
     + '<div id="mj-boot-err" style="display:none;max-width:250px;text-align:center;font-size:12.5px;line-height:1.9;color:#ffb7ab"></div>';
 
-  var word = null, bar = null, errBox = null, gone = false, dead = false;
+  var word = null, bar = null, errBox = null, gone = false, dead = false, shown = true;
   var t0 = Date.now(), stallFrom = 0;
 
   /* ===== «READY» بيتأكد من الزجاج، مش من العلم =====
@@ -104,6 +104,16 @@
   }
   function hide(why) {
     if (gone) return;
+    /* ===== شاشة الدخول مش آخر الشغل · THE LOGIN SCREEN IS NOT THE END =====
+       The app shows the lock screen while it restores the session, and only then swaps in the office — which is
+       the moment the canvas is white and nothing says why. Tearing the cover down at `login` re-opened exactly
+       the hole he photographed. So at `login` the cover only goes transparent and stops catching taps: the
+       form underneath works, and the cover comes back by itself if the office route appears before a frame. */
+    if (why === 'login') {
+      try { el.style.opacity = '0'; el.style.pointerEvents = 'none'; } catch (e) {}
+      shown = false;
+      return;
+    }
     gone = true;
     try { clearInterval(iv); } catch (e) {}
     try { el.style.opacity = '0'; } catch (e) {}
@@ -144,11 +154,26 @@
     if (loginUp()) return hide('login');
     if (sceneReady()) return hide('scene');
     if (!onOffice()) return hide('route');
+    /* back from the login screen into an office that has not drawn yet: the cover returns, and the stall clock
+       starts again from here — the seconds spent on the login form are not the office's seconds */
+    if (!shown) {
+      shown = true; stallFrom = 0; t0 = Date.now();
+      try { el.style.opacity = '1'; el.style.pointerEvents = 'auto'; } catch (e) {}
+    }
     var p = pct();
     try { if (bar) bar.style.width = Math.round(p * 100) + '%'; } catch (e) {}
     try { if (word) word.textContent = p < 0.4 ? 'بنجهّز المكتب…' : 'بنركّب الناس…'; } catch (e) {}
-    /* the assets are in (or long enough has passed) and still no frame on the glass */
-    var loaded = p >= 0.94 || (Date.now() - t0) > 12000;
+    /* ===== لا reload والتطبيق لسه بينزل · NEVER RELOAD WHILE THE APP IS STILL ARRIVING =====
+       A plain clock said «twelve seconds and no frame» and would have reloaded a slow phone in the middle of
+       its own download — losing everything it had already fetched and starting again. The gate is the network
+       telling us it is done: every script the page asked for has loaded. Only then does a missing frame mean
+       the drawing failed. Twenty seconds is the floor, not the trigger. */
+    var sp = 0;
+    try {
+      var bp = window.__bootProgress ? window.__bootProgress() : null;
+      if (bp && bp.total) sp = (bp.done || 0) / bp.total;
+    } catch (e) {}
+    var loaded = p >= 0.94 || (sp >= 1 && (Date.now() - t0) > 20000);
     if (loaded) {
       if (!stallFrom) stallFrom = Date.now();
       else if (Date.now() - stallFrom > 5000) return fail();
