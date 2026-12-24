@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-1430-v2.0.18';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-1140-v2.0.19';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.18';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.19';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5022,7 +5022,17 @@ function applyAwayPlates(){
       if (!o || !o.away || !o.awayFor) return;
       const p = P(o.awayFor);
       let here = null; try { here = presenceOfPerson(p); } catch(e){ here = null; }
-      o.away.visible = (here === false);
+      /* same rule as the frame pass: a drawn body outvotes the presence read */
+      let hasBody = false;
+      try {
+        const cc = charObjects[o.awayFor];
+        if (cc && cc.group && cc.group.visible){
+          let vm = 0;
+          cc.group.traverse(function(ch){ if (ch && ch.isMesh && ch.visible) vm++; });
+          hasBody = vm > 0;
+        }
+      } catch(e){ hasBody = false; }
+      o.away.visible = (here === false) && !hasBody;
     });
   } catch(e){}
 }
@@ -5340,8 +5350,22 @@ try { window.__awayReport = function(){
         depthTest: !!(sp.material && sp.material.depthTest), visible: !!sp.visible, dist: +d.toFixed(1) });
     });
   } catch(e){ return { error: String(e && e.message) }; }
+  /* ===== PLATES ON PEOPLE WHO ARE IN THE ROOM: THIS MUST BE ZERO ===== */
+  let onPresent = 0;
+  try {
+    rows.forEach(function(r){
+      if (!r.visible) return;
+      const o = deskObjects[r.desk];
+      const cc = o && o.awayFor ? charObjects[o.awayFor] : null;
+      if (!cc || !cc.group || !cc.group.visible) return;
+      let vm = 0;
+      cc.group.traverse(function(ch){ if (ch && ch.isMesh && ch.visible) vm++; });
+      if (vm > 0){ onPresent++; r.onPresent = true; r.person = String(cc.name || o.awayFor); }
+    });
+  } catch(e){}
   const vis = rows.filter(function(r){ return r.visible; });
-  return { plates: rows.length, visible: vis.length,
+  return { plates: rows.length, visible: vis.length, onPresent: onPresent,
+    onPresentRows: rows.filter(function(r){ return r.onPresent; }).slice(0, 6),
     maxWidth: vis.length ? Math.max.apply(null, vis.map(function(r){ return r.w; })) : 0,
     maxY: vis.length ? Math.max.apply(null, vis.map(function(r){ return r.y; })) : 0,
     depthTestOff: rows.filter(function(r){ return !r.depthTest; }).length,
@@ -7512,7 +7536,22 @@ const MOTION = {
             if (cc && cc.deskId === dk && cc.group && cc.group.visible) { occupied = true; break; }
           }
         } catch(e){}
-        const want = (o.awayFor && !occupied && dd2 <= 6 && o.awayWanted !== false);
+        /* ===== THE PLATE NAMES A PERSON, SO THE PERSON DECIDES =====
+           `occupied` only asks whether somebody is drawn ON THIS DESK, and a desk and a body can part company: a
+           plate was raised on a plan desk for a man who was then seated somewhere else, so the desk read empty
+           while the man was in the room — «لوحة مش هنا مرسومة فوق راس أحمد فتحي وهو قاعد موجود». The plate names
+           him, so his own body answers: if a drawn mesh of that person exists anywhere in the office, there is no
+           «not here» to say. The rule is his: «أي حد ليه جسم ظاهر في المكتب ممنوع تطلع له اللوحة دي». */
+        let hasBody = false;
+        try {
+          const cc = charObjects[o.awayFor];
+          if (cc && cc.group && cc.group.visible){
+            let vm = 0;
+            cc.group.traverse(function(ch){ if (ch && ch.isMesh && ch.visible) vm++; });
+            hasBody = vm > 0;
+          }
+        } catch(e){ hasBody = false; }
+        const want = (o.awayFor && !occupied && !hasBody && dd2 <= 6 && o.awayWanted !== false);
         if (sp.visible !== want) sp.visible = want;
       }
     } catch(e){}

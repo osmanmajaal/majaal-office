@@ -1195,10 +1195,20 @@ const bootCast = async function(force){
            Five photographs with the head bone at x = 0, −0.4, −0.6, −0.8: 0 looks at the ceiling, −0.4 is close,
            −0.6 is level and natural in the seat, −0.8 puts the chin down and breaks the neck. The neck is
            straight (z = 0) and the head takes −0.6 on x. No yaw, no half turn, nothing accumulated. */
+        /* ===== ONE HEAD ANGLE, ONE PLACE =====
+           «جهّز الكود ياخد الزاوية كثابت واحد يسهل تغييره.» RIG.headX is that one number: set at attach, re-set
+           every frame, and changeable on a live room with `__setHeadX(-0.9)` so a sweep can be photographed
+           without a rebuild. RIG.neckZ is the neck's sideways lean; it is kept separate because the neck and the
+           head are two different complaints — the lean is a rest-pose defect, the pitch is the camera's. */
+        /* ===== THE ANGLE IS -1.3, PICKED FROM FIVE PHOTOGRAPHS =====
+           Main looked at the phone camera at -0.6 / -0.9 / -1.1 / -1.3 / -1.5 and picked -1.3: the face level, the
+           eye forward, the neck natural. -0.6 and -0.9 still looked at the ceiling, -1.1 still lifted the chin,
+           -1.5 put the chin down at the desk. One number, used at attach and after every mixer update. */
+        if (RIG.headX == null) RIG.headX = -1.3;
         const nb0 = obj.getObjectByName('Bip01_Neck');
         if (nb0) nb0.rotation.set(0, 0, 0);
         const hb0 = obj.getObjectByName('Bip01_Head');
-        if (hb0) hb0.rotation.set(-0.6, 0, 0);
+        if (hb0) hb0.rotation.set(RIG.headX, 0, 0);
       } catch(e){}
       const footBones = [];
       ['Bip01_L_Foot', 'Bip01_R_Foot', 'Bip01_L_Toe0', 'Bip01_R_Toe0'].forEach(n => { const b = obj.getObjectByName(n); if (b) footBones.push(b); });
@@ -1330,6 +1340,29 @@ const bootCast = async function(force){
        The chair is furniture at a fixed height (0.42 m cushion, the same number the desk chair is built on), and
        a pelvis sits 0.10 m above the cushion it rests on. One constant, no scale factor: 0.52 m in world. */
     const seatTopFor = function(c){ return 0.52; };
+
+    /* ===== POINT A BONE AT A WORLD POINT =====
+       The rig's bone axes belong to the pack, not to us, so nothing here writes a euler guess: the bone is turned
+       until the vector to its own child bone points at the target. Same trick the arms already use, pulled out so
+       the legs can use it too. */
+    const aimBoneAt = function(bone, child, target){
+      try {
+        bone.updateMatrixWorld(true);
+        const bp = bone.getWorldPosition(new T.Vector3());
+        const cp = child.getWorldPosition(new T.Vector3());
+        const cur = cp.sub(bp);
+        if (cur.lengthSq() < 1e-12) return;
+        cur.normalize();
+        const want = target.clone().sub(bp);
+        if (want.lengthSq() < 1e-12) return;
+        want.normalize();
+        const qd = new T.Quaternion().setFromUnitVectors(cur, want);
+        const wq = bone.getWorldQuaternion(new T.Quaternion());
+        const pq = new T.Quaternion(); bone.parent.getWorldQuaternion(pq);
+        bone.quaternion.copy(pq.invert().multiply(qd.multiply(wq)));
+        bone.updateMatrixWorld(true);
+      } catch(e){}
+    };
     const settleSeated = function(){
     try {
       const SEAT_TOP = 0.426;
@@ -1369,37 +1402,16 @@ const bootCast = async function(force){
         pel.getWorldPosition(V);
         if (!RIG.settleLog) RIG.settleLog = (m.name || '') + ' hipBefore=' + samples[0]
           + ' objY=' + obj.position.y.toFixed(3) + ' hipAfter=' + V.y.toFixed(3) + ' iters=' + it;
-        /* ===== THE FEET CARRY THE HEIGHT, NOT THE HIP =====
-           «كل الكركترز كلهم مكسورين رجليهم.» This settled the PELVIS on the cushion and never looked at a
-           foot, so whatever the seated clip does with the legs is what the room got: feet hanging in the air
-           or buried under the floor, and a knee cut by the desk. The app's own primitive body already settled
-           the other way round — sole on the floor, hip wherever it lands. One rule for both now: the sole goes
-           on the floor, and the pelvis follows. If that lifts the hip above the cushion by a centimetre or
-           two, a man sitting tall is honest; feet in the air is not. */
+        /* ===== THE FOOT RULE IS GONE. THE PELVIS OWNS THE HEIGHT =====
+           «قاعدة الحوض بتحط الحوض على الكرسي، وقاعدة القدم بترفع الجسم عشان القدم توصل الأرضية — فالحوض يطلع
+           ٢٠ سم. مستحيل الاتنين يتحققوا في نفس الوقت، لأن كليب القعدة مش بيطبق الرجل.» The live numbers agree:
+           hipOverSeat 0.146 to 0.265 with soleGap -0.105 to -0.175 on all 27 bodies. Two rules were fighting over
+           one number and neither could win. The body's height is the pelvis's business alone now, and the legs are
+           posed on their own bones (the two-bone solve after the seat correction), so a foot that does not reach
+           the floor is a leg that is wrong, never a body that has to be lifted. */
         try {
-          const FLOOR_Y = -0.025;   /* the room floor plane, measured — not 0 */
-          let lowest = null;
-          if (m.footBones && m.footBones.length){
-            const F = new T.Vector3();
-            for (const fb of m.footBones){
-              fb.getWorldPosition(F);
-              if (lowest === null || F.y < lowest) lowest = F.y;
-            }
-          }
-          if (lowest !== null){
-            /* a foot bone sits about 6 cm above the sole on this rig */
-            const sole = lowest - 0.06;
-            const gap = sole - FLOOR_Y;
-            if (Math.abs(gap) > 0.02){
-              obj.position.y -= gap;
-              obj.updateMatrixWorld(true);
-              pel.getWorldPosition(V);
-            }
-            m.soleGap = +(gap).toFixed(3);
-            m.hipOverSeat = +(V.y - seatHere).toFixed(3);
-            if (!RIG.seatDeltas) RIG.seatDeltas = [];
-            RIG.seatDeltas.push({ name: String(m.name || ''), soleGap: m.soleGap, hipOverSeat: m.hipOverSeat });
-          }
+          if (!RIG.seatDeltas) RIG.seatDeltas = [];
+          if (RIG.seatDeltas.length < 300) RIG.seatDeltas.push({ name: String(m.name || ''), hipOverSeat: +(V.y - seatHere).toFixed(3) });
         } catch(e){ RIG.seatErr = e.message; }
       }
     } catch(e){ RIG.settleErr = e.message; }
@@ -1533,7 +1545,7 @@ const bootCast = async function(force){
             const nb1 = r0.getObjectByName('Bip01_Neck');
             if (nb1) nb1.rotation.set(0, 0, 0);
             const hb1 = r0.getObjectByName('Bip01_Head');
-            if (hb1) hb1.rotation.set(-0.6, 0, 0);
+            if (hb1) hb1.rotation.set((RIG.headX == null ? -1.3 : RIG.headX), 0, 0);
           } catch(e){}
         }
         if (m.headTune && m.headBone && m.c && m.c.__castBody){
@@ -1586,64 +1598,10 @@ const bootCast = async function(force){
             m.__typedAt = now;
           }
         }
-        /* ===== THE SEATED BODY IS 0.85 m UNDER THE FLOOR =====
-           «كل موظف لازم يبقى قاعد عدل: رجليه على الأرض.» Measured on the attached models: the pelvis lands on the
-           seat at 0.40-0.43 m as designed, but the lowest point of the same body is at MINUS 0.85 — the sit clip
-           does not fold the legs on these skeletons, so `settleSeated` keeps lowering the hips until they reach
-           the cushion and the legs go straight through the floor. What محمد sees is the top 60 cm of a man at a
-           desk with no legs under him, which reads as a body draped over the desk. The legs are folded here,
-           after the clip, on the bones the clip leaves straight. */
-        if (seated && m.legFold !== false){
-          try {
-            if (!m.legBones){
-              const nm = ['Bip01_L_Thigh','Bip01_R_Thigh','Bip01_L_Calf','Bip01_R_Calf'];
-              m.legBones = nm.map(n => m.mx.getRoot().getObjectByName(n) || null);
-              if (!m.legBones[0]) m.legFold = false;
-            }
-            if (m.legBones && m.legBones[0]){
-              /* ===== THE RIGHT LEG IS THE LEFT LEG'S POSE, NOT ITS X ALONE =====
-                 This used to fold all four bones on rotation.x and leave y and z to the clip, and the seated clip
-                 mirrors y on the right side (thigh -0.28 against the left's +0.28). Measured on a real body, with
-                 the body at its authored size: left foot 0.194 m, right foot 0.390 m — one leg on the floor and one
-                 folded up at seat height, which is the leg sticking out sideways in the picture. A search over the
-                 sign combinations of thigh and calf y/z found exactly one that puts both feet level:
-                 the left leg's own rotation, applied to the right bones. Measured after: right foot 0.195 m at the
-                 same height as the left, 0.16 m apart, both under the desk. */
-              const lt = m.legBones[0], rt = m.legBones[1], lc = m.legBones[2], rc = m.legBones[3];
-              /* MEASURED, not guessed: on the seated clip the thigh's own rotation.x sends the knee 0.40 m out to
-                 the side and only 0.06 m forward, which is the leg lying across the next desk in his picture. With
-                 rotation.x at 0 the knee is 0.585 m in FRONT of the hip and level with it, and the calf at 0.3 drops
-                 the foot 0.564 m to the floor. Those two numbers are the fold. */
-              lt.rotation.x += (0.0 - lt.rotation.x) * 0.9;
-              /* THE CALF ANGLE IS SOLVED PER BODY, NOT A CONSTANT.
-                 Measured on a live seated body at scale 1.50: at calf 0.3 rad the ankle sits 0.153 m under the
-                 floor, and the ankle rises 0.385 m per radian of calf fold (0.3/0.5/0.7/0.9/1.1 measured on
-                 one body: -0.178 / -0.166 / -0.131 / -0.075 / +0.002). So each body's own angle is solved once
-                 from its own ankle height instead of a constant that is right for one scale and wrong for the
-                 rest of the cast. */
-              if (m.calfFold == null){
-                m.foldN = (m.foldN || 0) + 1;
-                if (m.foldN >= 24){
-                  const fb0 = (m.footBones && m.footBones[0]) || null;
-                  if (fb0){
-                    const AV = new T.Vector3(); fb0.getWorldPosition(AV);
-                    m.calfFold = Math.max(0.30, Math.min(1.35, 1.02 + (-0.025 - AV.y) / 0.385));
-                  } else { m.calfFold = 1.02; }
-                }
-              }
-              lc.rotation.x += (((m.calfFold == null) ? 1.02 : m.calfFold) - lc.rotation.x) * 0.9;
-              if (rt){ rt.rotation.x = lt.rotation.x; rt.rotation.y = lt.rotation.y; rt.rotation.z = lt.rotation.z; }
-              if (rc){ rc.rotation.x = lc.rotation.x; rc.rotation.y = lc.rotation.y; rc.rotation.z = lc.rotation.z; }
-              /* the foot too: measured, the clip leaves it pointing down, ankle at -0.038 and toe at -0.249, i.e. the
-                 foot through the floor. Swept the three axes on a live body: rotation.z at 0.9 puts the toe level with
-                 the ankle (difference 0.001 m), so the sole is flat on the floor instead of stabbing it. */
-              if (m.footBones) for (let fi = 0; fi < m.footBones.length; fi++){
-                const fb = m.footBones[fi];
-                if (fb && /_Foot$/.test(fb.name || '')) fb.rotation.z += (0.95 - fb.rotation.z) * 0.9;
-              }
-            }
-          } catch(e){ m.legFold = false; }
-        }
+        /* ===== THE LEG FOLD MOVED OUT OF HERE =====
+           It ran before the seat correction, so it solved the legs against a hip that then moved, and it folded
+           the calf by a constant solved from an ankle height read one frame late. The legs are now a two-bone IK
+           solved after the seat is corrected, against the hip and the floor — see «THE LEGS ARE SOLVED» below. */
         /* ===== THE ARMS: THE SEATED CLIP LEAVES HIM WITH HIS HANDS A METRE APART =====
            Measured in world space on a live body: shoulder at 1.45 m, hands at 1.17-1.24 m and 0.91-1.11 m apart —
            a man sitting at a desk with both arms out to the sides. The clip does animate the arm bones (24 tracks,
@@ -1772,6 +1730,97 @@ const bootCast = async function(force){
               if (KEEP_V.y < low) low = KEEP_V.y;
             }
             if (isFinite(low) && Math.abs(low) > 0.004){ rt.parent.getWorldScale(KEEP_S); rt.position.y -= low / (KEEP_S.y || 1); }
+          }
+          /* ===== THE LEGS ARE SOLVED, NOT FOLDED =====
+             «الرجل تتطبق بالعظام، مش المكان.» Three numbers decide a seated leg, and all three are measured in
+             world space after the seat correction, so nothing here can be undone by a later move:
+               - the thigh is horizontal: its own direction in y is 0, and the hip joint stays on the cushion;
+               - the calf is vertical down: its direction in y is -1;
+               - the sole is flat on the floor: the toe is level with the ankle.
+             Forcing all three by hand is impossible unless the leg happens to be the right length for the seat,
+             so they are solved together: the ankle is put on the floor in front of the hip, and the thigh and calf
+             are turned to reach it — a two-bone IK with the knee on a forward pole. A leg that is too short to
+             reach the floor from this seat is left straight and reported (legClamp 2) instead of dragging the body
+             down to meet it, which is exactly the loop that lifted the pelvis 20 cm. */
+          if (seated && m.legFold !== false){
+            try {
+              if (!m.legBones){
+                const nm = ['Bip01_L_Thigh','Bip01_R_Thigh','Bip01_L_Calf','Bip01_R_Calf','Bip01_L_Foot','Bip01_R_Foot','Bip01_L_Toe0','Bip01_R_Toe0'];
+                m.legBones = nm.map(n => rt.getObjectByName(n) || null);
+                if (!m.legBones[0] || !m.legBones[2] || !m.legBones[4]) m.legFold = false;
+              }
+              if (m.legBones && m.legBones[0] && m.legBones[2] && m.legBones[4]){
+                const FLOOR_Y = -0.025;
+                rt.parent.getWorldScale(KEEP_S);
+                const sy = Math.abs(KEEP_S.y) || 1;
+                const SOLE = (RIG.soleK == null ? 0.06 : RIG.soleK) * sy;   /* ankle above the sole; __setSole tunes it */
+                const gq3 = new T.Quaternion(); rt.parent.getWorldQuaternion(gq3);
+                const FWD = new T.Vector3(0, 0, 1).applyQuaternion(gq3); FWD.y = 0;
+                if (FWD.lengthSq() < 1e-8) FWD.set(0, 0, 1);
+                FWD.normalize();
+                const HP = new T.Vector3(), KP = new T.Vector3(), AP = new T.Vector3(), TP = new T.Vector3(), TGT = new T.Vector3();
+                for (let side = 0; side < 2; side++){
+                  const th = m.legBones[side], ca = m.legBones[2 + side], fo = m.legBones[4 + side], to = m.legBones[6 + side];
+                  if (!th || !ca || !fo) continue;
+                  th.getWorldPosition(HP); ca.getWorldPosition(KP); fo.getWorldPosition(AP);
+                  const L1 = HP.distanceTo(KP), L2 = KP.distanceTo(AP), L = L1 + L2;
+                  if (!(L1 > 1e-4) || !(L2 > 1e-4)) continue;
+                  const ankleY = FLOOR_Y + SOLE;
+                  const dy = HP.y - ankleY;
+                  /* ===== HOW FAR FORWARD THE ANKLE GOES =====
+                     A man sitting properly has his knee at a right angle: the thigh out to the knee and the calf
+                     down to the ankle, perpendicular. That fixes the hip-to-ankle distance at sqrt(L1^2 + L2^2)
+                     with no guess in it, and the horizontal part is whatever is left once the vertical drop is
+                     taken out. On a real proportion — 0.45 m thigh, 0.39 m calf, hip 0.39 m above the ankle — this
+                     lands the ankle 0.45 m in front of the hip, which is where a seated man's feet are. */
+                  const dNat = Math.sqrt(L1 * L1 + L2 * L2);
+                  let d = Math.sqrt(Math.max(0, dNat * dNat - dy * dy));
+                  let clamp = 0;
+                  if (!(d > 0.15 * sy)){
+                    /* the drop is larger than the right-angle reach: put the feet as far forward as the leg allows
+                       rather than leave them under the chair */
+                    const dMaxR = Math.sqrt(Math.max(0, (0.995 * L) * (0.995 * L) - dy * dy));
+                    d = Math.min(0.15 * sy, dMaxR);
+                    clamp = (dMaxR > 0.005) ? 1 : 2;      /* 2: this seat is higher than his legs are long */
+                    if (!(d > 0.005)){ d = 0; clamp = 2; }
+                  }
+                  const dCap = 0.55 * sy;
+                  if (d > dCap) d = dCap;
+                  TGT.set(HP.x + FWD.x * d, (clamp === 2) ? HP.y - 0.995 * L : ankleY, HP.z + FWD.z * d);
+                  const dv = TGT.clone().sub(HP);
+                  let D = dv.length();
+                  if (D < 1e-4) continue;
+                  const reach = 0.995 * L;
+                  if (D > reach){ dv.multiplyScalar(reach / D); D = reach; TGT.copy(HP).add(dv); }
+                  const dir = dv.clone().normalize();
+                  const a = (L1 * L1 - L2 * L2 + D * D) / (2 * D);
+                  const hh = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+                  const pole = FWD.clone().sub(dir.clone().multiplyScalar(FWD.dot(dir)));
+                  if (pole.lengthSq() < 1e-8) pole.set(1, 0, 0).sub(dir.clone().multiplyScalar(dir.x));
+                  if (pole.lengthSq() < 1e-8) pole.set(0, 1, 0);
+                  pole.normalize();
+                  KP.copy(HP).add(dir.clone().multiplyScalar(a)).add(pole.clone().multiplyScalar(hh));
+                  aimBoneAt(th, ca, KP);
+                  aimBoneAt(ca, fo, TGT);
+                  if (to){
+                    fo.getWorldPosition(AP);
+                    TP.copy(AP).add(FWD.clone().multiplyScalar(0.14));
+                    aimBoneAt(fo, to, TP);           /* the toe level with the ankle: a flat sole */
+                  }
+                  fo.getWorldPosition(AP);
+                  const lowFoot = (to ? Math.min(AP.y, to.getWorldPosition(TP).y) : AP.y) - SOLE;
+                  const g = +(lowFoot - FLOOR_Y).toFixed(3);
+                  if (side === 0){ m.soleGap = g; m.legLen = +L.toFixed(3); m.legClamp = clamp; }
+                  else if (m.soleGap != null && Math.abs(g) > Math.abs(m.soleGap)) m.soleGap = g;
+                }
+                if (m.pelBone){
+                  m.pelBone.getWorldPosition(KEEP_V);
+                  m.hipOverSeat = +(KEEP_V.y - seatTopFor(m.c)).toFixed(3);
+                }
+                if (!RIG.legNow) RIG.legNow = {};
+                RIG.legNow[String(m.name || m.id || '')] = { hip: m.hipOverSeat, sole: m.soleGap, clamp: m.legClamp, len: m.legLen };
+              }
+            } catch(e){ m.legFold = false; RIG.legErr = String(e && e.message); }
           }
           /* ===== THE HANDS GO ON THE KEYBOARD BY AIMING, NOT BY GUESSING AN ANGLE =====
              Every euler guess before this one moved the arms somewhere between «out to the sides» and «up in the
@@ -1953,5 +2002,115 @@ try {
       });
     } catch(e){ return { error: String(e && e.message) }; }
     return { person: String(m0.name || ''), bones: out, count: out.length };
+  };
+} catch(e){}
+
+
+/* ===== THE SEAT AND THE LEGS, MEASURED =====
+   The acceptance numbers, read off the live room instead of guessed:
+     __legReport()   — per seated body: hipOverSeat, soleGap, the thigh's own direction in y (0 = horizontal),
+                       the calf's in y (-1 = straight down), the toe against the ankle (0 = flat sole), and the
+                       lowest leg bone against the floor. Plus pass/fail counts for the whole cast.
+     __neckReport()  — where the neck bone actually hangs: its parent, the head's parent, and the gap to the
+                       clavicles. Answers «هل الرقبة مربوطة بالعمود الفقري؟» with names.
+     __setHeadX(v)   — the one head angle, changeable on a live room so a sweep can be photographed. */
+try {
+  window.__setHeadX = function(v){
+    const n = Number(v);
+    if (!isFinite(n)) return { headX: (RIG.headX == null ? -1.3 : RIG.headX) };
+    RIG.headX = n;
+    return { headX: RIG.headX, deg: +(RIG.headX * 57.2958).toFixed(1) };
+  };
+  window.__setSole = function(v){
+    const n = Number(v);
+    if (!isFinite(n)) return { soleK: (RIG.soleK == null ? 0.06 : RIG.soleK) };
+    RIG.soleK = n;
+    return { soleK: RIG.soleK };
+  };
+  window.__neckReport = function(){
+    const T3 = window.THREE || T;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    if (!MX.length) return { bodies: 0, note: 'no cast bodies in this session yet' };
+    let m0 = null;
+    for (const m of MX){ if (m && m.c && m.c.__castBody && String(m.c.state || '') === 'desk'){ m0 = m; break; } }
+    if (!m0) for (const m of MX){ if (m && m.c && m.c.__castBody){ m0 = m; break; } }
+    if (!m0) return { bodies: 0, note: 'no attached cast body' };
+    try {
+      const rt = m0.mx.getRoot();
+      const g = function(n){ return rt.getObjectByName(n) || null; };
+      const nb = g('Bip01_Neck'), hb = g('Bip01_Head'), sp = g('Bip01_Spine');
+      const cl = g('Bip01_L_Clavicle') || g('Bip01_Clavicle_L') || g('Bip01_L_Shoulder');
+      const cr = g('Bip01_R_Clavicle') || g('Bip01_Clavicle_R') || g('Bip01_R_Shoulder');
+      const W = function(o){ return o ? o.getWorldPosition(new T3.Vector3()) : null; };
+      const nv = W(nb), hv = W(hb), cv1 = W(cl), cv2 = W(cr);
+      const clavMid = (cv1 && cv2) ? cv1.clone().add(cv2).multiplyScalar(0.5) : null;
+      return {
+        person: String(m0.name || ''), headX: RIG.headX,
+        neck: nb ? { parent: nb.parent ? String(nb.parent.name) : null, x: +nb.rotation.x.toFixed(3), y: +nb.rotation.y.toFixed(3), z: +nb.rotation.z.toFixed(3), worldY: +nv.y.toFixed(3) } : null,
+        head: hb ? { parent: hb.parent ? String(hb.parent.name) : null, x: +hb.rotation.x.toFixed(3), worldY: +hv.y.toFixed(3) } : null,
+        spine: sp ? { parent: sp.parent ? String(sp.parent.name) : null, worldY: +sp.getWorldPosition(new T3.Vector3()).y.toFixed(3) } : null,
+        neckAboveClavicles: (nv && clavMid) ? +(nv.y - clavMid.y).toFixed(3) : null,
+        headAboveNeck: (hv && nv) ? +(hv.y - nv.y).toFixed(3) : null,
+        note: 'neckAboveClavicles: a large negative number is the gap he saw from the side'
+      };
+    } catch(e){ return { error: String(e && e.message) }; }
+  };
+  window.__legReport = function(){
+    const T3 = window.THREE || T;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    if (!MX.length) return { bodies: 0, note: 'no cast bodies in this session yet' };
+    const FLOOR_Y = -0.025;
+    const rows = [];
+    let badHip = 0, badSole = 0, underFloor = 0, underFloorBone = 0, footInAir = 0, noLegs = 0;
+    try {
+      for (const m of MX){
+        if (!m || !m.c || !m.c.__castBody) continue;
+        const st = String(m.c.state || '');
+        if (!(st === 'desk' || st === 'station' || st === 'board' || st === '')) continue;
+        const rt = m.mx.getRoot();
+        const g = function(n){ return rt.getObjectByName(n) || null; };
+        const th = g('Bip01_L_Thigh'), ca = g('Bip01_L_Calf'), fo = g('Bip01_L_Foot'), to = g('Bip01_L_Toe0');
+        const W = function(o){ return o ? o.getWorldPosition(new T3.Vector3()) : null; };
+        const hv = W(th), kv = W(ca), fv = W(fo), tv = W(to);
+        let thighY = null, calfY = null, footFlat = null, lowest = null;
+        if (hv && kv){ const d = kv.clone().sub(hv); if (d.lengthSq()) thighY = +d.normalize().y.toFixed(3); }
+        if (kv && fv){ const d = fv.clone().sub(kv); if (d.lengthSq()) calfY = +d.normalize().y.toFixed(3); }
+        if (fv && tv) footFlat = +(tv.y - fv.y).toFixed(3);
+        const all = [hv, kv, fv, tv].filter(Boolean);
+        if (all.length) lowest = +Math.min.apply(null, all.map(function(v){ return v.y; })).toFixed(3);
+        let hip = m.hipOverSeat;
+        if (hip == null && m.pelBone) hip = +(m.pelBone.getWorldPosition(new T3.Vector3()).y - 0.52).toFixed(3);
+        const sole = (m.soleGap == null) ? null : m.soleGap;
+        if (hip == null || Math.abs(hip) > 0.02) badHip++;
+        if (sole == null || Math.abs(sole) > 0.02) badSole++;
+        if (lowest != null && lowest < FLOOR_Y - 0.05) underFloorBone = (underFloorBone || 0) + 1;
+        if (!th || !ca || !fo) noLegs++;
+        /* THE HONEST LOWEST POINT IS THE MESH, NOT THE BONE. `sole` above is measured from the ankle bone and the
+           rig's 6 cm foot offset, so it agrees with the solver by construction. This is the real answer to «أوطى
+           نقطة على الأرض»: the bounding box of the drawn body against the floor plane. */
+        let lowestMeshY = null;
+        try {
+          const bx = new T3.Box3().setFromObject(rt);
+          if (bx && isFinite(bx.min.y)) lowestMeshY = +bx.min.y.toFixed(3);
+        } catch(e){}
+        if (lowestMeshY != null){
+          if (lowestMeshY < FLOOR_Y - 0.02) underFloor++;
+          else if (lowestMeshY > FLOOR_Y + 0.05) footInAir = (footInAir || 0) + 1;
+        }
+        rows.push({ name: String(m.name || ''), hip: hip, sole: sole, thighY: thighY, calfY: calfY,
+          footFlat: footFlat, lowestLegY: lowest, lowestMeshY: lowestMeshY,
+          meshVsFloor: (lowestMeshY == null) ? null : +(lowestMeshY - FLOOR_Y).toFixed(3),
+          len: m.legLen, clamp: m.legClamp });
+      }
+    } catch(e){ return { error: String(e && e.message) }; }
+    const n = rows.length;
+    return {
+      bodies: n, badHip: badHip, badSole: badSole, underFloor: underFloor, underFloorBone: underFloorBone,
+      footInAir: footInAir, noLegBones: noLegs,
+      pass: (n > 0 && badHip === 0 && badSole === 0 && underFloor === 0),
+      worstHip: rows.slice().sort(function(a, b){ return Math.abs(b.hip || 0) - Math.abs(a.hip || 0); }).slice(0, 6),
+      worstSole: rows.slice().sort(function(a, b){ return Math.abs(b.sole || 0) - Math.abs(a.sole || 0); }).slice(0, 6),
+      rows: rows
+    };
   };
 } catch(e){}
