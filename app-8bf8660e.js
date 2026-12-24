@@ -833,7 +833,16 @@ const bootCast = async function(force){
           m.castShadow = false; m.receiveShadow = false;
           if (RIG.hairFix !== false){
             try {
-              mat.alphaTest = 0.22;
+              /* ===== THE CROWN CLOSES WITH THE HAIR'S OWN MATERIAL =====
+                 «الخرم يتقفل بمادة الشعر نفسها… alphaTest ينزل لحد ما القشرة تتقفل، وdepthWrite مظبوط.» A cutout
+                 material throws away every fragment under the cutoff, and the crown is where the cards are thinnest:
+                 at 0.4 (the pack's own value) the top of the head is a hole, and at 0.22 it was still a hole. It
+                 goes to 0 — nothing thrown away — with depth written, so the shell is a solid surface of its own
+                 colour instead of a stencil over a hole. `__hairAlpha(v)` moves it on a live room. */
+              mat.alphaTest = (RIG.hairAlpha == null) ? 0 : RIG.hairAlpha;
+              mat.transparent = false;
+              mat.depthWrite = true;
+              mat.depthTest = true;
               if (mat.map){ mat.map.anisotropy = 8; mat.map.needsUpdate = true; }
             } catch(e){}
           }
@@ -1234,6 +1243,29 @@ const bootCast = async function(force){
           if (/head|face/i.test(mn3) && m.material && m.material.map){ headTex = m.material.map; headMesh = m; }
         });
         const tone = (headMesh && skinToneOfHead(headMesh)) || skinToneOf(headTex) || new T.Color(0.82, 0.63, 0.50);
+        /* ===== THE FACE PHOTOGRAPH IS GONE. ONE CLEAN SKIN COLOUR =====
+           «شيل الصورة (map) من مادة الراس خالص… مادة الراس تبقى لون جلد واحد نضيف. مفيش map، مفيش صورة، مفيش UV.»
+           The head map is a photograph of a face painted onto the head's UV island, and from the camera he actually
+           uses it lands as a pale patch with a brown streak where the eyes should be — «ده مش وش، ده صورة الوش
+           متلفّة غلط على الراس». The island cannot be re-seated from here without the UV layout, so the photograph
+           goes and the head takes ONE colour: the same tone the hands already wear, sampled from the head's own
+           neck band before the map is dropped, so the face and the hands cannot disagree. Reversible on a live room
+           with `__faceSkin(true)`, which puts the original map back. */
+        if (headMesh && headMesh.material && RIG.faceSkinKeep !== true){
+          try {
+            const hm = headMesh.material;
+            if (!hm.userData) hm.userData = {};
+            if (!hm.userData.origMap) hm.userData.origMap = hm.map;
+            if (!hm.userData.origNormal) hm.userData.origNormal = hm.normalMap;
+            hm.map = null;
+            hm.normalMap = null;
+            hm.color = tone.clone();
+            hm.roughness = 0.88; hm.metalness = 0;
+            hm.needsUpdate = true;
+            if (!RIG.faceSkin) RIG.faceSkin = {};
+            RIG.faceSkin[key] = { r: +tone.r.toFixed(3), g: +tone.g.toFixed(3), b: +tone.b.toFixed(3), map: false };
+          } catch(e){ RIG.faceSkinErr = String(e && e.message); }
+        }
         const sampleTex = texPixelsOf(headTex);
         /* OFF FOR NOW: the bone set that carries the collar band also carries the whole shirt, so the test
            took the t-shirt into the skin group and يوسف came out in a skin-coloured shirt. The collar is not
@@ -2290,6 +2322,85 @@ try {
     const casting = rows.filter(function(r){ return r.hair && r.hair.castShadow; }).length;
     return { bodies: rows.length, hairFix: (RIG.hairFix !== false), bodiesWithoutHairLayer: noHair,
       hairStillCasting: casting, sample: rows.slice(0, 4) };
+  };
+  window.__faceSkin = function(keep){
+    RIG.faceSkinKeep = (keep === true || keep === 1);
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    let n = 0;
+    for (const m of MX){
+      try {
+        const rt = m && m.mx && m.mx.getRoot();
+        if (!rt) continue;
+        rt.traverse(function(o){
+          if (!o || !o.isMesh || !o.material) return;
+          const nm = String(o.material.name || o.name || '');
+          if (!/head|face/i.test(nm)) return;
+          const ud = o.material.userData || {};
+          if (RIG.faceSkinKeep){ if (ud.origMap) o.material.map = ud.origMap; if (ud.origNormal) o.material.normalMap = ud.origNormal; }
+          else { o.material.map = null; o.material.normalMap = null; }
+          o.material.needsUpdate = true; n++;
+        });
+      } catch(e){}
+    }
+    return { faceSkinKeep: RIG.faceSkinKeep, materials: n };
+  };
+  window.__hairAlpha = function(v){
+    const n0 = Number(v);
+    if (isFinite(n0)) RIG.hairAlpha = n0;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    let n = 0;
+    for (const m of MX){
+      try {
+        const rt = m && m.mx && m.mx.getRoot();
+        if (!rt) continue;
+        rt.traverse(function(o){
+          if (!o || !o.isMesh || !o.material) return;
+          const nm = String(o.material.name || o.name || '');
+          if (!/opacity|hair/i.test(nm)) return;
+          o.material.alphaTest = (RIG.hairAlpha == null) ? 0 : RIG.hairAlpha;
+          o.material.depthWrite = true; o.material.transparent = false;
+          o.material.needsUpdate = true; n++;
+        });
+      } catch(e){}
+    }
+    return { hairAlpha: (RIG.hairAlpha == null ? 0 : RIG.hairAlpha), materials: n };
+  };
+  /* ===== DOES THE HEAD TILT OR DOES IT TURN? =====
+     «راجع إنها بتميل مش بتلف.» Measured on the face itself, not on a bone axis: the vector from the head bone to
+     the midpoint of the two eye bones IS the way the face points. yawDeg is how far that is from the body's own
+     forward (0 = facing the desk, ±90 = turned to the side, 180 = facing backwards); pitchDeg is how far it points
+     up (+) or down (−). A tilt moves pitch, a turn moves yaw, and the two cannot be confused. */
+  window.__faceDir = function(){
+    const T3 = window.THREE || T;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    const rows = [];
+    try {
+      for (const m of MX){
+        if (!m || !m.c || !m.c.__castBody || !m.c.group) continue;
+        const rt = m.mx.getRoot();
+        const hb = rt.getObjectByName('Bip01_Head');
+        const re = rt.getObjectByName('Bip01_REye'), le = rt.getObjectByName('Bip01_LEye');
+        if (!hb || !re || !le) continue;
+        const H = hb.getWorldPosition(new T3.Vector3());
+        const E = re.getWorldPosition(new T3.Vector3()).add(le.getWorldPosition(new T3.Vector3())).multiplyScalar(0.5);
+        const f = E.clone().sub(H);
+        if (f.lengthSq() < 1e-8) continue;
+        f.normalize();
+        const gq = new T3.Quaternion(); m.c.group.getWorldQuaternion(gq);
+        const gfw = new T3.Vector3(0, 0, 1).applyQuaternion(gq); gfw.y = 0;
+        if (gfw.lengthSq() < 1e-8) gfw.set(0, 0, 1);
+        gfw.normalize();
+        const fh = new T3.Vector3(f.x, 0, f.z);
+        let yaw = null;
+        if (fh.lengthSq() > 1e-8){ fh.normalize(); yaw = +(Math.acos(Math.max(-1, Math.min(1, fh.dot(gfw)))) * 57.2958).toFixed(1); }
+        const pitch = +(Math.asin(Math.max(-1, Math.min(1, f.y))) * 57.2958).toFixed(1);
+        rows.push({ name: String(m.name || ''), headX: RIG.headX, yawDeg: yaw, pitchDeg: pitch });
+      }
+    } catch(e){ return { error: String(e && e.message) }; }
+    const turned = rows.filter(function(r){ return r.yawDeg != null && r.yawDeg > 25; }).length;
+    const tilted = rows.filter(function(r){ return Math.abs(r.pitchDeg) > 25; }).length;
+    return { bodies: rows.length, headX: RIG.headX, turnedMoreThan25: turned, tiltedMoreThan25: tilted,
+      sample: rows.slice(0, 6) };
   };
   window.__faceMode = function(v){
     if (v != null && ['skin', 'auto', 'photo'].indexOf(String(v)) >= 0){
