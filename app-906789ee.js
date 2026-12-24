@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-1540-v2.0.33';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-1545-v2.0.34';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.33';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.34';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3127,6 +3127,42 @@ try { window.__camObj = camera; } catch(e){}
    floor is warmer than the ceiling it replaces. */
 const hemi = new THREE.HemisphereLight(0xfff2dc, 0x3a2f24, 0.56); scene.add(hemi);
 const amb = new THREE.AmbientLight(0x3a3128, 0.14); scene.add(amb);
+  /* ===== AN ENVIRONMENT, A FILL AND A RIM =====
+     The room had three lights and nothing to reflect: a hemisphere, a weak ambient and one sun. Skin lit
+     that way has no specular break-up and no edge, which is what reads as plastic. A low-intensity PMREM
+     environment gives the skin its sheen and the glass something to reflect; a cool fill from the camera
+     side separates a shoulder from the partition, and a warm rim behind picks the head out of the
+     background. Environment intensity is clamped on every standard material so the room does not go shiny. */
+  try {
+    const fill = new THREE.DirectionalLight(0xa8c0dc, 0.30); fill.position.set(-6, 5, 26); scene.add(fill);
+    const rim  = new THREE.DirectionalLight(0xfff1d8, 0.42); rim.position.set(-10, 9, -26); scene.add(rim);
+    const pm = new THREE.PMREMGenerator(renderer);
+    const es = new THREE.Scene();
+    const cv = document.createElement('canvas'); cv.width = 16; cv.height = 128;
+    const cx = cv.getContext('2d');
+    const gr = cx.createLinearGradient(0, 0, 0, 128);
+    gr.addColorStop(0.00, '#eef3f8'); gr.addColorStop(0.45, '#cfd8e2');
+    gr.addColorStop(0.62, '#b9b0a2'); gr.addColorStop(1.00, '#6f6152');
+    cx.fillStyle = gr; cx.fillRect(0, 0, 16, 128);
+    const tx = new THREE.CanvasTexture(cv);
+    if ('encoding' in tx) tx.encoding = THREE.sRGBEncoding;
+    es.add(new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16),
+      new THREE.MeshBasicMaterial({ map: tx, side: THREE.BackSide })));
+    scene.environment = pm.fromScene(es, 0.05).texture;
+    pm.dispose();
+    setInterval(function(){
+      try {
+        scene.traverse(function(o){
+          if (!o.material) return;
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          for (let i = 0; i < ms.length; i++){
+            const m = ms[i];
+            if (m && m.isMeshStandardMaterial && m.envMapIntensity !== 0.35) m.envMapIntensity = 0.35;
+          }
+        });
+      } catch(e){}
+    }, 2000);
+  } catch(e){ window.__envErr = String(e && e.message || e); }
 const sun = new THREE.DirectionalLight(0xffeccc, 0.80);
 sun.position.set(11, 23, 14);
 sun.castShadow = true;
