@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-2106-v2.0.36';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-2114-v2.0.37';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.36';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.37';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -8280,12 +8280,16 @@ const PRESETS = {
   },
   map(){ flyTo(new THREE.Vector3(0, 0.1, 0), fitRadius(isPortrait() ? 13.5 : 15.5), isPortrait() ? Math.PI / 2 : 0, 0.1); }
 };
+/* ===== A PHONE WALKS UP CLOSER THAN A DESKTOP DOES, BUT NOT INTO A SHOULDER =====
+   2.2 m at a 58-degree lens filled the frame with a torso, an arm and a partition - the parent's words for it were
+   «كتف وذراع وحاجز، ده مكسور مش قريب». 3.4 m puts the head, the desk and the monitor in the same frame. The
+   landscape value is untouched: it was not the broken one. */
 function flyToPerson(p){
   const c = charObjects[p.id]; if (!c) return;
   const pos = new THREE.Vector3(); c.group.getWorldPosition(pos);
   const d = deskOf(c.deskId);
   flyTo(new THREE.Vector3(pos.x, isPortrait() ? 0.42 : 0.6, pos.z),
-        isPortrait() ? 2.2 : 2.6,
+        isPortrait() ? 3.4 : 2.6,
         (d ? d.rot : 0) + Math.PI + (isPortrait() ? 0.44 : 0.38),
         isPortrait() ? 1.0 : 1.04);
 }
