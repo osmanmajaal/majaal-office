@@ -123,6 +123,41 @@ try { window.__aiIds = CAST.filter(function(r){ return r[6] !== 'human'; }).map(
    So a dome is added in code, sized from the head's own bounding box, coloured with that person's hair colour and
    parented to Bip01 Head so it turns with him. It sits just under the pack's cap: it closes the hole, it does not
    replace the hair, and it cannot be the wrong size because the head measured itself. */
+/* ===== THE HEAD IS MEASURED IN THE HEAD BONE'S OWN SPACE =====
+   The first attempt at the cap sized it from `Box3.setFromObject(headMesh)`. On a skinned mesh that reads the BIND
+   pose through the mesh's own matrix, not the head the room is drawing, and the live numbers said so on their own:
+   cap.ratio 1.22-1.36 on 26 of 29 bodies, cap.offCentre 0.09-0.22 on all 29, one headTop at 2.949 m against
+   1.13-1.22 everywhere else, one headWidth at 1.026 against ~0.40. A box that is wrong for three bodies out of
+   twenty-nine is not a box to hang a hat on, and a hat is what it made: «نص الراس العلوي بقى سطح فاتح لامع أملس…
+   باين إنه جسم تاني محطوط فوق».
+   There is no Box3 here any more. The head's own geometry is measured through the skeleton's own bind matrices
+   into the HEAD BONE's local space — the same measurement on every body, in the space the cap is attached to, so
+   the cap's centre is the head's centre by construction and its size is the head's size by construction.
+   And it is INSIDE the head now: 96% of it, so it can only ever be seen through a hole, never as a surface lying on
+   top of the hair. Its colour is the head's own map darkened by half, because what shows through a hole has to read
+   darker than the hair beside it. */
+function headLocalBox(mesh, bone){
+  try {
+    const T3 = window.THREE || T;
+    const geo = mesh && mesh.geometry;
+    const sk = mesh && mesh.skeleton;
+    if (!geo || !sk || !sk.bones || !sk.boneInverses) return null;
+    const i = sk.bones.indexOf(bone);
+    if (i < 0) return null;
+    const inv = sk.boneInverses[i];
+    if (!inv) return null;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const bb = geo.boundingBox;
+    if (!bb) return null;
+    const bind = mesh.bindMatrix || new T3.Matrix4();
+    const pts = [];
+    for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]){
+      pts.push(new T3.Vector3(x, y, z).applyMatrix4(bind).applyMatrix4(inv));
+    }
+    const box = new T3.Box3().setFromPoints(pts);
+    return { center: box.getCenter(new T3.Vector3()), size: box.getSize(new T3.Vector3()) };
+  } catch(e){ return null; }
+}
 function addCrownCap(obj, key, c){
   try {
     const T3 = window.THREE || T;
@@ -134,61 +169,39 @@ function addCrownCap(obj, key, c){
       const nm = String((m.material && m.material.name) || m.name || '');
       if (/head|face/i.test(nm)) headMesh = m;
     });
-    if (!headMesh) return null;
-    const box = new T3.Box3().setFromObject(headMesh);
-    if (!box || !isFinite(box.max.y) || !isFinite(box.min.y)) return null;
-    const size = box.getSize(new T3.Vector3());
-    const ctr = box.getCenter(new T3.Vector3());
-    if (!(size.y > 0.002) || !(size.x > 0.002)) return null;
-    /* ===== THE DOME IS THE HEAD'S OWN SHAPE, NOT A BALL =====
-       A head is wider across than it is deep, so one radius for both horizontal axes is a hat: 0.52 of the LARGER
-       side sticks out over the narrower one by a couple of centimetres, which is exactly what a cap on a head looks
-       like. The dome takes each axis from the head's own width and depth, plus 3% so it clears the skull. */
-    const rv = 0.26 * size.y;
-    const rx = 0.53 * size.x;
-    const rz = 0.53 * size.z;
-    const geo = new T3.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.46);
-    /* ===== THE COLOUR IS THE MAN'S OWN HAIR, NOT A NUMBER IN A TABLE =====
-       A hair colour from a lookup table is a second opinion about a head that already has one painted on it, and
-       when the two disagree the cap reads as a hat in the wrong colour. The head texture paints the hair across the
-       top of its UV island (checked in the files: the top band of every head map is hair), so the cap takes the
-       head's own map and its UVs are pinned to a small patch of that band. Same colour, same texture, same
-       lighting as the hair beside it, on every body, with nothing to keep in sync. */
+    const headBone = obj.getObjectByName('Bip01_Head');
+    if (!headMesh || !headBone) return null;
+    headBone.updateMatrixWorld(true);
+    const lb = headLocalBox(headMesh, headBone);
+    if (!lb || !(lb.size.x > 0) || !(lb.size.y > 0)) return null;
+    const K = 0.48;                       /* 96% of the head: inside it, never on top of it */
+    const geo = new T3.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52);
     let mat;
     const headMat = headMesh.material;
     if (headMat && headMat.map){
+      /* the UVs sit on the hair band at the top of the head map; the colour is halved so a hole reads dark */
       const uvA = geo.attributes.uv, posA = geo.attributes.position;
       for (let i = 0; i < uvA.count; i++){
         const x = posA.getX(i), y = posA.getY(i), z = posA.getZ(i);
-        const az = Math.atan2(z, x);
-        const pol = Math.acos(Math.max(-1, Math.min(1, y)));
+        const az = Math.atan2(z, x), pol = Math.acos(Math.max(-1, Math.min(1, y)));
         uvA.setXY(i, 0.50 + 0.055 * Math.cos(az), 0.935 + 0.025 * Math.cos(pol * 2));
       }
       uvA.needsUpdate = true;
-      mat = new T3.MeshStandardMaterial({ map: headMat.map, roughness: 0.95, metalness: 0 });
+      mat = new T3.MeshStandardMaterial({ map: headMat.map, color: new T3.Color(0.5, 0.5, 0.5), roughness: 0.96, metalness: 0 });
     } else {
       const hc = (HAIR && HAIR[key]) ? HAIR[key] : [0.19, 0.14, 0.11];
-      mat = new T3.MeshStandardMaterial({ color: new T3.Color(hc[0], hc[1], hc[2]), roughness: 0.95, metalness: 0 });
+      mat = new T3.MeshStandardMaterial({ color: new T3.Color(hc[0] * 0.6, hc[1] * 0.6, hc[2] * 0.6), roughness: 0.96, metalness: 0 });
     }
     const cap = new T3.Mesh(geo, mat);
-    cap.castShadow = false; cap.receiveShadow = true; cap.frustumCulled = false;
+    cap.castShadow = false; cap.receiveShadow = false; cap.frustumCulled = false;
     cap.name = 'crownCap';
-    cap.position.set(ctr.x, box.max.y - rv, ctr.z);
-    const headBone = obj.getObjectByName('Bip01_Head');
-    if (headBone){
-      headBone.updateMatrixWorld(true);
-      const bs = headBone.getWorldScale(new T3.Vector3());
-      const lp = headBone.worldToLocal(cap.position.clone());
-      headBone.add(cap);
-      cap.position.copy(lp);
-      cap.scale.set(rx / (bs.x || 1), rv / (bs.y || 1), rz / (bs.z || 1));
-    } else {
-      obj.add(cap);
-      cap.scale.set(rx, rv, rz);
-    }
+    cap.position.copy(lb.center);         /* the head's own centre, in the head bone's own space */
+    cap.scale.set(K * lb.size.x, K * lb.size.y, K * lb.size.z);
+    headBone.add(cap);
     if (!RIG.caps) RIG.caps = [];
-    if (RIG.caps.length < 60) RIG.caps.push({ key: String(key), rx: +rx.toFixed(3), rz: +rz.toFixed(3), rv: +rv.toFixed(3),
-      headTop: +box.max.y.toFixed(3), bone: !!headBone, map: !!(headMat && headMat.map) });
+    if (RIG.caps.length < 60) RIG.caps.push({ key: String(key), K: K,
+      sizeLocal: { x: +lb.size.x.toFixed(4), y: +lb.size.y.toFixed(4), z: +lb.size.z.toFixed(4) },
+      map: !!(headMat && headMat.map) });
     return cap;
   } catch(e){ RIG.capErr = String(e && e.message); return null; }
 }
@@ -2152,6 +2165,21 @@ try {
      Same question, answered with geometry instead of pixels: 64 rays straight down into a disc whose diameter is
      20% of the head's own width, from half a metre above the skull. A ray that hits nothing went through the head
      and out the other side — that is the hole he photographed. */
+  /* one switch, so the cap can be taken off a live room without a build if it is still wrong */
+  window.__capOff = function(){
+    let n = 0;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    for (const m of MX){
+      try {
+        const g = m && m.c && m.c.group;
+        if (!g) continue;
+        const caps = [];
+        g.traverse(function(o){ if (o && o.name === 'crownCap') caps.push(o); });
+        for (const cp of caps){ if (cp.parent){ cp.parent.remove(cp); n++; } }
+      } catch(e){}
+    }
+    return { removed: n };
+  };
   window.__crownCoverage = function(){
     const T3 = window.THREE || T;
     const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
@@ -2168,7 +2196,18 @@ try {
           if (/head|face/i.test(nm)) headMesh = o;
         });
         if (!headMesh) continue;
-        const box = new T3.Box3().setFromObject(headMesh);
+        /* the head measured the same way the cap was: bone-local box, carried to the world by the bone itself */
+        const hb2 = rt.getObjectByName('Bip01_Head');
+        if (!hb2) continue;
+        hb2.updateMatrixWorld(true);
+        const lb2 = headLocalBox(headMesh, hb2);
+        if (!lb2) continue;
+        const hp = [];
+        for (const x of [lb2.center.x - lb2.size.x / 2, lb2.center.x + lb2.size.x / 2])
+          for (const y of [lb2.center.y - lb2.size.y / 2, lb2.center.y + lb2.size.y / 2])
+            for (const z of [lb2.center.z - lb2.size.z / 2, lb2.center.z + lb2.size.z / 2])
+              hp.push(new T3.Vector3(x, y, z).applyMatrix4(hb2.matrixWorld));
+        const box = new T3.Box3().setFromPoints(hp);
         if (!box || !isFinite(box.max.y)) continue;
         const size = box.getSize(new T3.Vector3());
         const ctr = box.getCenter(new T3.Vector3());
