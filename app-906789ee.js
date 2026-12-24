@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-0245-v1.9.5';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-0250-v1.9.6';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.9.5';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.9.6';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5205,6 +5205,35 @@ try { window.__reachReport = function(){
   } catch(e){ return { error: String(e && e.message) }; }
   return { total: rows.length, unreachable: rows.filter(function(r){ return !r.reachable; }) };
 }; } catch(e){}
+/* ===== THE TAG REPORT =====
+   The numbers for «هل اللافتة لافتة؟»: how many, their world width, the height they hang at, whether the
+   material is depth-tested, and how many are still drawn past six metres (that last one must be zero). */
+try { window.__tagReport = function(){
+  const rows = [];
+  const cam = (typeof camera !== 'undefined' && camera) ? camera : null;
+  try {
+    Object.keys(charObjects).forEach(function(id){
+      const c = charObjects[id]; if (!c || !c.group) return;
+      let s = 1; for (let a = c.group; a; a = a.parent) s *= (a.scale && a.scale.x) || 1;
+      const gs = Math.abs(c.group.scale.y) || 1;
+      [['role', c.label], ['name', c.label2]].forEach(function(pair){
+        const sp = pair[1]; if (!sp) return;
+        const worldW = Math.abs(sp.scale.x) * s;
+        const worldY = (c.group.position.y || 0) + sp.position.y * gs;
+        const d = cam ? Math.hypot(c.group.position.x - cam.position.x, c.group.position.z - cam.position.z) : 0;
+        rows.push({ id: id, kind: pair[0], w: +worldW.toFixed(3), y: +worldY.toFixed(3), depthTest: !!(sp.material && sp.material.depthTest), visible: !!sp.visible, dist: +d.toFixed(1) });
+      });
+    });
+  } catch(e){ return { error: String(e && e.message) }; }
+  const vis = rows.filter(function(r){ return r.visible; });
+  const avg = function(arr){ return arr.length ? +(arr.reduce(function(a,b){ return a+b; },0) / arr.length).toFixed(3) : 0; };
+  return { tags: rows.length, visible: vis.length,
+    avgWidth: avg(vis.map(function(r){ return r.w; })), maxWidth: vis.length ? Math.max.apply(null, vis.map(function(r){ return r.w; })) : 0,
+    avgY: avg(vis.map(function(r){ return r.y; })), maxY: vis.length ? Math.max.apply(null, vis.map(function(r){ return r.y; })) : 0,
+    depthTestOff: rows.filter(function(r){ return !r.depthTest; }).length,
+    visibleBeyond6m: vis.filter(function(r){ return r.dist > 6; }).length,
+    sample: vis.slice(0, 4) };
+}; } catch(e){}
 try { window.__placeAll = function(){ try { placeAll(); } catch(e){ return 'err:' + ((e && e.message) || e); } return Object.keys(charObjects).length; }; } catch(e){}
 
 /* ===== THE DUPLICATE-SEAT PROBE =====
@@ -5444,9 +5473,9 @@ function makeLabel(name, roleLabel){
      by every glass partition between the person and the camera, which is why the office rendered with
      twenty-five labels all flagged visible and not one readable name on screen. A name is a label on
      the room, not a thing in it: it draws over the geometry, in the order set below. */
-  const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex2, transparent: true, depthWrite: false, depthTest: false }));
+  const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex2, transparent: true, depthWrite: false, depthTest: true }));
   sp2.scale.set(1.85, 0.56, 1); sp2.renderOrder = 41; sp2.visible = false;   /* 2.5 x 0.76 read as a banner over the desks; a name is a tag */
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: true }));
   sp.scale.set(1.5, 0.46, 1); sp.renderOrder = 40;
   return { main: sp, name: sp2 };
 }
@@ -6346,6 +6375,13 @@ function buildCharacter(person, desk){
   const tagY = (crown + TAG_CLEAR) / gScale;
   const label = lb.main; label.position.set(0, tagY, 0); label.scale.multiplyScalar(0.86 / CHAR_K); g.add(label);
   const label2 = lb.name; label2.position.set(0, tagY, 0); label2.scale.multiplyScalar(0.86 / CHAR_K); label2.visible = false; g.add(label2);
+  /* ===== THE TAG IS A TAG =====
+     «اللافتات ضخمة وعايمة فوق الرأس بمسافة كبيرة، وبترسم فوق كل حاجة.» Three things were wrong and each has one
+     number: the sprite carried the body's scale (so a 1.45x body stretched its own name), the height came from a
+     Box3 of a half-loaded model (so the tag hung a metre over the head), and the material had depthTest off (so a
+     name painted over the wall in front of it). The width and the height are now properties of the tag, applied
+     every frame against the group's own scale, and the material is depth-tested. */
+  label.userData.tagW = 0.62; label2.userData.tagW = 0.78;
 
   /* world seat transform, computed from the desk, not inherited from it. A counter has no chair to
      sit behind, so the person stands on the station point itself. */
@@ -7078,6 +7114,35 @@ const MOTION = {
          body is the body and the built one stays hidden in every pose; without it, the built body IS the body and
          every part of it comes back. */
       const casted = !!c.__castBody;
+      /* ===== TAG: SIZE, HEIGHT AND REACH =====
+         Width in metres divided by the group's own scale, so every tag in the room is the same size whatever the
+         person's build; the height is the head plus 15 cm, taken from the state (a seated crown is 1.28 m, a
+         standing one 1.74) rather than from a bounding box that is wrong while a model is still loading; and past
+         6 m the tag fades out and stops drawing, so the far end of the office is not a wall of names. */
+      try {
+        const tgs = Math.abs(g2.scale.y) || 1;
+        const seatedNow = (c.state === 'desk' || c.state === 'station' || c.state === 'board' || c.state === '');
+        /* the height is a WORLD height — crown plus 15 cm — so it is divided by the group scale and the group's
+           own offset is taken out; otherwise a seated body (lowered 0.30 m) wears its name inside its head. */
+        const tagWorldY = seatedNow ? 1.40 : 1.90;
+        const dcx = g2.position.x - camera.position.x, dcz = g2.position.z - camera.position.z;
+        const dcam = Math.hypot(dcx, dcz);
+        const fadeT = dcam <= 6 ? 1 : (dcam >= 7 ? 0 : (7 - dcam));
+        if (c.label){
+          const w = c.label.userData.tagW || 0.62;
+          c.label.scale.set(w / tgs, (w * 0.31) / tgs, 1);
+          c.label.position.y = (tagWorldY - g2.position.y) / tgs;
+          if (c.label.material){ c.label.material.opacity = fadeT; c.label.material.transparent = true; }
+          c.label.visible = fadeT > 0.02;
+        }
+        if (c.label2 && c.label2.visible){
+          const w2 = c.label2.userData.tagW || 0.78;
+          c.label2.scale.set(w2 / tgs, (w2 * 0.30) / tgs, 1);
+          c.label2.position.y = (tagWorldY - g2.position.y) / tgs;
+          if (c.label2.material){ c.label2.material.opacity = fadeT; c.label2.material.transparent = true; }
+          if (fadeT <= 0.02) c.label2.visible = false;
+        }
+      } catch(e){}
       /* ===== A HEAD THAT NEVER MOVES IS A MANNEQUIN =====
          «وشهم باصص لقدام». The neck was pinned to zero on purpose (a frontal photo yaws badly), so nobody had
          a single degree of head movement anywhere in the room. This is not an animation: a slow turn of the
