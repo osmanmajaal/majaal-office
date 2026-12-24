@@ -29,7 +29,7 @@
   'use strict';
   if (window.__mjDbg && window.__mjDbg.__ready) return;
 
-  var BUILD = 'mj-20261224-0250-v1.9.6';   /* rewritten by the build script */
+  var BUILD = 'mj-20261224-0310-v1.9.7';   /* rewritten by the build script */
   var TABLE = 'debug_log';
   var dayCapped = 0;
   var MAX_QUEUE = 120;        /* rows kept in memory; the oldest go first */

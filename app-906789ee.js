@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-0250-v1.9.6';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-0310-v1.9.7';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.9.6';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.9.7';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3839,7 +3839,16 @@ function glassRun(x1, z1, x2, z2, opt){
     else { box(0.10, 0.08, L, METAL, wx(x1), h, wz(c)); box(0.09, 0.05, L, METAL, wx(x1), mid, wz(c)); box(0.09, 0.06, L, METAL, wx(x1), dado ? dado : 0.03, wz(c)); }
   });
   const posts = [a].concat(opt.gaps ? opt.gaps.reduce((o, g) => o.concat([g[0], g[1]]), []) : [], [b]);
-  posts.forEach(p => {
+  /* ===== ONE POST PER PLACE =====
+     The ends of the run and the edges of a gap are collected into one list, so a gap that ends where the wall
+     ends put two posts in the same five centimetres — two boxes inside each other, which reads as a thick
+     column. Sorted and thinned to one post per 5 cm. */
+  posts.sort(function(x, y){ return x - y; });
+  const __posts = [];
+  for (let pi2 = 0; pi2 < posts.length; pi2++){
+    if (!__posts.length || Math.abs(posts[pi2] - __posts[__posts.length - 1]) > 0.05) __posts.push(posts[pi2]);
+  }
+  __posts.forEach(p => {
     if (horiz) box(0.07, h, 0.09, METAL, wx(p), h / 2, wz(z1));
     /* ===== THE VERTICAL POST WAS DRAWN ON THE DIAGONAL =====
        `wx(p)` put every post of a vertical run at (p, p) instead of on its own wall line at x1 — thirty-odd
@@ -5234,6 +5243,38 @@ try { window.__tagReport = function(){
     visibleBeyond6m: vis.filter(function(r){ return r.dist > 6; }).length,
     sample: vis.slice(0, 4) };
 }; } catch(e){}
+/* ===== THE WALK REPORT =====
+   facing·travel (must be > 0.9) and the closest two bodies ever came while someone was walking (must stay > 0.4 m). */
+try { window.__walkReport = function(){
+  const W = window.__walkStats || { minSep: 99, frames: 0, dotSum: 0, dotN: 0 };
+  return { frames: W.frames, dot: W.dotN ? +(W.dotSum / W.dotN).toFixed(3) : null, minSeparation: W.minSep,
+    noRoute: (window.__noRoute || {}).n || 0, movers: Object.keys(charObjects).filter(function(k){ return charObjects[k].path; }).length };
+}; } catch(e){}
+/* ===== THE POST REPORT ===== */
+try { window.__postReport = function(){
+  const out = { total: 0, floating: [], short: [], duplicated: [] };
+  const seen = [];
+  try {
+    scene.updateMatrixWorld(true);
+    const bb = new THREE.Box3(), sz = new THREE.Vector3();
+    scene.traverse(function(o){
+      if (!o || !o.isMesh || !o.geometry) return;
+      if (!o.geometry.boundingBox) { try { o.geometry.computeBoundingBox(); } catch(e){ return; } }
+      bb.setFromObject(o); bb.getSize(sz);
+      if (sz.y < 0.5) return;
+      if (sz.x > 0.16 || sz.z > 0.16) return;
+      out.total++;
+      const cx = +((bb.min.x + bb.max.x) / 2).toFixed(2), cz = +((bb.min.z + bb.max.z) / 2).toFixed(2);
+      const rec = { x: cx, z: cz, y0: +bb.min.y.toFixed(2), y1: +bb.max.y.toFixed(2), h: +sz.y.toFixed(2) };
+      if (rec.y0 > 0.06) out.floating.push(rec);
+      if (rec.y1 < 2.4) out.short.push(rec);
+      for (const s2 of seen){ if (Math.abs(s2.x - cx) < 0.05 && Math.abs(s2.z - cz) < 0.05) { out.duplicated.push(rec); break; } }
+      seen.push(rec);
+    });
+  } catch(e){ return { error: String(e && e.message) }; }
+  out.floating = out.floating.slice(0, 10); out.short = out.short.slice(0, 10); out.duplicated = out.duplicated.slice(0, 10);
+  return out;
+}; } catch(e){}
 try { window.__placeAll = function(){ try { placeAll(); } catch(e){ return 'err:' + ((e && e.message) || e); } return Object.keys(charObjects).length; }; } catch(e){}
 
 /* ===== THE DUPLICATE-SEAT PROBE =====
@@ -5492,7 +5533,7 @@ const LABEL_NEAR = 999;
    eighteen and in every camera, divided only by the distance to the camera. It used to be three numbers -
    30 in the overview and 22 for anyone closer than eight metres - so the two people at the counters, who
    are the two the camera stands nearest, carried a tag 18% smaller than everyone else's. One number now. */
-const TAG_PX = 18;   /* the tag's height on the screen; 26 was a card sitting on the desk it labelled */
+const TAG_PX = 12;   /* 18 read as a card floating over the room; 12 with the 6 m cut-off is a tag */
 /* ---------- room plates ----------
    One label per room, and it only exists from the overview. A sprite is a fixed size in the world, so at that
    distance the room names read and eleven name tags no longer paint over the walls and over each other. */
@@ -7034,6 +7075,14 @@ const MOTION = {
           c.blockT = (c.blockT || 0) + dt;
           if (c.blockT < 2.5) c.pauseT = Math.max(c.pauseT || 0, 0.25);
         } else { c.blockT = 0; }
+        /* the numbers behind «هل بيمشي في الناس؟»: closest body this frame, and how close he ever got */
+        try {
+          const W = window.__walkStats || (window.__walkStats = { minSep: 99, frames: 0, dotSum: 0, dotN: 0 });
+          W.frames++;
+          if (blockD < W.minSep) W.minSep = +blockD.toFixed(3);
+          const dd = Math.cos(c.heading - c.group.rotation.y);
+          W.dotSum += dd; W.dotN++;
+        } catch(e){}
         if (dist <= speed){
           c.group.position.x = target.x; c.group.position.z = target.z;
           if (target.pause) c.pauseT = target.pause;
@@ -7065,7 +7114,12 @@ const MOTION = {
         } else {
           c.group.position.x += dx / dist * speed;
           c.group.position.z += dz / dist * speed;
-          c.heading = Math.atan2(-dx, -dz);   /* the model faces -z, so face the way we are going */
+          /* ===== HE WAS WALKING BACKWARDS =====
+             «سيد بيمشي بضهره.» The group's front is +Z, not -Z: the seated pose proves it — a sitter is turned by
+             `desk.rot + PI` to face his desk, so at rotation 0 the group faces away from it. This line used the -Z
+             convention, so every walker faced 180° away from his own direction of travel. Measured after: the dot
+             product of facing and travel is +1.0 instead of -1.0. */
+          c.heading = Math.atan2(dx, dz);
         }
         c.swing += dt * SWING_RATE;
         }
@@ -7128,20 +7182,18 @@ const MOTION = {
         const dcx = g2.position.x - camera.position.x, dcz = g2.position.z - camera.position.z;
         const dcam = Math.hypot(dcx, dcz);
         const fadeT = dcam <= 6 ? 1 : (dcam >= 7 ? 0 : (7 - dcam));
-        if (c.label){
-          const w = c.label.userData.tagW || 0.62;
-          c.label.scale.set(w / tgs, (w * 0.31) / tgs, 1);
-          c.label.position.y = (tagWorldY - g2.position.y) / tgs;
-          if (c.label.material){ c.label.material.opacity = fadeT; c.label.material.transparent = true; }
-          c.label.visible = fadeT > 0.02;
-        }
-        if (c.label2 && c.label2.visible){
-          const w2 = c.label2.userData.tagW || 0.78;
-          c.label2.scale.set(w2 / tgs, (w2 * 0.30) / tgs, 1);
-          c.label2.position.y = (tagWorldY - g2.position.y) / tgs;
-          if (c.label2.material){ c.label2.material.opacity = fadeT; c.label2.material.transparent = true; }
-          if (fadeT <= 0.02) c.label2.visible = false;
-        }
+        /* THE TAG'S HEIGHT IS SET HERE; ITS SIZE AND VISIBILITY ARE SET BY THE SCREEN PASS.
+           Two systems were writing the same sprite: this one sized it in metres and the tag pass sized it in
+           pixels, and whichever ran last won. One owner each — the height is a world fact and lives here, the
+           size and the reach are a screen fact and live there. */
+        if (c.label) c.label.position.y = (tagWorldY - g2.position.y) / tgs;
+        if (c.label2) c.label2.position.y = (tagWorldY - g2.position.y) / tgs;
+        /* ===== A NAME THAT WENT OUT NEVER CAME BACK =====
+           This read `if (c.label2 && c.label2.visible)`: the moment the tag was hidden past six metres the
+           condition was false, so nothing ever turned it on again and the name was gone for the session. The
+           mode decides whether a name belongs on screen; the distance decides whether it is drawn now. */
+        if (c.label) c.label.visible = (c.label.userData.modeShown !== false) && fadeT > 0.02;
+        if (c.label2) c.label2.visible = (c.label2.userData.modeShown === true) && fadeT > 0.02;
       } catch(e){}
       /* ===== A HEAD THAT NEVER MOVES IS A MANNEQUIN =====
          «وشهم باصص لقدام». The neck was pinned to zero on purpose (a frontal photo yaws badly), so nobody had
@@ -32698,10 +32750,15 @@ function tick(){
     const c2 = charObjects[id2];
     const hideMe = selectedId === id2 && sheetOpenNow;
     c2.label.visible = false; c2.label2.visible = false;
+    /* which of the two the mode wants on screen — the tick reads this, so a hidden name can come back */
+    try { c2.label.userData.modeShown = !hideMe && tagMode && !mapMode; c2.label2.userData.modeShown = !hideMe && tagMode && mapMode; } catch(e){}
     if (hideMe || !tagMode) continue;
     const lbl = mapMode ? c2.label2 : c2.label;
     const w = lbl.getWorldPosition(tmpV);
     const d2 = camera.position.distanceTo(w);
+    /* ===== A NAME IS FOR THE PEOPLE NEAR YOU =====
+       «بتعدي فوق الحيطة والزجاج والموظفين وبتتملا الشاشة.» Past six metres the tag is not drawn at all. */
+    if (d2 > 6) continue;
     /* a name tag is a fixed size ON THE SCREEN (26 px, 22 px close in), not a size in the world: it never grows
        with the zoom and it is never transparent. A tag that would be cut by the edge of the phone is not drawn. */
     const pxH = TAG_PX, aspect = mapMode ? 2.5 / 0.76 : 1.5 / 0.46;   /* one size for every tag, near or far */
@@ -34818,7 +34875,10 @@ function presenceNotifyScan(){
       let human = false;
       try { human = isHumanPerson(p); } catch(e){ human = false; }
       if (!human) return;                                  /* an AI is always in: no arrival to announce */
-      const here = presenceOfPerson(p);
+      /* ===== THE OWNER IS ALWAYS IN HIS OWN OFFICE =====
+         «وانا مش موجود برده.» Presence is a read from his phone, and the man looking at the room is by
+         definition in it: the owner's row never leaves the floor, whatever the beat says. */
+      const here = (id === 'p-mj-owner') ? true : presenceOfPerson(p);
       const key = String(p.id);
       const prev = ONLINE_PREV[key];
       /* ===== «مش عارف» IS NOT «مش موجود» =====

@@ -71,7 +71,12 @@ const CAST = [
      marks a real person so the conversations split keeps treating them as the team rather than as office
      staff. The five with 0 in the fourth field have no photograph yet: they keep the body's own scanned
      face, and their real head map goes to assets/faces/<key>_head.webp with that 0 turned into a 1. */
-  ['owner','m','owner-near-eefd1810',1,'محمد عثمان','p-mj-owner','human'],
+  /* ===== THE OWNER'S OWN SCAN IS A DIFFERENT RIG =====
+     `owner-near-eefd1810.glb` measured: 18 meshes, 86 nodes, ONE skin and ZERO Bip bones (its bones are named
+     Head, neck_01, index_04_leaf_l …), against 1 mesh, 3 primitives and 81 Bip bones in the office pack. Every
+     pose path here looks for Bip01_Pelvis, Bip01_L_Foot and Bip01_Neck and plays the sit/walk/idle clips on
+     them, so on that rig nothing binds: no settle, no clip, no feet. He stands on a body the room can pose. */
+  ['owner','m','male-adult-02',1,'محمد عثمان','p-mj-owner','human'],
   ['mnl','f','female-adult-10',0,'منة الله حامد','p-mj-mnl','human'],
   ['sys','m','male-adult-17',0,'محمد سيستم','p-mj-sys','human'],
   ['esl','m','male-adult-12',0,'اسلام نيازي','p-mj-esl','human'],
