@@ -219,6 +219,40 @@ function addCrownCap(obj, key, c){
 /* the body's own forward, measured from its two clavicles. In the model file the clavicles are at (±0.1, 1.5, 0)
    and the face points +Z, so cross(up, right-left) IS the way the man is facing — whatever the group is rotated to,
    whatever the desk rotation is, and without assuming that the group's +Z is anybody's forward. */
+function bindWorldOf(root, boneName){
+  try {
+    const T3 = window.THREE || T;
+    let mesh = null;
+    root.traverse(function(o){ if (!mesh && o && o.isSkinnedMesh && o.skeleton && o.skeleton.boneInverses && o.skeleton.bones) mesh = o; });
+    if (!mesh) return null;
+    const bones = mesh.skeleton.bones;
+    let i = -1;
+    for (let k = 0; k < bones.length; k++){ if (String(bones[k].name) === boneName){ i = k; break; } }
+    if (i < 0) return null;
+    const m = new T3.Matrix4().copy(mesh.skeleton.boneInverses[i]).invert();
+    const pos = new T3.Vector3(), quat = new T3.Quaternion(), sc = new T3.Vector3();
+    m.decompose(pos, quat, sc);
+    return { pos: pos, quat: quat };
+  } catch(e){ return null; }
+}
+function faceAxisFromBind(root){
+  try {
+    const T3 = window.THREE || T;
+    const h = bindWorldOf(root, 'Bip01_Head');
+    const r = bindWorldOf(root, 'Bip01_R_Clavicle') || bindWorldOf(root, 'Bip01_R_UpperArm');
+    const l = bindWorldOf(root, 'Bip01_L_Clavicle') || bindWorldOf(root, 'Bip01_L_UpperArm');
+    if (!h || !r || !l) return null;
+    const R = r.pos.clone().sub(l.pos);
+    R.y = 0;
+    if (R.lengthSq() < 1e-10) return null;
+    R.normalize();
+    const f = new T3.Vector3().crossVectors(new T3.Vector3(0, 1, 0), R);
+    if (f.lengthSq() < 1e-10) return null;
+    f.normalize();
+    const ax = f.clone().applyQuaternion(h.quat.clone().invert()).normalize();
+    return { x: ax.x, y: ax.y, z: ax.z };
+  } catch(e){ return null; }
+}
 function bodyForwardOf(root){
   try {
     const T3 = window.THREE || T;
@@ -1329,6 +1363,53 @@ const bootCast = async function(force){
             hm.needsUpdate = true;
           } catch(e){}
         }
+        /* ===== WHERE THE FACE IS PAINTED AGAINST WHERE THE FACE IS =====
+           «البقعة البنية نازلة على الصدغ والخد اليمين، والعين اليمين مسحوبة عن الشمال… زحزح الجزيرة.»
+           Measured, not guessed: the average UV of the head's FRONT vertices against the average position of the
+           texture's own skin pixels. The difference is the shift that would put the painted face where the front of
+           the head is. Computed and logged on every body, and NOT applied unless asked, because one thing is worth
+           saying before it ships: a uniform shift moves BOTH eyes by the same amount. It can re-centre a face that
+           is painted off-centre; it cannot make one smeared eye match one clean eye — that asymmetry is in the scan.
+           `__faceUV('auto')` applies the computed shift, `__faceUV(du,dv)` applies a number, `__faceUV(0,0)` undoes. */
+        try {
+          if (headMesh && headMesh.geometry && headMesh.geometry.attributes && headMesh.geometry.attributes.uv){
+            const g0 = headMesh.geometry, uv0 = g0.attributes.uv, ps0 = g0.attributes.position;
+            const img0 = headTex && headTex.image;
+            let fu = null, fv = null, tu = null, tv = null;
+            if (ps0 && uv0){
+              let maxZ = -Infinity, minZ = Infinity;
+              for (let i = 0; i < ps0.count; i++){ const z = ps0.getZ(i); if (z > maxZ) maxZ = z; if (z < minZ) minZ = z; }
+              const thr = maxZ - (maxZ - minZ) * 0.18;
+              let su = 0, sv = 0, n = 0;
+              for (let i = 0; i < ps0.count; i++){ if (ps0.getZ(i) < thr) continue; su += uv0.getX(i); sv += uv0.getY(i); n++; }
+              if (n){ fu = su / n; fv = sv / n; }
+            }
+            if (img0 && img0.width){
+              const cv = document.createElement('canvas'); cv.width = img0.width; cv.height = img0.height;
+              const cx = cv.getContext('2d'); cx.drawImage(img0, 0, 0);
+              const dd = cx.getImageData(0, 0, img0.width, img0.height).data;
+              let au = 0, av = 0, an = 0;
+              for (let y = 0; y < img0.height; y++){
+                for (let x = 0; x < img0.width; x++){
+                  const i = (y * img0.width + x) * 4;
+                  const r = dd[i], gg = dd[i + 1], b = dd[i + 2];
+                  if (r < 95 || r <= gg || gg <= b) continue;
+                  if (r - b < 14) continue;
+                  au += x / (img0.width - 1); av += 1 - y / (img0.height - 1); an++;
+                }
+              }
+              if (an){ tu = au / an; tv = av / an; }
+            }
+            if (fu != null && tu != null){
+              let du = tu - fu, dv = tv - fv;
+              const cap = 0.05;
+              du = Math.max(-cap, Math.min(cap, du)); dv = Math.max(-cap, Math.min(cap, dv));
+              headMesh.userData.faceUV = { du: +du.toFixed(4), dv: +dv.toFixed(4), faceUV: [+fu.toFixed(3), +fv.toFixed(3)], skinUV: [+tu.toFixed(3), +tv.toFixed(3)] };
+              if (!RIG.faceUVLog) RIG.faceUVLog = [];
+              if (RIG.faceUVLog.length < 40) RIG.faceUVLog.push(Object.assign({ key: String(key) }, headMesh.userData.faceUV));
+            }
+          }
+        } catch(e){ RIG.faceUVErr = String(e && e.message); }
         const sampleTex = texPixelsOf(headTex);
         /* OFF FOR NOW: the bone set that carries the collar band also carries the whole shirt, so the test
            took the t-shirt into the skin group and يوسف came out in a skin-coloured shirt. The collar is not
@@ -1442,12 +1523,25 @@ const bootCast = async function(force){
         try {
           const hb0 = obj.getObjectByName('Bip01_Head');
           if (hb0){
-            obj.updateMatrixWorld(true);
-            const f0 = bodyForwardOf(obj);
-            if (f0){
-              const q0 = hb0.getWorldQuaternion(new T.Quaternion()).invert();
-              const ax = f0.clone().applyQuaternion(q0).normalize();
-              obj.userData.faceAxisLocal = { x: ax.x, y: ax.y, z: ax.z };
+            /* ===== THE REFERENCE IS THE BIND POSE, NOT WHATEVER POSE THE BODY HAPPENS TO BE IN =====
+               This used to read the live world matrices at the instant the body attached, so a body that attached
+               while the idle clip was already playing recorded the idle head instead of the authored one. That is
+               the whole of «شريف نابيل لوحده pitch -15.1 والاوضة كلها -14.9»: one body captured a different pose.
+               The bind pose cannot race — it is the same for every body on the same skeleton and the skeleton keeps
+               it in its own boneInverses. */
+            const axb = faceAxisFromBind(obj);
+            if (axb){
+              obj.userData.faceAxisLocal = axb;
+              obj.userData.faceAxisSrc = 'bind';
+            } else {
+              obj.updateMatrixWorld(true);
+              const f0 = bodyForwardOf(obj);
+              if (f0){
+                const q0 = hb0.getWorldQuaternion(new T.Quaternion()).invert();
+                const ax = f0.clone().applyQuaternion(q0).normalize();
+                obj.userData.faceAxisLocal = { x: ax.x, y: ax.y, z: ax.z };
+                obj.userData.faceAxisSrc = 'live';
+              }
             }
           }
         } catch(e){}
@@ -2407,6 +2501,36 @@ try {
     return { bodies: rows.length, hairFix: (RIG.hairFix !== false), bodiesWithoutHairLayer: noHair,
       hairStillCasting: casting, sample: rows.slice(0, 4) };
   };
+  window.__faceUV = function(du, dv){
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    let n = 0, applied = null;
+    for (const m of MX){
+      try {
+        const rt = m && m.mx && m.mx.getRoot();
+        if (!rt) continue;
+        rt.traverse(function(o){
+          if (!o || !o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.uv) return;
+          const nm = String((o.material && o.material.name) || o.name || '');
+          if (!/head|face/i.test(nm)) return;
+          const uv = o.geometry.attributes.uv;
+          let a = Number(du), b = Number(dv);
+          if (String(du) === 'auto'){
+            const c = o.userData && o.userData.faceUV;
+            if (!c) return;
+            a = c.du; b = c.dv;
+          }
+          if (!isFinite(a)) a = 0;
+          if (!isFinite(b)) b = 0;
+          const da = a - (o.userData.__uvApplied || 0), db = b - (o.userData.__uvAppliedV || 0);
+          for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + da, uv.getY(i) + db);
+          uv.needsUpdate = true;
+          o.userData.__uvApplied = a; o.userData.__uvAppliedV = b;
+          applied = { du: a, dv: b }; n++;
+        });
+      } catch(e){}
+    }
+    return { materials: n, applied: applied, log: (RIG.faceUVLog || []).slice(0, 4) };
+  };
   window.__faceSkin = function(keep){
     RIG.faceSkinKeep = (keep === true || keep === 1);
     const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
@@ -2488,7 +2612,8 @@ try {
         let yawGroup = null, yawBody = null;
         if (fh.lengthSq() > 1e-8){ fh.normalize(); yawGroup = ang(fh, gfw); yawBody = ang(fh, bfw); }
         const pitch = +(Math.asin(Math.max(-1, Math.min(1, f.y))) * 57.2958).toFixed(1);
-        rows.push({ name: String(m.name || ''), aimed: m.headAim !== false, yawVsGroup: yawGroup, yawVsBody: yawBody, pitchDeg: pitch });
+        rows.push({ name: String(m.name || ''), faceAxisSrc: (rt.userData && rt.userData.faceAxisSrc) || null,
+          yawVsGroup: yawGroup, yawVsBody: yawBody, pitchDeg: pitch });
       }
     } catch(e){ return { error: String(e && e.message) }; }
     const turned = rows.filter(function(r){ return r.yawVsBody != null && r.yawVsBody > 15; }).length;
