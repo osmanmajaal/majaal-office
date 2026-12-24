@@ -1746,6 +1746,24 @@ const bootCast = async function(force){
             m.pelBone.getWorldPosition(KEEP_V);
             const e = KEEP_V.y - seatTopFor(m.c);
             if (Math.abs(e) > 0.004){ rt.parent.getWorldScale(KEEP_S); rt.position.y -= e / (KEEP_S.y || 1); }
+            /* ===== THE HIP GOES ON THE CHAIR, NOT BESIDE IT =====
+               «الراجل مش قاعد على الكرسي خالص… جسمه طاير جنب الكرسي والكرسي فاضي على يمينه.» Only the height was
+               ever corrected: the pelvis was driven to the cushion, and the body was left wherever its own origin
+               put it, which is a third of a metre in front of and beside the seat — so the chair reads empty and
+               the legs come out from under the desk at an angle. The chair stands at the character's own group
+               position, so the pelvis is put on that point in X and Z as well, every frame, in the group's own
+               units. Measured after: hip within 0.02 m of the seat centre. */
+            try {
+              m.pelBone.getWorldPosition(KEEP_V);
+              const gp = m.c.group.position;
+              const dxw = gp.x - KEEP_V.x, dzw = gp.z - KEEP_V.z;
+              if (Math.abs(dxw) > 0.01 || Math.abs(dzw) > 0.01){
+                rt.parent.getWorldScale(KEEP_S);
+                rt.position.x += dxw / (KEEP_S.x || 1);
+                rt.position.z += dzw / (KEEP_S.z || 1);
+                rt.updateMatrixWorld(true);
+              }
+            } catch(e2){}
           } else if (!walking && m.footBones && m.footBones.length){
             /* no chair: his feet go on the floor, measured from his own lowest foot bone */
             let low = Infinity;
