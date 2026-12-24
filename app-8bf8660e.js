@@ -726,16 +726,27 @@ const bootCast = async function(force){
            and a photo whose proportions do not match that island lands as a patch beside the face instead of on
            it. The check is the picture's own aspect against the head map it replaces: a mismatch of more than a
            fifth is not applied at all, and the pack's own head texture stays. A clean head beats a stain. */
+        /* ===== A PHOTOGRAPH ON A UV ISLAND IS A LOTTERY =====
+           Even with the aspect guard a real photograph lands off-centre on the head island — «بقعة غامقة كبيرة من
+           الخد للدقن، وميل غامق على الجنب». The pack's own head map is drawn for that island, so it always sits
+           right. RIG.faceMode decides, and it can be changed on a live room with `__faceMode('photo')`:
+             'skin'  — the pack's own head map, clean, no photograph (the default);
+             'auto'  — the photograph only when its aspect matches the island within a fifth;
+             'photo' — the photograph, unguarded. */
+        if (RIG.faceMode == null) RIG.faceMode = 'skin';
         let usePhoto = false;
-        if (/head|face/i.test(mn) && hasPhoto && faces[key]){
-          try {
-            const ph = faces[key].image || {};
-            const cur = (m.material && m.material.map && m.material.map.image) || null;
-            if (cur && cur.width && cur.height && ph.width && ph.height){
-              const a1 = cur.width / cur.height, a2 = ph.width / ph.height;
-              usePhoto = Math.abs(a1 - a2) / a1 < 0.20;
-            } else usePhoto = true;
-          } catch(e){ usePhoto = false; }
+        if (RIG.faceMode !== 'skin' && /head|face/i.test(mn) && hasPhoto && faces[key]){
+          if (RIG.faceMode === 'photo'){ usePhoto = true; }
+          else {
+            try {
+              const ph = faces[key].image || {};
+              const cur = (m.material && m.material.map && m.material.map.image) || null;
+              if (cur && cur.width && cur.height && ph.width && ph.height){
+                const a1 = cur.width / cur.height, a2 = ph.width / ph.height;
+                usePhoto = Math.abs(a1 - a2) / a1 < 0.20;
+              } else usePhoto = true;
+            } catch(e){ usePhoto = false; }
+          }
           if (!RIG.faceApplied) RIG.faceApplied = {};
           RIG.faceApplied[key] = usePhoto;
         }
@@ -1744,10 +1755,19 @@ const bootCast = async function(force){
              down to meet it, which is exactly the loop that lifted the pelvis 20 cm. */
           if (seated && m.legFold !== false){
             try {
-              if (!m.legBones){
-                const nm = ['Bip01_L_Thigh','Bip01_R_Thigh','Bip01_L_Calf','Bip01_R_Calf','Bip01_L_Foot','Bip01_R_Foot','Bip01_L_Toe0','Bip01_R_Toe0'];
-                m.legBones = nm.map(n => rt.getObjectByName(n) || null);
-                if (!m.legBones[0] || !m.legBones[2] || !m.legBones[4]) m.legFold = false;
+              /* ===== THE LOOKUP IS RETRIED, NOT DONE ONCE =====
+                 `if (!m.legBones)` ran on the first frame the body was in the scene, which can be before the model
+                 is attached — and a failed lookup set `legFold = false` for ever, so that body kept the clip's
+                 straight legs and read as a man standing behind his desk. The pelvis lookup below was given exactly
+                 this retry; the legs were not. Once every two seconds until the bones appear. */
+              if (!m.legBones || !m.legBones[0] || !m.legBones[2] || !m.legBones[4]){
+                if (!m.legT || (now - m.legT) > 2000){
+                  m.legT = now;
+                  const nm = ['Bip01_L_Thigh','Bip01_R_Thigh','Bip01_L_Calf','Bip01_R_Calf','Bip01_L_Foot','Bip01_R_Foot','Bip01_L_Toe0','Bip01_R_Toe0'];
+                  const found = nm.map(n => { try { return rt.getObjectByName(n) || null; } catch(e){ return null; } });
+                  m.legBones = found;
+                  m.legFold = !!(found[0] && found[2] && found[4]);
+                }
               }
               if (m.legBones && m.legBones[0] && m.legBones[2] && m.legBones[4]){
                 const FLOOR_Y = -0.025;
@@ -1766,27 +1786,25 @@ const bootCast = async function(force){
                   const L1 = HP.distanceTo(KP), L2 = KP.distanceTo(AP), L = L1 + L2;
                   if (!(L1 > 1e-4) || !(L2 > 1e-4)) continue;
                   const ankleY = FLOOR_Y + SOLE;
-                  const dy = HP.y - ankleY;
-                  /* ===== HOW FAR FORWARD THE ANKLE GOES =====
-                     A man sitting properly has his knee at a right angle: the thigh out to the knee and the calf
-                     down to the ankle, perpendicular. That fixes the hip-to-ankle distance at sqrt(L1^2 + L2^2)
-                     with no guess in it, and the horizontal part is whatever is left once the vertical drop is
-                     taken out. On a real proportion — 0.45 m thigh, 0.39 m calf, hip 0.39 m above the ankle — this
-                     lands the ankle 0.45 m in front of the hip, which is where a seated man's feet are. */
+                  const dyRaw = HP.y - ankleY;
+                  /* ===== THE KNEE BEND COMES FIRST, THE FLOOR SECOND =====
+                     A man sitting properly has his knee at a right angle: the thigh out to the knee, the calf down
+                     to the ankle, perpendicular. That fixes the hip-to-ankle distance at sqrt(L1^2 + L2^2) with no
+                     guess in it, and the horizontal part is whatever is left once the vertical drop is taken out.
+                     On a real proportion — 0.45 m thigh, 0.39 m calf, hip 0.45 m above the ankle — this lands the
+                     ankle 0.45 m in front of the hip and the thigh 9 degrees off horizontal.
+                     «الركبة تنثني ٨٠° على الأقل، والفخذ أفقي.» So the drop is capped at the right-angle distance: a
+                     seat higher than that leaves the foot a few centimetres off the floor (clamp 3, reported)
+                     instead of straightening the leg into a man standing behind his desk, which is what one
+                     photograph showed. A bent leg with the toes just touching reads as sitting; a straight leg
+                     never does. */
                   const dNat = Math.sqrt(L1 * L1 + L2 * L2);
-                  let d = Math.sqrt(Math.max(0, dNat * dNat - dy * dy));
-                  let clamp = 0;
-                  if (!(d > 0.15 * sy)){
-                    /* the drop is larger than the right-angle reach: put the feet as far forward as the leg allows
-                       rather than leave them under the chair */
-                    const dMaxR = Math.sqrt(Math.max(0, (0.995 * L) * (0.995 * L) - dy * dy));
-                    d = Math.min(0.15 * sy, dMaxR);
-                    clamp = (dMaxR > 0.005) ? 1 : 2;      /* 2: this seat is higher than his legs are long */
-                    if (!(d > 0.005)){ d = 0; clamp = 2; }
-                  }
+                  const dyUse = Math.min(dyRaw, dNat * 0.99);
+                  const clamp = (dyRaw > dyUse + 0.005) ? 3 : 0;
+                  let d = Math.sqrt(Math.max(0, dNat * dNat - dyUse * dyUse));
                   const dCap = 0.55 * sy;
                   if (d > dCap) d = dCap;
-                  TGT.set(HP.x + FWD.x * d, (clamp === 2) ? HP.y - 0.995 * L : ankleY, HP.z + FWD.z * d);
+                  TGT.set(HP.x + FWD.x * d, HP.y - dyUse, HP.z + FWD.z * d);
                   const dv = TGT.clone().sub(HP);
                   let D = dv.length();
                   if (D < 1e-4) continue;
@@ -2021,6 +2039,13 @@ try {
     RIG.headX = n;
     return { headX: RIG.headX, deg: +(RIG.headX * 57.2958).toFixed(1) };
   };
+  window.__faceMode = function(v){
+    if (v != null && ['skin', 'auto', 'photo'].indexOf(String(v)) >= 0){
+      RIG.faceMode = String(v);
+      try { if (window.__castAttach) window.__castAttach(); } catch(e){}
+    }
+    return { faceMode: RIG.faceMode, applied: RIG.faceApplied || null };
+  };
   window.__setSole = function(v){
     const n = Number(v);
     if (!isFinite(n)) return { soleK: (RIG.soleK == null ? 0.06 : RIG.soleK) };
@@ -2061,7 +2086,7 @@ try {
     if (!MX.length) return { bodies: 0, note: 'no cast bodies in this session yet' };
     const FLOOR_Y = -0.025;
     const rows = [];
-    let badHip = 0, badSole = 0, underFloor = 0, underFloorBone = 0, footInAir = 0, noLegs = 0;
+    let badHip = 0, badSole = 0, underFloor = 0, underFloorBone = 0, footInAir = 0, noLegs = 0, badKnee = 0, badThigh = 0;
     try {
       for (const m of MX){
         if (!m || !m.c || !m.c.__castBody) continue;
@@ -2072,10 +2097,21 @@ try {
         const th = g('Bip01_L_Thigh'), ca = g('Bip01_L_Calf'), fo = g('Bip01_L_Foot'), to = g('Bip01_L_Toe0');
         const W = function(o){ return o ? o.getWorldPosition(new T3.Vector3()) : null; };
         const hv = W(th), kv = W(ca), fv = W(fo), tv = W(to);
-        let thighY = null, calfY = null, footFlat = null, lowest = null;
+        let thighY = null, calfY = null, footFlat = null, lowest = null, kneeBendDeg = null, thighDeg = null;
         if (hv && kv){ const d = kv.clone().sub(hv); if (d.lengthSq()) thighY = +d.normalize().y.toFixed(3); }
         if (kv && fv){ const d = fv.clone().sub(kv); if (d.lengthSq()) calfY = +d.normalize().y.toFixed(3); }
         if (fv && tv) footFlat = +(tv.y - fv.y).toFixed(3);
+        /* ===== THE TWO ANGLES HE ASKED FOR =====
+           kneeBendDeg: 0 is a straight leg, 90 is a right angle. «الركبة تنثني ٨٠° على الأقل.»
+           thighDeg: how far the thigh points down from horizontal. «الفخذ أفقي، أقل من ٢٠°.» */
+        if (hv && kv && fv){
+          const u = kv.clone().sub(hv), v2 = fv.clone().sub(kv);
+          if (u.lengthSq() && v2.lengthSq()){
+            const cosA = Math.max(-1, Math.min(1, u.clone().normalize().dot(v2.clone().normalize())));
+            kneeBendDeg = +(Math.acos(cosA) * 57.2958).toFixed(1);
+            thighDeg = +(Math.asin(Math.max(-1, Math.min(1, u.clone().normalize().y))) * 57.2958).toFixed(1);
+          }
+        }
         const all = [hv, kv, fv, tv].filter(Boolean);
         if (all.length) lowest = +Math.min.apply(null, all.map(function(v){ return v.y; })).toFixed(3);
         let hip = m.hipOverSeat;
@@ -2097,7 +2133,11 @@ try {
           if (lowestMeshY < FLOOR_Y - 0.02) underFloor++;
           else if (lowestMeshY > FLOOR_Y + 0.05) footInAir = (footInAir || 0) + 1;
         }
+        if (kneeBendDeg == null || kneeBendDeg < 80) badKnee++;
+        if (thighDeg == null || Math.abs(thighDeg) > 20) badThigh++;
         rows.push({ name: String(m.name || ''), hip: hip, sole: sole, thighY: thighY, calfY: calfY,
+          kneeBendDeg: kneeBendDeg, thighDeg: thighDeg, legFold: m.legFold !== false,
+          bones: { thigh: !!th, calf: !!ca, foot: !!fo, toe: !!to },
           footFlat: footFlat, lowestLegY: lowest, lowestMeshY: lowestMeshY,
           meshVsFloor: (lowestMeshY == null) ? null : +(lowestMeshY - FLOOR_Y).toFixed(3),
           len: m.legLen, clamp: m.legClamp });
@@ -2106,7 +2146,9 @@ try {
     const n = rows.length;
     return {
       bodies: n, badHip: badHip, badSole: badSole, underFloor: underFloor, underFloorBone: underFloorBone,
-      footInAir: footInAir, noLegBones: noLegs,
+      footInAir: footInAir, badKnee: badKnee, badThigh: badThigh, noLegBones: noLegs,
+      worstKnee: rows.slice().sort(function(a, b){ return (a.kneeBendDeg || 0) - (b.kneeBendDeg || 0); }).slice(0, 6),
+      faceMode: RIG.faceMode,
       pass: (n > 0 && badHip === 0 && badSole === 0 && underFloor === 0),
       worstHip: rows.slice().sort(function(a, b){ return Math.abs(b.hip || 0) - Math.abs(a.hip || 0); }).slice(0, 6),
       worstSole: rows.slice().sort(function(a, b){ return Math.abs(b.sole || 0) - Math.abs(a.sole || 0); }).slice(0, 6),

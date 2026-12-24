@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-1140-v2.0.19';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-1150-v2.0.20';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.19';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.20';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -4985,15 +4985,45 @@ mountArt(texAds,    1.30, 1.70, wx(32) - 0.10, 1.80, wz(12.6), -Math.PI / 2);
    The body leaves the room when somebody is not here, and an empty desk then reads as «no one works here» instead
    of «وليد مش هنا». This plate stays where the person sits: the name, dimmed, with the state under it. It is built
    once per desk and attached to the DESK, not to the body, so hiding the body cannot take it with it. */
+/* the plate's own proportions: 512 x 150 texture, 0.78 m wide as an upper bound */
+const AWAY_W = 0.78, AWAY_RATIO = 150 / 512;
+/* ===== IS SOMEBODY IN FRONT OF THE PLATE? =====
+   «ممنوع تعدّي على حد قاعد قدامها.» Every drawn body is a point at chest height, and the plate is hidden when one
+   of them sits within 0.32 m of the line from the camera to it. Shared by the frame pass and the report, so the
+   number the report gives is the rule the frame uses. */
+function awayBlockedByBody(o, wp){
+  try {
+    const cam = (typeof camera !== 'undefined' && camera) ? camera : null;
+    if (!cam || !cam.position) return false;
+    const vx = wp.x - cam.position.x, vy = wp.y - cam.position.y, vz = wp.z - cam.position.z;
+    const vv = vx * vx + vy * vy + vz * vz;
+    if (vv < 1e-6) return false;
+    for (const cid in charObjects){
+      const cc = charObjects[cid];
+      if (!cc || !cc.group || !cc.group.visible || !cc.group.position) continue;
+      if (o && o.awayFor && String(cid) === String(o.awayFor)) continue;
+      const bp = cc.group.position, by = bp.y + 0.9;
+      const t = ((bp.x - cam.position.x) * vx + (by - cam.position.y) * vy + (bp.z - cam.position.z) * vz) / vv;
+      if (t <= 0.05 || t >= 0.97) continue;
+      const px = cam.position.x + vx * t, py = cam.position.y + vy * t, pz = cam.position.z + vz * t;
+      if (Math.hypot(bp.x - px, by - py, bp.z - pz) < 0.32) return true;
+    }
+  } catch(e){}
+  return false;
+}
 function awayPlateFor(d, p){
   try {
     const o = deskObjects[d.id]; if (!o || !o.group || !p) return null;
     if (o.away && o.awayFor === String(p.id)) return o.away;
     if (o.away && o.away.parent) o.away.parent.remove(o.away);
+    /* ===== THE NAME IS THE PLATE =====
+       «الاسم لوحده كفاية — كلمة مش هنا تنزل سطر تحت بخط أصغر، مش في نفس الحجم.» The two lines were 54 and 40, so
+       the plate read as a notice with a name on it. The name is 64 and the state is 24 underneath: at a glance it
+       is a person's name on a desk, and «مش هنا» is the footnote. */
     const tex = textTexture([
-      { text: String(p.name || ''), size: 54, color: 'rgba(232,240,250,.60)', weight: 800, y: 52, stroke: 'rgba(6,16,30,.65)', strokeW: 9 },
-      { text: 'مش هنا', size: 40, color: 'rgba(230,182,76,.78)', weight: 800, y: 106 }
-    ], { w: 512, h: 140, bg: 'rgba(9,22,40,0.30)', border: 'rgba(230,182,76,0.26)', lw: 4, r: 26 });
+      { text: String(p.name || ''), size: 64, color: 'rgba(238,244,252,.92)', weight: 800, y: 52, stroke: 'rgba(6,16,30,.70)', strokeW: 10 },
+      { text: 'مش هنا', size: 24, color: 'rgba(230,182,76,.80)', weight: 700, y: 112 }
+    ], { w: 512, h: 150, bg: 'rgba(9,22,40,0.30)', border: 'rgba(230,182,76,0.26)', lw: 4, r: 26 });
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, opacity: 0.9 }));
     /* ===== «مش هنا» IS A NOTE ON THE DESK, NOT A BANNER ON THE WALL =====
        Measured on 1.7.99: 3.30 x 0.92 m at 2.55 m — bigger than a room sign and twice a name plate, drawn with
@@ -5006,7 +5036,7 @@ function awayPlateFor(d, p){
        It is drawn on the desk group, which is not scaled like a character, so the numbers that make a name plate
        small on a body made this one enormous on a desk. It takes the same size as a name tag now, the same height
        above the desk, the same depth test, and it is hidden past six metres in the tick below. */
-    sp.scale.set(0.78, 0.30, 1); sp.renderOrder = 26;
+    sp.scale.set(AWAY_W, AWAY_W * AWAY_RATIO, 1); sp.renderOrder = 26;
     sp.material.depthTest = true;
     sp.material.opacity = 1;
     sp.position.set(0, 1.40, 0.30);
@@ -5248,6 +5278,8 @@ try { window.__reachReport = function(){
 try { window.__tagReport = function(){
   const rows = [];
   const cam = (typeof camera !== 'undefined' && camera) ? camera : null;
+  const fov = (cam && cam.fov) ? cam.fov : 48;
+  const asp = (cam && cam.aspect) ? cam.aspect : 0.5;
   try {
     Object.keys(charObjects).forEach(function(id){
       const c = charObjects[id]; if (!c || !c.group) return;
@@ -5346,8 +5378,13 @@ try { window.__awayReport = function(){
       let s = 1; for (let a = sp.parent; a; a = a.parent) s *= (a.scale && a.scale.x) || 1;
       const wp = new THREE.Vector3(); sp.getWorldPosition(wp);
       const d = cam ? Math.hypot(wp.x - cam.position.x, wp.z - cam.position.z) : 0;
-      rows.push({ desk: dk, w: +(Math.abs(sp.scale.x) * s).toFixed(3), y: +wp.y.toFixed(2),
-        depthTest: !!(sp.material && sp.material.depthTest), visible: !!sp.visible, dist: +d.toFixed(1) });
+      const worldW = Math.abs(sp.scale.x) * s;
+      const d3 = cam ? cam.position.distanceTo(wp) : 1;
+      const scrW = 2 * d3 * Math.tan(fov * Math.PI / 360) * asp;
+      rows.push({ desk: dk, w: +worldW.toFixed(3), y: +wp.y.toFixed(2),
+        widthPct: scrW > 0 ? +(worldW / scrW).toFixed(3) : null,
+        depthTest: !!(sp.material && sp.material.depthTest), visible: !!sp.visible, dist: +d.toFixed(1),
+        occluded: awayBlockedByBody(o, wp) });
     });
   } catch(e){ return { error: String(e && e.message) }; }
   /* ===== PLATES ON PEOPLE WHO ARE IN THE ROOM: THIS MUST BE ZERO ===== */
@@ -5367,9 +5404,16 @@ try { window.__awayReport = function(){
   return { plates: rows.length, visible: vis.length, onPresent: onPresent,
     onPresentRows: rows.filter(function(r){ return r.onPresent; }).slice(0, 6),
     maxWidth: vis.length ? Math.max.apply(null, vis.map(function(r){ return r.w; })) : 0,
+    maxWidthPct: vis.length ? Math.max.apply(null, vis.map(function(r){ return r.widthPct || 0; })) : 0,
     maxY: vis.length ? Math.max.apply(null, vis.map(function(r){ return r.y; })) : 0,
     depthTestOff: rows.filter(function(r){ return !r.depthTest; }).length,
-    visibleBeyond6m: vis.filter(function(r){ return r.dist > 6; }).length };
+    visibleBeyond4m: vis.filter(function(r){ return r.dist > 4; }).length,
+    visibleBeyond6m: vis.filter(function(r){ return r.dist > 6; }).length,
+    occludedByBody: vis.filter(function(r){ return r.occluded; }).length,
+    screen: { fov: fov, aspect: asp },
+    pass: (onPresent === 0 && vis.filter(function(r){ return r.dist > 4; }).length === 0 &&
+           vis.filter(function(r){ return r.occluded; }).length === 0 &&
+           vis.every(function(r){ return (r.widthPct || 0) <= 0.15; })) };
 }; } catch(e){}
 try { window.__placeAll = function(){ try { placeAll(); } catch(e){ return 'err:' + ((e && e.message) || e); } return Object.keys(charObjects).length; }; } catch(e){}
 
@@ -7551,8 +7595,30 @@ const MOTION = {
             hasBody = vm > 0;
           }
         } catch(e){ hasBody = false; }
-        const want = (o.awayFor && !occupied && !hasBody && dd2 <= 6 && o.awayWanted !== false);
+        /* ===== A PLATE IS A TAG ON ONE PERSON, NOT A BANNER ON THE ROOM =====
+           Measured on his phone: «منة الله حامد / مش هنا» filled the whole width of the screen and cut across a man
+           sitting 3.3 m behind it. Three rules, all his:
+             1. nothing past 4 m — «اللي بعيد مش محتاج لوحة»;
+             2. never more than 15% of the screen's width at any distance, so walking up to a plate shrinks it in
+                the world instead of blowing it up on the screen;
+             3. nothing drawn through a body — if someone sits between the camera and the plate, the plate goes.
+           The size is solved from the camera's own fov and aspect: the world width that projects to 0.15 of the
+           screen at distance d is 0.15 * 2 * d * tan(fov/2) * aspect. The sprite is a child of the desk group, so
+           that width is divided by the parents' scale before it is written to sp.scale. */
+        const blocked = awayBlockedByBody(o, wp);
+        const want = (o.awayFor && !occupied && !hasBody && dd2 <= 4 && !blocked && o.awayWanted !== false);
         if (sp.visible !== want) sp.visible = want;
+        if (want){
+          try {
+            const dist3 = Math.hypot(wp.x - camera.position.x, wp.y - camera.position.y, wp.z - camera.position.z) || 1;
+            const fov = (camera && camera.fov) ? camera.fov : 48;
+            const asp = (camera && camera.aspect) ? camera.aspect : 0.5;
+            const maxW = 0.15 * 2 * dist3 * Math.tan(fov * Math.PI / 360) * asp;
+            let ps = 1; for (let a = sp.parent; a; a = a.parent) ps *= (a.scale && a.scale.x) || 1;
+            const wLocal = Math.min(AWAY_W, maxW / (ps || 1));
+            sp.scale.set(wLocal, wLocal * AWAY_RATIO, 1);
+          } catch(e){}
+        }
       }
     } catch(e){}
     /* ===== THE WALK OWNS THE YAW, LAST LINE OF THE FRAME =====
