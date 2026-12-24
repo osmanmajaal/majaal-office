@@ -341,7 +341,11 @@ const DESKS = [
   { id:'d-qa',   x:  9.40, z:  2.95, rot:0,       room:'lab', person:'p-mj-qa',   role:'qa'        },
   { id:'d-uiux', x: 12.20, z:  1.45, rot:Math.PI, room:'lab', person:'p-mj-uiux', role:'uiux'      },
   { id:'d-sec',  x: 12.20, z:  2.95, rot:0,       room:'lab', person:'p-mj-sec',  role:'security'  },
-  { id:'x-photo',x: 13.60, z:  1.45, rot:Math.PI, room:'lab', person:'p-mj-photo', role:'photo'     }
+  /* ===== TWO CHAIRS FACING EACH OTHER =====
+     x-photo sat `rot: Math.PI` across from x-cnt `rot: 0`, two metres apart — so the two chairs, each 0.86 m out
+     from its desk, ended up 0.28 m apart and the two men were on top of each other in every separation count.
+     Every other row in the room is back-to-back; this one chair now is too. Measured after: 2.0 m between them. */
+  { id:'x-photo',x: 13.60, z:  1.45, rot:0,       room:'lab', person:'p-mj-photo', role:'photo'     }
 ];
 /* ===== NO SPARE SEATS =====
    The overflow list existed because the roster was longer than the plan. The chart now has a chair for every
@@ -587,10 +591,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-0350-v1.9.8';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-0430-v1.9.9';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.9.8';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.9.9';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5289,12 +5293,16 @@ try { window.__wallClipReport = function(){
       const c = charObjects[id]; if (!c || !c.group) return;
       const x = c.group.position.x, z = c.group.position.z;
       const probes = [[0,0],[0.22,0],[-0.22,0],[0,0.22],[0,-0.22]];
-      let blocked = 0;
+      /* A DESK IS NOT A WALL. The first version counted every blocked cell, so a man sitting at his desk read
+         as a man inside a wall — twenty-eight false positives, every one of them a desk. Only a wall or a glass
+         run counts now, and the hit says which. */
+      let wall = 0, furn = 0;
       for (const pr of probes){
-        const cell = NAVGRID.cell ? NAVGRID.cell(x + pr[0], z + pr[1]) : null;
-        if (cell === 1) blocked++;
+        const t = NAVGRID.cellType ? NAVGRID.cellType(x + pr[0], z + pr[1]) : null;
+        if (t === 'wall') wall++;
+        else if (t === 'furn') furn++;
       }
-      if (blocked) hits.push({ id: id, x: +x.toFixed(2), z: +z.toFixed(2), blocked: blocked, state: String(c.state || '') });
+      if (wall) hits.push({ id: id, x: +x.toFixed(2), z: +z.toFixed(2), wall: wall, furn: furn, state: String(c.state || '') });
     });
   } catch(e){ return { error: String(e && e.message) }; }
   return { characters: Object.keys(charObjects).length, clipping: hits.length, hits: hits.slice(0, 10) };
@@ -5807,7 +5815,7 @@ const SKIN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness:
 /* debug surface: the grid is what decides a walk, so it has to be readable from outside */
 const NAVGRID = (function(){
   const CELL = 0.25, PAD = 0.32;          /* half a shoulder of clearance around every obstacle */
-  let mask = null, minX = 0, minZ = 0, nx = 0, nz = 0;
+  let mask = null, maskWall = null, minX = 0, minZ = 0, nx = 0, nz = 0;
   function planToWorldX(x){ return wx(x); }
   function planToWorldZ(z){ return wz(z); }
   function build(){
@@ -5824,12 +5832,13 @@ const NAVGRID = (function(){
     minX = Math.min(wx0, wx1); minZ = Math.min(wz0, wz1);
     nx = Math.ceil(Math.abs(wx1 - wx0) / CELL) + 1;
     nz = Math.ceil(Math.abs(wz1 - wz0) / CELL) + 1;
-    mask = new Uint8Array(nx * nz);      /* 1 = blocked */
+    mask = new Uint8Array(nx * nz);      /* 1 = blocked by anything */
+    maskWall = new Uint8Array(nx * nz);  /* 1 = blocked by a wall or a glass run only */
     const cx = i => minX + (i + 0.5) * CELL;
     const cz = j => minZ + (j + 0.5) * CELL;
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
       const x = cx(i), z = cz(j);
-      let blocked = false;
+      let blocked = false, wallBlocked = false;
       for (let k = 0; k < FURN.length && !blocked; k++){
         const f = FURN[k];
         if (Math.abs(x - f.x) <= f.hw + PAD && Math.abs(z - f.z) <= f.hd + PAD) blocked = true;
@@ -5839,7 +5848,7 @@ const NAVGRID = (function(){
         if (Math.abs(x - d.x) <= 0.80 + PAD && Math.abs(z - d.z) <= 0.42 + PAD) blocked = true;
       }
       /* walls: a run is a line in plan space with door gaps along it */
-      for (let k = 0; k < PLAN_RUNS.length && !blocked; k++){
+      for (let k = 0; k < PLAN_RUNS.length; k++){
         const r = PLAN_RUNS[k];
         const horiz = Math.abs(r.z2 - r.z1) < 1e-6;
         const along = horiz ? (x - minX) : (z - minZ);
@@ -5859,9 +5868,11 @@ const NAVGRID = (function(){
           const gLo = Math.min(ga, gb) + PAD, gHi = Math.max(ga, gb) - PAD;
           if (at >= gLo && at <= gHi) inGap = true;
         });
-        if (!inGap) blocked = true;
+        if (!inGap) wallBlocked = true;
       }
+      if (wallBlocked) blocked = true;
       mask[j * nx + i] = blocked ? 1 : 0;
+      maskWall[j * nx + i] = wallBlocked ? 1 : 0;
     }
     return true;
   }
@@ -5955,7 +5966,19 @@ const NAVGRID = (function(){
       return mask[c0[1] * nx + c0[0]];
     } catch(e){ return null; }
   }
-  return { find: find, build: build, cell: cell, _debug: () => ({ nx: nx, nz: nz, blocked: mask ? mask.reduce((n, v) => n + v, 0) : -1 }) };
+  /* WHAT kind of blocked cell is this: a wall/glass run, a piece of furniture or a desk */
+  function cellType(x, z){
+    try {
+      if (!mask && !build()) return null;
+      const c0 = cellOf(x, z);
+      if (!c0) return null;
+      const idx = c0[1] * nx + c0[0];
+      if (maskWall && maskWall[idx]) return 'wall';
+      if (mask[idx]) return 'furn';
+      return 'free';
+    } catch(e){ return null; }
+  }
+  return { find: find, build: build, cell: cell, cellType: cellType, _debug: () => ({ nx: nx, nz: nz, blocked: mask ? mask.reduce((n, v) => n + v, 0) : -1 }) };
 })();
 try { window.__navgrid = NAVGRID; } catch(e){}
 
@@ -7125,7 +7148,9 @@ const MOTION = {
           const ox = oc.group.position.x - c.group.position.x;
           const oz = oc.group.position.z - c.group.position.z;
           const od = Math.hypot(ox, oz);
-          if (od < blockD) blockD = od;
+          /* a colleague at his desk is furniture for this measurement: he is not walking into anybody, and
+             counting him made a seated pair 0.28 m apart read as a walker hitting someone */
+          if (oc.state !== 'desk' && od < blockD) blockD = od;
           if (od > 0.001 && od < 0.42){
             const push = (0.42 - od) * 0.5;
             c.group.position.x -= ox / od * push;
