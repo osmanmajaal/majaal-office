@@ -127,7 +127,7 @@ function makeTray(T){
 }
 /* the scratch vector is made where the module's THREE binding actually exists, not at module scope */
 let TRAY_V = null;
-const RIG = { height: 1.75, bodies: {}, ready: false, placed: [], errors: [] };
+const RIG = { height: 1.75, bodies: {}, ready: false, placed: [], errors: [], light: false, lightReason: null, faceErrors: [], thinBodies: 0 };
 /* the rig's own numbers, readable from the console: seat deltas, thin bodies, clip errors */
 try { window.__castRig = RIG; } catch(e){}
 window.__cast = RIG;
