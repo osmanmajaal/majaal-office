@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-1145-v2.0.7';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-1200-v2.0.8';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.7';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.8';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7416,12 +7416,6 @@ const MOTION = {
        everyone else read +1. Something that runs after the walk step writes his yaw: he stands at the buffet with
        `rot: PI/2` so he faces his counter, and whatever turns him to his station also turns him while he walks.
        The walk owns the yaw now, and it is set last, so no other pass can undo it in the same frame. */
-    try {
-      for (const wid in charObjects){
-        const wc = charObjects[wid];
-        if (wc && wc.state === 'walk' && wc.heading != null && wc.group) wc.group.rotation.y = wc.heading;
-      }
-    } catch(e){}
     if (faceCamId){
       const fc = charObjects[faceCamId];
       if (fc && fc.group.visible && fc.headMount){
@@ -7432,10 +7426,24 @@ const MOTION = {
         const bodyWant = base + clamp(d, -2.09, 2.09);   /* 120 degrees at the chair and the shoulders */
         const headWant = 0;                              /* the neck never yaws; the head sits square */
         const k = Math.min(1, dt * 7);
-        fc.group.rotation.y += ((((bodyWant - fc.group.rotation.y) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * k;
+        /* a man on his way somewhere looks where he is going, not at the camera */
+        if (fc.state !== 'walk'){
+          fc.group.rotation.y += ((((bodyWant - fc.group.rotation.y) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * k;
+        }
         fc.headMount.rotation.y += (headWant - fc.headMount.rotation.y) * k;
       }
     }
+    /* ===== THE WALK OWNS THE YAW, LAST LINE OF THE FRAME =====
+       `__walkReport` named him twice: p-mj-buf heading 1.571, groupYaw 4.712, dot −1 — exactly half a turn out
+       while everyone else read +1. Something that runs after the walk step turns the one man whose seat is a
+       station. This is now the last thing the frame does to a walker, after the camera-facing pass, so no later
+       pass can undo it. */
+    try {
+      for (const wid in charObjects){
+        const wc = charObjects[wid];
+        if (wc && wc.state === 'walk' && wc.heading != null && wc.group) wc.group.rotation.y = wc.heading;
+      }
+    } catch(e){}
     /* ===== سيد بيشتغل =====
        «سيد يبدأ يتحرك وياخد أكشن، يعني يعمل شاي ويعمل قهوة ويرجع لمكانه تاني، وعلى حسب الطلب لو أنا طلبته يجي لي».
        The errand scheduler only ever picked people sitting at a desk, so the one person whose job is to walk never

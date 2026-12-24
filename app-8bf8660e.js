@@ -1201,6 +1201,7 @@ const bootCast = async function(force){
       if (!RIG.mixers) RIG.mixers = mixers;
       mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, pelBone: pelBone, spineBone: spineBone, neckBone: neckBone, footBones: footBones, primParts: primParts, bb: bbFit ? { minY: bbFit.min.y, h: hFit } : null,
         /* the idle below adds to the pose the clip wrote, so the rest angle is kept as the base */
+        headBone: (function(){ try { return obj.getObjectByName('Bip01_Head') || null; } catch(e){ return null; } })(),
         neckBaseY: neckBone ? neckBone.rotation.y : 0, neckBaseX: neckBone ? neckBone.rotation.x : 0,
         neckBaseZ: neckBone ? neckBone.rotation.z : 0, idlePhase: Math.random() * 6.283 });
       /* THE BUFFET MAN CARRIES A TRAY. Only his body, built once per attach, so a rebuild makes a new one. */
@@ -1472,6 +1473,14 @@ const bootCast = async function(force){
           const ih = now * 0.001 + (m.idlePhase || 0);
           m.neckBone.rotation.y += Math.sin(ih * 0.60) * 0.11;
           m.neckBone.rotation.x += Math.sin(ih * 0.37) * 0.05;
+        }
+        /* ===== THE HEAD TUNE =====
+           The probe says the head sits 90° off its body (dot ≈ 0, not −1), so the fix is a quarter turn on the
+           head bone — but which axis and which sign is the rig's business, not mine to guess. This applies an
+           offset the console can change while the room is on screen, and every change is measured by
+           __headReport straight away. */
+        if (m.headTune && m.headBone && m.c && m.c.__castBody){
+          try { m.headBone.rotation[m.headTune.axis] += m.headTune.r; } catch(e){}
         }
         /* ===== A MAN AT A DESK IS TYPING, NOT FROZEN =====
            «المفروض وهو قاعد على المكتب يكون بيكتب.» The seated clip holds the arms still, so twenty people sat
@@ -1790,5 +1799,23 @@ try {
       }
     } catch(e){ return { error: String(e && e.message) }; }
     return { seatedBodies: seated, typingInLast3s: typing, ok: seated > 0 && typing === seated };
+  };
+} catch(e){}
+
+
+/* ===== TUNE THE HEAD ON A LIVE ROOM =====
+   __headTune('y', -Math.PI/2) turns every head a quarter turn and reports the new dot immediately.
+   __headTune(null) clears it. axis: 'x' | 'y' | 'z'. */
+try {
+  window.__headTune = function(axis, r){
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    let n = 0;
+    for (const m of MX){
+      if (!m || !m.c || !m.c.__castBody) continue;
+      if (axis == null){ m.headTune = null; continue; }
+      m.headTune = { axis: String(axis), r: Number(r) || 0 };
+      n++;
+    }
+    return { applied: n, axis: axis, r: r, headReport: (window.__headReport ? window.__headReport() : null) };
   };
 } catch(e){}
