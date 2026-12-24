@@ -508,6 +508,29 @@ const bootCast = async function(force){
        bodies were re-compressed), and nothing else touches it. */
     const ASSET_V = '2';
     const AV = (u) => u + '?v=' + ASSET_V;
+    /* ===== THE SAME FOUR BODIES EVERY OPENING · الملفات الثابتة تتخزن مرة واحدة =====
+       Bodies and head maps carry a constant ?v=2, so their URL never changes between builds — which means the
+       browser is allowed to keep them, and on a phone it often does not: 18 head maps and a handful of 112 KB
+       bodies came down again on every opening. They go through the Cache API now, one named cache that is
+       versioned by that same constant, so a second opening is local and the network only sees what changed.
+       Every path here falls back to a plain fetch: a browser with no Cache API (or a private window that
+       refuses the write) loads exactly as it did before. */
+    const CAST_CACHE = 'mj-cast-' + ASSET_V;
+    const cacheFetch = async function(url){
+      try {
+        if (typeof caches === 'undefined' || !caches.open) return await fetch(url);
+        const c = await caches.open(CAST_CACHE);
+        const hit = await c.match(url);
+        if (hit) return hit;
+        const r = await fetch(url);
+        if (r && r.ok){ try { await c.put(url, r.clone()); } catch(e){} }
+        return r;
+      } catch(e){ return fetch(url); }
+    };
+    const bufOf = (url) => cacheFetch(url).then(function(r){
+      if (!r || !r.ok) throw new Error('http ' + (r && r.status));
+      return r.arrayBuffer();
+    });
     const texLoader = new T.TextureLoader();
     const tex = (url) => new Promise((res, rej) => texLoader.load(url, t => {
       /* r149 has no texture.colorSpace: the same thing here is encoding. Leaving the cast's
@@ -518,6 +541,18 @@ const bootCast = async function(force){
       t.needsUpdate = true;
       res(t);
     }, undefined, rej));
+    /* the head map through the same cache: a blob URL for the loader, the bytes from disk on every opening after
+       the first. Falls back to the plain URL if anything in that chain is not there. */
+    const texCached = async function(url){
+      try {
+        const r = await cacheFetch(url);
+        if (!r || !r.ok) throw new Error('http ' + (r && r.status));
+        const blob = await r.blob();
+        const u = URL.createObjectURL(blob);
+        try { return await tex(u); }
+        finally { setTimeout(function(){ try { URL.revokeObjectURL(u); } catch(e){} }, 30000); }
+      } catch(e){ return tex(url); }
+    };
 
     const fileNames = [];
     for (const row of CAST) if (row[2] && fileNames.indexOf(row[2]) < 0) fileNames.push(row[2]);
@@ -527,10 +562,15 @@ const bootCast = async function(force){
        So the four files are fetched and counted HERE, the moment their bytes are in, and handed to the parser
        afterwards. bodyOk therefore means «a body arrived», which is the only question the clock asks. */
     fileNames.slice(0, 4).forEach(function(f){
-      preBody[f] = fetch(AV('./assets/bodies/' + f + '.glb'))
-        .then(function(r){ return r.arrayBuffer(); })
+      /* mj-cast-pre.js starts these four downloads at parse time, before the app script runs and before this
+         module's loaders are even fetched: by the time the scene has drawn its first frame the bytes are on
+         their way instead of starting then. If that file is not there, the fetch happens here as before. */
+      const pre = (window.__castPre && window.__castPre[f]) ? window.__castPre[f] : null;
+      preBody[f] = (pre || bufOf(AV('./assets/bodies/' + f + '.glb')))
         .then(function(buf){
+          if (!buf) return null;
           bodyOk++;
+          try { RIG.filesDone++; } catch(e){}
           return new Promise(function(res, rej){ loader.parse(buf, './assets/bodies/', res, rej); });
         })
         .catch(function(){ return null; });
@@ -583,7 +623,7 @@ const bootCast = async function(force){
     RIG.faceErrors = [];
     try {
       await Promise.all(CAST.filter(c => c[3]).map(([k]) => tick1(
-        loadRetry('face ' + k, () => tex(AV('./assets/faces/' + k + '_head.webp')))
+        loadRetry('face ' + k, () => texCached(AV('./assets/faces/' + k + '_head.webp')))
           .then(t => { if (t) faces[k] = t; else RIG.faceErrors.push(k); })
           .catch(e => { RIG.faceErrors.push(k + ': ' + String((e && e.message) || e)); })
       )));

@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-2219-v2.0.38';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-2230-v2.0.39';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.38';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.39';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5980,6 +5980,13 @@ function deriveLook(p){
    workState(id) is the only source for "working". Nothing else.
    ============================================================ */
 const CHAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02 });
+/* ===== البدنيات مؤقتة، فلازم تقرا كده · A PLACEHOLDER MUST LOOK LIKE ONE =====
+   Until the GLB cast lands, the room is drawn with the primitive bodies, and they were the pale near-white
+   tone of the old skin palette: at 412x915 that is a white man standing in a dark office, and for the first
+   two minutes on a phone that IS the office. One flat slate material in the room's own palette, no vertex
+   colours and no face, so a person who has not arrived yet reads as a silhouette of a person and not as a
+   broken model. It is only ever on the stand-in meshes; every real body keeps its own materials. */
+const STANDIN_MAT = new THREE.MeshStandardMaterial({ color: 0x3a4d66, roughness: 0.94, metalness: 0.0 });
 /* skin and hair get their own material: lower roughness so light rolls off a face and a hand,
    while cloth keeps the chalky matte it should have */
 const SKIN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.0 });
@@ -6614,7 +6621,7 @@ function buildCharacter(person, desk){
      body, not on the head). */
   const headGeo = bakeParts(head);
   headGeo.translate(-HEAD_MOUNT.x, -HEAD_MOUNT.y, -HEAD_MOUNT.z);
-  const headMesh = new THREE.Mesh(headGeo, SKIN_MAT);
+  const headMesh = new THREE.Mesh(headGeo, STANDIN_MAT);
   const headMount = new THREE.Object3D();
   headMount.name = 'headMount';
   headMount.position.copy(HEAD_MOUNT);
@@ -6649,13 +6656,13 @@ function buildCharacter(person, desk){
   try {
     const standIn = [coreMesh, sitMesh, armL, armR];
     if (coreSkinMesh) standIn.push(coreSkinMesh);
-    standIn.forEach(function(m){ try { m.userData.standIn = true; g.add(m); } catch(e){} });
+    standIn.forEach(function(m){ try { m.material = STANDIN_MAT; m.userData.standIn = true; g.add(m); } catch(e){} });
     /* ===== المشي · THE WALK IS ALREADY WRITTEN =====
        MOTION already animates a full cycle for the primitive body — `c.walkA.visible = !casted && left` alternates
        the two walk frames, the group leans into the step and bobs 18 mm — but the standing legs and both walk frames
        were never added to the scene, so a stand-in could only ever sit. They are in the group now, hidden until the
        motion code asks for them. */
-    [standMesh, walkMeshA, walkMeshB].forEach(function(m){ try { m.userData.standIn = true; m.visible = false; g.add(m); } catch(e){} });
+    [standMesh, walkMeshA, walkMeshB].forEach(function(m){ try { m.material = STANDIN_MAT; m.userData.standIn = true; m.visible = false; g.add(m); } catch(e){} });
     sitMesh.visible = true; standMesh.visible = false; walkMeshA.visible = false; walkMeshB.visible = false;
   } catch(e){}
 
@@ -7965,7 +7972,7 @@ function fitCamera(){
   /* PORTRAIT LENS IS WIDER ON PURPOSE. At 48 the phone frame is a keyhole: one desk, one face, no room.
      56 vertical at 0.45 aspect buys the partitions, the far desks and the people behind without the
      edge stretch that 66 showed in the near corner. Landscape keeps 50: it was not the broken one. */
-  camera.fov = isPortrait() ? 48 : 50;
+  camera.fov = isPortrait() ? 58 : 50;
   camera.updateProjectionMatrix();
 }
 /* THE CHEAP VERSION WAS TRIED AND REJECTED. Caching the walls in an array (12 meshes) and casting only
@@ -8250,7 +8257,7 @@ const PRESETS = {
          (x 4..16, z -4..4, fifteen desks): eye at (13.0, 2.85, 3.5) looking at the zone centre (5.0, 0.9, -2.0),
          i.e. r 9.90 at th 0.9685, ph 1.3726, six people on their desks and the partitions receding behind them.
          The look point is the room, not a person. «رجّع الكاميرا» reads this same preset, so it comes home here. */
-      ? { t: new THREE.Vector3(6.2, 1.20, -8.6), r: 3.2, th: 3.95, ph: 1.28 }
+      ? { t: new THREE.Vector3(5.0, 0.90, -2.0), r: 9.90, th: 0.9685, ph: 1.3726 }
       /* LANDSCAPE WAS NEARLY LEVEL, so the top of the frame was the dark above the partitions — «السقف باين في
          النص». Tilted down and pulled back: desks, floor and the far walls in shot, no ceiling. */
       : { t: new THREE.Vector3(0.0, 0.8, -8.0), r: 36.0, th: 1.1006, ph: 0.70 };
@@ -8289,7 +8296,7 @@ function flyToPerson(p){
   const pos = new THREE.Vector3(); c.group.getWorldPosition(pos);
   const d = deskOf(c.deskId);
   flyTo(new THREE.Vector3(pos.x, isPortrait() ? 0.42 : 0.6, pos.z),
-        isPortrait() ? 2.2 : 2.6,
+        isPortrait() ? 3.4 : 2.6,
         (d ? d.rot : 0) + Math.PI + (isPortrait() ? 0.44 : 0.38),
         isPortrait() ? 1.0 : 1.04);
 }
@@ -33331,6 +33338,43 @@ window.addEventListener('focus', function(){ __kick(); });
     } catch(e){ try { window.__glHealErr = String(e && e.message || e); } catch(x){} }
   }
   window.__healScene = healScene;
+  /* ===== THE LAST RESORT: ONE RELOAD, THEN A BUTTON · مفيش شاشة بيضا تقعد =====
+     The watchdog above asks for the context back eight times. If the phone never gives it back, the canvas
+     stays white for ever and nothing on the screen says anything — the exact thing he photographed. So the
+     end of that road is one automatic reload per session (the flag lives in sessionStorage, so a device that
+     genuinely cannot draw does not reload in a loop), and after that a button he can press himself.
+     The reload is skipped while he is typing: a half-written message is worse than a white room he can
+     reload on his own, so in that case he gets the button straight away. */
+  function glReloadButton(){
+    try {
+      if (document.getElementById('mj-gl-reload')) return;
+      const b = document.createElement('button');
+      b.id = 'mj-gl-reload'; b.type = 'button'; b.textContent = 'المكتب مش بيرسم — إعادة تحميل';
+      b.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:99998;'
+        + 'background:#e6b64c;color:#1a1204;border:0;font:700 14px/1.5 system-ui,-apple-system,sans-serif;'
+        + 'padding:12px 20px;border-radius:14px;direction:rtl;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.45)';
+      b.addEventListener('click', function(){ location.reload(); });
+      document.body.appendChild(b);
+    } catch(e){}
+  }
+  function glLastResort(){
+    try {
+      const a = document.activeElement;
+      const typing = !!(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable));
+      if (!typing){
+        let tried = '';
+        try { tried = sessionStorage.getItem('mjGlReload') || ''; } catch(e){ tried = window.__mjGlReloaded ? '1' : ''; }
+        if (tried !== '1'){
+          try { sessionStorage.setItem('mjGlReload', '1'); } catch(e){ window.__mjGlReloaded = true; }
+          try { window.__glReloadAt = Date.now(); } catch(e){}
+          location.reload();
+          return;
+        }
+      }
+    } catch(e){}
+    glReloadButton();
+  }
+  window.__glLastResort = glLastResort;
 
   /* if the context is gone and the phone never says it is back, ask for it — a few times, then stop */
   function watchHeal(){
@@ -33348,7 +33392,7 @@ window.addEventListener('focus', function(){ __kick(); });
         if (__loseExt && __loseExt.restoreContext) __loseExt.restoreContext();
         else if (typeof renderer.forceContextRestore === 'function') renderer.forceContextRestore();
       } catch(e){ try { if (typeof renderer.forceContextRestore === 'function') renderer.forceContextRestore(); } catch(x){} }
-      if (__healTries >= 12){ clearInterval(__healTimer); __healTimer = 0; }
+      if (__healTries >= 8){ clearInterval(__healTimer); __healTimer = 0; glLastResort(); }
     }, 1500);
   }
 
