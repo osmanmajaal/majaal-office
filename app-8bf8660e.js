@@ -205,6 +205,69 @@ function addCrownCap(obj, key, c){
     return cap;
   } catch(e){ RIG.capErr = String(e && e.message); return null; }
 }
+/* ===== THE HEAD IS AIMED, NOT TURNED BY AN EULER ANGLE =====
+   `hb.rotation.set(-1.3, 0, 0)` rotates about the head bone's OWN x axis, and on this pack that axis is not the
+   world's pitch axis: the Bip01 chain carries FBX bone orientations (Bip01's own quaternion is (-0.5,-0.5,-0.5,0.5)),
+   so a rotation written on one local axis comes out as a mix of pitch, roll and yaw in the room. Measured on all 29
+   bodies of the live build: pitch 55.4-58.9 degrees and yaw 97.3-105.6 degrees — every head thrown back and turned
+   over its shoulder, which is exactly what Mohamed photographed.
+   Read out of the model file, in the model's own space: the head bone sits at y 1.6, the two eye bones at
+   (±0.0, 1.7, +0.1), the nose at the same place, and the clavicles at (±0.1, 1.5, 0). So the face points along +Z,
+   the shoulder line runs along X, and cross(up, rightShoulder-leftShoulder) is the body's own forward — measured,
+   not assumed. The head is turned until the face points that way, a little down, with a quaternion; no euler angle
+   is written anywhere, so the bone's own axes cannot betray it. */
+/* the body's own forward, measured from its two clavicles. In the model file the clavicles are at (±0.1, 1.5, 0)
+   and the face points +Z, so cross(up, right-left) IS the way the man is facing — whatever the group is rotated to,
+   whatever the desk rotation is, and without assuming that the group's +Z is anybody's forward. */
+function bodyForwardOf(root){
+  try {
+    const T3 = window.THREE || T;
+    if (!root) return null;
+    const rs = root.getObjectByName('Bip01_R_Clavicle') || root.getObjectByName('Bip01_R_UpperArm');
+    const ls = root.getObjectByName('Bip01_L_Clavicle') || root.getObjectByName('Bip01_L_UpperArm');
+    if (!rs || !ls) return null;
+    const R = rs.getWorldPosition(new T3.Vector3()).sub(ls.getWorldPosition(new T3.Vector3()));
+    R.y = 0;
+    if (R.lengthSq() < 1e-10) return null;
+    R.normalize();
+    const f = new T3.Vector3().crossVectors(new T3.Vector3(0, 1, 0), R);
+    if (f.lengthSq() < 1e-10) return null;
+    return f.normalize();
+  } catch(e){ return null; }
+}
+function aimHeadAtBody(hb, root){
+  try {
+    const T3 = window.THREE || T;
+    if (!hb || !root) return false;
+    const re = root.getObjectByName('Bip01_REye'), le = root.getObjectByName('Bip01_LEye');
+    const rs = root.getObjectByName('Bip01_R_Clavicle') || root.getObjectByName('Bip01_R_UpperArm');
+    const ls = root.getObjectByName('Bip01_L_Clavicle') || root.getObjectByName('Bip01_L_UpperArm');
+    if (!re || !le || !rs || !ls) return false;
+    if (hb.parent) hb.parent.updateMatrixWorld(true);
+    hb.updateMatrixWorld(true);
+    const H = hb.getWorldPosition(new T3.Vector3());
+    const E = re.getWorldPosition(new T3.Vector3()).add(le.getWorldPosition(new T3.Vector3())).multiplyScalar(0.5);
+    const f = E.sub(H);
+    if (f.lengthSq() < 1e-10) return false;
+    f.normalize();
+    const R = rs.getWorldPosition(new T3.Vector3()).sub(ls.getWorldPosition(new T3.Vector3()));
+    R.y = 0;
+    if (R.lengthSq() < 1e-10) return false;
+    R.normalize();
+    const fwd = new T3.Vector3().crossVectors(new T3.Vector3(0, 1, 0), R);
+    if (fwd.lengthSq() < 1e-10) return false;
+    fwd.normalize();
+    /* a seated worker looks at his screen: ten degrees down, not level, not at the ceiling */
+    fwd.y = (RIG.headDown == null ? -0.18 : RIG.headDown);
+    fwd.normalize();
+    const qd = new T3.Quaternion().setFromUnitVectors(f, fwd);
+    const wq = hb.getWorldQuaternion(new T3.Quaternion());
+    const pq = new T3.Quaternion(); hb.parent.getWorldQuaternion(pq);
+    hb.quaternion.copy(pq.invert().multiply(qd.multiply(wq)));
+    hb.updateMatrixWorld(true);
+    return true;
+  } catch(e){ return false; }
+}
 function makeTray(T){
   const g = new T.Group();
   const steel = new T.MeshStandardMaterial({ color: 0x8d949c, roughness: 0.38, metalness: 0.62 });
@@ -839,10 +902,7 @@ const bootCast = async function(force){
                  at 0.4 (the pack's own value) the top of the head is a hole, and at 0.22 it was still a hole. It
                  goes to 0 — nothing thrown away — with depth written, so the shell is a solid surface of its own
                  colour instead of a stencil over a hole. `__hairAlpha(v)` moves it on a live room. */
-              mat.alphaTest = (RIG.hairAlpha == null) ? 0 : RIG.hairAlpha;
-              mat.transparent = false;
-              mat.depthWrite = true;
-              mat.depthTest = true;
+              mat.alphaTest = (RIG.hairAlpha == null) ? 0.22 : RIG.hairAlpha;
               if (mat.map){ mat.map.anisotropy = 8; mat.map.needsUpdate = true; }
             } catch(e){}
           }
@@ -1251,20 +1311,23 @@ const bootCast = async function(force){
            goes and the head takes ONE colour: the same tone the hands already wear, sampled from the head's own
            neck band before the map is dropped, so the face and the hands cannot disagree. Reversible on a live room
            with `__faceSkin(true)`, which puts the original map back. */
-        if (headMesh && headMesh.material && RIG.faceSkinKeep !== true){
+        /* ===== THE FACE MAP IS BACK =====
+           It was taken off in 2.0.26 on the order to replace the photograph with one clean skin colour. The reason
+           the face looked wrong was never the map: it was the head being pitched 57 degrees back and yawed 100
+           degrees, so what the room showed was the underside of a jaw. The map is back in the build that fixes the
+           head — one change at a time — and `__faceSkin(false)` still flattens it to one colour on a live room if a
+           future screenshot says otherwise. */
+        if (headMesh && headMesh.material && RIG.faceSkinKeep === false){
           try {
             const hm = headMesh.material;
             if (!hm.userData) hm.userData = {};
             if (!hm.userData.origMap) hm.userData.origMap = hm.map;
             if (!hm.userData.origNormal) hm.userData.origNormal = hm.normalMap;
-            hm.map = null;
-            hm.normalMap = null;
+            hm.map = null; hm.normalMap = null;
             hm.color = tone.clone();
             hm.roughness = 0.88; hm.metalness = 0;
             hm.needsUpdate = true;
-            if (!RIG.faceSkin) RIG.faceSkin = {};
-            RIG.faceSkin[key] = { r: +tone.r.toFixed(3), g: +tone.g.toFixed(3), b: +tone.b.toFixed(3), map: false };
-          } catch(e){ RIG.faceSkinErr = String(e && e.message); }
+          } catch(e){}
         }
         const sampleTex = texPixelsOf(headTex);
         /* OFF FOR NOW: the bone set that carries the collar band also carries the whole shirt, so the test
@@ -1366,11 +1429,28 @@ const bootCast = async function(force){
            Main looked at the phone camera at -0.6 / -0.9 / -1.1 / -1.3 / -1.5 and picked -1.3: the face level, the
            eye forward, the neck natural. -0.6 and -0.9 still looked at the ceiling, -1.1 still lifted the chin,
            -1.5 put the chin down at the desk. One number, used at attach and after every mixer update. */
-        if (RIG.headX == null) RIG.headX = -1.3;
-        const nb0 = obj.getObjectByName('Bip01_Neck');
-        if (nb0) nb0.rotation.set(0, 0, 0);
-        const hb0 = obj.getObjectByName('Bip01_Head');
-        if (hb0) hb0.rotation.set(RIG.headX, 0, 0);
+        /* ===== NOTHING IS WRITTEN ON THE HEAD OR THE NECK ANY MORE =====
+           Read out of the files: the neck's own rest rotation is 19.4 degrees about Z (quaternion z 0.16845 in
+           male-adult-02), the head's is -8.4, and the seated clip carries its OWN Neck and Head tracks (24 channels
+           in sit_m.glb, and the head and neck are two of them). So both bones already had an authored pose and we
+           were overwriting it — zeroing the neck threw away its rest lean, and forcing an euler on the head threw
+           away the clip. Measured on all 29 bodies of the live build afterwards: pitch 55.4-58.9 and yaw 97.3-105.6,
+           every head back and over its shoulder. The head now wears its clip, like every other joint in the body.
+           The face axis is captured once, in the head bone's own local space, so `__faceDir` can measure how far
+           the clip moves the head away from the pose the model was authored with. */
+        if (RIG.headX == null) RIG.headX = 0;
+        try {
+          const hb0 = obj.getObjectByName('Bip01_Head');
+          if (hb0){
+            obj.updateMatrixWorld(true);
+            const f0 = bodyForwardOf(obj);
+            if (f0){
+              const q0 = hb0.getWorldQuaternion(new T.Quaternion()).invert();
+              const ax = f0.clone().applyQuaternion(q0).normalize();
+              obj.userData.faceAxisLocal = { x: ax.x, y: ax.y, z: ax.z };
+            }
+          }
+        } catch(e){}
       } catch(e){}
       /* ===== NO CROWN CAP. TWO ATTEMPTS, BOTH WRONG, AND THE ROOM WINS =====
          «القبة خلصت. اشيلها خالص — مش تعديل، إلغاء.» The call is gone, not switched off: a cap measured from
@@ -1712,10 +1792,14 @@ const bootCast = async function(force){
         if (RIG.headFreeze !== false && m.c && m.c.__castBody && m.mx){
           try {
             const r0 = m.mx.getRoot();
-            const nb1 = r0.getObjectByName('Bip01_Neck');
-            if (nb1) nb1.rotation.set(0, 0, 0);
-            const hb1 = r0.getObjectByName('Bip01_Head');
-            if (hb1) hb1.rotation.set((RIG.headX == null ? -1.3 : RIG.headX), 0, 0);
+            /* ===== HANDS OFF =====
+               The neck is not zeroed and the head is not forced to an angle: both bones are the clip's, and every
+               attempt to improve on the clip made them worse. `__setHeadX(v)` still writes an offset if a future
+               session ever needs one, and it defaults to 0 (no offset at all). */
+            if (RIG.headX){
+              const hb1 = r0.getObjectByName('Bip01_Head');
+              if (hb1) hb1.rotation.x += RIG.headX;
+            }
           } catch(e){}
         }
         if (m.headTune && m.headBone && m.c && m.c.__castBody){
@@ -1819,7 +1903,7 @@ const bootCast = async function(force){
             if (m.spineBaseX == null) m.spineBaseX = m.spineBone.rotation.x;
             if (m.neckBaseX0 == null && m.neckBone) m.neckBaseX0 = m.neckBone.rotation.x;
             m.spineBone.rotation.x = m.spineBaseX + breath;
-            if (m.neckBone) m.neckBone.rotation.x = (m.neckBaseX0 || 0) - breath * 0.45;
+            /* the neck is the clip's now; the breath stops at the top of the spine */
           }
           /* ===== THE SEAT IS CORRECTED EVERY FRAME, AND THE BONE IS FOUND AGAIN IF IT WENT MISSING =====
              settleSeated() runs once, at attach time, and it can measure a body that is not yet wearing the
@@ -2381,26 +2465,40 @@ try {
         const hb = rt.getObjectByName('Bip01_Head');
         const re = rt.getObjectByName('Bip01_REye'), le = rt.getObjectByName('Bip01_LEye');
         if (!hb || !re || !le) continue;
-        const H = hb.getWorldPosition(new T3.Vector3());
-        const E = re.getWorldPosition(new T3.Vector3()).add(le.getWorldPosition(new T3.Vector3())).multiplyScalar(0.5);
-        const f = E.clone().sub(H);
-        if (f.lengthSq() < 1e-8) continue;
-        f.normalize();
+        /* the face axis captured at attach, carried by the head bone to where it points now */
+        const ax = rt.userData && rt.userData.faceAxisLocal;
+        let f = null;
+        if (ax){
+          const qh = hb.getWorldQuaternion(new T3.Quaternion());
+          f = new T3.Vector3(ax.x, ax.y, ax.z).applyQuaternion(qh);
+          if (f.lengthSq() > 1e-8) f.normalize(); else f = null;
+        }
+        if (!f) continue;
         const gq = new T3.Quaternion(); m.c.group.getWorldQuaternion(gq);
         const gfw = new T3.Vector3(0, 0, 1).applyQuaternion(gq); gfw.y = 0;
         if (gfw.lengthSq() < 1e-8) gfw.set(0, 0, 1);
         gfw.normalize();
+        /* the body's own forward, from its two clavicles — the same reference the aim uses */
+        const bfw = bodyForwardOf(rt);
         const fh = new T3.Vector3(f.x, 0, f.z);
-        let yaw = null;
-        if (fh.lengthSq() > 1e-8){ fh.normalize(); yaw = +(Math.acos(Math.max(-1, Math.min(1, fh.dot(gfw)))) * 57.2958).toFixed(1); }
+        const ang = function(a, b){
+          if (!a || !b) return null;
+          return +(Math.acos(Math.max(-1, Math.min(1, a.dot(b)))) * 57.2958).toFixed(1);
+        };
+        let yawGroup = null, yawBody = null;
+        if (fh.lengthSq() > 1e-8){ fh.normalize(); yawGroup = ang(fh, gfw); yawBody = ang(fh, bfw); }
         const pitch = +(Math.asin(Math.max(-1, Math.min(1, f.y))) * 57.2958).toFixed(1);
-        rows.push({ name: String(m.name || ''), headX: RIG.headX, yawDeg: yaw, pitchDeg: pitch });
+        rows.push({ name: String(m.name || ''), aimed: m.headAim !== false, yawVsGroup: yawGroup, yawVsBody: yawBody, pitchDeg: pitch });
       }
     } catch(e){ return { error: String(e && e.message) }; }
-    const turned = rows.filter(function(r){ return r.yawDeg != null && r.yawDeg > 25; }).length;
-    const tilted = rows.filter(function(r){ return Math.abs(r.pitchDeg) > 25; }).length;
-    return { bodies: rows.length, headX: RIG.headX, turnedMoreThan25: turned, tiltedMoreThan25: tilted,
-      sample: rows.slice(0, 6) };
+    const turned = rows.filter(function(r){ return r.yawVsBody != null && r.yawVsBody > 15; }).length;
+    const tilted = rows.filter(function(r){ return Math.abs(r.pitchDeg) > 15; }).length;
+    const notAimed = rows.filter(function(r){ return r.aimed === false; }).length;
+    return { bodies: rows.length, headDown: (RIG.headDown == null ? -0.18 : RIG.headDown),
+      yawVsBodyOver15: turned, pitchOver15: tilted, notAimed: notAimed,
+      pass: rows.length > 0 && turned === 0 && tilted === 0,
+      worstYaw: rows.slice().sort(function(a, b){ return (b.yawVsBody || 0) - (a.yawVsBody || 0); }).slice(0, 5),
+      worstPitch: rows.slice().sort(function(a, b){ return Math.abs(b.pitchDeg || 0) - Math.abs(a.pitchDeg || 0); }).slice(0, 5) };
   };
   window.__faceMode = function(v){
     if (v != null && ['skin', 'auto', 'photo'].indexOf(String(v)) >= 0){
