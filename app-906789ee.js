@@ -591,10 +591,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-0430-v1.9.9';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-0510-v2.0.0';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.9.9';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.0';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3798,7 +3798,7 @@ const WALL_PALETTE = [0x8b98a6, 0x71818f];
 function wallRegister(m){ if (m && m.isMesh) WALL_MESHES.push(m); return m; }
 /* the floor plan, recorded as it is built: every run knows its own door gaps */
 const PLAN_RUNS = [];
-function planRecord(x1, z1, x2, z2, gaps){ PLAN_RUNS.push({ x1: x1, z1: z1, x2: x2, z2: z2, gaps: (gaps || []).slice() }); }
+function planRecord(x1, z1, x2, z2, gaps, h){ PLAN_RUNS.push({ x1: x1, z1: z1, x2: x2, z2: z2, gaps: (gaps || []).slice(), h: h }); }
 function wallRun(x1, z1, x2, z2, opt){
   opt = opt || {};
   try { planRecord(x1, z1, x2, z2, opt.gaps); } catch(e){}
@@ -3819,7 +3819,9 @@ function wallRun(x1, z1, x2, z2, opt){
 }
 function glassRun(x1, z1, x2, z2, opt){
   opt = opt || {};
-  try { planRecord(x1, z1, x2, z2, opt.gaps); } catch(e){}
+  /* the run's height is recorded with it: a 1.1 m balustrade is something you stand behind, not a wall you can
+     be inside, and the character clip check has to be able to tell the two apart */
+  try { planRecord(x1, z1, x2, z2, opt.gaps, opt.h || 2.6); } catch(e){}
   const h = opt.h || 2.6, horiz = Math.abs(z2 - z1) < 1e-6;
   /* THE KICK PLATE WAS THE SECOND GREY BLOCK. 0x6d7b89 at 0.85-1.0 m tall is a long light-grey band along
      every partition, and from above it is the widest flat surface in the room. Dark metal instead: it reads
@@ -5850,6 +5852,8 @@ const NAVGRID = (function(){
       /* walls: a run is a line in plan space with door gaps along it */
       for (let k = 0; k < PLAN_RUNS.length; k++){
         const r = PLAN_RUNS[k];
+        /* a low run (a balustrade, a 1.1 m screen) blocks the walk but cannot contain a body */
+        const isLow = (r.h != null && r.h < 1.6);
         const horiz = Math.abs(r.z2 - r.z1) < 1e-6;
         const along = horiz ? (x - minX) : (z - minZ);
         const across = horiz ? (planToWorldZ(r.z1) - z) : (planToWorldX(r.x1) - x);
@@ -5868,7 +5872,7 @@ const NAVGRID = (function(){
           const gLo = Math.min(ga, gb) + PAD, gHi = Math.max(ga, gb) - PAD;
           if (at >= gLo && at <= gHi) inGap = true;
         });
-        if (!inGap) wallBlocked = true;
+        if (!inGap && !isLow) wallBlocked = true;
       }
       if (wallBlocked) blocked = true;
       mask[j * nx + i] = blocked ? 1 : 0;
