@@ -1683,6 +1683,63 @@ const bootCast = async function(force){
         bone.updateMatrixWorld(true);
       } catch(e){}
     };
+
+    /* ===== HANDS ON THE DESK, NOT FOLDED BEHIND =====
+       The seated clip carries the arm tracks, and its right arm folds the hand behind the back. The arm
+       bones are posed here, AFTER the mixer writes them, from world directions rather than bone axes: the
+       upper arm angles forward and down, the forearm points forward to the desk edge, and the hand rides
+       the desk. The solve runs once per body per seat and the resulting local quaternions are re-applied
+       every frame, so the pose is constant and the cost is eight quaternion copies. */
+    const ARM_P = { q1:new T.Quaternion(), q2:new T.Quaternion(), qd:new T.Quaternion(), qn:new T.Quaternion(),
+      a:new T.Vector3(), b:new T.Vector3(), c:new T.Vector3(), fwd:new T.Vector3(), side:new T.Vector3(),
+      down:new T.Vector3(0,-1,0), d:new T.Vector3(), gq:new T.Quaternion() };
+    const armAim = function(bone, child, desired){
+      const par = bone.parent; if (!par) return;
+      par.getWorldQuaternion(ARM_P.q1);
+      bone.getWorldQuaternion(ARM_P.q2);
+      bone.getWorldPosition(ARM_P.a); child.getWorldPosition(ARM_P.b);
+      ARM_P.c.copy(ARM_P.b).sub(ARM_P.a);
+      if (ARM_P.c.lengthSq() < 1e-8) return;
+      ARM_P.c.normalize();
+      ARM_P.d.copy(desired); ARM_P.d.normalize();
+      ARM_P.qd.setFromUnitVectors(ARM_P.c, ARM_P.d);
+      ARM_P.qn.copy(ARM_P.qd).multiply(ARM_P.q2);
+      bone.quaternion.copy(ARM_P.q1.clone().invert().multiply(ARM_P.qn));
+      bone.updateWorldMatrix(true, true);
+    };
+    const armSolve = function(root, group){
+      const G = group || root;
+      G.getWorldQuaternion(ARM_P.gq);
+      ARM_P.fwd.set(0,0,1).applyQuaternion(ARM_P.gq); ARM_P.fwd.y = 0;
+      if (ARM_P.fwd.lengthSq() < 1e-6) return null;
+      ARM_P.fwd.normalize();
+      ARM_P.side.set(1,0,0).applyQuaternion(ARM_P.gq); ARM_P.side.y = 0; ARM_P.side.normalize();
+      const out = [];
+      for (const s of [-1, 1]){
+        const ua = root.getObjectByName(s < 0 ? 'Bip01_L_UpperArm' : 'Bip01_R_UpperArm');
+        if (!ua) continue;
+        const fa = ua.getObjectByName(s < 0 ? 'Bip01_L_Forearm' : 'Bip01_R_Forearm');
+        const hd = ua.getObjectByName(s < 0 ? 'Bip01_L_Hand' : 'Bip01_R_Hand');
+        if (!fa || !hd) continue;
+        ARM_P.d.copy(ARM_P.fwd).multiplyScalar(0.62).addScaledVector(ARM_P.down, 0.70).addScaledVector(ARM_P.side, s * -0.20);
+        armAim(ua, fa, ARM_P.d);
+        ARM_P.d.copy(ARM_P.fwd).multiplyScalar(0.94).addScaledVector(ARM_P.down, 0.28).addScaledVector(ARM_P.side, s * 0.08);
+        armAim(fa, hd, ARM_P.d);
+        out.push({ bone: ua, q: ua.quaternion.clone() }, { bone: fa, q: fa.quaternion.clone() });
+      }
+      return out.length ? out : null;
+    };
+    const seatArmPose = function(m, seated){
+      try {
+        const root = m.mx && m.mx.getRoot && m.mx.getRoot();
+        if (!root) return;
+        if (!seated){ m.__armQ = null; return; }
+        if (!m.__armQ) m.__armQ = armSolve(root, m.c && m.c.group);
+        const rows = m.__armQ;
+        if (!rows) return;
+        for (let i = 0; i < rows.length; i++) rows[i].bone.quaternion.copy(rows[i].q);
+      } catch(e){ RIG.armErr = String(e && e.message || e); }
+    };
     const settleSeated = function(){
     try {
       const SEAT_TOP = 0.426;
@@ -1832,6 +1889,7 @@ const bootCast = async function(force){
         if (m.prim) for (let i = 0; i < m.prim.length; i++) m.prim[i].visible = false;
         if (m.primParts) for (let i = 0; i < m.primParts.length; i++){ if (m.primParts[i].visible) m.primParts[i].visible = false; }
         m.mx.update(mixDt);
+        seatArmPose(m, seated);
         /* ===== THE FACE AXIS IS TAKEN ON THE FIRST SEATED FRAME =====
            Two wrong references in a row. At attach it raced the mixer, so a body that mounted while another clip
            was playing recorded that clip's head. From `boneInverses` it was measured in the skeleton's bind space,
