@@ -1475,11 +1475,11 @@ const bootCast = async function(force){
            angle plus a wobble. A head that ignores its clip is a head that can end up facing the wrong way.
            The offset is now added to the value the clip just wrote: read after `mx.update`, add a few degrees,
            and the clip stays the owner of the pose. */
-        if (m.neckBone && m.c && m.c.__castBody){
-          const ih = now * 0.001 + (m.idlePhase || 0);
-          m.neckBone.rotation.y += Math.sin(ih * 0.60) * 0.11;
-          m.neckBone.rotation.x += Math.sin(ih * 0.37) * 0.05;
-        }
+        /* ===== HANDS OFF THE HEAD =====
+           Every angle written on top of the clip made the head worse: a neck wobble that overrode the pose, then a
+           quarter turn that accumulated, then a fixed quarter turn that tilted the face at the ceiling. The clip
+           is authored correctly and the head belongs to it. Nothing here touches a head or a neck bone any more;
+           `__headTune` stays as a tool for a future session but nothing calls it on the normal path. */
         /* ===== THE HEAD TUNE =====
            The probe says the head sits 90° off its body (dot ≈ 0, not −1), so the fix is a quarter turn on the
            head bone — but which axis and which sign is the rig's business, not mine to guess. This applies an
@@ -1490,17 +1490,7 @@ const bootCast = async function(force){
            minus one, which is a head turned a quarter turn rather than a head turned round. The pack's head bone
            carries that quarter turn in its rest pose, so it is taken out here, after the clip, on every body.
            `__headTune` still works on top of it if a body ever needs more. */
-        if (m.headBone && m.c && m.c.__castBody){
-          try {
-            /* ===== ASSIGN, NEVER SUBTRACT =====
-               `-= PI/2` every frame accumulated: the head turned a quarter turn per frame and was pointing
-               somewhere different each time you looked — right in one screenshot, backwards in the next. The
-               base is kept once and the quarter turn is SET on top of it, so the head is in the same place at
-               every frame. */
-            if (m.headBaseY == null) m.headBaseY = m.headBone.rotation.y;
-            m.headBone.rotation.y = m.headBaseY - Math.PI / 2;
-          } catch(e){}
-        }
+
         if (m.headTune && m.headBone && m.c && m.c.__castBody){
           try { m.headBone.rotation[m.headTune.axis] += m.headTune.r; } catch(e){}
         }
@@ -1632,8 +1622,16 @@ const bootCast = async function(force){
             const ph = (m.c && m.c.phase) || 0;
             const bt = now * 0.001;
             const breath = Math.sin(bt * 1.14 + ph) * 0.0087;   /* 0.5 degrees, period ~5.5 s */
-            m.spineBone.rotation.x += breath;
-            if (m.neckBone) m.neckBone.rotation.x -= breath * 0.45;
+            /* ===== THE BREATH WAS ACCUMULATING, AND IT WAS THE HEAD =====
+               `+= breath` adds half a degree every frame, sixty times a second: the spine and the neck kept
+               bending for as long as the tab was open, and the head ended up looking at the ceiling. That is the
+               «الراس بقت متنيه» he photographed, and it is why the head read differently in every measurement —
+               0.063, 0.808, 0.965 on the same person. The rest angle is captured once and the breath is SET on
+               top of it, so the torso still moves half a degree and nothing drifts. */
+            if (m.spineBaseX == null) m.spineBaseX = m.spineBone.rotation.x;
+            if (m.neckBaseX0 == null && m.neckBone) m.neckBaseX0 = m.neckBone.rotation.x;
+            m.spineBone.rotation.x = m.spineBaseX + breath;
+            if (m.neckBone) m.neckBone.rotation.x = (m.neckBaseX0 || 0) - breath * 0.45;
           }
           /* ===== THE SEAT IS CORRECTED EVERY FRAME, AND THE BONE IS FOUND AGAIN IF IT WENT MISSING =====
              settleSeated() runs once, at attach time, and it can measure a body that is not yet wearing the

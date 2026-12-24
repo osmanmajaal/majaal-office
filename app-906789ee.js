@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-1245-v2.0.11';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-1315-v2.0.13';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.11';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.13';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7332,15 +7332,10 @@ const MOTION = {
         if (c.label) c.label.visible = (c.label.userData.modeShown !== false) && fadeT > 0.02;
         if (c.label2) c.label2.visible = (c.label2.userData.modeShown === true) && fadeT > 0.02;
       } catch(e){}
-      /* ===== A HEAD THAT NEVER MOVES IS A MANNEQUIN =====
-         «وشهم باصص لقدام». The neck was pinned to zero on purpose (a frontal photo yaws badly), so nobody had
-         a single degree of head movement anywhere in the room. This is not an animation: a slow turn of the
-         head and a small nod, a different phase per person, so the room reads alive instead of frozen. */
-      if (c.headMount && !casted){
-        const th = now * 0.001 + (c.phase || 0);
-        c.headMount.rotation.y = Math.sin(th * 0.60) * 0.11;
-        c.headMount.rotation.x = Math.sin(th * 0.37) * 0.05;
-      }
+      /* ===== THE HEAD BELONGS TO THE POSE =====
+         «الراس بقت متنيه». A slow head idle was added here for the primitive body and it fought the pose pass:
+         the head is set by the pose and by the clip, and anything written on top of it after them bends it. The
+         head is left alone in every path now — still and correct beats moving and crooked. */
       try {
         if (c.core) c.core.visible = !casted;
         if (c.armL) c.armL.visible = !casted;
@@ -7633,8 +7628,15 @@ const MOTION = {
          roll is now per person (a random rest after every errand, plus a random first rest at build) and the
          scheduler fires far more often, so everybody gets up during a normal visit while no more than three
          are on their feet at any moment. */
-      this.next = (16 + Math.random() * 22) / officeRhythm();
-      if (this.movers < 3){
+      /* ===== THE ROOM LOOKED STILL =====
+         «ما فيش حركة». One errand every sixteen to thirty-eight seconds across twenty-nine people is about one
+         person on their feet at a time, and most trips were the water cooler two metres away. One every six to
+         ten seconds, four on their feet at once, and the long destinations weighted up: the research corner and
+         the meeting room are across the room from most desks, so the walks are four to six metres and visible
+         from the door. Every existing rule still holds — a grid route or no walk, no walking through people,
+         no walking through a wall. */
+      this.next = (6 + Math.random() * 4) / officeRhythm();
+      if (this.movers < 4){
         const idle = ids.filter(id => {
           const c = charObjects[id];
           return c.state === 'desk' && !c.working && !c.path && (c.rest || 0) <= 0 && id !== this.lastMover;
@@ -7677,10 +7679,10 @@ const MOTION = {
               c.partner = other; c.timer = 5 + Math.random() * 5;
               charObjects[other].turnTo = id;
             }
-          } else if (roll < 0.76 && studying < 2 && NAV.research != null){
+          } else if (roll < 0.80 && studying < 2 && NAV.research != null){
             /* the research corner: reading up on our own work and on the clients we run */
             if (this.goTo(c, NAV.research, 'study')) c.timer = 9 + Math.random() * 8;
-          } else if (roll < 0.89){
+          } else if (roll < 0.90){
             if (this.goTo(c, NAV.water, 'stand')) c.timer = (onBreak ? 2.5 : 4) + Math.random() * 3;
           } else {
             if (this.goTo(c, NAV.meeting, 'stand')) c.timer = 5 + Math.random() * 5;
