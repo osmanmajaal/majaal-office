@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-1200-v2.0.8';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-1215-v2.0.9';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.8';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.9';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5001,9 +5001,15 @@ function awayPlateFor(d, p){
        one huge label smeared across the glass («كريم نيازي» · «اسلام نيازي» · «مش هنا»). It is now 1.30 x 0.36 at
        1.15 m — on the desk, at the size of a card — and it is depth-tested, so a wall hides it the way a wall
        should. */
-    sp.scale.set(1.30, 0.36, 1); sp.renderOrder = 26;
+    /* ===== «مش هنا» IS A TAG, NOT A BANNER =====
+       He saw «منة الله حامد — مش هنا» filling a third of the screen, half transparent and painted over the room.
+       It is drawn on the desk group, which is not scaled like a character, so the numbers that make a name plate
+       small on a body made this one enormous on a desk. It takes the same size as a name tag now, the same height
+       above the desk, the same depth test, and it is hidden past six metres in the tick below. */
+    sp.scale.set(0.78, 0.30, 1); sp.renderOrder = 26;
     sp.material.depthTest = true;
-    sp.position.set(0, 1.15, 0.72);
+    sp.material.opacity = 1;
+    sp.position.set(0, 1.40, 0.30);
     sp.visible = false;
     o.group.add(sp); o.away = sp; o.awayFor = String(p.id);
     return sp;
@@ -5315,6 +5321,31 @@ try { window.__wallClipReport = function(){
     });
   } catch(e){ return { error: String(e && e.message) }; }
   return { characters: Object.keys(charObjects).length, clipping: hits.length, hits: hits.slice(0, 10) };
+}; } catch(e){}
+/* ===== THE AWAY PLATES =====
+   Every «مش هنا» plate in the room: how many, the largest world width, the height, and how many are still drawn
+   past six metres (that one must be zero). */
+try { window.__awayReport = function(){
+  const rows = [];
+  const cam = (typeof camera !== 'undefined' && camera) ? camera : null;
+  try {
+    Object.keys(deskObjects).forEach(function(dk){
+      const o = deskObjects[dk];
+      const sp = o && o.away;
+      if (!sp) return;
+      let s = 1; for (let a = sp.parent; a; a = a.parent) s *= (a.scale && a.scale.x) || 1;
+      const wp = new THREE.Vector3(); sp.getWorldPosition(wp);
+      const d = cam ? Math.hypot(wp.x - cam.position.x, wp.z - cam.position.z) : 0;
+      rows.push({ desk: dk, w: +(Math.abs(sp.scale.x) * s).toFixed(3), y: +wp.y.toFixed(2),
+        depthTest: !!(sp.material && sp.material.depthTest), visible: !!sp.visible, dist: +d.toFixed(1) });
+    });
+  } catch(e){ return { error: String(e && e.message) }; }
+  const vis = rows.filter(function(r){ return r.visible; });
+  return { plates: rows.length, visible: vis.length,
+    maxWidth: vis.length ? Math.max.apply(null, vis.map(function(r){ return r.w; })) : 0,
+    maxY: vis.length ? Math.max.apply(null, vis.map(function(r){ return r.y; })) : 0,
+    depthTestOff: rows.filter(function(r){ return !r.depthTest; }).length,
+    visibleBeyond6m: vis.filter(function(r){ return r.dist > 6; }).length };
 }; } catch(e){}
 try { window.__placeAll = function(){ try { placeAll(); } catch(e){ return 'err:' + ((e && e.message) || e); } return Object.keys(charObjects).length; }; } catch(e){}
 
@@ -7433,6 +7464,20 @@ const MOTION = {
         fc.headMount.rotation.y += (headWant - fc.headMount.rotation.y) * k;
       }
     }
+    /* ===== A DESK NOTE IS FOR THE PEOPLE NEAR YOU =====
+       The «مش هنا» plate lives on the desk, not on a body, so the tag pass never touched it and it was drawn at
+       every distance. Same rule as a name: past six metres it is not drawn. */
+    try {
+      for (const dk in deskObjects){
+        const o = deskObjects[dk];
+        const sp = o && o.away;
+        if (!sp || !sp.parent) continue;
+        const wp = new THREE.Vector3(); sp.getWorldPosition(wp);
+        const dd2 = Math.hypot(wp.x - camera.position.x, wp.z - camera.position.z);
+        const want = (o.awayFor && dd2 <= 6 && o.awayWanted !== false);
+        if (sp.visible !== want) sp.visible = want;
+      }
+    } catch(e){}
     /* ===== THE WALK OWNS THE YAW, LAST LINE OF THE FRAME =====
        `__walkReport` named him twice: p-mj-buf heading 1.571, groupYaw 4.712, dot −1 — exactly half a turn out
        while everyone else read +1. Something that runs after the walk step turns the one man whose seat is a

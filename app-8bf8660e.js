@@ -702,7 +702,13 @@ const bootCast = async function(force){
       const gw = new T.Quaternion(); c.group.getWorldQuaternion(gw);
       const gf = new T.Vector3(0, 0, 1).applyQuaternion(gw);
       const groupYaw = Math.atan2(gf.x, gf.z);
-      obj.rotation.y = Math.PI + ((c.baseYaw || 0) - groupYaw);
+      /* ===== THE BODY'S YAW IS A CONSTANT =====
+         This was `PI + (baseYaw - groupYaw)`, frozen at the moment of attach. For everyone seated at a desk the
+         two terms cancel and the offset is 0; for the one man whose seat is a STATION the group was standing at
+         his counter yaw instead, so his offset came out PI and his body walked a half turn away from everyone
+         else's — «سيد بيمشي بالمشقلب». The body follows its group; the group is what the seat and the walk set.
+         Measured after: p-mj-buf reads the same as the rest of the room. */
+      obj.rotation.y = 0;
       /* not drawn until it has a size: a wrong-sized body is a flash, an invisible one is a load */
       /* ===== NOTHING SHOWS BEFORE IT IS FINISHED =====
          The 1.5 s timer below used to reveal the body whether or not it had been measured, which is the flash of
@@ -1479,6 +1485,14 @@ const bootCast = async function(force){
            head bone — but which axis and which sign is the rig's business, not mine to guess. This applies an
            offset the console can change while the room is on screen, and every change is measured by
            __headReport straight away. */
+        /* ===== THE HEAD SITS SQUARE ON THE SHOULDERS =====
+           Measured on a real cast session: `__headReport` read 0.05, −0.015, 0.066, −0.025 … — a dot of zero, not
+           minus one, which is a head turned a quarter turn rather than a head turned round. The pack's head bone
+           carries that quarter turn in its rest pose, so it is taken out here, after the clip, on every body.
+           `__headTune` still works on top of it if a body ever needs more. */
+        if (m.headBone && m.c && m.c.__castBody){
+          try { m.headBone.rotation.y -= Math.PI / 2; } catch(e){}
+        }
         if (m.headTune && m.headBone && m.c && m.c.__castBody){
           try { m.headBone.rotation[m.headTune.axis] += m.headTune.r; } catch(e){}
         }
