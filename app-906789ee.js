@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-1330-v2.0.14';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-1400-v2.0.16';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.14';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.16';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5417,6 +5417,35 @@ function placeAll(){
      The sixteen plan seats are filled above. Anyone else on his list stands at the reception counter
      or the coffee bar first, then takes an overflow seat in the studios or the dev lab. With no login
      the list is empty and the scene is exactly the sixteen, which is what it does today. */
+  /* ===== NOBODY IS BUILT INSIDE A WALL =====
+     «مصطفى المصمم قاعد جوه الحيطة.» The old check counted a blocked cell under the body, which a chair beside a
+     partition can do without the body being in it. This is the stricter one he asked for: a body whose centre is
+     within 0.45 m of a wall plane is pushed away from it, two passes, and it keeps its desk. */
+  try {
+    const cids0 = Object.keys(charObjects);
+    for (let pass = 0; pass < 2; pass++){
+      let moved = 0;
+      for (let i0 = 0; i0 < cids0.length; i0++){
+        const cc = charObjects[cids0[i0]];
+        if (!cc || !cc.group) continue;
+        const px = cc.group.position.x, pz = cc.group.position.z;
+        let ax = 0, az = 0, hits = 0;
+        const D = 0.45;
+        const dirs = [[1,0],[-1,0],[0,1],[0,-1],[0.707,0.707],[-0.707,0.707],[0.707,-0.707],[-0.707,-0.707]];
+        for (const d of dirs){
+          const t = (typeof NAVGRID !== 'undefined' && NAVGRID.cellType) ? NAVGRID.cellType(px + d[0] * D, pz + d[1] * D) : null;
+          if (t === 'wall'){ ax -= d[0]; az -= d[1]; hits++; }
+        }
+        if (hits){
+          const len = Math.hypot(ax, az) || 1;
+          cc.group.position.x += (ax / len) * 0.30;
+          cc.group.position.z += (az / len) * 0.30;
+          moved++;
+        }
+      }
+      if (!moved) break;
+    }
+  } catch(e){}
   /* ===== NOBODY IS BUILT INSIDE ANYBODY =====
      «سيد بيمشي فوق الموظفين.» The cumulative closest-approach counter read 0.114 m: two bodies were put in the
      same place by the placement pass itself, before a single step was taken, and the walker only stepped out of
@@ -6483,6 +6512,8 @@ function buildCharacter(person, desk){
   g.add(headMount);
   headMesh.position.set(0, 0, 0);      /* the socket already sits at HEAD_MOUNT: the head's origin is 0 */
   headMount.add(headMesh);
+  /* the primitive head is square on the shoulders: zeroed once at build, same rule as the cast bodies */
+  try { headMount.rotation.set(0, 0, 0); } catch(e){}
   const sitMesh = new THREE.Mesh(bakeParts(legsSit), CHAR_MAT);
   const standMesh = new THREE.Mesh(bakeParts(legsStand), CHAR_MAT);
   standMesh.visible = false;

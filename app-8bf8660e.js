@@ -1166,6 +1166,18 @@ const bootCast = async function(force){
       const pelBone = obj.getObjectByName('Bip01_Pelvis') || null;
       const spineBone = obj.getObjectByName('Bip01_Spine') || null;
       const neckBone = obj.getObjectByName('Bip01_Neck') || null;
+      /* ===== THE HEAD IS STRAIGHT, AND THAT IS ALL =====
+         Measured on a live body, the two-way test settled it: with the neck and head bones zeroed the head looks
+         at the screen and the shoulders are square, and the numbers say why — `Bip01_Neck` carries z = 0.339
+         (19°) and `Bip01_Head` z = −0.146 (−8°) in its REST pose, a sideways lean that fights itself. There is no
+         half turn to add: the face is already the right way round, the neck is just bent. Both bones are set to
+         zero here, once, at attach. */
+      try {
+        ['Bip01_Neck', 'Bip01_Head'].forEach(function(nm){
+          const b = obj.getObjectByName(nm);
+          if (b) b.rotation.set(0, 0, 0);
+        });
+      } catch(e){}
       const footBones = [];
       ['Bip01_L_Foot', 'Bip01_R_Foot', 'Bip01_L_Toe0', 'Bip01_R_Toe0'].forEach(n => { const b = obj.getObjectByName(n); if (b) footBones.push(b); });
       const mx = new T.AnimationMixer(obj);
@@ -1491,6 +1503,17 @@ const bootCast = async function(force){
            carries that quarter turn in its rest pose, so it is taken out here, after the clip, on every body.
            `__headTune` still works on top of it if a body ever needs more. */
 
+        /* re-asserted by assignment, not by accumulation: if a clip ever does write these two bones, this wins,
+           and if it never does, this changes nothing. Two bones, two assignments, no drift possible. */
+        if (RIG.headFreeze !== false && m.c && m.c.__castBody && m.mx){
+          try {
+            const r0 = m.mx.getRoot();
+            ['Bip01_Neck', 'Bip01_Head'].forEach(function(nm){
+              const b = r0.getObjectByName(nm);
+              if (b) b.rotation.set(0, 0, 0);
+            });
+          } catch(e){}
+        }
         if (m.headTune && m.headBone && m.c && m.c.__castBody){
           try { m.headBone.rotation[m.headTune.axis] += m.headTune.r; } catch(e){}
         }
