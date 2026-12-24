@@ -1437,10 +1437,16 @@ const bootCast = async function(force){
         /* ===== A HEAD THAT NEVER MOVES IS A MANNEQUIN =====
            «وشهم باصص لقدام». The clip holds the head still, so every person in the room stared at the same
            point for ever. A slow turn and a small nod on top of the clip, a different phase per body. */
+        /* ===== THE HEAD IDLE WAS WRITING OVER THE CLIP =====
+           This set the neck to a value captured at ATTACH time — the bind pose — and did it every frame after the
+           mixer ran, so whatever the seated clip had put the head at was thrown away and replaced by the rest
+           angle plus a wobble. A head that ignores its clip is a head that can end up facing the wrong way.
+           The offset is now added to the value the clip just wrote: read after `mx.update`, add a few degrees,
+           and the clip stays the owner of the pose. */
         if (m.neckBone && m.c && m.c.__castBody){
           const ih = now * 0.001 + (m.idlePhase || 0);
-          m.neckBone.rotation.y = (m.neckBaseY || 0) + Math.sin(ih * 0.60) * 0.11;
-          m.neckBone.rotation.x = (m.neckBaseX || 0) + Math.sin(ih * 0.37) * 0.05;
+          m.neckBone.rotation.y += Math.sin(ih * 0.60) * 0.11;
+          m.neckBone.rotation.x += Math.sin(ih * 0.37) * 0.05;
         }
         /* ===== A MAN AT A DESK IS TYPING, NOT FROZEN =====
            «المفروض وهو قاعد على المكتب يكون بيكتب.» The seated clip holds the arms still, so twenty people sat
@@ -1700,8 +1706,11 @@ try {
   window.__headReport = function(){
     const T3 = window.THREE || T;
     const out = [];
+    /* `mixers` is a local inside the loader; the rows are published on the rig, so read them there */
+    const MX = (typeof RIG !== 'undefined' && RIG && RIG.mixers) ? RIG.mixers : [];
+    if (!MX.length) return { bodies: 0, backwards: 0, error: null, note: 'no cast bodies in this session yet' };
     try {
-      for (const m of mixers){
+      for (const m of MX){
         if (!m || !m.c || !m.c.__castBody || !m.c.group) continue;
         const root = m.mx.getRoot();
         const head = root.getObjectByName('Bip01_Head') || m.neckBone || null;
@@ -1725,8 +1734,10 @@ try {
      whether the head matches its group, and this says which of the two matches the desk. */
   window.__flipBodies = function(){
     let n = 0;
+    const MX = (typeof RIG !== 'undefined' && RIG && RIG.mixers) ? RIG.mixers : [];
+    if (!MX.length) return { flipped: 0, error: null, note: 'no cast bodies in this session yet' };
     try {
-      for (const m of mixers){
+      for (const m of MX){
         if (!m || !m.c || !m.c.__castBody) continue;
         const root = m.mx.getRoot();
         root.rotation.y += Math.PI;
@@ -1742,8 +1753,10 @@ try {
   window.__idleReport = function(){
     const now = performance.now();
     let seated = 0, typing = 0;
+    const MX = (typeof RIG !== 'undefined' && RIG && RIG.mixers) ? RIG.mixers : [];
+    if (!MX.length) return { seatedBodies: 0, typingInLast3s: 0, ok: false, error: null, note: 'no cast bodies in this session yet' };
     try {
-      for (const m of mixers){
+      for (const m of MX){
         if (!m || !m.c || !m.c.__castBody) continue;
         const st = String((m.c.state) || '');
         if (!(st === 'desk' || st === 'station' || st === 'board' || st === '')) continue;
