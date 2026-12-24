@@ -369,10 +369,23 @@ const bootCast = async function(force){
        screen says which file instead of a sentence nobody can act on */
     const miss = [['walk', walk], ['idle', idle], ['sit_m', sitM], ['sit_f', sitF]].filter(x => !x[1]).map(x => x[0]);
     if (miss.length) throw new Error('clip ناقص: ' + miss.join(', '));
+    /* ===== ONE FACE IS NOT THE WHOLE CAST =====
+       `face photo: [object Event]` — a single head map that fails to decode. The retry ladder already returns
+       null after three tries, but the promise was still allowed to carry a rejection into the `Promise.all`, and
+       one rejected texture took the room down with it: no bodies, no names, «رجليا بس». Every face now settles
+       to a value — a texture, or null with the reason kept in RIG.faceErrors — so a broken head map costs one
+       person's photograph and nothing else. */
     const faces = {};
-    await Promise.all(CAST.filter(c => c[3]).map(([k]) => tick1(
-      loadRetry('face ' + k, () => tex(AV('./assets/faces/' + k + '_head.webp'))).then(t => { if (t) faces[k] = t; })
-    )));
+    RIG.faceErrors = [];
+    try {
+      await Promise.all(CAST.filter(c => c[3]).map(([k]) => tick1(
+        loadRetry('face ' + k, () => tex(AV('./assets/faces/' + k + '_head.webp')))
+          .then(t => { if (t) faces[k] = t; else RIG.faceErrors.push(k); })
+          .catch(e => { RIG.faceErrors.push(k + ': ' + String((e && e.message) || e)); })
+      )));
+    } catch(e){
+      RIG.faceErrors.push('faces: ' + String((e && e.message) || e));
+    }
 
     /* the app builds its people on boot; wait for them rather than assume */
     let chars = null;
