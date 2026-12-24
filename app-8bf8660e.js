@@ -1690,10 +1690,21 @@ const bootCast = async function(force){
        upper arm angles forward and down, the forearm points forward to the desk edge, and the hand rides
        the desk. The solve runs once per body per seat and the resulting local quaternions are re-applied
        every frame, so the pose is constant and the cost is eight quaternion copies. */
-    const ARM_P = { q1:new T.Quaternion(), q2:new T.Quaternion(), qd:new T.Quaternion(), qn:new T.Quaternion(),
-      a:new T.Vector3(), b:new T.Vector3(), c:new T.Vector3(), fwd:new T.Vector3(), side:new T.Vector3(),
-      down:new T.Vector3(0,-1,0), d:new T.Vector3(), gq:new T.Quaternion() };
+    /* LAZY: this file is evaluated before the loader binds `T`, so the temporaries are built on first use
+       inside the frame loop, never at module time. Building them here threw a TDZ error and took the whole
+       cast with it. */
+    const ARM_P = {};
+    const armPrep = function(){
+      if (ARM_P.q1) return ARM_P;
+      ARM_P.q1 = new T.Quaternion(); ARM_P.q2 = new T.Quaternion();
+      ARM_P.qd = new T.Quaternion(); ARM_P.qn = new T.Quaternion();
+      ARM_P.a = new T.Vector3(); ARM_P.b = new T.Vector3(); ARM_P.c = new T.Vector3();
+      ARM_P.fwd = new T.Vector3(); ARM_P.side = new T.Vector3(); ARM_P.down = new T.Vector3(0,-1,0);
+      ARM_P.d = new T.Vector3(); ARM_P.gq = new T.Quaternion();
+      return ARM_P;
+    };
     const armAim = function(bone, child, desired){
+      armPrep();
       const par = bone.parent; if (!par) return;
       par.getWorldQuaternion(ARM_P.q1);
       bone.getWorldQuaternion(ARM_P.q2);
@@ -1708,6 +1719,7 @@ const bootCast = async function(force){
       bone.updateWorldMatrix(true, true);
     };
     const armSolve = function(root, group){
+      armPrep();
       const G = group || root;
       G.getWorldQuaternion(ARM_P.gq);
       ARM_P.fwd.set(0,0,1).applyQuaternion(ARM_P.gq); ARM_P.fwd.y = 0;
