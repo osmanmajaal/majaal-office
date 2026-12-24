@@ -86,7 +86,14 @@ const CAST = [
   /* ===== الأربعة اللي كانوا من غير جسم =====
      محمد: «شريف نبيل مالوش كاراكتر». السبب إن CAST جدول مكتوب بالإيد فيه ٢٥ شخص، وفيه ٤ موظفين نشطين
      مش موجودين فيه أصلاً — فماكانش ليهم صف ولا جسم. اتضافوا هنا بالأجسام الفاضية من الباك. */
-  ['photo','m','owner-near-eefd1810',1,'شريف نبيل','p-mj-photo'],
+  /* ===== شريف نبيل WAS ON THE ONE BODY IN THE PACK THAT CANNOT BE POSED =====
+     He was given `owner-near-eefd1810` — the owner's own scan, 18 meshes and 86 nodes with ZERO Bip bones — and
+     that is the same rig the owner was moved off earlier. Measured in his report: thigh/calf/foot/toe all
+     missing, legFold false, lowestMeshY -2.45, i.e. a body two and a half metres under the floor with no legs to
+     bend. There is no free male body left in the pack: sixteen exist (02-14, 16, 17, 20) and all sixteen are
+     already worn, so he shares `male-adult-04` — the body three people already share — rather than a rig the
+     room cannot pose. */
+  ['photo','m','male-adult-04',1,'شريف نبيل','p-mj-photo'],
   ['rsl','m','male-adult-04',0,'محمود نجاد','p-rs-mahmoud','human'],
   ['amm','m','male-adult-04',0,'عمار','p-mj-ammar','human'],
   ['hab','f','female-adult-02',0,'حبيبة','p-mj-habiba','human']
@@ -721,6 +728,27 @@ const bootCast = async function(force){
         m.castShadow = true; m.receiveShadow = true;
         const mn = String((m.material && m.material.name) || m.name || '');
         const mat = m.material.clone();
+        /* ===== THE DARK PATCH ON THE BACK OF THE HEAD =====
+           Every body in the pack is ONE mesh with THREE primitives: body, head, and a hair shell. Read out of the
+           file itself: that third material is `*_opacity`, alphaMode MASK, alphaCutoff 0.4, doubleSided true. Two
+           consequences, and both paint a coarse dark patch on the hair:
+             - a double-sided cutout shell that CASTS SHADOWS shades itself — the acne lands as a blotch in the
+               middle of the hair;
+             - at four metres the alpha mipmaps average the cards into chunky holes, and the scalp shows through.
+           The hair keeps its shape and loses both: it casts no shadow, its cutoff drops so the mipmaps leave hair
+           instead of holes, and the map takes the card's anisotropy. */
+        const isHair = /opacity|hair/i.test(mn);
+        if (isHair){
+          m.castShadow = false; m.receiveShadow = false;
+          if (RIG.hairFix !== false){
+            try {
+              mat.alphaTest = 0.22;
+              if (mat.map){ mat.map.anisotropy = 8; mat.map.needsUpdate = true; }
+            } catch(e){}
+          }
+          if (!RIG.hairSeen) RIG.hairSeen = [];
+          if (RIG.hairSeen.length < 60) RIG.hairSeen.push({ key: String(key), mat: String(mn), alphaTest: mat.alphaTest, castShadow: !!m.castShadow });
+        }
         /* ===== A PHOTO THAT DOES NOT FIT THE HEAD IS A BLOTCH =====
            «بقعة بيضا فيها بقّة غامقة على جنب راسه.» The face map is painted onto the head mesh's own UV island,
            and a photo whose proportions do not match that island lands as a patch beside the face instead of on
@@ -2038,6 +2066,37 @@ try {
     if (!isFinite(n)) return { headX: (RIG.headX == null ? -1.3 : RIG.headX) };
     RIG.headX = n;
     return { headX: RIG.headX, deg: +(RIG.headX * 57.2958).toFixed(1) };
+  };
+  window.__hairFix = function(on){
+    RIG.hairFix = !(on === 0 || on === false);
+    try { if (window.__castAttach) window.__castAttach(); } catch(e){}
+    return { hairFix: RIG.hairFix };
+  };
+  window.__hairReport = function(){
+    const T3 = window.THREE || T;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    const rows = [];
+    try {
+      for (const m of MX){
+        if (!m || !m.c || !m.c.__castBody) continue;
+        const rt = m.mx.getRoot();
+        let hair = null, head = null, meshes = 0;
+        rt.traverse(function(o){
+          if (!o || !o.isMesh) return;
+          meshes++;
+          const nm = String((o.material && o.material.name) || o.name || '');
+          if (/opacity|hair/i.test(nm)) hair = { mat: nm, alphaTest: o.material.alphaTest, castShadow: !!o.castShadow,
+            transparent: !!o.material.transparent, depthWrite: !!o.material.depthWrite, side: o.material.side,
+            aniso: (o.material.map && o.material.map.anisotropy) || 0 };
+          if (/head|face/i.test(nm)) head = { mat: nm, castShadow: !!o.castShadow, hasMap: !!(o.material && o.material.map) };
+        });
+        rows.push({ name: String(m.name || ''), meshes: meshes, hair: hair, head: head });
+      }
+    } catch(e){ return { error: String(e && e.message) }; }
+    const noHair = rows.filter(function(r){ return !r.hair; }).length;
+    const casting = rows.filter(function(r){ return r.hair && r.hair.castShadow; }).length;
+    return { bodies: rows.length, hairFix: (RIG.hairFix !== false), bodiesWithoutHairLayer: noHair,
+      hairStillCasting: casting, sample: rows.slice(0, 4) };
   };
   window.__faceMode = function(v){
     if (v != null && ['skin', 'auto', 'photo'].indexOf(String(v)) >= 0){
