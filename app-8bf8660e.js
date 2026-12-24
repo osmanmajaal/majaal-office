@@ -721,7 +721,25 @@ const bootCast = async function(force){
         m.castShadow = true; m.receiveShadow = true;
         const mn = String((m.material && m.material.name) || m.name || '');
         const mat = m.material.clone();
-        if (/head|face/i.test(mn) && hasPhoto && faces[key]) mat.map = faces[key];
+        /* ===== A PHOTO THAT DOES NOT FIT THE HEAD IS A BLOTCH =====
+           «بقعة بيضا فيها بقّة غامقة على جنب راسه.» The face map is painted onto the head mesh's own UV island,
+           and a photo whose proportions do not match that island lands as a patch beside the face instead of on
+           it. The check is the picture's own aspect against the head map it replaces: a mismatch of more than a
+           fifth is not applied at all, and the pack's own head texture stays. A clean head beats a stain. */
+        let usePhoto = false;
+        if (/head|face/i.test(mn) && hasPhoto && faces[key]){
+          try {
+            const ph = faces[key].image || {};
+            const cur = (m.material && m.material.map && m.material.map.image) || null;
+            if (cur && cur.width && cur.height && ph.width && ph.height){
+              const a1 = cur.width / cur.height, a2 = ph.width / ph.height;
+              usePhoto = Math.abs(a1 - a2) / a1 < 0.20;
+            } else usePhoto = true;
+          } catch(e){ usePhoto = false; }
+          if (!RIG.faceApplied) RIG.faceApplied = {};
+          RIG.faceApplied[key] = usePhoto;
+        }
+        if (usePhoto) mat.map = faces[key];
         else if (mn.indexOf('_opacity') >= 0 && HAIR[key]) mat.color = new T.Color(HAIR[key][0], HAIR[key][1], HAIR[key][2]);
         /* ===== THE CLOTHES ARE THE PACK'S, SO THE COLOUR IS OURS =====
            Every body in the pack wears the same cream top and navy trousers, and the code had no branch for the
@@ -1173,10 +1191,14 @@ const bootCast = async function(force){
          half turn to add: the face is already the right way round, the neck is just bent. Both bones are set to
          zero here, once, at attach. */
       try {
-        ['Bip01_Neck', 'Bip01_Head'].forEach(function(nm){
-          const b = obj.getObjectByName(nm);
-          if (b) b.rotation.set(0, 0, 0);
-        });
+        /* ===== THE ANGLE IS MEASURED, NOT GUESSED =====
+           Five photographs with the head bone at x = 0, −0.4, −0.6, −0.8: 0 looks at the ceiling, −0.4 is close,
+           −0.6 is level and natural in the seat, −0.8 puts the chin down and breaks the neck. The neck is
+           straight (z = 0) and the head takes −0.6 on x. No yaw, no half turn, nothing accumulated. */
+        const nb0 = obj.getObjectByName('Bip01_Neck');
+        if (nb0) nb0.rotation.set(0, 0, 0);
+        const hb0 = obj.getObjectByName('Bip01_Head');
+        if (hb0) hb0.rotation.set(-0.6, 0, 0);
       } catch(e){}
       const footBones = [];
       ['Bip01_L_Foot', 'Bip01_R_Foot', 'Bip01_L_Toe0', 'Bip01_R_Toe0'].forEach(n => { const b = obj.getObjectByName(n); if (b) footBones.push(b); });
@@ -1508,10 +1530,10 @@ const bootCast = async function(force){
         if (RIG.headFreeze !== false && m.c && m.c.__castBody && m.mx){
           try {
             const r0 = m.mx.getRoot();
-            ['Bip01_Neck', 'Bip01_Head'].forEach(function(nm){
-              const b = r0.getObjectByName(nm);
-              if (b) b.rotation.set(0, 0, 0);
-            });
+            const nb1 = r0.getObjectByName('Bip01_Neck');
+            if (nb1) nb1.rotation.set(0, 0, 0);
+            const hb1 = r0.getObjectByName('Bip01_Head');
+            if (hb1) hb1.rotation.set(-0.6, 0, 0);
           } catch(e){}
         }
         if (m.headTune && m.headBone && m.c && m.c.__castBody){

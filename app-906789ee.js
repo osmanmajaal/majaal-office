@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-1400-v2.0.16';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-1415-v2.0.17';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.16';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.17';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5266,7 +5266,7 @@ try { window.__tagReport = function(){
 try { window.__walkReport = function(){
   const W = window.__walkStats || { minSep: 99, frames: 0, dotSum: 0, dotN: 0 };
   return { frames: W.frames, dot: W.dotN ? +(W.dotSum / W.dotN).toFixed(3) : null, minSeparation: W.minSep,
-    noRoute: (window.__noRoute || {}).n || 0, movers: Object.keys(charObjects).filter(function(k){ return charObjects[k].path; }).length,
+    minSepPair: W.minSepPair || null, noRoute: (window.__noRoute || {}).n || 0, movers: Object.keys(charObjects).filter(function(k){ return charObjects[k].path; }).length,
     samples: W.samples || [] };
 }; } catch(e){}
 /* ===== THE POST REPORT ===== */
@@ -7223,7 +7223,7 @@ const MOTION = {
           const od = Math.hypot(ox, oz);
           /* a colleague at his desk is furniture for this measurement: he is not walking into anybody, and
              counting him made a seated pair 0.28 m apart read as a walker hitting someone */
-          if (oc.state !== 'desk' && od < blockD) blockD = od;
+          if (oc.state !== 'desk' && od < blockD){ blockD = od; c.__nearId = oid; }
           if (od > 0.001 && od < 0.42){
             const push = (0.42 - od) * 0.5;
             c.group.position.x -= ox / od * push;
@@ -7238,7 +7238,7 @@ const MOTION = {
         try {
           const W = window.__walkStats || (window.__walkStats = { minSep: 99, frames: 0, dotSum: 0, dotN: 0 });
           W.frames++;
-          if (blockD < W.minSep) W.minSep = +blockD.toFixed(3);
+          if (blockD < W.minSep){ W.minSep = +blockD.toFixed(3); W.minSepPair = String(ids[i]) + ' / ' + String(c.__nearId || ''); }
           const dd = Math.cos(c.heading - c.group.rotation.y);
           W.dotSum += dd; W.dotN++;
           if (!W.samples) W.samples = [];
