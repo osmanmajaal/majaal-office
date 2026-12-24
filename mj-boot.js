@@ -66,7 +66,24 @@
       return true;
     } catch (e) { return false; }
   }
-  function loginUp() { try { return !!document.querySelector('input[type=password]'); } catch (e) { return false; } }
+  /* ===== شاشة الدخول = اللي بتبان، مش اللي في الـDOM =====
+     الشرط القديم كان `querySelector('input[type=password]')`، وخانة الباسورد `#lk-pass` موجودة في الصفحة
+     دايمًا ولو شاشة الدخول مخفية — عرضها صفر. فالمتحقق كان بيقول «دي شاشة الدخول» في كل فتحة، والغطاء كان
+     بيشيل نفسه في أول ١٥٠ مللي ثانية. يعني الغطاء اللي المفروض يستر المكتب الأبيض ماكانش بيظهر أصلًا.
+     الشرط دلوقتي: شاشة القفل ظاهرة فعلًا، أو خانة الباسورد ليها مساحة على الشاشة. */
+  function loginUp() {
+    try {
+      var l = document.getElementById('lock');
+      if (l) {
+        var cs = getComputedStyle(l);
+        if (cs.display !== 'none' && cs.visibility !== 'hidden' && l.getBoundingClientRect().height > 0) return true;
+      }
+      var e = document.querySelector('input[type=password]');
+      if (!e) return false;
+      var r = e.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    } catch (err) { return false; }
+  }
   function onOffice() {
     try {
       var r = String((window.__V5 && window.__V5.route) || '');
