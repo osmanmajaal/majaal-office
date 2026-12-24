@@ -1340,8 +1340,14 @@ const bootCast = async function(force){
         const hb0 = obj.getObjectByName('Bip01_Head');
         if (hb0) hb0.rotation.set(RIG.headX, 0, 0);
       } catch(e){}
-      /* the hole at the crown is closed here, before anything is drawn */
-      try { addCrownCap(obj, key, c); } catch(e){ RIG.capErr = String(e && e.message); }
+      /* ===== NO CROWN CAP. TWO ATTEMPTS, BOTH WRONG, AND THE ROOM WINS =====
+         «القبة خلصت. اشيلها خالص — مش تعديل، إلغاء.» The call is gone, not switched off: a cap measured from
+         `Box3.setFromObject` came out a pale hat (2.0.23), and one measured through the skeleton's own bind
+         matrices came out a black slab across half the head and through an ear (2.0.24, ratio 0.82-0.91 and
+         offCentre 0.05-0.14 instead of 0.96 and 0) — because the mesh found by /head|face/ is not the whole head,
+         and every number after that assumption is measured on the wrong thing. The hole at the crown stays: it is
+         visible in a 3 m zoom and never in the default view, and the default view is what he opens the app to.
+         `__capOff()` stays and returns { removed: 0 }. */
       const footBones = [];
       ['Bip01_L_Foot', 'Bip01_R_Foot', 'Bip01_L_Toe0', 'Bip01_R_Toe0'].forEach(n => { const b = obj.getObjectByName(n); if (b) footBones.push(b); });
       const mx = new T.AnimationMixer(obj);
