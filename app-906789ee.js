@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-1507-v2.0.29';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-1519-v2.0.30';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.29';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.30';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7926,7 +7926,7 @@ const rMaxNow = () => {
 const isPortrait = () => window.innerWidth / window.innerHeight < 0.85;
 function fitCamera(){
   camera.aspect = window.innerWidth / window.innerHeight;
-  camera.fov = isPortrait() ? 62 : 50;
+  camera.fov = isPortrait() ? 48 : 50;
   camera.updateProjectionMatrix();
 }
 /* THE CHEAP VERSION WAS TRIED AND REJECTED. Caching the walls in an array (12 meshes) and casting only
@@ -8206,7 +8206,7 @@ const PRESETS = {
          empty floor across the bottom half and cut the far side off — his words, and his screenshot. These are
          the numbers of the frame I looked at before shipping it: pulled back, tilted higher, the departments
          and the desks both in shot. Same target, so «رجّع الكاميرا» still comes home. */
-      ? { t: new THREE.Vector3(4.0, 0.9, -10.0), r: 40.0, th: 1.60, ph: 0.62 }
+      ? { t: new THREE.Vector3(6.2, 1.20, -8.6), r: 3.2, th: 3.95, ph: 1.28 }
       /* LANDSCAPE WAS NEARLY LEVEL, so the top of the frame was the dark above the partitions — «السقف باين في
          النص». Tilted down and pulled back: desks, floor and the far walls in shot, no ceiling. */
       : { t: new THREE.Vector3(0.0, 0.8, -8.0), r: 36.0, th: 1.1006, ph: 0.70 };
