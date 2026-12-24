@@ -1442,6 +1442,26 @@ const bootCast = async function(force){
           m.neckBone.rotation.y = (m.neckBaseY || 0) + Math.sin(ih * 0.60) * 0.11;
           m.neckBone.rotation.x = (m.neckBaseX || 0) + Math.sin(ih * 0.37) * 0.05;
         }
+        /* ===== A MAN AT A DESK IS TYPING, NOT FROZEN =====
+           «المفروض وهو قاعد على المكتب يكون بيكتب.» The seated clip holds the arms still, so twenty people sat
+           with their hands on a keyboard and nothing moving. The arms are already aimed at the keyboard above;
+           this is a few centimetres of movement on top of that aim, a different phase per person, so the room
+           reads as work rather than as a photograph. Runs after the aim, so it cannot pull a hand off the desk. */
+        if (m.aimBones && m.aimBones[2] && m.aimBones[3] && m.c && m.c.__castBody){
+          const st2 = String((m.c.state) || '');
+          const isSeated = (st2 === 'desk' || st2 === 'station' || st2 === 'board' || st2 === '');
+          if (isSeated){
+            const tp = now * 0.001 * 6.283 * 2.6 + (m.idlePhase || 0);
+            const j1 = Math.sin(tp) * 0.055, j2 = Math.sin(tp * 1.7 + 1.1) * 0.045;
+            try {
+              m.aimBones[2].rotation.x += j1;
+              m.aimBones[3].rotation.x += j2;
+              if (m.aimBones[4]) m.aimBones[4].rotation.x += j1 * 0.6;
+              if (m.aimBones[5]) m.aimBones[5].rotation.x += j2 * 0.6;
+            } catch(e){}
+            m.__typedAt = now;
+          }
+        }
         /* ===== THE SEATED BODY IS 0.85 m UNDER THE FLOOR =====
            «كل موظف لازم يبقى قاعد عدل: رجليه على الأرض.» Measured on the attached models: the pelvis lands on the
            seat at 0.40-0.43 m as designed, but the lowest point of the same body is at MINUS 0.85 — the sit clip
@@ -1670,3 +1690,67 @@ const bootCast = async function(force){
   }
 };
 bootCast(false);
+
+
+/* ===== WHICH WAY IS THE HEAD POINTING? =====
+   The number behind «دماغه بصه ورا»: the head bone's forward against the group's forward, and against the
+   direction the person is travelling when he walks. dot > 0.9 is a head on the right way round; −1 is a head
+   on backwards. */
+try {
+  window.__headReport = function(){
+    const T3 = window.THREE || T;
+    const out = [];
+    try {
+      for (const m of mixers){
+        if (!m || !m.c || !m.c.__castBody || !m.c.group) continue;
+        const root = m.mx.getRoot();
+        const head = root.getObjectByName('Bip01_Head') || m.neckBone || null;
+        const gq = new T3.Quaternion(); m.c.group.getWorldQuaternion(gq);
+        const gf = new T3.Vector3(0, 0, 1).applyQuaternion(gq); gf.y = 0; if (gf.lengthSq()) gf.normalize();
+        let dot = null, hf = null;
+        if (head){
+          const hq = new T3.Quaternion(); head.getWorldQuaternion(hq);
+          hf = new T3.Vector3(0, 0, 1).applyQuaternion(hq); hf.y = 0; if (hf.lengthSq()) hf.normalize();
+          dot = +(hf.dot(gf)).toFixed(3);
+        }
+        out.push({ id: m.id, name: String(m.name || ''), state: String((m.c.state) || ''), dot: dot, bodyYaw: +root.rotation.y.toFixed(3) });
+      }
+    } catch(e){ return { error: String(e && e.message) }; }
+    const bad = out.filter(function(r){ return r.dot != null && r.dot < 0.9; });
+    const seated = out.filter(function(r){ return r.state === 'desk'; })[0] || null;
+    const standing = out.filter(function(r){ return r.state !== 'desk'; })[0] || null;
+    return { bodies: out.length, backwards: bad.length, worst: bad.slice(0, 6), sampleSeated: seated, sampleStanding: standing };
+  };
+  /* turn every cast body by half a turn, in place, to see which way round is right — the probe above says
+     whether the head matches its group, and this says which of the two matches the desk. */
+  window.__flipBodies = function(){
+    let n = 0;
+    try {
+      for (const m of mixers){
+        if (!m || !m.c || !m.c.__castBody) continue;
+        const root = m.mx.getRoot();
+        root.rotation.y += Math.PI;
+        n++;
+      }
+    } catch(e){ return { error: String(e && e.message), flipped: n }; }
+    return { flipped: n, headReport: window.__headReport() };
+  };
+} catch(e){}
+
+/* ===== IS ANYBODY MOVING? ===== */
+try {
+  window.__idleReport = function(){
+    const now = performance.now();
+    let seated = 0, typing = 0;
+    try {
+      for (const m of mixers){
+        if (!m || !m.c || !m.c.__castBody) continue;
+        const st = String((m.c.state) || '');
+        if (!(st === 'desk' || st === 'station' || st === 'board' || st === '')) continue;
+        seated++;
+        if (m.__typedAt && (now - m.__typedAt) < 3000) typing++;
+      }
+    } catch(e){ return { error: String(e && e.message) }; }
+    return { seatedBodies: seated, typingInLast3s: typing, ok: seated > 0 && typing === seated };
+  };
+} catch(e){}
