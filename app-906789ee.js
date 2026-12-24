@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-1215-v2.0.9';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-1230-v2.0.10';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.9';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.10';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7474,7 +7474,19 @@ const MOTION = {
         if (!sp || !sp.parent) continue;
         const wp = new THREE.Vector3(); sp.getWorldPosition(wp);
         const dd2 = Math.hypot(wp.x - camera.position.x, wp.z - camera.position.z);
-        const want = (o.awayFor && dd2 <= 6 && o.awayWanted !== false);
+        /* ===== «مش هنا» OVER SOMEBODY WHO IS HERE =====
+           The plate is raised when a person leaves and lowered when they come back — but the desk knows a plate
+           and the person knows a body, and the two can disagree: the room showed «منة الله حامد — مش هنا» on a
+           chair with her in it. The body decides now: if anyone is built on this desk and drawn, there is no
+           «not here» to say. */
+        let occupied = false;
+        try {
+          for (const cid in charObjects){
+            const cc = charObjects[cid];
+            if (cc && cc.deskId === dk && cc.group && cc.group.visible) { occupied = true; break; }
+          }
+        } catch(e){}
+        const want = (o.awayFor && !occupied && dd2 <= 6 && o.awayWanted !== false);
         if (sp.visible !== want) sp.visible = want;
       }
     } catch(e){}

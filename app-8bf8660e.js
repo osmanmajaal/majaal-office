@@ -1491,7 +1491,15 @@ const bootCast = async function(force){
            carries that quarter turn in its rest pose, so it is taken out here, after the clip, on every body.
            `__headTune` still works on top of it if a body ever needs more. */
         if (m.headBone && m.c && m.c.__castBody){
-          try { m.headBone.rotation.y -= Math.PI / 2; } catch(e){}
+          try {
+            /* ===== ASSIGN, NEVER SUBTRACT =====
+               `-= PI/2` every frame accumulated: the head turned a quarter turn per frame and was pointing
+               somewhere different each time you looked — right in one screenshot, backwards in the next. The
+               base is kept once and the quarter turn is SET on top of it, so the head is in the same place at
+               every frame. */
+            if (m.headBaseY == null) m.headBaseY = m.headBone.rotation.y;
+            m.headBone.rotation.y = m.headBaseY - Math.PI / 2;
+          } catch(e){}
         }
         if (m.headTune && m.headBone && m.c && m.c.__castBody){
           try { m.headBone.rotation[m.headTune.axis] += m.headTune.r; } catch(e){}
