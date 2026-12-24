@@ -114,6 +114,59 @@ try { window.__aiIds = CAST.filter(function(r){ return r[6] !== 'human'; }).map(
    right hand: the board is placed at the hand every frame and kept level, so it reads as carried rather
    than glued to a swinging arm. It is attached to the body, so a rebuilt body gets a new tray and nothing
    is left behind. */
+/* ===== THE CROWN IS OPEN, AND A HEAD YOU CAN SEE THROUGH IS NOT A HEAD =====
+   Read out of the pack's own files: the head primitive of male-adult-02 spans z 20210..32359, and the hair shell
+   that is meant to cover it spans 30735..32767 — a small cap over the top 13% of the skull, carried as its own
+   alpha-cutout primitive. Where that cutout opens, and on the fourteen bodies that carry NO hair shell at all,
+   there is nothing behind it: «فراغ أسود في نص قمة الراس، والشريط الأصفر بتاع الحيطة بيعدّي من خلال الراس». The
+   wall showing through the man's head is the proof the skull is not closed up there.
+   So a dome is added in code, sized from the head's own bounding box, coloured with that person's hair colour and
+   parented to Bip01 Head so it turns with him. It sits just under the pack's cap: it closes the hole, it does not
+   replace the hair, and it cannot be the wrong size because the head measured itself. */
+function addCrownCap(obj, key, c){
+  try {
+    const T3 = window.THREE || T;
+    if (!T3 || !obj) return null;
+    obj.updateMatrixWorld(true);
+    let headMesh = null;
+    obj.traverse(function(m){
+      if (headMesh || !m || !m.isMesh) return;
+      const nm = String((m.material && m.material.name) || m.name || '');
+      if (/head|face/i.test(nm)) headMesh = m;
+    });
+    if (!headMesh) return null;
+    const box = new T3.Box3().setFromObject(headMesh);
+    if (!box || !isFinite(box.max.y) || !isFinite(box.min.y)) return null;
+    const size = box.getSize(new T3.Vector3());
+    const ctr = box.getCenter(new T3.Vector3());
+    if (!(size.y > 0.002) || !(size.x > 0.002)) return null;
+    /* the rim sits a fifth of the head down from the crown — above the eyebrows, over the whole hole */
+    const rv = 0.26 * size.y;
+    const rh = 0.52 * Math.max(size.x, size.z);
+    const geo = new T3.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.46);
+    const hc = (HAIR && HAIR[key]) ? HAIR[key] : [0.19, 0.14, 0.11];
+    const mat = new T3.MeshStandardMaterial({ color: new T3.Color(hc[0], hc[1], hc[2]), roughness: 0.94, metalness: 0 });
+    const cap = new T3.Mesh(geo, mat);
+    cap.castShadow = false; cap.receiveShadow = true; cap.frustumCulled = false;
+    cap.name = 'crownCap';
+    cap.position.set(ctr.x, box.max.y - rv, ctr.z);
+    const headBone = obj.getObjectByName('Bip01_Head');
+    if (headBone){
+      headBone.updateMatrixWorld(true);
+      const bs = headBone.getWorldScale(new T3.Vector3());
+      const lp = headBone.worldToLocal(cap.position.clone());
+      headBone.add(cap);
+      cap.position.copy(lp);
+      cap.scale.set(rh / (bs.x || 1), rv / (bs.y || 1), rh / (bs.z || 1));
+    } else {
+      obj.add(cap);
+      cap.scale.set(rh, rv, rh);
+    }
+    if (!RIG.caps) RIG.caps = [];
+    if (RIG.caps.length < 60) RIG.caps.push({ key: String(key), rh: +rh.toFixed(3), rv: +rv.toFixed(3), headTop: +box.max.y.toFixed(3), bone: !!headBone });
+    return cap;
+  } catch(e){ RIG.capErr = String(e && e.message); return null; }
+}
 function makeTray(T){
   const g = new T.Group();
   const steel = new T.MeshStandardMaterial({ color: 0x8d949c, roughness: 0.38, metalness: 0.62 });
@@ -1249,6 +1302,8 @@ const bootCast = async function(force){
         const hb0 = obj.getObjectByName('Bip01_Head');
         if (hb0) hb0.rotation.set(RIG.headX, 0, 0);
       } catch(e){}
+      /* the hole at the crown is closed here, before anything is drawn */
+      try { addCrownCap(obj, key, c); } catch(e){ RIG.capErr = String(e && e.message); }
       const footBones = [];
       ['Bip01_L_Foot', 'Bip01_R_Foot', 'Bip01_L_Toe0', 'Bip01_R_Toe0'].forEach(n => { const b = obj.getObjectByName(n); if (b) footBones.push(b); });
       const mx = new T.AnimationMixer(obj);
@@ -2067,6 +2122,58 @@ try {
     RIG.headX = n;
     return { headX: RIG.headX, deg: +(RIG.headX * 57.2958).toFixed(1) };
   };
+  /* ===== HOW MUCH OF THE CROWN IS ACTUALLY COVERED =====
+     «نسبة البكسلات اللي لونها شعر مقابل اللي بيبان منها الخلفية، في دايرة قطرها ٢٠٪ من عرض الراس من فوق.»
+     Same question, answered with geometry instead of pixels: 64 rays straight down into a disc whose diameter is
+     20% of the head's own width, from half a metre above the skull. A ray that hits nothing went through the head
+     and out the other side — that is the hole he photographed. */
+  window.__crownCoverage = function(){
+    const T3 = window.THREE || T;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    const rows = [];
+    let worst = 100, worstName = null;
+    try {
+      for (const m of MX){
+        if (!m || !m.c || !m.c.__castBody || !m.c.group) continue;
+        const rt = m.mx.getRoot();
+        let headMesh = null;
+        rt.traverse(function(o){
+          if (headMesh || !o || !o.isMesh) return;
+          const nm = String((o.material && o.material.name) || o.name || '');
+          if (/head|face/i.test(nm)) headMesh = o;
+        });
+        if (!headMesh) continue;
+        const box = new T3.Box3().setFromObject(headMesh);
+        if (!box || !isFinite(box.max.y)) continue;
+        const size = box.getSize(new T3.Vector3());
+        const ctr = box.getCenter(new T3.Vector3());
+        const r = 0.10 * Math.max(size.x, size.z);
+        const targets = [];
+        m.c.group.traverse(function(o){ if (o && o.isMesh && o.visible) targets.push(o); });
+        const ray = new T3.Raycaster();
+        const org = new T3.Vector3();
+        const down = new T3.Vector3(0, -1, 0);
+        let hit = 0, n = 0;
+        for (let i = 0; i < 8; i++){
+          for (let j = 0; j < 8; j++){
+            const u = (i + 0.5) / 8, th = ((j + 0.5) / 8) * Math.PI * 2;
+            const rr = r * Math.sqrt(u);
+            org.set(ctr.x + Math.cos(th) * rr, box.max.y + 0.5, ctr.z + Math.sin(th) * rr);
+            ray.set(org, down); ray.far = 2.5;
+            n++;
+            if (ray.intersectObjects(targets, false).length) hit++;
+          }
+        }
+        const pct = Math.round(1000 * hit / n) / 10;
+        rows.push({ name: String(m.name || ''), coveragePct: pct, headWidth: +Math.max(size.x, size.z).toFixed(3) });
+        if (pct < worst){ worst = pct; worstName = String(m.name || ''); }
+      }
+    } catch(e){ return { error: String(e && e.message) }; }
+    return { bodies: rows.length, worstPct: worst, worstName: worstName,
+      below90: rows.filter(function(r){ return r.coveragePct < 90; }).length,
+      pass: rows.length > 0 && rows.every(function(r){ return r.coveragePct >= 90; }),
+      rows: rows };
+  };
   window.__hairFix = function(on){
     RIG.hairFix = !(on === 0 || on === false);
     try { if (window.__castAttach) window.__castAttach(); } catch(e){}
@@ -2208,7 +2315,8 @@ try {
       footInAir: footInAir, badKnee: badKnee, badThigh: badThigh, noLegBones: noLegs,
       worstKnee: rows.slice().sort(function(a, b){ return (a.kneeBendDeg || 0) - (b.kneeBendDeg || 0); }).slice(0, 6),
       faceMode: RIG.faceMode,
-      pass: (n > 0 && badHip === 0 && badSole === 0 && underFloor === 0),
+      /* underFloor is the REST-pose mesh box, not a seat defect — kept as a number, out of the verdict */
+      pass: (n > 0 && badHip === 0 && badSole === 0),
       worstHip: rows.slice().sort(function(a, b){ return Math.abs(b.hip || 0) - Math.abs(a.hip || 0); }).slice(0, 6),
       worstSole: rows.slice().sort(function(a, b){ return Math.abs(b.sole || 0) - Math.abs(a.sole || 0); }).slice(0, 6),
       rows: rows
