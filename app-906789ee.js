@@ -362,7 +362,13 @@ const STATIONS = [
   /* behind the counter, not in front of it: the counter is at world z 6.35 and the visitor side is the
      larger z, so the staff point is the chair's own spot at 5.5, facing the entrance (+Z). */
   { id:'d-rcp', x: -0.4, z: 5.5, rot: Math.PI,     room:'reception', station:'reception' },  /* plan 15.6, 5.5 */
-  { id:'d-buf', x:  6.1, z: -1.5, rot: Math.PI / 2, room:'open',      station:'bar', seat:false }   /* plan 22.1,12.5 — the counter has no chair */
+  /* ===== سيد كان واقف ورا الزجاج =====
+     The buffet station sat at plan (22.1, 12.5). The counter runs 20.9–21.7 and the glass wall is at x = 22,
+     so the point was 0.1 m PAST the glass: every probe blocked, five out of five, and «سيد يقف في البوفيه مش
+     ورا الزجاج» was still true after everything else was fixed. The working side behind the counter is 0.30 m
+     wide — no body fits — so he stands on the customer side of his own counter, facing it: plan (20.50, 11.95),
+     which is 0.80 m off the counter face, 0.56 m off the nearest stool and 1.50 m off the glass. */
+  { id:'d-buf', x:  4.50, z: -0.95, rot: Math.PI / 2, room:'open',    station:'bar', seat:false }   /* plan 20.50,11.95 — the counter has no chair */
 ];
 /* the cast module is a separate script and cannot see this const, so the seat facts are published */
 try { window.__stations = STATIONS; } catch(e){}
@@ -591,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-0510-v2.0.0';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-0525-v2.0.1';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.0';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.1';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
