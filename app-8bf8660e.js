@@ -140,12 +140,36 @@ function addCrownCap(obj, key, c){
     const size = box.getSize(new T3.Vector3());
     const ctr = box.getCenter(new T3.Vector3());
     if (!(size.y > 0.002) || !(size.x > 0.002)) return null;
-    /* the rim sits a fifth of the head down from the crown — above the eyebrows, over the whole hole */
+    /* ===== THE DOME IS THE HEAD'S OWN SHAPE, NOT A BALL =====
+       A head is wider across than it is deep, so one radius for both horizontal axes is a hat: 0.52 of the LARGER
+       side sticks out over the narrower one by a couple of centimetres, which is exactly what a cap on a head looks
+       like. The dome takes each axis from the head's own width and depth, plus 3% so it clears the skull. */
     const rv = 0.26 * size.y;
-    const rh = 0.52 * Math.max(size.x, size.z);
+    const rx = 0.53 * size.x;
+    const rz = 0.53 * size.z;
     const geo = new T3.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.46);
-    const hc = (HAIR && HAIR[key]) ? HAIR[key] : [0.19, 0.14, 0.11];
-    const mat = new T3.MeshStandardMaterial({ color: new T3.Color(hc[0], hc[1], hc[2]), roughness: 0.94, metalness: 0 });
+    /* ===== THE COLOUR IS THE MAN'S OWN HAIR, NOT A NUMBER IN A TABLE =====
+       A hair colour from a lookup table is a second opinion about a head that already has one painted on it, and
+       when the two disagree the cap reads as a hat in the wrong colour. The head texture paints the hair across the
+       top of its UV island (checked in the files: the top band of every head map is hair), so the cap takes the
+       head's own map and its UVs are pinned to a small patch of that band. Same colour, same texture, same
+       lighting as the hair beside it, on every body, with nothing to keep in sync. */
+    let mat;
+    const headMat = headMesh.material;
+    if (headMat && headMat.map){
+      const uvA = geo.attributes.uv, posA = geo.attributes.position;
+      for (let i = 0; i < uvA.count; i++){
+        const x = posA.getX(i), y = posA.getY(i), z = posA.getZ(i);
+        const az = Math.atan2(z, x);
+        const pol = Math.acos(Math.max(-1, Math.min(1, y)));
+        uvA.setXY(i, 0.50 + 0.055 * Math.cos(az), 0.935 + 0.025 * Math.cos(pol * 2));
+      }
+      uvA.needsUpdate = true;
+      mat = new T3.MeshStandardMaterial({ map: headMat.map, roughness: 0.95, metalness: 0 });
+    } else {
+      const hc = (HAIR && HAIR[key]) ? HAIR[key] : [0.19, 0.14, 0.11];
+      mat = new T3.MeshStandardMaterial({ color: new T3.Color(hc[0], hc[1], hc[2]), roughness: 0.95, metalness: 0 });
+    }
     const cap = new T3.Mesh(geo, mat);
     cap.castShadow = false; cap.receiveShadow = true; cap.frustumCulled = false;
     cap.name = 'crownCap';
@@ -157,13 +181,14 @@ function addCrownCap(obj, key, c){
       const lp = headBone.worldToLocal(cap.position.clone());
       headBone.add(cap);
       cap.position.copy(lp);
-      cap.scale.set(rh / (bs.x || 1), rv / (bs.y || 1), rh / (bs.z || 1));
+      cap.scale.set(rx / (bs.x || 1), rv / (bs.y || 1), rz / (bs.z || 1));
     } else {
       obj.add(cap);
-      cap.scale.set(rh, rv, rh);
+      cap.scale.set(rx, rv, rz);
     }
     if (!RIG.caps) RIG.caps = [];
-    if (RIG.caps.length < 60) RIG.caps.push({ key: String(key), rh: +rh.toFixed(3), rv: +rv.toFixed(3), headTop: +box.max.y.toFixed(3), bone: !!headBone });
+    if (RIG.caps.length < 60) RIG.caps.push({ key: String(key), rx: +rx.toFixed(3), rz: +rz.toFixed(3), rv: +rv.toFixed(3),
+      headTop: +box.max.y.toFixed(3), bone: !!headBone, map: !!(headMat && headMat.map) });
     return cap;
   } catch(e){ RIG.capErr = String(e && e.message); return null; }
 }
@@ -2165,7 +2190,23 @@ try {
           }
         }
         const pct = Math.round(1000 * hit / n) / 10;
-        rows.push({ name: String(m.name || ''), coveragePct: pct, headWidth: +Math.max(size.x, size.z).toFixed(3) });
+        /* ===== IS THE CAP WHERE THE HEAD IS, AND IS IT THE HEAD'S SIZE? =====
+           A cap measured from a rest pose and hung on a posed bone is the one way this fix can go wrong, so it is
+           measured instead of trusted: how far its centre sits from the head's own centre, how big it is against the
+           head it covers, and how far its top sits above the skull. */
+        let capInfo = null;
+        try {
+          const cap = m.c.group.getObjectByName('crownCap');
+          if (cap){
+            const cb = new T3.Box3().setFromObject(cap);
+            const cc = cb.getCenter(new T3.Vector3());
+            const cs = cb.getSize(new T3.Vector3());
+            capInfo = { offCentre: +Math.hypot(cc.x - ctr.x, cc.z - ctr.z).toFixed(3),
+              ratio: +(Math.max(cs.x, cs.z) / Math.max(size.x, size.z)).toFixed(3),
+              topGap: +(cb.max.y - box.max.y).toFixed(3) };
+          }
+        } catch(e){ capInfo = { error: String(e && e.message) }; }
+        rows.push({ name: String(m.name || ''), coveragePct: pct, headWidth: +Math.max(size.x, size.z).toFixed(3), cap: capInfo });
         if (pct < worst){ worst = pct; worstName = String(m.name || ''); }
       }
     } catch(e){ return { error: String(e && e.message) }; }
