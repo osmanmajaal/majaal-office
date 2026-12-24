@@ -1494,6 +1494,21 @@ const bootCast = async function(force){
         if (m.headTune && m.headBone && m.c && m.c.__castBody){
           try { m.headBone.rotation[m.headTune.axis] += m.headTune.r; } catch(e){}
         }
+        /* ===== THE HEAD ZERO TEST =====
+           One switch, measured by one photograph: with it on, every head and neck bone is set back to zero
+           rotation after the clip. If the head reads right in that photograph, the CLIP is what puts it wrong and
+           the zero gets baked in; if it still leans, the head mesh itself is offset inside the model and the fix
+           belongs in the mesh, not the bone. */
+        if (RIG.headZero && m.mx && m.c && m.c.__castBody){
+          try {
+            const rt3 = m.mx.getRoot();
+            rt3.traverse(function(o){
+              if (!o || !o.isBone) return;
+              if (!/head|neck/i.test(String(o.name || ''))) return;
+              o.rotation.set(0, 0, 0);
+            });
+          } catch(e){}
+        }
         /* ===== ONE MAN, ONE EXCEPTION =====
            Sid is the only character in the room whose seat is a STATION rather than a desk, and he is the only
            one whose body still walks a half turn out (dot −1 while the whole room reads +1). Two general rules
@@ -1849,5 +1864,31 @@ try {
       n++;
     }
     return { applied: n, axis: axis, r: r, headReport: (window.__headReport ? window.__headReport() : null) };
+  };
+} catch(e){}
+
+
+/* ===== THE HEAD, TWO WAYS, ONE PHOTOGRAPH EACH =====
+   __headZero()  — every head/neck bone back to zero rotation after the clip, every frame.
+   __headZero(0) — switch it off.
+   __boneList()  — every bone whose name mentions head or neck, and its rotation right now. */
+try {
+  window.__headZero = function(on){
+    RIG.headZero = (on === 0 || on === false) ? false : true;
+    return { headZero: RIG.headZero };
+  };
+  window.__boneList = function(){
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    const m0 = MX.filter(function(m){ return m && m.c && m.c.__castBody; })[0] || null;
+    if (!m0) return { bodies: 0, note: 'no cast bodies in this session yet' };
+    const out = [];
+    try {
+      m0.mx.getRoot().traverse(function(o){
+        if (!o || !o.isBone) return;
+        if (!/head|neck/i.test(String(o.name || ''))) return;
+        out.push({ name: String(o.name), x: +o.rotation.x.toFixed(3), y: +o.rotation.y.toFixed(3), z: +o.rotation.z.toFixed(3) });
+      });
+    } catch(e){ return { error: String(e && e.message) }; }
+    return { person: String(m0.name || ''), bones: out, count: out.length };
   };
 } catch(e){}
