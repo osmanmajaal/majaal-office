@@ -587,10 +587,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261224-0310-v1.9.7';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261224-0350-v1.9.8';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '1.9.7';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '1.9.8';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5265,7 +5265,10 @@ try { window.__postReport = function(){
       if (sz.x > 0.16 || sz.z > 0.16) return;
       out.total++;
       const cx = +((bb.min.x + bb.max.x) / 2).toFixed(2), cz = +((bb.min.z + bb.max.z) / 2).toFixed(2);
-      const rec = { x: cx, z: cz, y0: +bb.min.y.toFixed(2), y1: +bb.max.y.toFixed(2), h: +sz.y.toFixed(2) };
+      const rec = { x: cx, z: cz, y0: +bb.min.y.toFixed(2), y1: +bb.max.y.toFixed(2), h: +sz.y.toFixed(2),
+        plan: { x: +(cx + 16).toFixed(2), z: +(11 - cz).toFixed(2) },
+        name: String(o.name || ''), parent: String((o.parent && o.parent.name) || ''),
+        col: (o.material && o.material.color) ? '#' + o.material.color.getHexString() : '' };
       if (rec.y0 > 0.06) out.floating.push(rec);
       if (rec.y1 < 2.4) out.short.push(rec);
       for (const s2 of seen){ if (Math.abs(s2.x - cx) < 0.05 && Math.abs(s2.z - cz) < 0.05) { out.duplicated.push(rec); break; } }
@@ -5274,6 +5277,27 @@ try { window.__postReport = function(){
   } catch(e){ return { error: String(e && e.message) }; }
   out.floating = out.floating.slice(0, 10); out.short = out.short.slice(0, 10); out.duplicated = out.duplicated.slice(0, 10);
   return out;
+}; } catch(e){}
+/* ===== IS ANYBODY STANDING IN A WALL? =====
+   «ناس بتدخل في الحيطة والزجاج.» The navigation mask already knows where every wall, glass run, desk and piece
+   of furniture is; a body is inside one when the cell under its centre, or a cell a shoulder's width to either
+   side, is blocked. One call lists who and where. */
+try { window.__wallClipReport = function(){
+  const hits = [];
+  try {
+    Object.keys(charObjects).forEach(function(id){
+      const c = charObjects[id]; if (!c || !c.group) return;
+      const x = c.group.position.x, z = c.group.position.z;
+      const probes = [[0,0],[0.22,0],[-0.22,0],[0,0.22],[0,-0.22]];
+      let blocked = 0;
+      for (const pr of probes){
+        const cell = NAVGRID.cell ? NAVGRID.cell(x + pr[0], z + pr[1]) : null;
+        if (cell === 1) blocked++;
+      }
+      if (blocked) hits.push({ id: id, x: +x.toFixed(2), z: +z.toFixed(2), blocked: blocked, state: String(c.state || '') });
+    });
+  } catch(e){ return { error: String(e && e.message) }; }
+  return { characters: Object.keys(charObjects).length, clipping: hits.length, hits: hits.slice(0, 10) };
 }; } catch(e){}
 try { window.__placeAll = function(){ try { placeAll(); } catch(e){ return 'err:' + ((e && e.message) || e); } return Object.keys(charObjects).length; }; } catch(e){}
 
@@ -5345,6 +5369,34 @@ function placeAll(){
      The sixteen plan seats are filled above. Anyone else on his list stands at the reception counter
      or the coffee bar first, then takes an overflow seat in the studios or the dev lab. With no login
      the list is empty and the scene is exactly the sixteen, which is what it does today. */
+  /* ===== NOBODY IS BUILT INSIDE ANYBODY =====
+     «سيد بيمشي فوق الموظفين.» The cumulative closest-approach counter read 0.114 m: two bodies were put in the
+     same place by the placement pass itself, before a single step was taken, and the walker only stepped out of
+     it later. Three passes of a plain repulsion settle the room before the first frame, so every later
+     separation number is about walking, not about the seating plan. */
+  try {
+    const cids = Object.keys(charObjects);
+    for (let pass = 0; pass < 3; pass++){
+      let moved = 0;
+      for (let a1 = 0; a1 < cids.length; a1++){
+        const ca = charObjects[cids[a1]]; if (!ca || !ca.group) continue;
+        for (let b1 = a1 + 1; b1 < cids.length; b1++){
+          const cb = charObjects[cids[b1]]; if (!cb || !cb.group) continue;
+          const dx2 = cb.group.position.x - ca.group.position.x;
+          const dz2 = cb.group.position.z - ca.group.position.z;
+          const d2m = Math.hypot(dx2, dz2);
+          if (d2m < 0.45){
+            const push = (0.45 - d2m) / 2 + 0.01;
+            const ux = d2m > 0.001 ? dx2 / d2m : 1, uz = d2m > 0.001 ? dz2 / d2m : 0;
+            ca.group.position.x -= ux * push; ca.group.position.z -= uz * push;
+            cb.group.position.x += ux * push; cb.group.position.z += uz * push;
+            moved++;
+          }
+        }
+      }
+      if (!moved) break;
+    }
+  } catch(e){}
   const taken = {}, takenBy = {};
   Object.keys(charObjects).forEach(id => { const c = charObjects[id]; if (c.deskId){ taken[c.deskId] = true; takenBy[c.deskId] = c.name || id; } });
   const spare = displayRoster().filter(p => p && !charObjects[p.id]);
@@ -5894,7 +5946,16 @@ const NAVGRID = (function(){
       return out;
     } catch(e){ return null; }
   }
-  return { find: find, build: build, _debug: () => ({ nx: nx, nz: nz, blocked: mask ? mask.reduce((n, v) => n + v, 0) : -1 }) };
+  /* one cell, asked from outside: 1 blocked, 0 free, null off the grid — the wall-clip probe needs it */
+  function cell(x, z){
+    try {
+      if (!mask && !build()) return null;
+      const c0 = cellOf(x, z);
+      if (!c0) return null;
+      return mask[c0[1] * nx + c0[0]];
+    } catch(e){ return null; }
+  }
+  return { find: find, build: build, cell: cell, _debug: () => ({ nx: nx, nz: nz, blocked: mask ? mask.reduce((n, v) => n + v, 0) : -1 }) };
 })();
 try { window.__navgrid = NAVGRID; } catch(e){}
 
