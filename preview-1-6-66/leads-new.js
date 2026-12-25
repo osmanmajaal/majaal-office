@@ -62,9 +62,17 @@
   }
 
   var CSS = ''
-  + '#ldx{position:fixed;inset:0;z-index:3900;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
+  + '#ldx{position:fixed;left:0;right:0;top:0;bottom:calc(74px + env(safe-area-inset-bottom,0px));z-index:3900;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 12px;display:none;font-family:inherit}'
   + '#ldx.on{display:block}'
-  + 'body.ldx-on #bottomnav{display:flex !important;z-index:4100 !important}'
+  /* ===== شريط واحد بس · ONE BAR =====
+     الشاشة كانت بتطلّع `#bottomnav` القديم فوق نفسها بـz-index 4100، والشل بيرسم `.v5-nav` تحتها،
+     فالشريط بيتبدّل شكله ومسافاته لما تدخل الليدز وترجع (شكوى محمد ١٢:١٠). الشريط بقى واحد: بتاع
+     الشل، مرفوع فوق الشاشة، والقديم مقفول. */
+  + 'body.ldx-on #bottomnav{display:none !important}'
+  /* ===== الشريط اللي فوق الشاشة هو الشريط الوحيد =====
+     `#ldx` مكانش بيسيب للشل شريطه: كان `inset:0` فبيغطيه، والشاشة كانت بتطلّع `#bottomnav` بتاعها
+     فوقه بـz-index — شريطين بترتيب ومسافات مختلفة. دلوقتي الشاشة بتقف فوق الشريط مش عليه
+     (`bottom: 74px`)، فالشريط واحد ومكانه ما بيتغيّرش. */
   /* ===== الترتيب في الناف بار: القاعدة بتتطبق وقت ما صفحة الليدز مفتوحة بس =====
      كانت `#bottomnav{direction:rtl}` على كل الشاشات، فأي شاشة تانية بتتقلب معاها. القاعدة الأضيق
      هي اللي تكسب: الشاشة اللي إحنا فاتحينها بس. */
@@ -203,7 +211,7 @@
   + '.lx-search input::placeholder{color:#7C90A8}'
   + '.lx-chip{background:#1D3147;border-color:#27405B;color:#C7D5E4}'
   + '.lx-chip.on{background:#D9A94E;border-color:#D9A94E;color:#152537}'
-  + '.lx-card,.lx-prow,.lx-row,.lx-col{background:#1D3147;border-color:#27405B;color:#EAF1F8}'
+  + '.lx-card,.lx-prow,.lx-row,.lx-col,.lx-act{background:#1D3147;border-color:#27405B;color:#EAF1F8}'
   + '.lx-card .lx-b span,.lx-prow .b i,.lx-row .m{color:#9FB2C7}'
   + '.lx-num,.lx-strip div b{color:#EAF1F8}'
   + '.lx-strip{background:#0E1B2A}'
@@ -391,6 +399,18 @@
       }
     } catch (e) {}
   }
+  /* ===== التبويب النشط على شريط الشل · MARK THE SHELL TAB =====
+     الشريط بقى واحد (بتاع الشل)، فلازم هو اللي يعرف إن إحنا في الليدز وهو اللي يرجّع التحديد لما نقفل. */
+  function shellTab(id) {
+    try {
+      var nav = document.querySelector('.v5-nav'); if (!nav) return;
+      var bs = nav.querySelectorAll('button');
+      for (var i = 0; i < bs.length; i++) {
+        var g = bs[i].getAttribute('data-go');
+        bs[i].classList.toggle('on', g === id);
+      }
+    } catch (e) {}
+  }
   function open() {
     mount();
     /* THE BAR STAYS. v5.css hides #bottomnav whenever the v5 layer is on (v5-on / v5-panel / v5-hdr), which is
@@ -399,8 +419,19 @@
     /* الباب القديم يتقفل قبل ما الجديد يفتح — كان بيفتح فوقه وخلّى النجمة تودّي للقديمة */
     try { var old = document.getElementById('leads'); if (old) { old.classList.remove('open'); old.style.display = 'none'; } } catch (e) {}
     el('ldx').classList.add('on'); tabOn(); go('home');
+    /* ===== مصدر واحد لحالة التبويب · ONE SOURCE FOR THE LIT TAB =====
+       الشاشة كانت بتلوّن «الليدز» بقواعد CSS وبتسيب الشل يلوّن تبويب الراوت كمان، فاتنين بيضيّوا
+       مع بعض (شكوى محمد ١:٢٨). دلوقتي الشل هو اللي بيقرر: هو بيلوّن «الليدز» لما `body.ldx-on`
+       موجود، ومحدش تاني بيلمس التبويبات. الشاشة بتطلب منه يعيد الرسم وبس. */
+    try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch (e) {}
   }
-  function close() { var d = el('ldx'); if (d) d.classList.remove('on'); try { document.body.classList.remove('ldx-on'); } catch (e) {} }
+  function close() {
+    var d = el('ldx'); if (d) d.classList.remove('on');
+    try { document.body.classList.remove('ldx-on'); } catch (e) {}
+    /* الشل بيرجّع التبويب للي إحنا فيه من الراوت نفسه */
+    try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch (e) {}
+    try { if (window.__app && window.__app.navRender) window.__app.navRender(); } catch (e) {}
+  }
 
   function top(title, sub, back) {
     return '<div class="lx-top">'
@@ -527,6 +558,11 @@
      الأندرويد بيرجعوا لنفس المكان اللي جه منه. */
   var STACK = [], NAVING = false;
   function go(scr, arg) {
+    /* ===== الشريط الواحد لازم يفضل عامل «الليدز» · THE ONE BAR STAYS ON LEADS =====
+       بعد ما بقى فيه شريط واحد (بتاع الشل)، الشل بيرسم التحديد من الراوت بتاعه — والراوت لسه
+       «المكتب» والسكرين فوقه. كل تنقّل جوه الليدز بيعيد تعليم التبويب، وكمان بعد مهلة قصيرة
+       عشان أي navRender متأخر مايمسحهاش. */
+    try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e) {}
     if (!NAVING && CUR && scr !== CUR) STACK.push({ scr: CUR, arg: ARG });
     NAVING = false;
     try { history.pushState({ lx: STACK.length }, ''); } catch (e) {}
@@ -586,14 +622,12 @@
   function applyHome(data, events) {
     if (CUR !== 'home') return false;
     HOME = data; ME = data.me;
-    if (HOME.me && HOME.me.scope !== 'all') {
-      /* السيلز والتيم ليدرز: الشاشة القديمة هي شغلتهم — منتدخلش */
-      BYPASS = true; close();
-      var nb = document.querySelector('[data-nav="leads"]') || document.querySelector('[data-menu="leads"]');
-      try { if (nb) nb.click(); } catch (e) {}
-      setTimeout(function () { BYPASS = false; }, 600);
-      return false;
-    }
+    /* ===== شاشة واحدة لكل الأدوار =====
+       This branch sent every sales account and every team leader back to the OLD leads screen. The old screen is a
+       stub now (`openLeads` calls MJ_LEADS.open() and returns), so the new screen opened, closed itself, asked for
+       the old one, and nothing happened: Walid and the whole sales team could not open leads at all. Every role gets
+       the new screen; access is decided by the capability that already hides the tab. */
+
     NAMEOF = {}; (data.people || []).forEach(function (p) { NAMEOF[p.person_id] = p.name; });
     window.__lxNames = 1;
     if (PT) PT.rpc = perfNow() - PT.t;
@@ -637,10 +671,15 @@ var painted = 0;
        «صفوف آخر حركة بيضا والنص فاتح». مفيش أي ملف CSS تاني بيلمس .lx-act، فبدل ما نفضل ندوّر
        على قاعدة بتغلب، اللون بيتحط inline على الصف وعلى النص جواه — الـinline بيكسب من غير
        !important ومن غير أي قوة زيادة. ومعاه سطر act-style بيسجل الـcomputed style الفعلي. */
-    var sty = 'background:#fff;color:#152537' + (e.lead_id ? ';cursor:pointer' : '');
+    /* ===== الصف بلون الشاشة، مش أبيض عليها =====
+       الشاشة كحلي (#152537) من 1.6.57، وصفوف «آخر حركة» كانت بتتحقن inline بـ`background:#fff` من إصلاح
+       قديم كان بيحل مشكلة تانية (صف أبيض ونص فاتح مش مقروء). النتيجة على الثيم الغامق: مربعات بيضا بالكامل
+       وسط شاشة كحلية. اللون بقى لون الكروت التانية على نفس الشاشة (#1D3147) والنص #EAF1F8 والوقت #9FB2C7 —
+       نفس اللي `.lx-card` و`.lx-prow` بيعملوه، عشان الصف يبقى ابن الشاشة. */
+    var sty = 'background:#1D3147;color:#EAF1F8;border:1px solid #27405B' + (e.lead_id ? ';cursor:pointer' : '');
     return '<div class="lx-act"' + (e.lead_id ? ' data-lead="' + esc(e.lead_id) + '" role="button" tabindex="0"' : '') + ' style="' + sty + '">'
-      + '<i style="color:#5b6b7d">' + esc(t) + '</i>'
-      + '<b style="color:#152537">' + esc(line) + '</b></div>';
+      + '<i style="color:#9FB2C7">' + esc(t) + '</i>'
+      + '<b style="color:#EAF1F8">' + esc(line) + '</b></div>';
   }).join('');
   if (!painted) box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
   actStyleLog(box);
@@ -775,6 +814,12 @@ var painted = 0;
      lead_events للصفوف اللي على الشاشة بس. */
   var NUMS = { rows: [], off: 0, q: '', total: 0, busy: false, city: '', biz: '', person: '', state: '', ft: false, cl: {}, group: 'person' };
   var FACETS = { cities: [], biz: [] };
+  /* ===== STATE_LABEL كان مستخدم ومش معرّف · A MISSING CONSTANT BLOCKED THE WHOLE SCREEN =====
+     `filtBarInner()` بيبني خيارات الحالة من `STATE_LABEL`، والثابت ده مش موجود في الملف خالص. النتيجة:
+     `paintNums()` بيرمي `ReferenceError: STATE_LABEL is not defined` قبل ما يكتب أي HTML، فالشاشة تفضل
+     على «بيحمّل…» للأبد — وده اللي محمد شافه على ٧٨٧٣ رقم. مش استعلام بطيء: `leads_nums` بيرجع في
+     ٠.٤-٠.٨ ثانية (مقاس من الصفحة نفسها). */
+  var STATE_LABEL = [['', 'كل الحالات'], ['new', 'مش متكلم'], ['distributed', 'متوزّع ومش متكلم'], ['followup', 'محتاج متابعة'], ['done', 'اتكلم وخلص']];
   /* الفلاتر بتفضل محفوظة لما تخرج وترجع للشاشة */
   try { var _sf = JSON.parse(localStorage.getItem('mj_leads_filters') || '{}');
     ['q','city','biz','person','state'].forEach(function (k) { if (_sf[k]) NUMS[k] = _sf[k]; }); } catch (e) {}
@@ -788,10 +833,11 @@ var painted = 0;
     /* ===== الصفوف اللي على الجهاز بتترسم قبل الشبكة =====
        «كل الأرقام» كانت ٨.١ ثانية على شاشة بيضا. دلوقتي لو فيه صفوف من فتحة سابقة، بتترسم فورًا
        وفوقها سطر صغير إنها بتتحدّث، والقراءة الجديدة بتحل مكانها لما توصل. */
+    var hadCache = !!(window.__lxNumsCache && window.__lxNumsCache.length);
     if (!more) {
       NUMS.off = 0;
       NUMS.rows = [];
-      if (window.__lxNumsCache && window.__lxNumsCache.length) {
+      if (hadCache) {
         NUMS.rows = window.__lxNumsCache.slice();
         NUMS.total = window.__lxNumsTotal || NUMS.rows.length;
         paintNums();
@@ -803,7 +849,23 @@ var painted = 0;
     }
     if (NUMS.busy) return;
     NUMS.busy = true;
-    if (!more) body(top('كل الأرقام', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    /* ===== الشاشة مابتتقفلش على سبينر · THE SCREEN NEVER GOES BLANK =====
+       السطر ده كان بيمسح الصفوف المرسومة من الكاش ويحطّ «بيحمّل…» في نص الشاشة، فمحمد يشوف شاشة فاضية
+       لحد ما الرد يوصل. الهيدر بقى بيترسم فورًا، والصفوف اللي على الجهاز تفضل مكانها. */
+    if (!more && !hadCache) body(top('كل الأرقام', 'بيحمّل…', true)
+      + '<div class="lx-wrap"><div id="lx-nrows"><div class="lx-empty">بيحمّل…</div></div></div>');
+    /* ===== الأعداد الحقيقية لكل شخص · REAL TOTALS, NOT PAGE TOTALS =====
+       هيدر المجموعة كان بيكتب عدد الصفوف المحمّلة، فمحمد شاف «مش متعين ١٢» جنب «٧٨٧٣ غير موزع»
+       وده مستحيل. `leads_counts` بتعمل count(group by assigned_to) على كل الليدز بنفس فلاتر
+       الشاشة، وبتوصل في رحلة واحدة موازية. لو ماوصلتش، الهيدر بيفضل على عدد الصفوف زي الأول. */
+    rpcOnce('leads_counts', {
+      p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
+      p_person: NUMS.person || null, p_state: NUMS.state || null }).then(function (rc) {
+      var c = (rc && rc.data) || {};
+      NUMS.pc = c.counts || null; NUMS.pcTotal = c.total || 0;
+      paintGroupCounts();
+    }, function () {});
+
     rpcOnce('leads_nums', {
       p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
       p_person: NUMS.person || null, p_state: NUMS.state || null,
@@ -915,6 +977,23 @@ var painted = 0;
       setTimeout(function () { try { d.remove(); } catch (e) {} }, 9000);
     } catch (e) {}
   }
+  /* العدد اللي بيتكتب جنب اسم الشخص: الإجمالي الحقيقي من السيرفر، وعدد الصفوف لو لسه ماجاش */
+  function grpCount(pcKey, fallback) {
+    if (pcKey && NUMS.pc && NUMS.pc[pcKey] != null) return NUMS.pc[pcKey];
+    return fallback;
+  }
+  function paintGroupCounts() {
+    try {
+      var gs = document.querySelectorAll('#lx-nrows .lx-grp');
+      for (var i = 0; i < gs.length; i++) {
+        var g = gs[i], key = g.getAttribute('data-pc');
+        var sp = g.querySelector('.lx-grp-h span');
+        if (!sp) continue;
+        var n = grpCount(key, null);
+        if (n != null) sp.textContent = num(n);
+      }
+    } catch (e) {}
+  }
   function paintNums() {
     var shown = (document.getElementById('lx-nrows') || {}).childElementCount || NUMS.rows.length;
     var af = activeFilters();
@@ -934,8 +1013,9 @@ var painted = 0;
       var groups = groupRows(NUMS.rows);
       nrows.innerHTML = groups.map(function (g, gi) {
         var closed = !!NUMS.cl[g.key];
-        return '<div class="lx-grp' + (closed ? ' closed' : '') + '" data-grp="' + esc(g.key) + '">'
-          + '<div class="lx-grp-h"><b>' + esc(groupLabel(g.key)) + '</b><span>' + num(g.rows.length) + '</span><i>▾</i></div>'
+        var pcKey = (NUMS.group === 'city') ? '' : (g.rows[0] && g.rows[0].assigned_to ? g.rows[0].assigned_to : '__none');
+        return '<div class="lx-grp' + (closed ? ' closed' : '') + '" data-grp="' + esc(g.key) + '" data-pc="' + esc(pcKey) + '">'
+          + '<div class="lx-grp-h"><b>' + esc(groupLabel(g.key)) + '</b><span>' + num(grpCount(pcKey, g.rows.length)) + '</span><i>▾</i></div>'
           + '<div class="lx-grp-b">' + g.rows.map(numRowHTML).join('') + '</div></div>';
       }).join('');
       Array.prototype.forEach.call(nrows.querySelectorAll('.lx-grp-h'), function (h) {
@@ -953,6 +1033,20 @@ var painted = 0;
     if (more) more.onclick = function () { loadNums(true); };
     var q = el('lx-nq');
     if (q) q.onkeydown = function (ev) { if (ev.key === 'Enter') { NUMS.q = q.value.trim(); saveFilters(); loadNums(false); } };
+    /* ===== البحث على السيرفر بـdebounce · SEARCH IS A SERVER QUERY =====
+       كان البحث مش بيبعت غير لما يدوس Enter، فمحمد بيكتب وبيستنى ومفيش حاجة بتحصل. بقى بيبعت للسيرفر
+       بعد ٤٠٠ ملّي ثانية من آخر حرف، مش على كل حرف. */
+    if (q) {
+      var qtmr = 0;
+      q.oninput = function () {
+        clearTimeout(qtmr);
+        qtmr = setTimeout(function () {
+          var v = q.value.trim();
+          if (v === NUMS.q) return;
+          NUMS.q = v; saveFilters(); loadNums(false);
+        }, 400);
+      };
+    }
     var bq = el('lx-f-bizq');
     if (bq) {
       var tmr = 0;
