@@ -686,7 +686,16 @@ const bootCast = async function(force){
           /* كل الأجسام بتعدي من نفس المخزن — مش أول أربع بس. التسعتاشر جسم دول الـ٣.٢٩ ميجا. */
           const buf = await bufOf(AV('./assets/bodies/' + file + '.glb'));
           if (!buf) throw new Error('no bytes');
-          const g = await new Promise(function(res, rej){ loader.parse(buf, './assets/bodies/', res, rej); });
+          /* ===== جسم بيعلّق التحميل كله · ONE BODY MUST NOT HANG THE ROOM =====
+             `loader.parse` عنده مسارات خطأ مش بترجّع ولا بترفض (callback مبيتنادى)، والـworker بيستناها
+             للأبد. أول موجة (٤ أجسام) بتتقفل، و`attachAll` مبيتنفذش أبدًا — فالموظفين يفضلوا المانيكان
+             الرمادي ساعات (قِيس: ١١٤ ثانية من غير جسم واحد حقيقي على ٧٢٠×١٦٠٠). مهلة ٨ ثواني على التحليل
+             بتحوّل الملف العالق لخطأ عادي، والـretry بيعمل محاولة تانية وبعدها بيتخطاه — الملف الواحد
+             مايقفش المكتب. */
+          const g = await Promise.race([
+            new Promise(function(res, rej){ loader.parse(buf, './assets/bodies/', res, rej); }),
+            new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('parse timeout')); }, 8000); })
+          ]);
           bodyOk++; return g;
         } catch(e){
           if (attempt === 3){ bodyFail++; RIG.errors.push('body ' + file + ': ' + String(e && e.message || e)); return null; }
