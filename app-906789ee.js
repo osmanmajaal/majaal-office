@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1301-v2.0.60';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1305-v2.0.61';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.60';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.61';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -6232,7 +6232,7 @@ function recolorTag(mesh, tag, hex){
    الطقم القديم كان ٦ قمصان أبيض/باستيل و٦ بناطيل كحلي متقاربين، فالـ٢٩ كلهم بيبانوا نفس الشكل من بعيد.
    محمد طلب تلات أشخاص جنب بعض يبانوا تلات ألوان. القميص من ٥ والبنطلون من ٤، واللون من ترتيب
    المكتب مش من hash عشوائي، فالجيران في صف واحد ما ياخدوش نفس القميص. */
-const SHIRTS = [0x1f3350, 0xf2f4f6, 0xc39a3f, 0x3a3f47, 0x6d2b33];   /* كحلي · أبيض · ذهبي خردلي · فحمي · نبيتي */
+const SHIRTS = [0x1f3350, 0xf2f4f6, 0x9a7c33, 0x3a3f47, 0x6d2b33];   /* كحلي · أبيض · ذهبي خردلي · فحمي · نبيتي */
 const TROUSERS = [0x1e2a3d, 0x565c66, 0xc9bda6, 0x16181c];          /* كحلي · رمادي · بيج · أسود */
 function shadeHex(hex, f){
   const r = Math.min(255, Math.round(((hex >> 16) & 255) * f));
@@ -7366,6 +7366,12 @@ const MOTION = {
           const skinNear = function(c2){ return Math.abs(c2.r - 0.945) + Math.abs(c2.g - 0.784) + Math.abs(c2.b - 0.643) < 0.10; };
           c.group.traverse(function(o){
             if (!o.isMesh || o.isSprite || !o.material || !o.material.color) return;
+            /* الدراعات والإيدين بتعرض رؤوس ألوانها (سكينة/بشرة)، فلون المادة لازم يفضل أبيض —
+               لو لوناها بلون القميص، الإيد بتطلع ذهبي × بشرة = دراع مطلي. */
+            if (o.material.vertexColors === true){
+              if (o.material.color.getHex() !== 0xffffff){ o.material = o.material.clone(); o.material.color.setHex(0xffffff); o.material.needsUpdate = true; }
+              return;
+            }
             const ca = o.geometry && o.geometry.attributes && o.geometry.attributes.color;
             let skin = false;
             if (ca){
