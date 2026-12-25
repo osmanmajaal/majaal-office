@@ -79,9 +79,47 @@
     var NAMES = ['male-adult-08', 'female-adult-01', 'male-adult-20', 'male-adult-03'];
     var out = {};
     window.__castPre = out;
-    NAMES.forEach(function (f) {
-      var url = 'assets/bodies/' + f + '.glb?v=2';
-      out[f] = bytes(url, url);
-    });
+    /* ===== الأربعة مش بيبدأوا مع الصفحة خلاص · THE FOUR NO LONGER START WITH THE PAGE =====
+       قِيس على فتح بارد (IndexedDB وCache Storage ممسوحين، ٢٥ ديسمبر ٢:٢٧): التطبيق بيفتح على الواجهة
+       العادية، وبرضه الأربع أجسام — ٤١٨ كيلو — بتتطلب في كل فتحة عند ٨.٢ ثانية، سواء حد فتح المكتب
+       التلاتي أو لأ. دلوقتي بيبدأوا لما المكتب يتفتح، أو بعد ٢٠ ثانية سكون بعد `load` — الأسبق.
+       `__castPre[f]` فضل Promise زي ما هو، فالموديول بيقراه بنفس الشكل ويرجع لطلبه هو لو ده ما اشتغلش. */
+    var started = false;
+    function start() {
+      if (started) return;
+      started = true;
+      NAMES.forEach(function (f) {
+        var url = 'assets/bodies/' + f + '.glb?v=2';
+        out[f] = bytes(url, url);
+      });
+    }
+    /* فتح المكتب هو الإشارة الحقيقية: الموديول بيحط `v5-scene` على body لما الأوضة تتعرض */
+    try {
+      if (document.body) {
+        if (document.body.classList && document.body.classList.contains('v5-scene')) start();
+        else {
+          var mo = new MutationObserver(function () {
+            if (document.body && document.body.classList && document.body.classList.contains('v5-scene')) {
+              try { mo.disconnect(); } catch (e) {}
+              start();
+            }
+          });
+          mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        }
+      }
+    } catch (e) {}
+    /* والزرار نفسه كمان — لو الدوسة سبقت الكلاس */
+    try {
+      document.addEventListener('click', function (ev) {
+        var t = ev.target && ev.target.closest ? ev.target.closest('[data-v5go="scene"],[data-menu="office3d"]') : null;
+        if (t) start();
+      }, true);
+    } catch (e) {}
+    /* وبديل متأخر: تسخين البايتات بعد ما الصفحة تهدى، مش في مسار الفتح */
+    try {
+      var late = function () { setTimeout(start, 20000); };
+      if (document.readyState === 'complete') late();
+      else window.addEventListener('load', late);
+    } catch (e) {}
   } catch (e) {}
 })();
