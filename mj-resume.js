@@ -49,6 +49,18 @@
    ولو الصفحة بقت ساكتة وهو شايفها بيحاول يصلّح مرة، وبعدها يعيد التحميل بنفسه. */
 (function () {
   var HID_AT = 0, STALL = 0, LAST = Date.now(), VIS = !document.hidden;
+  /* does this browser hold a session? the token supabase-js keeps in localStorage is the honest answer */
+  function mjSignedIn() {
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i) || '';
+        if (!/^sb-.*-auth-token$/.test(k)) continue;
+        var v = localStorage.getItem(k) || '';
+        if (v && v.length > 20) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
   function log(phase, extra) {
     try {
       var SB = window.SB;
@@ -198,8 +210,17 @@
         try { if (window.__healScene) window.__healScene('stall'); } catch (e) {}
         try { if (window.__kick) window.__kick(); } catch (e) {}
       } else if (STALL >= 2) {
-        log('stall-reload', snap('reload'));
-        try { location.reload(); } catch (e) {}
+        /* ===== صفحة فيها جلسة مابتتدورش غير لما تكون ميتة فعلًا · A SIGNED-IN PAGE IS THE LAST THING RELOADED =====
+           Two twelve-second silences were enough to reload the page under him, and every reload went through the
+           sign-in screen. A page holding a session gets four silences and two heal attempts first, so an ordinary
+           stall is repaired instead of costing him the room. With no session the old behaviour stays. */
+        if (mjSignedIn() && STALL < 4) {
+          try { if (window.__healScene) window.__healScene('stall-again'); } catch(e) {}
+          try { if (window.__kick) window.__kick(); } catch(e) {}
+        } else {
+          log('stall-reload', snap('reload'));
+          try { location.reload(); } catch (e) {}
+        }
       }
       LAST = Date.now();
     } else if (STALL) { STALL = 0; }
@@ -213,6 +234,29 @@
 (function () {
   try {
     var KEY = 'mj_build_applied';
+    /* ===== بناء جديد مابياخدش من إيده الصفحة اللي هو شغال فيها · A BUILD DOES NOT TAKE HIS PAGE AWAY =====
+       The worker taking over fired `controllerchange`, and this block reloaded the page on it, plus a second reload
+       on a 2.5s timer when the build still differed. With a publish every few minutes today that is a reload under
+       a signed-in man's hands every few minutes, and every one of them used to land on the sign-in screen (measured
+       live 25 Dec at 390x844: three loads in fifty seconds). The new worker still takes over and still precaches
+       the new build; the page just is not thrown away for it. The next open takes the new build, and the app's own
+       bar («فيه نسخة جديدة — اضغط للتحديث») still offers it by tap. */
+    function mjSignedIn() {
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i) || '';
+          if (!/^sb-.*-auth-token$/.test(k)) continue;
+          var v = localStorage.getItem(k) || '';
+          if (v && v.length > 20) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+    function mjReload(why) {
+      if (mjSignedIn()) { try { window.__mjUpdDeferred = String(why || ''); } catch (e) {} return false; }
+      try { location.reload(); } catch (e) {}
+      return true;
+    }
     function running() {
       try {
         var c = navigator.serviceWorker && navigator.serviceWorker.controller;
@@ -228,7 +272,7 @@
             if (want && sessionStorage.getItem(KEY) === want) return;
             if (want) sessionStorage.setItem(KEY, want);
           } catch (e) {}
-          try { location.reload(); } catch (e) {}
+          try { mjReload('controllerchange'); } catch (e) {}
         });
       }
     } catch (e) {}
@@ -241,7 +285,7 @@
       try { if (sessionStorage.getItem(KEY) === v.build) return; } catch (e) {}
       try {
         navigator.serviceWorker.getRegistration().then(function (reg) {
-          if (!reg) { try { sessionStorage.setItem(KEY, v.build); } catch (e) {} location.reload(); return; }
+          if (!reg) { try { sessionStorage.setItem(KEY, v.build); } catch (e) {} mjReload('no-reg'); return; }
           try { reg.update(); } catch (e) {}
           if (reg.waiting) { try { reg.waiting.postMessage({ type: 'mj-skip-waiting' }); } catch (e) {} }
           if (reg.installing) {
@@ -252,7 +296,7 @@
           setTimeout(function () {
             try { if (running() === v.build) return; } catch (e) {}
             try { if (sessionStorage.getItem(KEY) === v.build) return; sessionStorage.setItem(KEY, v.build); } catch (e) {}
-            location.reload();
+            mjReload('build-timeout');
           }, 2500);
         });
       } catch (e) {}
