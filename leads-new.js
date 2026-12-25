@@ -9,7 +9,7 @@
   'use strict';
   var URL = 'https://eyrwntegoxuvxutvgujh.supabase.co';
   var KEY = 'sb_publishable_LLW_sL8s_Ug4h_H6hSnZlQ_dH7nQhBS';
-  var ME = null, HOME = null, CUR = 'home', ARG = null, SEL = {}, NAMEOF = {}, BYPASS = false;
+  var ME = null, HOME = null, CUR = 'home', ARG = null, SEL = {}, NAMEOF = {}, BYPASS = false, ASSIGN_DENIED = false, ASSIGN_BUSY = false, ASSIGN_CHECKED = false, ASSIGN_SCOPE = null;
 
   /* ===== مهلة ومحاولة واحدة =====
      الرد على شبكة بطيئة ممكن ياخد ٤٥ ثانية، والانتظار ده ورا سبينر أسوأ من رسالة. أي نداء من الشاشة دي
@@ -284,7 +284,13 @@
   + '.lc-acts button.primary{background:#D9A94E;border-color:#D9A94E;color:#152537;font-weight:900}'
   + '.lc-log{max-height:190px;overflow:auto}'
   + '.lc-log div{padding:6px 0;border-bottom:1px solid #24374E;font-size:11.5px}'
-  + '.lc-log span{color:#8FA3BA;font-size:10.5px}';
+  + '.lc-log span{color:#8FA3BA;font-size:10.5px}'
+  + '.lc-face{margin:10px 15px 0;padding:10px 11px;border:1px solid #2b425d;border-radius:12px;background:#101e2d;color:#eaf1f8}'
+  + '.lc-face-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:3px 0;font-size:11.5px}'
+  + '.lc-face-row span{flex:0 0 auto;color:#91a5bb}'
+  + '.lc-face-row b{min-width:0;text-align:left;font-weight:800;color:#f3f5f7}'
+  + '.lc-face-note{margin-top:5px;color:#cbd5e1;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+  + '.lc-history-link{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:7px;padding:7px 0 0;border:0;border-top:1px solid #293e55;background:transparent;color:#e6b64c;font:inherit;font-size:11.5px;font-weight:800;text-align:right;cursor:pointer}';
 
   var TABS = [['ov','نظرة'],['log','السجل'],['lnk','اللينكات'],['fu','المتابعة']];
   var OPEN_TAB = {};
@@ -318,7 +324,7 @@
   function tabsFor(r) {
     var t = [['ov', 'نظرة']];
     var n = (window.__lxLogN || {})[r.id];
-    if (n !== 0) t.push(['log', 'السجل']);
+    if (n !== 0 || OPEN_TAB[r.id] === 'log') t.push(['log', 'السجل']);
     t.push(['lnk', 'اللينكات']);
     if (r.next_follow_up || r.wa_message) t.push(['fu', 'المتابعة']);
     return t;
@@ -345,6 +351,7 @@
           ? 'المتابعة الجاية: ' + esc(String(r.next_follow_up).slice(0, 10)) + (late ? ' · متأخر ' + (late === 1 ? 'يوم' : late + ' يوم') : '')
           : 'مفيش متابعة محددة') + '</div>'
       + '<div class="lc-ph">' + esc(r.phone || '') + '</div>'
+      + (full ? leadFaceHTML(r) : '')
       + (full ? glanceHTML(r) : '')
       + '</div>'
       + (full ? linksHTML(r) : '')
@@ -371,6 +378,29 @@
     }
     return h + '</div>';
   }
+  function leadDate(value) {
+    if (!value) return '';
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return '';
+    try { return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(d); }
+    catch (e) { return d.toLocaleString('ar-EG'); }
+  }
+  function leadFaceHTML(r) {
+    var hasAssignee = Object.prototype.hasOwnProperty.call(r, 'assignee_name') && r.assignee_name !== undefined;
+    var hasAction = (Object.prototype.hasOwnProperty.call(r, 'last_at') && r.last_at !== undefined) || (Object.prototype.hasOwnProperty.call(r, 'last_title') && r.last_title !== undefined) || (Object.prototype.hasOwnProperty.call(r, 'last_kind') && r.last_kind !== undefined);
+    var hasNote = Object.prototype.hasOwnProperty.call(r, 'note') && r.note !== undefined;
+    if (!hasAssignee && !hasAction && !hasNote) return '';
+    var assignee = hasAssignee ? (r.assignee_name === null ? 'الخزنة' : (String(r.assignee_name || '').trim() || '—')) : '';
+    var action = r.last_title || r.last_kind || '';
+    var when = leadDate(r.last_at);
+    var last = r.last_at ? (action ? action + (when ? ' · ' + when : '') : (when || 'مفيش حركة')) : 'مفيش حركة';
+    return '<div class="lc-face">'
+      + (hasAssignee ? '<div class="lc-face-row"><span>المسؤول</span><b>' + esc(assignee || '—') + '</b></div>' : '')
+      + (hasAction ? '<div class="lc-face-row"><span>آخر حركة</span><b>' + esc(last) + '</b></div>' : '')
+      + (hasNote && String(r.note || '').trim() ? '<div class="lc-face-note" title="' + esc(String(r.note).trim()) + '">' + esc(String(r.note).trim()) + '</div>' : '')
+      + '<button type="button" class="lc-history-link" data-history="' + esc(r.id) + '">السجل الكامل <span>›</span></button>'
+      + '</div>';
+  }
   function paneHTML(r, tab) {
     if (tab === 'log') return '<div class="lc-log" id="log-' + esc(r.id) + '">بيحمّل…</div>';
     if (tab === 'lnk') return '<div>الرقم: ' + esc(r.phone || '') + '<br>واتساب: wa.me/' + esc(String(r.phone || '').replace(/[^0-9]/g, ''))
@@ -393,10 +423,18 @@
   }
   function loadLog(id) {
     var box = el('log-' + id); if (!box) return;
-    db().from('lead_events').select('kind,title,body,occurred_at,actor_name').eq('lead_id', id).order('occurred_at', { ascending: false }).limit(30).then(function (r) {
-      var rows = (r && r.data) || [];
+    db().rpc('lead_history', { p_lead_id: id, p_limit: 30 }).then(function (r) {
+      var msg = r && r.error ? String(r.error.message || r.error.code || r.error) : '';
+      if (msg.indexOf('not_visible') >= 0) { box.innerHTML = 'مش مسموح تشوف سجل الرقم ده'; return; }
+      if (msg.indexOf('not_signed_in') >= 0 || msg.indexOf('unknown_lead') >= 0) {
+        var card = box.closest('.lc'); var line = card && card.querySelector('.lc-history-link'); if (line) line.style.display = 'none';
+        box.innerHTML = ''; return;
+      }
+      if (r && r.error) { box.innerHTML = 'مش قادر أجيب السجل'; return; }
+      var rows = (r && r.data && r.data.rows) || [];
       box.innerHTML = rows.length ? rows.map(function (e) {
-        return '<div><span>' + esc(String(e.occurred_at || '').slice(0, 16).replace('T', ' ')) + '</span> · ' + esc((e.actor_name || '') + ' ' + (e.title || e.kind || '')) + (e.body ? ' — ' + esc(e.body) : '') + '</div>';
+        var when = leadDate(e.occurred_at);
+        return '<div><span>' + esc(when) + '</span> · ' + esc((e.actor || '') + (e.actor && (e.title || e.kind) ? ' · ' : '') + (e.title || e.kind || 'حركة')) + (e.body ? ' — ' + esc(e.body) : '') + '</div>';
       }).join('') : 'مفيش حركة';
     }, function () { box.innerHTML = 'مش قادر أجيب السجل'; });
   }
@@ -1141,7 +1179,7 @@ var painted = 0;
     body(top('الفريق', 'شاشة الإدارة', true) + peopleHTML(HOME));
   }
 
-  /* الأعمدة اللي الكارت بيقراها. نفس اللي شاشة «أرقامي» بتجيبه، عشان الكارت يطلع كامل مش ناقص. */
+  /* أعمدة القوائم العادية؛ تفاصيل الكارت نفسها تأتي من lead_card. */
   var LEAD_COLS = 'id,name,phone,business_type,city,address,wa_state,wa_message,next_follow_up,contacted_at,contact_outcome,assigned_to,google_rating,followers,priority,facebook_url,instagram_url';
   function paintLead(id, row) {
     OPEN_TAB[id] = OPEN_TAB[id] || 'ov';
@@ -1152,12 +1190,20 @@ var painted = 0;
      صفوف «آخر حركة» في الرئيسية بقت بتدي lead_id حقيقي (٥٠٦٣ صف في lead_events كلهم معاهم lead_id،
      وكلهم موجودين في leads — اتأكدنا منهم واحد واحد). بس الشاشة كانت بتدور على الليد في __lxRows،
      والكاش ده بيتملي من شاشة «أرقامي» والمسودات بس. يعني الدوسة كانت صح والليد كان موجود، والقايمة
-     مكانت بتعرفه. دلوقتي لو مش في الكاش بنقراه من leads بالـid، ونحطه في الكاش للمرة الجاية. */
+     مكانت بتعرفه. دلوقتي لو مش في الكاش بنقراه من lead_card بصلاحية السيرفر، ونحطه في الكاش للمرة الجاية. */
   /* الصف الكامل من السيرفر: بيوصل بعد ما الكارت يفتح، وبيحدّثه لو لسه مفتوح على نفس الليد */
   function refreshLead(id) {
-    db().from('leads').select(LEAD_COLS).eq('id', id).limit(1).then(function (r) {
-      var x = (r && r.data && r.data[0]);
-      if (!x) return;
+    db().rpc('lead_card', { p_lead_id: id }).then(function (r) {
+      var msg = r && r.error ? String(r.error.message || r.error.code || r.error) : '';
+      var prior = (window.__lxRows || {})[id] || {};
+      if (msg.indexOf('not_visible') >= 0) {
+        ['assignee_name', 'note', 'last_kind', 'last_title', 'last_body', 'last_at', 'last_actor'].forEach(function (k) { delete prior[k]; });
+        if (CUR === 'lead' && ARG === id) paintLead(id, prior);
+        return;
+      }
+      var x = r && r.data;
+      if (Array.isArray(x)) x = x[0];
+      if (!x || (r && r.error)) return;
       if (!x.outcome && x.contact_outcome) x.outcome = x.contact_outcome;
       window.__lxRows = window.__lxRows || {}; window.__lxRows[id] = x;
       if (CUR === 'lead' && ARG === id) paintLead(id, x);
@@ -1175,21 +1221,22 @@ var painted = 0;
       var rb = el('lx-lead-retry');
       if (rb) rb.onclick = function () { loadLead(id); };
     }, 8000);
-    db().from('leads').select(LEAD_COLS).eq('id', id).limit(1).then(function (r) {
+    db().rpc('lead_card', { p_lead_id: id }).then(function (r) {
       done = true;
-      var x = (r && r.data && r.data[0]);
-      if (!x) { leadOpenLog(id, false, perfNow() - t0, 'missing'); body(top('الليد', '', true) + '<div class="lx-wrap"><div class="lx-empty">الليد مش موجود</div></div>'); return; }
+      var msg = r && r.error ? String(r.error.message || r.error.code || r.error) : '';
+      if (msg.indexOf('not_visible') >= 0) {
+        leadOpenLog(id, false, perfNow() - t0, 'not_visible');
+        body(top('الليد', '', true) + '<div class="lx-wrap"><div class="lx-empty">مش مسموح تشوف الرقم ده</div></div>'); return;
+      }
+      var x = r && r.data;
+      if (Array.isArray(x)) x = x[0];
+      if (!x || (r && r.error)) {
+        leadOpenLog(id, false, perfNow() - t0, 'error');
+        body(top('الليد', '', true) + '<div class="lx-wrap">' + err(r && r.error) + '</div>'); return;
+      }
       if (!x.outcome && x.contact_outcome) x.outcome = x.contact_outcome;
       window.__lxRows = window.__lxRows || {}; window.__lxRows[id] = x;
-      leadOpenLog(id, true, perfNow() - t0, 'fetch');
-      /* كام حركة على الليد ده؟ عشان تاب «السجل» يختفي لو مفيش، مش يفتح فاضي */
-      try {
-        db().from('lead_events').select('id', { count: 'exact', head: true }).eq('lead_id', id).then(function (c) {
-          window.__lxLogN = window.__lxLogN || {};
-          window.__lxLogN[id] = (c && typeof c.count === 'number') ? c.count : null;
-          if (window.__lxLogN[id] === 0) paintLead(id, x);
-        }, function () {});
-      } catch (e) {}
+      leadOpenLog(id, true, perfNow() - t0, 'lead_card');
       paintLead(id, x);
     }, function (e) {
       done = true;
@@ -1493,9 +1540,11 @@ var painted = 0;
     var n = pickCount();
     var visible = (NUMS.rows || []).length;
     bar.style.display = n ? 'flex' : 'none';
+    if (n && !ASSIGN_CHECKED && !ASSIGN_BUSY) primeAssignAccess();
+    var canAssign = ASSIGN_SCOPE === 'all' || ASSIGN_SCOPE === 'team';
     bar.innerHTML = '<b>' + n + ' رقم محدد</b>'
       + '<button data-pickall="1" type="button">' + (n >= visible && visible ? 'إلغاء الكل' : 'تحديد الكل') + '</button>'
-      + '<button data-assign="1" type="button">تعيين</button>';
+      + (canAssign ? '<button data-assign="1" type="button"' + (ASSIGN_BUSY ? ' disabled' : '') + '>' + (ASSIGN_BUSY ? 'بيحمّل…' : 'تعيين') + '</button>' : '');
   }
   function pickAll() {
     var rows = NUMS.rows || [];
@@ -1505,37 +1554,74 @@ var painted = 0;
     paintNums();
     paintPickBar();
   }
-  /* ===== التعيين: قايمة أسماء، مش prompt =====
-     كان بيسأل بـwindow.prompt ويطلب رقم الاختيار — على الموبايل ده لوحة مفاتيح فوق الشاشة ورقم
-     لازم يفتكره. دلوقتي قايمة أسماء تتلمس. والأسماء بتيجي من `employees` اللي دورها تيم ليدر،
-     لأن `lead_transfer` بيرفض أي حد تاني لما اللي بيعيّن عنده `leads_all` (محمد/أنس). */
+  /* الصلاحية من scope الخاص بالمستخدم في السيرفر فقط؛ لا أسماء أو أدوار محلية. */
+  function assignableScope(data) {
+    var scope = data && data.me && data.me.scope;
+    return scope === 'all' || scope === 'team' ? scope : null;
+  }
+  function primeAssignAccess() {
+    ASSIGN_BUSY = true; ASSIGN_CHECKED = true;
+    db().rpc('lead_assignables').then(function (r) {
+      ASSIGN_BUSY = false;
+      var msg = r && r.error ? String(r.error.message || r.error.code || r.error) : '';
+      if (msg.indexOf('no_leads_assign') >= 0) {
+        ASSIGN_DENIED = true; ASSIGN_SCOPE = null; paintPickBar(); return;
+      }
+      if (r && r.error) { ASSIGN_SCOPE = null; paintPickBar(); return toast('مش قادر أتحقق من صلاحية التعيين'); }
+      var data = r && r.data || {};
+      ASSIGN_SCOPE = assignableScope(data);
+      ASSIGN_DENIED = !ASSIGN_SCOPE;
+      paintPickBar();
+    }, function () {
+      ASSIGN_BUSY = false; ASSIGN_SCOPE = null; paintPickBar(); toast('مش قادر أتحقق من صلاحية التعيين');
+    });
+  }
   function assignSel() {
     var ids = Object.keys(SEL).filter(function (k) { return SEL[k]; });
     if (!ids.length) return toast('اختار رقم الأول');
-    db().from('employees').select('id,name').eq('role_key', 'saleslead').eq('active', true).then(function (r) {
-      var ls = (r && r.data) || [];
-      if (!ls.length) return toast('مفيش حد مسموح له بالليدز');
-      pickSheet('تعيين ' + ids.length + ' رقم لمين؟', ls.map(function (x) { return { id: x.id, name: x.name }; }), function (pid) {
+    if (ASSIGN_BUSY || ASSIGN_DENIED || (ASSIGN_SCOPE !== 'all' && ASSIGN_SCOPE !== 'team')) return;
+    ASSIGN_BUSY = true; paintPickBar();
+    db().rpc('lead_assignables').then(function (r) {
+      ASSIGN_BUSY = false;
+      var msg = r && r.error ? String(r.error.message || r.error.code || r.error) : '';
+      if (msg.indexOf('no_leads_assign') >= 0) {
+        ASSIGN_DENIED = true; ASSIGN_SCOPE = null; paintPickBar(); return;
+      }
+      if (r && r.error) { paintPickBar(); return toast(arErr(r.error, 'مش قادر أجيب الموظفين المسموح لهم')); }
+      var data = r && r.data || {};
+      ASSIGN_SCOPE = assignableScope(data);
+      ASSIGN_DENIED = !ASSIGN_SCOPE;
+      paintPickBar();
+      if (ASSIGN_DENIED) return;
+      var targets = (data.targets || []).map(function (x) {
+        return { id: x.person_id, name: x.name, role: roleAr(x.role_key), assigned: x.assigned };
+      }).filter(function (x) { return x.id; });
+      pickSheet('تعيين ' + ids.length + ' رقم لمين؟', targets, data.unassigned, function (pid) {
         db().rpc('lead_transfer', { p_lead_ids: ids, p_to: pid }).then(function (rr) {
           if (rr.error) return toast(arErr(rr.error, 'مش اتعيّن'));
           SEL = {}; toast('اتعيّن ' + rr.data + ' رقم'); loadNums(false);
         });
       });
-    });
+    }, function () { ASSIGN_BUSY = false; paintPickBar(); toast('مش قادر أجيب الموظفين المسموح لهم'); });
   }
-  /* شيت اختيار بسيط: قايمة أسماء، دوسة واحدة، ومفيش كتابة */
-  function pickSheet(title, list, done) {
+  /* شيت داكن بلون المكتب، يعرض فقط أهداف التعيين التي أجازها السيرفر. */
+  function pickSheet(title, list, unassigned, done) {
     var old = el('lx-picksheet'); if (old) old.remove();
     var box = document.createElement('div');
     box.id = 'lx-picksheet';
-    box.style.cssText = 'position:fixed;inset:0;background:rgba(6,12,20,.55);z-index:3300;display:flex;align-items:flex-end';
-    box.innerHTML = '<div style="background:#fbf8ef;width:100%;border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px));max-height:70vh;overflow:auto">'
-      + '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><b style="flex:1;font-size:13.5px;color:#16202e">' + esc(title) + '</b>'
-      + '<button type="button" data-x="1" style="background:#eee6d3;border:0;border-radius:9px;padding:7px 12px;font:inherit;font-weight:800;color:#16202e">إلغاء</button></div>'
-      + list.map(function (p) {
-          return '<button type="button" data-to="' + esc(p.id) + '" style="display:block;width:100%;text-align:right;background:#fff;border:1px solid #e6dcc6;border-radius:11px;padding:13px 14px;margin:8px 0;font:inherit;font-weight:800;color:#16202e">' + esc(p.name || p.id) + '</button>';
-        }).join('')
-      + '</div>';
+    box.style.cssText = 'position:fixed;inset:0;background:rgba(3,8,14,.76);z-index:9997;display:flex;align-items:flex-end;direction:rtl';
+    var cards = list.length ? list.map(function (p) {
+      return '<button type="button" data-to="' + esc(p.id) + '" style="display:flex;align-items:center;gap:12px;width:100%;text-align:right;background:#192d43;border:1px solid rgba(217,169,78,.25);border-radius:14px;padding:13px 14px;margin:8px 0;color:#eef3f9;font:inherit;cursor:pointer">'
+        + '<span style="width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;background:rgba(217,169,78,.16);color:#e6b64c;font-weight:900;font-size:16px">' + esc(String(p.name || '?').slice(0, 1)) + '</span>'
+        + '<span style="display:block;flex:1;min-width:0"><b style="display:block;font-size:14px">' + esc(p.name || '') + '</b><small style="display:block;color:#9fb0c4;font-size:11px;margin-top:3px">' + esc(p.role || '') + '</small></span>'
+        + '<span style="flex:0 0 auto;text-align:center;color:#e6b64c;font-weight:900;font-size:16px">' + num(p.assigned) + '<small style="display:block;color:#9fb0c4;font-size:10px;font-weight:700">رقم حالي</small></span></button>';
+    }).join('') : '<div style="padding:22px 10px;text-align:center;color:#b9c6d5;font-size:13px">مفيش موظفين متاحين للتعيين دلوقتي</div>';
+    box.innerHTML = '<div style="width:100%;max-height:80vh;overflow:auto;overscroll-behavior:contain;background:#101e2d;border:1px solid rgba(217,169,78,.3);border-bottom:0;border-radius:20px 20px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -16px 44px rgba(0,0,0,.48);color:#f2f5f8">'
+      + '<div style="width:38px;height:4px;background:#516175;border-radius:9px;margin:0 auto 13px"></div>'
+      + '<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><b style="flex:1;font-size:14px;color:#f2f5f8">' + esc(title) + '</b>'
+      + '<button type="button" data-x="1" style="background:#22364b;border:1px solid #3c5067;border-radius:10px;padding:8px 13px;font:inherit;font-size:12px;font-weight:800;color:#eef3f9">إلغاء</button></div>'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;background:rgba(217,169,78,.11);border:1px solid rgba(217,169,78,.28);border-radius:12px;padding:10px 12px;margin-bottom:12px"><span style="font-size:12px;color:#d5deea">في الخزنة بدون تعيين</span><b style="color:#e6b64c;font-size:16px">' + num(unassigned) + '</b></div>'
+      + '<div style="font-size:11px;color:#92a6bd;font-weight:700;margin:4px 2px 6px">اختار موظفًا</div>' + cards + '</div>';
     box.addEventListener('click', function (ev) {
       if (ev.target === box || (ev.target.closest && ev.target.closest('[data-x]'))) { box.remove(); return; }
       var b = ev.target.closest && ev.target.closest('[data-to]');
@@ -1655,6 +1741,15 @@ var painted = 0;
     }
     var tl = t.closest('[data-tel]');
     if (tl) { e.preventDefault(); var ph = String(tl.getAttribute('data-tel') || '').replace(/[^0-9+]/g, ''); location.href = 'tel:' + ph; return; }
+    var historyLink = t.closest('[data-history]');
+    if (historyLink) {
+      e.preventDefault();
+      var hid = historyLink.getAttribute('data-history');
+      OPEN_TAB[hid] = 'log';
+      if (CUR === 'lead' && ARG === hid) paintLead(hid, (window.__lxRows || {})[hid] || {});
+      else go('lead', hid);
+      return;
+    }
     var op = t.closest('[data-open]');
     if (op) { e.preventDefault(); return go('lead', op.getAttribute('data-open')); }
     if (op && !t.closest('[data-tel]') && !t.closest('[data-wa]') && !t.closest('[data-act]')) {
@@ -1728,3 +1823,4 @@ var painted = 0;
   }
   window.MJ_LEADS = { open: open, close: close, go: go, back: back, reload: loadHome, openLead: openLead, openPerson: openPerson };
 })();
+
