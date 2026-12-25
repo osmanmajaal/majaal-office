@@ -549,6 +549,11 @@
      الأندرويد بيرجعوا لنفس المكان اللي جه منه. */
   var STACK = [], NAVING = false;
   function go(scr, arg) {
+    /* ===== الشريط الواحد لازم يفضل عامل «الليدز» · THE ONE BAR STAYS ON LEADS =====
+       بعد ما بقى فيه شريط واحد (بتاع الشل)، الشل بيرسم التحديد من الراوت بتاعه — والراوت لسه
+       «المكتب» والسكرين فوقه. كل تنقّل جوه الليدز بيعيد تعليم التبويب، وكمان بعد مهلة قصيرة
+       عشان أي navRender متأخر مايمسحهاش. */
+    try { shellTab('leads'); setTimeout(function(){ try { shellTab('leads'); } catch(e){} }, 80); } catch(e) {}
     if (!NAVING && CUR && scr !== CUR) STACK.push({ scr: CUR, arg: ARG });
     NAVING = false;
     try { history.pushState({ lx: STACK.length }, ''); } catch (e) {}
