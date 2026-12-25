@@ -600,7 +600,20 @@ function seed(){
 const BUILD = 'mj-20261225-1449-v2.0.76';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.76';   /* the id this page carries; version.json must match it */
+/* ===== النسخة من وسم السكربت نفسه · THE BUILD READS ITS OWN STAMP =====
+   `PUBLIC_VERSION` كان ثابت مكتوب باليد، و`publish_build.py` كان بيعيد ستمبه في كل نشر. المسار
+   الجديد (Contents API، تلات ملفات) مابيعيدش ستمب الباندل — فشاشة الدخول فضلت تقول «الصفحة ٢.٠.٧٦»
+   والنسخة الحقيقية ٢.٠.٨٠. دلوقتي الباندل بياخد البيلد من الـ`?v=` اللي على وسمه هو: نفس الستامب
+   اللي خط النشر بيكتبه في `index.html`، فمفيش رقم تاني يتزامن معاه. لو الوسم أو الـquery مش موجودين،
+   بيرجع للثابت — صفحة بتقرا نسخة غلط أرحم من صفحة بتقع. */
+const PUBLIC_VERSION = (function () {
+  try {
+    var s = document.querySelector('script[src*="app-906789ee.js"]');
+    var m = s && String(s.getAttribute('src') || '').match(/[?&]v=([^&]+)/);
+    if (m && m[1]) return m[1];
+  } catch (e) {}
+  return '2.0.81';
+})();
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
