@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1141-v2.0.50';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1146-v2.0.51';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.50';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.51';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -8106,7 +8106,13 @@ function applyCam(){
      outside the wall instead of the inside of a box. Only wall-coloured meshes count, or the ray would
      stop on a desk and yank a close-up. Above radius 9 the eye is out over the courtyard, where the far
      wall is legitimately in front of it, so the guard is not applied there. */
-  if (camState.radius < 9){
+  /* ===== ولو كانت بعيدة وهي على مستوى الأوضة، الحيطة اللي بين العين والهدف هي الكادر =====
+     الحد ده كان شغال تحت ٩ متر بس، لأن العين فوق ٩ بتكون بره المبنى في الحوش والحيطة البعيدة قدامها
+     شرعي. على مستوى الأوضة (phi >= 1.0) مفيش الاستثناء ده أصلاً: العين محبوسة جوّه الحيطة، فأي حيطة
+     بينها وبين الهدف معناها كادر كله طوب — لقطة 094457 عند th 2.9 و r 13.5. بقى الحد شغال على المستوى
+     ده مهما كان الزوم، والعين بتقف قدام الحيطة بدل ما تبص عليها. */
+  const roomWide = camState.phi >= 1.0 && camState.radius >= 9;
+  if (camState.radius < 9 || roomWide){
     try {
       const dirv = camera.position.clone().sub(camState.target);
       const dist = dirv.length();
@@ -8130,7 +8136,10 @@ function applyCam(){
            and a wall it does reach is corrected on the frame after the finger lifts (endPointer calls nudgeCam).
            The cast is skipped while a pointer is down and the box clamp above still keeps the lens in the
            building, so nothing can end up behind a wall for longer than the gesture. */
-        const hits = (typeof ptrs !== 'undefined' && ptrs.size) ? [] : ray.intersectObjects(wallList(), false);
+        /* على مستوى الأوضة والزووم واسع، الحيطة بتتقفل عليها كل حركة إصبع: الكادر اللي بيقف على طوب
+           مش كادر، والكشف ده هو اللي بيمنعه. جوه ٩ متر سيبها زي ما هي — الحبس والصندوق بيكفوا. */
+        const dragging = (typeof ptrs !== 'undefined' && ptrs.size);
+        const hits = (dragging && !roomWide) ? [] : ray.intersectObjects(wallList(), false);
         ray.far = prevFar;
         if (hits.length){
           const d = Math.max(0.6, hits[0].distance - 0.3);
