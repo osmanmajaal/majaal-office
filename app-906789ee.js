@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1040-v2.0.47';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1127-v2.0.48';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.47';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.48';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7962,7 +7962,9 @@ try {
 const ROOM_RMAX = 26.0;
 const rMaxNow = () => {
   const ph = camState.phi;
-  if (ph >= 1.15) return ROOM_RMAX;                /* room level: as far back as the building allows */
+  if (ph >= 1.15) return 13.5;   /* مستوى الأوضة: أقصى زووم بيخلّي المكتب في الكادر. 26 كانت بتطلع
+                                    العين بره المبنى (فيديو محمد، ٢٥ ديسمبر) — والحد الأدنى ده هو اللي
+                                    بيخلي الشدّة توقف عند حد بدل ما تقاوم الحبس كلها. */
   if (ph <= 0.55) return CAM.rMax;                 /* plan level: the map stands above the roof */
   return ROOM_RMAX + (CAM.rMax - ROOM_RMAX) * ((1.15 - ph) / 0.60);
 };       /* close in, the camera cannot go over the top of someone's head */
@@ -8137,7 +8139,24 @@ function applyCam(){
       }
     } catch(e){}
   }
-  if (camState.radius < 9){
+  /* ===== الكاميرا مابتخرجش من المكتب · THE EYE NEVER LEAVES THE ROOM =====
+     محمد صوّر الفيديو بنفسه: حرّك الكاميرا فطلعت بره المبنى — حيطة كحلية، وبعدها أبيض فاضي وجيومترى
+     مقطوعة. السبب هنا بالظبط: الصندوق اللي بيحبس العين كان بيشتغل بـ`camState.radius < 9` بس، وكمان
+     بـ`wasInside` — يعني أول ما العين تخرج (زووم بره ٩) مفيش حاجة بترجّعها خلاص، والكاميرا تفضل
+     طايرة في الفراغ. الحدود دلوقتي مشروطة بالزاوية مش بالمسافة: أي وضع بتبص بيه على مستوى الأوضة
+     (phi >= 1.0) بيتحبس جوه الحيطة والسقف، مهما كان الزووم. فوق المستوى ده (خريطة من فوق) مسموح
+     زي ما هو — ده مشهد مقصود مش فراغ.
+     الأرقام جوه الحيطة بـ0.4 م (الحيط على ±16 و11.2) والسقف 3.0 فالعين على 2.90 تحته بالظبط. */
+  const roomLevel = camState.phi >= 1.0;
+  if (roomLevel){
+    pushOffPeople();
+    const IN_X = 15.6, IN_ZS = 10.6, IN_ZN = -26.6, IN_Y = 2.90;
+    if (camera.position.x >  IN_X) camera.position.x =  IN_X;
+    if (camera.position.x < -IN_X) camera.position.x = -IN_X;
+    if (camera.position.z >  IN_ZS) camera.position.z =  IN_ZS;
+    if (camera.position.z <  IN_ZN) camera.position.z =  IN_ZN;
+    if (camera.position.y >  IN_Y) camera.position.y =  IN_Y;
+  } else if (camState.radius < 9){
     /* the clamp only guards the push: a lens that was legitimately outside the room — the north view
        through the open doorway — is left exactly where the guard put it */
     const wasInside = Math.abs(camera.position.x) <= LENS_X && camera.position.z <= LENS_ZS && camera.position.z >= LENS_ZN;
