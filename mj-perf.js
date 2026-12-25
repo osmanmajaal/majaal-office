@@ -286,3 +286,42 @@ window.__MJ_DEBUG_WRITES = (window.__MJ_DEBUG_WRITES === true);
     } catch (e) {}
   } catch (e) {}
 })();
+
+/* ===== الصفحة القديمة تصلّح نفسها · THE STALE PAGE FIXES ITSELF =====
+   `index.html` بيتخزن ٦٠٠ ثانية على Pages، و`version.json` بيتقرا طازة. فالنتيجة اللي محمد شافها:
+   شاشة الدخول بتقول «إصدار ٢.٠.٧٧ · الصفحة ٢.٠.٧٦» لحد عشر دقايق بعد كل نشر، ويقراها كأن التحديث
+   ما وصلش. الحل: الصفحة تقارن البيلد اللي حمّلته بالبيلد اللي على السيرفر، ولو مختلفين تعمل reload
+   واحد بـquery عشوائي عشان الـindex نفسه يتجاب جديد.
+   حارس ضد اللف: sessionStorage بيفتكر البيلد اللي حاولنا نروحله — محاولة واحدة لكل بيلد، ولو
+   السيرفر لسه مش جاهز الصفحة تفضل زي ما هي بدل ما تلف. ومفيش أي رسالة: بتصير النسخة الصح وخلاص. */
+(function () {
+  try {
+    var KEY = 'mj_build_reload';
+    function loadedBuild() {
+      var s = document.querySelector('script[src*="app-"][src*=".js?v="]');
+      if (!s) return '';
+      var m = String(s.getAttribute('src') || '').match(/[?&]v=([^&]+)/);
+      return m ? m[1] : '';
+    }
+    function check() {
+      var mine = loadedBuild();
+      if (!mine) return;
+      fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (v) {
+          var live = v && v.build;
+          if (!live || live === mine) return;
+          var tried = '';
+          try { tried = sessionStorage.getItem(KEY) || ''; } catch (e) {}
+          if (tried === live) return;
+          try { sessionStorage.setItem(KEY, live); } catch (e) {}
+          var u = new URL(location.href);
+          u.searchParams.set('b', String(Date.now()));
+          location.replace(u.toString());
+        })
+        .catch(function () {});
+    }
+    if (document.readyState === 'complete') setTimeout(check, 1200);
+    else window.addEventListener('load', function () { setTimeout(check, 1200); });
+  } catch (e) {}
+})();
