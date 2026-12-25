@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1229-v2.0.56';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1240-v2.0.57';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.56';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.57';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5781,7 +5781,10 @@ const LABEL_NEAR = 999;
    eighteen and in every camera, divided only by the distance to the camera. It used to be three numbers -
    30 in the overview and 22 for anyone closer than eight metres - so the two people at the counters, who
    are the two the camera stands nearest, carried a tag 18% smaller than everyone else's. One number now. */
-const TAG_PX = 12;   /* 18 read as a card floating over the room; 12 with the 6 m cut-off is a tag */
+/* ===== الأسماء بتتقري · THE NAME IS READABLE =====
+   ١٢ بكسل كانت بتتقري كـ«ستيكر على الترابيزة»، ومحمد قال إننا صغّرناها. ٣٠ بكسل بتتقري من مسافة
+   على ٧٢٠×١٦٠٠، ومنع التراكب تحت بيفصل لما يبقى فيه ٢٩ اسم في كادر واحد. */
+const TAG_PX = 30;
 /* ---------- room plates ----------
    One label per room, and it only exists from the overview. A sprite is a fixed size in the world, so at that
    distance the room names read and eleven name tags no longer paint over the walls and over each other. */
@@ -7314,7 +7317,8 @@ const MOTION = {
       c.rest = Math.max(0, (c.rest || 0) - dt);
       if (c.wardKey !== WARD_DATE_KEY){
         c.wardKey = WARD_DATE_KEY;
-        c.wardI = wardIndexFor(ids[i], WARD_DATE_KEY);
+        /* لون اللبس ثابت لكل موظف: المفتاح كان `WARD_DATE_KEY` فبيتغيّر كل يوم. */
+        c.wardI = wardIndexFor(ids[i], 'mj-wardrobe');
         const w = WARDROBE[c.wardI];
         recolorTag(c.core, 'shirt', w.shirt);
         recolorTag(c.core, 'outer', w.outer);
@@ -33122,6 +33126,8 @@ function tick(){
   if (zoneChip.style.display !== 'none' && camState.radius > 13 && performance.now() - zoneShownAt > 1600) zoneChip.style.display = 'none';
   const mapMode = camState.phi < 0.42;
   /* far out, a name tag is a sticker on a table: the rooms are named and the people are not. */
+  /* الشروط اللي كانت بتخفي الأسماء: `LABEL_NEAR` = 999 فمفيش قص بالزووم، لكن `d2 > 6` كان بيخفي كل
+     اسم أبعد من ٦ متر — يعني الفتحة من فوق (r 34) كانت من غير أسماء خالص. */
   const tagMode = camState.radius <= LABEL_NEAR;
   /* No two room plates may touch. They are placed in priority order - the five departments first,
      the shared spaces after, the courtyard last - and a plate that would land on one already
@@ -33195,14 +33201,17 @@ function tick(){
     const hideMe = selectedId === id2 && sheetOpenNow;
     c2.label.visible = false; c2.label2.visible = false;
     /* which of the two the mode wants on screen — the tick reads this, so a hidden name can come back */
-    try { c2.label.userData.modeShown = !hideMe && tagMode && !mapMode; c2.label2.userData.modeShown = !hideMe && tagMode && mapMode; } catch(e){}
+    try { c2.label.userData.modeShown = false; c2.label2.userData.modeShown = !hideMe && tagMode; } catch(e){}
     if (hideMe || !tagMode) continue;
-    const lbl = mapMode ? c2.label2 : c2.label;
+    /* الاسم، مش المسمى الوظيفي: محمد عايز يعرف ده مين. `label2` هو سبرايت الاسم. */
+    const lbl = c2.label2 || c2.label;
     const w = lbl.getWorldPosition(tmpV);
     const d2 = camera.position.distanceTo(w);
     /* ===== A NAME IS FOR THE PEOPLE NEAR YOU =====
        «بتعدي فوق الحيطة والزجاج والموظفين وبتتملا الشاشة.» Past six metres the tag is not drawn at all. */
-    if (d2 > 6) continue;
+    /* الأسماء بتفضل من فوق كمان: على الفتحة (r 34) كل واحد أبعد من ٦ متر، فكان الكادر بلا أسماء.
+       الحد بقى حسب الزوم، ومنع التراكب هو اللي بيمنع الزحمة مش الإخفاء. */
+    if (d2 > (mapMode ? 60 : 44)) continue;
     /* a name tag is a fixed size ON THE SCREEN (26 px, 22 px close in), not a size in the world: it never grows
        with the zoom and it is never transparent. A tag that would be cut by the edge of the phone is not drawn. */
     const pxH = TAG_PX, aspect = mapMode ? 2.5 / 0.76 : 1.5 / 0.46;   /* one size for every tag, near or far */
