@@ -62,14 +62,21 @@
   }
 
   var CSS = ''
-  + '#ldx{position:fixed;inset:0;z-index:3900;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
+  + '#ldx{position:fixed;left:0;right:0;top:0;bottom:calc(74px + env(safe-area-inset-bottom,0px));z-index:3900;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 12px;display:none;font-family:inherit}'
   + '#ldx.on{display:block}'
   /* ===== شريط واحد بس · ONE BAR =====
      الشاشة كانت بتطلّع `#bottomnav` القديم فوق نفسها بـz-index 4100، والشل بيرسم `.v5-nav` تحتها،
      فالشريط بيتبدّل شكله ومسافاته لما تدخل الليدز وترجع (شكوى محمد ١٢:١٠). الشريط بقى واحد: بتاع
      الشل، مرفوع فوق الشاشة، والقديم مقفول. */
   + 'body.ldx-on #bottomnav{display:none !important}'
-  + 'body.ldx-on .v5-nav{display:flex !important;position:fixed;left:0;right:0;bottom:0;z-index:4100 !important}'
+  /* ===== الشريط اللي فوق الشاشة هو الشريط الوحيد =====
+     `#ldx` مكانش بيسيب للشل شريطه: كان `inset:0` فبيغطيه، والشاشة كانت بتطلّع `#bottomnav` بتاعها
+     فوقه بـz-index — شريطين بترتيب ومسافات مختلفة. دلوقتي الشاشة بتقف فوق الشريط مش عليه
+     (`bottom: 74px`)، فالشريط واحد ومكانه ما بيتغيّرش. */
+  + 'body.ldx-on .v5-nav button[data-go="leads"]{color:var(--gold)}'
+  + 'body.ldx-on .v5-nav button[data-go="leads"] .ic{opacity:1;color:var(--gold);background:rgba(230,182,76,.16)}'
+  + 'body.ldx-on .v5-nav button[data-go="scene"]{color:#7d90aa}'
+  + 'body.ldx-on .v5-nav button[data-go="scene"] .ic{opacity:.85;color:inherit;background:none}'
   /* ===== الترتيب في الناف بار: القاعدة بتتطبق وقت ما صفحة الليدز مفتوحة بس =====
      كانت `#bottomnav{direction:rtl}` على كل الشاشات، فأي شاشة تانية بتتقلب معاها. القاعدة الأضيق
      هي اللي تكسب: الشاشة اللي إحنا فاتحينها بس. */
