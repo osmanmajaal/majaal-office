@@ -610,7 +610,14 @@ const PUBLIC_VERSION = (function () {
   try {
     var s = document.querySelector('script[src*="app-906789ee.js"]');
     var m = s && String(s.getAttribute('src') || '').match(/[?&]v=([^&]+)/);
-    if (m && m[1]) return m[1];
+    if (m && m[1]) {
+      /* الستامب شكله `mj-YYYYMMDD-HHMM-v2.0.81`، والرقم اللي التطبيق بيقارن بيه هو `2.0.81`.
+         رجّعت الستامب كامل في المحاولة الأولى، فالمقارنة مع `version.json.public` فضلت غلط للأبد
+         والباندل فضل يقول «نسخة جديدة» والغطاء ما اتشالش. بناخد الجزء اللي بعد آخر `-v`. */
+      var v = String(m[1]);
+      var cut = v.lastIndexOf('-v');
+      return cut >= 0 ? v.slice(cut + 2) : v;
+    }
   } catch (e) {}
   return '2.0.81';
 })();
