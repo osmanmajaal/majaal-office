@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1334-v2.0.64';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1340-v2.0.65';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.64';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.65';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -26947,7 +26947,11 @@ function officeBrief(p){
       const last = String((function(){ try { return lastUserLine(p); } catch(e){ return ''; } })() || '');
       const wantsDesign = /(تصميم|بوست|كرياتيف|ديزاين|إعلان|اعلان|design|post|creative|banner)/i.test(last);
       const wantsDoc = /(تقرير|مستند|عرض\s*سعر|بروبوزال|proposal|report|pdf|خطة|خطه)/i.test(last);
-      if (wantsDesign) L.push('المطلوب هنا صورة/تصميم — الأداة المناسبة: image.generate.');
+      /* ===== التصميم مش توليد · A DESIGN IS NOT GENERATED =====
+         السطر ده كان بيقول للموديل «الأداة المناسبة: image.generate»، وده بالظبط اللي محمد رفضه:
+         تصميم متولّد من دماغ الموديل بدل تمبلت المكتب. قراره: التصميم بيطلع من قالب المكتب
+         (post-frame.py → fill.py → frame.html) بمقاس ١٠٨٠×١٣٥٠. مفيش توليد صورة في التصميم. */
+      if (wantsDesign) L.push('المطلوب هنا تصميم من قالب المكتب (post-frame.py → fill.py → frame.html) بمقاس ١٠٨٠×١٣٥٠. ممنوع توليد الصورة وممنوع رسم تصميم من الصفر.');
       else if (wantsDoc) L.push('المطلوب هنا مستند — الأداة المناسبة: pdf.document.');
     } catch(e){}
   } catch(e){ return ''; }
@@ -27738,9 +27742,9 @@ async function maybeDesign(p, text, taskId, kind){
     }
     const copy = designCopyFrom(t, acc);
     const hasLogo = !!(function(){ try { return !!clientLogo(acc); } catch(e){ return false; } })();
-    const photo = await designPhotoFor(acc);
-    const made = await renderDesign(acc, copy, photo);
-    if (!made) return { ok: false, why: 'render-failed' };
+    /* مسار التمبلت بس — مفيش كانفس ومفيش تسليم من رسم داخلي (قرار محمد) */
+    try { window.__design = { ok: false, why: 'template-path-not-wired', client: String(acc && acc.id || '') }; } catch(e){}
+    return { ok: false, why: 'template-path-not-wired' };
     /* ===== الكلام اللي جنب التصميم =====
        The message says what arrived, and it says the one thing that would otherwise look like a fault: when the
        client has no logo file, the design carries the client's initial in a gold disc, and the line under it says
@@ -27799,12 +27803,12 @@ async function designFromRequest(m){
        A Latin comma inside Arabic text reads as a typo: it sits on the wrong side and breaks the line's rhythm. */
     const copy = String(spec.headline || spec.copy || spec.title || d.headline || d.copy || '')
       .replace(/\s*,\s*/g, '، ').replace(/\s*;\s*/g, '؛ ');
-    const photo = await designPhotoFor(acc);
-    const made = await renderDesign(acc, copy, photo);
-    if (!made){
-      try { window.__designReq = { ok: false, why: 'render-failed', mid: mid }; } catch(e){}
-      return null;
-    }
+    /* ===== مفيش رسم كانفس في مسار التصميم · NO CANVAS IN THE DESIGN PATH =====
+       `renderDesign` بترسم ١٠٨٠×١٠٨٠ جوه التطبيق: مربع كحلي وشريطين وعنوان. ده اللي اترفض من محمد،
+       وأي حاجة طالعة منه بتتقرا كتسليم. مسار التصميم بقى مسار التمبلت (post-frame.py → fill.py →
+       frame.html) بمقاس ١٠٨٠×١٣٥٠، ولو التمبلت مش موصول مفيش مخرج خالص — أحسن من مخرج غلط. */
+    try { window.__designReq = { ok: false, why: 'template-path-not-wired', mid: mid, client: String(acc && acc.id || '') }; } catch(e){}
+    return null;
     const pid = String(m.senderPersonId || m.sender_person_id || m.personId || m.person_id || '');
     const p = P(pid) || { id: pid };
     const path = String(pid || 'p') + '/' + Date.now() + '-design.png';
