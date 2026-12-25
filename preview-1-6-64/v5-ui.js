@@ -2588,9 +2588,15 @@
           '<button class="v5-dock-btn" data-go="chats" aria-label="المحادثات">✉</button>' +
         '</div>' +
         '<div class="v5-nav" id="v5-nav">' + seatsNow().map(s => {
-          const on = route === s.k || (s.k === 'depts' && route.indexOf('dept:') === 0) ||
+          /* ===== مصدر واحد للتبويب المضيء · ONE SOURCE FOR THE LIT TAB =====
+             «الليدز» مش راوت v5: زرارها بيفتح شاشة المكتب (`#ldx` و`body.ldx-on`). الشاشة كانت
+             بتلوّن الزرار بقواعد CSS، والشل بيلوّن تبويب الراوت كمان، فاتنين بيضيّوا مع بعض (شكوى
+             محمد ١:٢٨). القرار بقى هنا وبس: طول ما شاشة المكتب مفتوحة، المضيء هو «الليدز»، ولما
+             تقفل، الشل بيرجّع المضيء لتبويب الراوت. */
+          const leadsOpen = (() => { try { return document.body.classList.contains('ldx-on'); } catch(e){ return false; } })();
+          const on = leadsOpen ? (s.k === 'leads') : (route === s.k || (s.k === 'depts' && route.indexOf('dept:') === 0) ||
             (s.k === 'reports' && (route.indexOf('report:') === 0 || route.indexOf('post:') === 0)) ||
-            (s.k === 'deliv' && (route === 'late' || route.indexOf('dlvc:') === 0));
+            (s.k === 'deliv' && (route === 'late' || route.indexOf('dlvc:') === 0)));
           return '<button class="' + (on ? 'on' : '') + '" data-go="' + s.k + '">' +
             '<span class="ic">' + s.ic + '</span><span>' + esc(s.l) + '</span>' +
             /* ONE NUMBER, ONE MEANING. The dot used to be today's waiting count on «النهاردة», so the screen
@@ -2869,6 +2875,10 @@
         }
         ev.preventDefault();
         ev.stopPropagation();
+        /* ===== الضغطة على تاب تاني بتقفل شاشة المكتب =====
+           الشاشة بتقف فوق v5، فلما تكون مفتوحة ويدوس على «المحادثات» الضغطة كانت بتغيّر الراوت تحتها
+           وهو لسه شايف الليدز — «بيفضل ثابت على الليد». التنقل بيقفلها الأول. */
+        try { if (window.MJ_LEADS && typeof window.MJ_LEADS.close === 'function' && document.body.classList.contains('ldx-on')) window.MJ_LEADS.close(); } catch(e){}
         try { go(want); } catch(e){}
         setTimeout(function(){
           try { if (route !== want) go(want); } catch(e){}
@@ -3007,6 +3017,7 @@
         } catch(e){ v5toast('مش قادر أفتح الليدز — ' + String(e && e.message || e), false); }
         return;
       }
+      try { if (window.MJ_LEADS && typeof window.MJ_LEADS.close === 'function' && document.body.classList.contains('ldx-on')) window.MJ_LEADS.close(); } catch(e){}
       go(b.getAttribute('data-go'));
     });
 
