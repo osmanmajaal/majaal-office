@@ -203,7 +203,7 @@
   + '.lx-search input::placeholder{color:#7C90A8}'
   + '.lx-chip{background:#1D3147;border-color:#27405B;color:#C7D5E4}'
   + '.lx-chip.on{background:#D9A94E;border-color:#D9A94E;color:#152537}'
-  + '.lx-card,.lx-prow,.lx-row,.lx-col{background:#1D3147;border-color:#27405B;color:#EAF1F8}'
+  + '.lx-card,.lx-prow,.lx-row,.lx-col,.lx-act{background:#1D3147;border-color:#27405B;color:#EAF1F8}'
   + '.lx-card .lx-b span,.lx-prow .b i,.lx-row .m{color:#9FB2C7}'
   + '.lx-num,.lx-strip div b{color:#EAF1F8}'
   + '.lx-strip{background:#0E1B2A}'
@@ -586,14 +586,12 @@
   function applyHome(data, events) {
     if (CUR !== 'home') return false;
     HOME = data; ME = data.me;
-    if (HOME.me && HOME.me.scope !== 'all') {
-      /* السيلز والتيم ليدرز: الشاشة القديمة هي شغلتهم — منتدخلش */
-      BYPASS = true; close();
-      var nb = document.querySelector('[data-nav="leads"]') || document.querySelector('[data-menu="leads"]');
-      try { if (nb) nb.click(); } catch (e) {}
-      setTimeout(function () { BYPASS = false; }, 600);
-      return false;
-    }
+    /* ===== شاشة واحدة لكل الأدوار =====
+       This branch sent every sales account and every team leader back to the OLD leads screen. The old screen is a
+       stub now (`openLeads` calls MJ_LEADS.open() and returns), so the new screen opened, closed itself, asked for
+       the old one, and nothing happened: Walid and the whole sales team could not open leads at all. Every role gets
+       the new screen; access is decided by the capability that already hides the tab. */
+
     NAMEOF = {}; (data.people || []).forEach(function (p) { NAMEOF[p.person_id] = p.name; });
     window.__lxNames = 1;
     if (PT) PT.rpc = perfNow() - PT.t;
@@ -637,10 +635,15 @@ var painted = 0;
        «صفوف آخر حركة بيضا والنص فاتح». مفيش أي ملف CSS تاني بيلمس .lx-act، فبدل ما نفضل ندوّر
        على قاعدة بتغلب، اللون بيتحط inline على الصف وعلى النص جواه — الـinline بيكسب من غير
        !important ومن غير أي قوة زيادة. ومعاه سطر act-style بيسجل الـcomputed style الفعلي. */
-    var sty = 'background:#fff;color:#152537' + (e.lead_id ? ';cursor:pointer' : '');
+    /* ===== الصف بلون الشاشة، مش أبيض عليها =====
+       الشاشة كحلي (#152537) من 1.6.57، وصفوف «آخر حركة» كانت بتتحقن inline بـ`background:#fff` من إصلاح
+       قديم كان بيحل مشكلة تانية (صف أبيض ونص فاتح مش مقروء). النتيجة على الثيم الغامق: مربعات بيضا بالكامل
+       وسط شاشة كحلية. اللون بقى لون الكروت التانية على نفس الشاشة (#1D3147) والنص #EAF1F8 والوقت #9FB2C7 —
+       نفس اللي `.lx-card` و`.lx-prow` بيعملوه، عشان الصف يبقى ابن الشاشة. */
+    var sty = 'background:#1D3147;color:#EAF1F8;border:1px solid #27405B' + (e.lead_id ? ';cursor:pointer' : '');
     return '<div class="lx-act"' + (e.lead_id ? ' data-lead="' + esc(e.lead_id) + '" role="button" tabindex="0"' : '') + ' style="' + sty + '">'
-      + '<i style="color:#5b6b7d">' + esc(t) + '</i>'
-      + '<b style="color:#152537">' + esc(line) + '</b></div>';
+      + '<i style="color:#9FB2C7">' + esc(t) + '</i>'
+      + '<b style="color:#EAF1F8">' + esc(line) + '</b></div>';
   }).join('');
   if (!painted) box.innerHTML = '<div class="lx-empty">مفيش حركة بأسماء معروفة</div>';
   actStyleLog(box);
