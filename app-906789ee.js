@@ -597,7 +597,20 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1449-v2.0.76';   /* داخلي: للكاش وبناء الأصول */
+/* ===== البيلد من وسم السكربت نفسه · THE BUILD READS ITS OWN STAMP =====
+   كان ثابت مكتوب باليد، و`publish_build.py` هو اللي كان بيعيد ستمبه في كل نشر. مسار النشر الجديد
+   (Contents API) مابيعيدش ستمب الباندل، فالثابت فضل `mj-20261225-1449-v2.0.76` — والـService Worker
+   بيتسجّل بـ`sw.js?v=<BUILD>`، يعني كل نشر بيسجّل عامل بالبيلد القديم، فالـcontroller ما يطابقش
+   الصفحة أبدًا والحالة المختلطة بتفضل. دلوقتي الباندل بياخد الستامب الكامل من الـ`?v=` اللي على وسمه
+   هو — نفس اللي خط النشر بيكتبه في index.html — فالعامل والصفحة يتفقوا من غير ما حد يفتكر حاجة. */
+const BUILD = (function () {
+  try {
+    var s = document.querySelector('script[src*="app-906789ee.js"]');
+    var m = s && String(s.getAttribute('src') || '').match(/[?&]v=([^&]+)/);
+    if (m && m[1]) return decodeURIComponent(m[1]);
+  } catch (e) {}
+  return 'mj-20261225-1449-v2.0.76';
+})();;   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
 const PUBLIC_VERSION = '2.0.76';   /* the id this page carries; version.json must match it */
