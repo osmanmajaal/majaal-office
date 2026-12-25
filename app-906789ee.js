@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1357-v2.0.72';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1415-v2.0.73';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.72';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.73';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -21025,6 +21025,15 @@ function convoThreadHTML(p){
         '</div>' +
         '</div>' +
         (m.transcript ? '<span class="cv-tr">' + esc(m.transcript) + '</span>' : '');
+    } else if (m.data && m.data.kind === 'design_delivered' && m.data.file_url){
+      /* ===== التصميم نفسه في الفقاعة · THE DESIGN IS THE BUBBLE =====
+         A delivered design used to draw as a file card that opened the URL — two taps to see the thing
+         that was just made. It is a picture, so it draws as one: the render worker writes `file_url`
+         (and `image_url`, the same URL), and the bubble shows it inline. Tapping opens it full size. */
+      const _durl = esc(String(m.data.file_url));
+      inner = inner + '<div class="cv-mwrap"><a class="cv-media" href="' + _durl +
+        '" target="_blank" rel="noopener" data-media-kind="image"><img alt="التصميم" src="' + _durl +
+        '"></a></div>';
     } else if (!m.filePath && ((m.data && m.data.file_url) || m.file_url)){
       /* ===== مستند من الأداة: كارت بيفتح الملف، مش لينك في وسط الكلام =====
          A tool-made PDF arrives as a signed URL, not as a path in the bucket, so the file card's «mint a link from
