@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1340-v2.0.65';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1342-v2.0.66';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.65';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.66';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -27808,6 +27808,15 @@ async function designFromRequest(m){
        وأي حاجة طالعة منه بتتقرا كتسليم. مسار التصميم بقى مسار التمبلت (post-frame.py → fill.py →
        frame.html) بمقاس ١٠٨٠×١٣٥٠، ولو التمبلت مش موصول مفيش مخرج خالص — أحسن من مخرج غلط. */
     try { window.__designReq = { ok: false, why: 'template-path-not-wired', mid: mid, client: String(acc && acc.id || '') }; } catch(e){}
+    /* ===== السكوت أسوأ من الخطأ =====
+       مسار التمبلت لسه مش موصول، ومحمد بيكره السكوت أكتر من الخطأ: اللي بيطلب تصميم لازم يشوف
+       رسالة تقول إن الشغل بيتعمل من قالب المكتب وإن مفيش صورة جاهزة لسه — مش شاشة فاضية.
+       الرسالة دي مش تسليم: مفيش صورة، ومفيش كلمة «جاهز». */
+    try {
+      const pid0 = String(m.senderPersonId || m.sender_person_id || m.personId || m.person_id || '');
+      const p0 = P(pid0) || { id: pid0 };
+      await insertMessage(p0, { text: 'طلب التصميم وصل. التصميم بيتعمل من قالب المكتب، والمسار بيتوصل دلوقتي — مفيش صورة جاهزة لسه، وهتلاقيها هنا أول ما تطلع.', taskId: m.taskId || null, data: { kind: 'design_pending', client: String(acc && acc.id || '') } });
+    } catch(e){}
     return null;
     const pid = String(m.senderPersonId || m.sender_person_id || m.personId || m.person_id || '');
     const p = P(pid) || { id: pid };
