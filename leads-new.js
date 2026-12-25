@@ -82,16 +82,17 @@
      «كل الصفوف مقفولة تحت هيدر واحد». كل مجموعة بقى ليها هيدرها وعدّادها، وبتتقفل لوحدها. */
   + '.lx-grp{margin-bottom:9px}'
   + '.lx-grp-h{display:flex;align-items:center;gap:9px;background:#16202e;color:#fff;border-radius:12px;padding:10px 12px;cursor:pointer;user-select:none}'
-  + '.lx-grp-h b{flex:1;font-size:12.5px;font-weight:800;color:#fff}'
-  + '.lx-grp-h span{font-size:11px;font-weight:800;color:#E6B64C;background:rgba(230,182,76,.14);border-radius:9px;padding:2px 8px}'
-  + '.lx-grp-h i{font-style:normal;font-size:11px;color:#9fb2c8;transition:transform .15s}'
+  + '.lx-grp-h b{flex:1;font-size:12.5px;font-weight:800;line-height:24px;color:#fff}'
+  + '.lx-grp-h span{height:24px;min-width:28px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;line-height:1;color:#E6B64C;background:rgba(230,182,76,.14);border-radius:9px;padding:0 8px}'
+  + '.lx-grp-h i{width:24px;height:24px;flex:0 0 24px;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;line-height:1;color:#9fb2c8;transition:transform .15s}'
   + '.lx-grp.closed .lx-grp-h i{transform:rotate(-90deg)}'
   + '.lx-grp.closed .lx-grp-b{display:none}'
   + '.lx-grp-b{padding-top:7px}'
   /* شريط الفلتر: مقفول في الأول، وبيفتح ويحرّك اللستة تحته */
-  + '.lx-ftoggle{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #eae3d1;border-radius:12px;padding:9px 12px;margin-bottom:8px;cursor:pointer}'
-  + '.lx-ftoggle b{flex:1;font-size:12px;font-weight:800;color:#152537}'
-  + '.lx-ftoggle span{font-size:11px;font-weight:800;color:#16202e;background:#f0c96a;border-radius:9px;padding:2px 8px}'
+  + '.lx-ftoggle{display:flex;align-items:center;gap:8px;height:52px;box-sizing:border-box;background:#152537;border:1px solid #33506E;border-inline-start:3px solid #D9A94E;border-radius:12px;padding:0 12px;margin-bottom:8px;cursor:pointer}'
+  + '.lx-ftoggle b{flex:1;font-size:12px;font-weight:800;color:#EAF1F8}'
+  + '.lx-ftoggle span{font-size:11px;font-weight:800;color:#152537;background:#f0c96a;border-radius:9px;padding:2px 8px}'
+  + '.lx-ftoggle i{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;line-height:1;color:#E6B64C!important}'
   + '.lx-filters.hide{display:none}'
   + '#ldx *{box-sizing:border-box}'
   + '.lx-top{position:sticky;top:0;left:0;right:0;z-index:3;background:#16202e;color:#fff;padding:12px 14px 13px;display:flex;align-items:center;gap:10px}'
@@ -101,7 +102,7 @@
   + '.lx-mark{width:34px;height:34px;border-radius:50%;background:#e0a93b;color:#16202e;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;flex:0 0 auto}'
   + '.lx-back{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:9px;padding:7px 11px;font:inherit;font-size:12px;font-weight:700;display:flex;align-items:center;gap:5px}'
   + '.lx-wrap{padding:10px 12px 0;max-width:1180px;margin:0 auto}'
-  + '.lx-search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e3dcc9;border-radius:12px;padding:10px 12px;margin-bottom:10px}'
+  + '.lx-search{display:flex;align-items:center;gap:8px;height:52px;box-sizing:border-box;background:#fff;border:1px solid #e3dcc9;border-radius:12px;padding:10px 12px;margin-bottom:10px}'
   + '.lx-search input{flex:1;border:0;outline:0;font:inherit;font-size:13px;background:transparent;color:#16202e}'
   + '.lx-chips{display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}'
   + '.lx-chips::-webkit-scrollbar{display:none}'
@@ -155,8 +156,8 @@
      so the assign button would be hidden behind the tabs. It sits above the nav height instead. */
   + '.lx-bar{position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:3201;background:#16202e;color:#fff;padding:11px 14px;display:flex;align-items:center;gap:10px;border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.28)}'
   + '.lx-bar button[data-pickall]{background:#2a3a50;color:#fff}'
-  + '.lx-crow{position:relative}'
-  + '.lx-pick{position:absolute;top:10px;left:10px;width:30px;height:30px;border-radius:50%;border:2px solid #cfc6ad;background:#fff;color:transparent;font-size:15px;font-weight:900;line-height:1;z-index:3;display:flex;align-items:center;justify-content:center}'
+  + '.lx-crow{position:relative;margin-bottom:12px}'
+  + '.lx-pick{position:static;grid-column:1;grid-row:1;width:30px;height:30px;margin:0;padding:0;border-radius:50%;border:2px solid #cfc6ad;background:#fff;color:transparent;font-size:15px;font-weight:900;line-height:1;z-index:3;display:flex;align-items:center;justify-content:center}'
   + '.lx-pick.on{background:#e0a93b;border-color:#e0a93b;color:#16202e}'
   + '.lx-crow.sel .lc{box-shadow:0 0 0 2px #e0a93b inset}'
   + '.lx-bar{position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:3201;background:#16202e;color:#fff;padding:11px 14px;display:flex;align-items:center;gap:12px}'
@@ -231,7 +232,12 @@
   + '.lx-tag.g{background:#1E4A3A;color:#7FE0B0}.lx-tag.a{background:#4A3A17;color:#F0C878}'
   + '.lx-tag.r{background:#4A2320;color:#F3A79C}.lx-tag.n{background:#243B54;color:#B9C9DA}'
   + '.lc{background:#1D3147;border:1px solid #27405B;border-radius:16px;margin-bottom:12px;overflow:hidden}'
+  + '.lx-crow .lc{margin-bottom:0}'
   + '.lc-h{padding:14px 15px 10px}'
+  + '.lc-h.has-pick{display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:10px;align-items:center;direction:ltr}'
+  + '.lc-h.has-pick .lc-top{grid-column:2}'
+  + '.lc-h.has-pick .lc-m,.lc-h.has-pick .lc-ph{grid-column:1/-1;direction:rtl;text-align:right}'
+  + '.lx-crow [hidden]{display:none!important}'
   + '.lc-h b{font-size:16px;font-weight:800;display:block;color:#fff}'
   + '.lc-m{font-size:11.5px;color:#9FB2C7;margin-top:3px}'
   + '.lc-stats{display:flex;gap:14px;margin-top:9px;font-size:11.5px;color:#C7D5E4}'
@@ -260,15 +266,19 @@
   + '.lx-pstats .lx-strip{margin:0;background:transparent;padding:0}'
   + '.lx-pstats .lx-strip>div b{color:#fff;font-size:15px}'
   + '.lx-pstats .lx-strip>div span{color:#9fb2c8;font-size:10px}'
-  + '.lx-crow{margin-bottom:10px}'
+  + '.lx-crow{margin-bottom:12px}'
   + '.lx-rowacts{display:flex;gap:6px;margin-top:8px}'
   + '.lx-rowacts button{flex:1;font-size:11px;padding:7px 8px;border-radius:9px}'
   + '.lc-acts button i{font-style:normal;margin-left:5px;font-size:13px}'
   + '.lc-pane div b.k{color:#7d92ad;font-weight:700}'
   + '.lc-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 15px 14px}'
-  + '.lc-acts.three{grid-template-columns:1fr 1fr 1fr;padding-top:12px}'
+  + '.lc-acts.three{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:12px;align-items:stretch}'
+  + '.lc-acts.three button{height:46px;min-width:0;display:flex;align-items:center;justify-content:center;padding:0 8px}'
   + '.lc-done{display:block;width:calc(100% - 30px);margin:0 15px 14px;background:transparent;border:1px dashed #33506E;color:#D9A94E;border-radius:10px;padding:9px;font:inherit;font-size:11.5px;font-weight:800}'
   + '.lc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}'
+  + '.lc-h.has-pick .lc-top{display:flex;align-items:center;justify-content:flex-start;gap:8px;direction:ltr}'
+  + '.lc-h.has-pick .lc-top b{flex:1 1 auto;min-width:0;text-align:right;overflow-wrap:anywhere}'
+  + '.lc-h.has-pick .lc-top .lx-tag{flex:0 0 auto;white-space:nowrap}'
   + '.lc-h{cursor:pointer}'
   + '.lc-acts button{border:1px solid #33506E;background:#152537;color:#EAF1F8;border-radius:10px;padding:10px;font:inherit;font-size:12px;font-weight:700}'
   + '.lc-acts button.primary{background:#D9A94E;border-color:#D9A94E;color:#152537;font-weight:900}'
@@ -313,11 +323,12 @@
     if (r.next_follow_up || r.wa_message) t.push(['fu', 'المتابعة']);
     return t;
   }
-  function cardHTML(r, full) {
+  function cardHTML(r, full, pickHtml) {
     /* A CARD IN A LIST IS A ROW, NEVER A PANEL. The list used to keep the last opened tab on the row, so after
        he opened a lead and came back, that lead rendered expanded inside the list — the old inline behaviour he
        said he does not want, sitting under the new page. Only the card page passes full=true. */
     var tab = full ? (OPEN_TAB[r.id] || 'ov') : '';
+    var selection = pickHtml || '';
     var late = daysLate(r.next_follow_up);
     /* الشيب مرحلة، مش «خلص» على كل كارت: فاتت متابعته = متابعة · اتبعتله = اتبعت · اتكلم بس = اتواصل · ولا حاجة = جديد */
     var st = late > 0 ? ['متابعة', 'r']
@@ -325,8 +336,11 @@
       : r.contacted_at ? ['اتواصل', 'a']
       : ['جديد', 'n'];
     var h = '<div class="lc" data-card="' + esc(r.id) + '">'
-      + '<div class="lc-h" data-open="' + esc(r.id) + '">'
-      + '<div class="lc-top"><b>' + esc(r.name) + '</b><span class="lx-tag ' + st[1] + '">' + st[0] + '</span></div>'
+      + '<div class="lc-h' + (selection ? ' has-pick' : '') + '" data-open="' + esc(r.id) + '">'
+      + selection
+      + (selection
+        ? '<div class="lc-top"><span class="lx-tag ' + st[1] + '">' + st[0] + '</span><b>' + esc(r.name) + '</b></div>'
+        : '<div class="lc-top"><b>' + esc(r.name) + '</b><span class="lx-tag ' + st[1] + '">' + st[0] + '</span></div>')
       + '<div class="lc-m">' + (r.next_follow_up
           ? 'المتابعة الجاية: ' + esc(String(r.next_follow_up).slice(0, 10)) + (late ? ' · متأخر ' + (late === 1 ? 'يوم' : late + ' يوم') : '')
           : 'مفيش متابعة محددة') + '</div>'
@@ -925,10 +939,10 @@ var painted = 0;
      لما الصفحة تترسم تاني لأن الحالة في `SEL` مش في الـDOM. */
   function numRowHTML(r) {
     var on = !!SEL[r.id];
+    var pick = '<button class="lx-pick' + (on ? ' on' : '') + '" data-pickrow="' + esc(r.id) + '" aria-label="حدد الرقم" type="button">✓</button>';
     return '<div class="lx-crow' + (on ? ' sel' : '') + '" data-row="' + esc(r.id) + '">'
-      + '<button class="lx-pick' + (on ? ' on' : '') + '" data-pickrow="' + esc(r.id) + '" aria-label="حدد الرقم" type="button">✓</button>'
-      + cardHTML(r, false)
-      + '<div class="m" id="la-' + esc(r.id) + '" style="font-size:11px;color:#7a8697;padding:0 15px 10px">آخر حركة: —</div></div>';
+      + cardHTML(r, false, pick)
+      + '<div class="m" id="la-' + esc(r.id) + '" hidden style="font-size:11px;color:#7a8697;padding:0 15px 10px"></div></div>';
   }
   function opt(v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; }
   var BIZQ = '';
@@ -1116,6 +1130,7 @@ var painted = 0;
         if (!box) return;
         var k = e.kind === 'assignment' ? 'توزيع' : e.kind === 'whatsapp_out' ? 'إرسال' : e.kind === 'stage_change' ? 'مرحلة' : (e.title || 'حركة');
         var when = String(e.occurred_at || '').slice(0, 10);
+        box.hidden = false;
         box.textContent = 'آخر حركة: ' + k + (when ? ' · ' + when : '');
       });
     }, function () {});
@@ -1601,7 +1616,7 @@ var painted = 0;
       var id = pk.getAttribute('data-pickrow') || pk.getAttribute('data-pick');
       SEL[id] = !SEL[id];
       pk.classList.toggle('on', !!SEL[id]);
-      var row = pk.parentNode;
+      var row = (pk.closest && pk.closest('.lx-crow')) || pk.parentNode;
       if (row && row.classList) row.classList.toggle('sel', !!SEL[id]);
       paintPickBar();
       return;
