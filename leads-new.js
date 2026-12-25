@@ -814,6 +814,12 @@ var painted = 0;
      lead_events للصفوف اللي على الشاشة بس. */
   var NUMS = { rows: [], off: 0, q: '', total: 0, busy: false, city: '', biz: '', person: '', state: '', ft: false, cl: {}, group: 'person' };
   var FACETS = { cities: [], biz: [] };
+  /* ===== STATE_LABEL كان مستخدم ومش معرّف · A MISSING CONSTANT BLOCKED THE WHOLE SCREEN =====
+     `filtBarInner()` بيبني خيارات الحالة من `STATE_LABEL`، والثابت ده مش موجود في الملف خالص. النتيجة:
+     `paintNums()` بيرمي `ReferenceError: STATE_LABEL is not defined` قبل ما يكتب أي HTML، فالشاشة تفضل
+     على «بيحمّل…» للأبد — وده اللي محمد شافه على ٧٨٧٣ رقم. مش استعلام بطيء: `leads_nums` بيرجع في
+     ٠.٤-٠.٨ ثانية (مقاس من الصفحة نفسها). */
+  var STATE_LABEL = [['', 'كل الحالات'], ['new', 'مش متكلم'], ['distributed', 'متوزّع ومش متكلم'], ['followup', 'محتاج متابعة'], ['done', 'اتكلم وخلص']];
   /* الفلاتر بتفضل محفوظة لما تخرج وترجع للشاشة */
   try { var _sf = JSON.parse(localStorage.getItem('mj_leads_filters') || '{}');
     ['q','city','biz','person','state'].forEach(function (k) { if (_sf[k]) NUMS[k] = _sf[k]; }); } catch (e) {}
