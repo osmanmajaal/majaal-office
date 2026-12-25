@@ -430,12 +430,20 @@ html.light #convo.mode-ai #cv-thread .cv-msg .when{
   color:#5A6270 !important;
   -webkit-text-fill-color:#5A6270 !important;
 }
-/* سطر واحد للأزرار والوقت: كانوا تلات سطور، وده اللي كان بيعمل الفراغ الكبير */
+/* ===== الوقت على سطره، مش جوه نص الرسالة =====
+   ده كان `inline-block` عشان يقلّل الفراغ اللي كان بيعمله سطر الأزرار + الوقت + النص (تلات سطور). النتيجة
+   إن الوقت بقى ملزوق في نص الرسالة على نفس السطر («٩:٤٨ م تيرييوو»)، وده اللي محمد شافه ومش قادر يقرا
+   الرسالة. الحل مش إنه يفضل inline: الوقت بياخد سطره لوحده تحت الأزرار (`clear:both`) بهامش ٥ بكسل
+   وارتفاع سطر ١ — سطرين مش تلاتة، والوقت في الآخر عند حرف الفقاعة. */
 html #convo #cv-thread .cv-msg .when{
-  display:inline-block !important;
-  vertical-align:middle !important;
-  margin:6px 0 0 6px !important;
+  display:block !important;
+  clear:both !important;
+  vertical-align:baseline !important;
+  margin:5px 0 0 !important;
+  line-height:1 !important;
+  text-align:left !important;
 }
+html #convo #cv-thread .cv-msg.them .when{ text-align:right !important; }
 html #convo #cv-thread .cv-msg .cv-rxb,
 html #convo #cv-thread .cv-msg .cv-marr{ vertical-align:middle !important; }
 html #convo #cv-thread .cv-msg .cv-rxs{ display:inline-flex !important; align-items:center !important; }
