@@ -1,0 +1,4 @@
+[
+  {"id":"office-night","file":"frame-assets/scenes/scene-office-night.png","mood":"مكتب ليلي، ذهبي، عمق ميداني","best_for":["offers","occasions","seasonal","عروض","مناسبات"]},
+  {"id":"brand-desk","file":"frame-assets/scenes/scene-brand-desk.png","mood":"دفتر رسم على مكتب خشب، براند وهوية","best_for":["branding","identity","services","هوية","خدمات"]}
+]
