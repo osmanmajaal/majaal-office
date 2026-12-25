@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1240-v2.0.57';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1246-v2.0.58';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.57';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.58';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7328,6 +7328,23 @@ const MOTION = {
         recolorTag(c.walkA, 'trouser', w.trouser);
         recolorTag(c.walkB, 'trouser', w.trouser);
         [c.armL, c.armR].forEach(a => a.children.forEach(m => { recolorTag(m, 'outer', w.outer); recolorTag(m, 'shirt', w.shirt); }));
+        /* ===== الكاست القديم: لون لبس لكل موظف على الأجسام البدائية =====
+           `recolorTag` بيلوّن بالـtag وده بيخص جسم الـGLB (اللي مقفول دلوقتي). الأجسام البدائية كلها
+           مادة واحدة بنفس اللون `#3a4d66` ومفيش tags، فمحمد كان شايف ٢٩ شخص بنفس اللبس. هنا بنلوّن
+           كل mesh حسب ارتفاع مركزه: فوق ٠.٨٥ من أرضية الجسم = القميص، تحته = البنطلون، من نفس
+           طقم WARDROBE بتاع الشخص (المفتاح ثابت من الـid، مش من اليوم). */
+        if (window.__castRig && window.__castRig.light){
+          try {
+            const _box = new THREE.Box3();
+            c.group.traverse(function(o){
+              if (!o.isMesh || o.isSprite || !o.material || !o.material.color) return;
+              if (!o.userData.__dressed){ o.material = o.material.clone(); o.userData.__dressed = 1; }
+              _box.setFromObject(o);
+              const mid = (_box.min.y + _box.max.y) / 2 - c.group.position.y;
+              o.material.color.setHex(mid >= 0.85 ? w.shirt : w.trouser);
+            });
+          } catch(e){}
+        }
       }
       if (c.state === 'walk' && c.path){
         if (c.pauseT > 0){ c.pauseT -= dt; }
