@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1252-v2.0.58';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1257-v2.0.59';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.58';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.59';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -5762,9 +5762,9 @@ function makeLabel(name, roleLabel){
      by every glass partition between the person and the camera, which is why the office rendered with
      twenty-five labels all flagged visible and not one readable name on screen. A name is a label on
      the room, not a thing in it: it draws over the geometry, in the order set below. */
-  const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex2, transparent: true, depthWrite: false, depthTest: true }));
+  const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex2, transparent: true, depthWrite: false, depthTest: false }));
   sp2.scale.set(1.85, 0.56, 1); sp2.renderOrder = 41; sp2.visible = false;   /* 2.5 x 0.76 read as a banner over the desks; a name is a tag */
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: true }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
   sp.scale.set(1.5, 0.46, 1); sp.renderOrder = 40;
   return { main: sp, name: sp2 };
 }
@@ -6228,15 +6228,27 @@ function recolorTag(mesh, tag, hex){
   }
   if (hit) col.needsUpdate = true;
 }
-/* shirts and jackets a person can come in on another day */
-const WARDROBE = [
-  { shirt: 0xf1f4f8, outer: 0x2b3a52, trouser: 0x232d3d },
-  { shirt: 0xdfe7f2, outer: 0x6b4f7a, trouser: 0x2c3348 },
-  { shirt: 0xf6efe4, outer: 0x2c6d6d, trouser: 0x1e2733 },
-  { shirt: 0xe8eef4, outer: 0x8a5f3c, trouser: 0x2a3242 },
-  { shirt: 0xeef2ec, outer: 0x3c4a63, trouser: 0x232b3d },
-  { shirt: 0xf2e9ee, outer: 0x7a4a52, trouser: 0x2c3348 }
-];
+/* ===== ألوان اللبس · CLOTHES THAT TELL PEOPLE APART =====
+   الطقم القديم كان ٦ قمصان أبيض/باستيل و٦ بناطيل كحلي متقاربين، فالـ٢٩ كلهم بيبانوا نفس الشكل من بعيد.
+   محمد طلب تلات أشخاص جنب بعض يبانوا تلات ألوان. القميص من ٥ والبنطلون من ٤، واللون من ترتيب
+   المكتب مش من hash عشوائي، فالجيران في صف واحد ما ياخدوش نفس القميص. */
+const SHIRTS = [0x1f3350, 0xf2f4f6, 0xc39a3f, 0x3a3f47, 0x6d2b33];   /* كحلي · أبيض · ذهبي خردلي · فحمي · نبيتي */
+const TROUSERS = [0x1e2a3d, 0x565c66, 0xc9bda6, 0x16181c];          /* كحلي · رمادي · بيج · أسود */
+function shadeHex(hex, f){
+  const r = Math.min(255, Math.round(((hex >> 16) & 255) * f));
+  const g = Math.min(255, Math.round(((hex >> 8) & 255) * f));
+  const b = Math.min(255, Math.round((hex & 255) * f));
+  return (r << 16) | (g << 8) | b;
+}
+function wardFor(rank){
+  const r = Math.max(0, rank | 0);
+  const shirt = SHIRTS[r % SHIRTS.length];
+  let trouser = TROUSERS[r % TROUSERS.length];
+  /* قميص كحلي فوق بنطلون كحلي = جسم غامق واحد، فبنبدّل البنطلون */
+  if (trouser === shirt || (shirt === 0x1f3350 && trouser === 0x1e2a3d)) trouser = TROUSERS[(r + 1) % TROUSERS.length];
+  return { shirt: shirt, trouser: trouser, outer: shadeHex(shirt, 0.62) };
+}
+const WARDROBE = SHIRTS.map(function(sh, i){ return wardFor(i); });
 /* which outfit a person wears on a given Cairo day: fixed by the person and the date */
 function wardIndexFor(id, key){
   let h = 0; const str = String(id) + '|' + String(key);
@@ -7318,8 +7330,24 @@ const MOTION = {
       if (c.wardKey !== WARD_DATE_KEY){
         c.wardKey = WARD_DATE_KEY;
         /* لون اللبس ثابت لكل موظف: المفتاح كان `WARD_DATE_KEY` فبيتغيّر كل يوم. */
-        c.wardI = wardIndexFor(ids[i], 'mj-wardrobe');
-        const w = WARDROBE[c.wardI];
+        /* ===== اللون من ترتيب المكتب =====
+           الترتيب مرة واحدة من مكان كرسي كل واحد (z ثم x)، فالناس اللي ورا بعض في صف واحد
+           بياخدوا قمصان مختلفة (rank % 5)، والصف اللي بعده بيزحّ لون. ثابت لكل شخص على كل جهاز. */
+        if (!window.__wardRank){
+          const arr = [];
+          for (const idk in charObjects){
+            const cc = charObjects[idk];
+            const p = (cc.ring && cc.ring.position) || (cc.group && cc.group.position);
+            if (p) arr.push({ id: idk, x: p.x, z: p.z });
+          }
+          arr.sort(function(a2, b2){ return (a2.z - b2.z) || (a2.x - b2.x); });
+          const m = {};
+          for (let n = 0; n < arr.length; n++) m[arr[n].id] = n;
+          window.__wardRank = m;
+        }
+        const _rank = (window.__wardRank && window.__wardRank[ids[i]] != null) ? window.__wardRank[ids[i]] : i;
+        c.wardI = _rank % SHIRTS.length;
+        const w = wardFor(_rank);
         recolorTag(c.core, 'shirt', w.shirt);
         recolorTag(c.core, 'outer', w.outer);
         recolorTag(c.core, 'trouser', w.trouser);
@@ -7327,24 +7355,47 @@ const MOTION = {
         recolorTag(c.stand, 'trouser', w.trouser);
         recolorTag(c.walkA, 'trouser', w.trouser);
         recolorTag(c.walkB, 'trouser', w.trouser);
-        [c.armL, c.armR].forEach(a => a.children.forEach(m => { recolorTag(m, 'outer', w.outer); recolorTag(m, 'shirt', w.shirt); }));
-        /* ===== الكاست القديم: لون لبس لكل موظف على الأجسام البدائية =====
-           `recolorTag` بيلوّن بالـtag وده بيخص جسم الـGLB (اللي مقفول دلوقتي). الأجسام البدائية كلها
-           مادة واحدة بنفس اللون `#3a4d66` ومفيش tags، فمحمد كان شايف ٢٩ شخص بنفس اللبس. هنا بنلوّن
-           كل mesh حسب ارتفاع مركزه: فوق ٠.٨٥ من أرضية الجسم = القميص، تحته = البنطلون، من نفس
-           طقم WARDROBE بتاع الشخص (المفتاح ثابت من الـid، مش من اليوم). */
-        if (window.__castRig && window.__castRig.light){
-          try {
-            const _box = new THREE.Box3();
-            c.group.traverse(function(o){
-              if (!o.isMesh || o.isSprite || !o.material || !o.material.color) return;
-              if (!o.userData.__dressed){ o.material = o.material.clone(); o.userData.__dressed = 1; }
-              _box.setFromObject(o);
-              const mid = (_box.min.y + _box.max.y) / 2 - c.group.position.y;
-              o.material.color.setHex(mid >= 0.85 ? w.shirt : w.trouser);
-            });
-          } catch(e){}
-        }
+        [c.armL, c.armR].forEach(a3 => a3.children.forEach(m3 => { recolorTag(m3, 'outer', w.outer); recolorTag(m3, 'shirt', w.shirt); }));
+        /* ===== الهدوم بس، مش البشرة =====
+           الجسم (الـGLB) بياخد لون الهدوم من رؤوس الـvertices: قميص فاتح f1f4f8، بنطلون غامق
+           232d3d، والبشرة f1c8a4. لو لونا المادة بس، الوش والشعر بياخدوا لون القميص (قميص كحلي =
+           وش كحلي). فبنكتب اللون في رؤوس الهدوم بس ونسيب البشرة والشعر زي ما هم. */
+        try {
+          const _v = new THREE.Vector3(), _cc = new THREE.Color(), _bb = new THREE.Box3();
+          const near = function(c2, r2, g2, b2){ return Math.abs(c2.r - r2) + Math.abs(c2.g - g2) + Math.abs(c2.b - b2) < 0.14; };
+          c.group.traverse(function(o){
+            if (!o.isMesh || o.isSprite) return;
+            const g3 = o.geometry, ca = g3 && g3.attributes && g3.attributes.color, pa = g3 && g3.attributes && g3.attributes.position;
+            if (!ca || !pa){
+              /* الجسم البدائي: مفيش رؤوس ملوّنة، فاللون على المادة */
+              if (o.material && o.material.color){
+                if (!o.userData.__dressed){ o.material = o.material.clone(); o.userData.__dressed = 1; }
+                _bb.setFromObject(o);
+                const mid2 = (_bb.min.y + _bb.max.y) / 2 - c.group.position.y;
+                o.material.color.setHex(mid2 >= 0.92 ? w.shirt : w.trouser);
+                o.material.needsUpdate = true;
+              }
+              return;
+            }
+            o.updateWorldMatrix(true, false);
+            const mw = o.matrixWorld;
+            let touched = 0;
+            for (let v = 0; v < ca.count; v++){
+              _cc.fromBufferAttribute(ca, v);
+              if (!(near(_cc, 0.945, 0.957, 0.973) || near(_cc, 0.137, 0.176, 0.239))) continue;
+              _v.fromBufferAttribute(pa, v).applyMatrix4(mw);
+              const yy = _v.y - c.group.position.y;
+              _cc.setHex(yy >= 0.92 ? w.shirt : w.trouser);
+              ca.setXYZ(v, _cc.r, _cc.g, _cc.b);
+              touched++;
+            }
+            if (touched){
+              ca.needsUpdate = true;
+              if (o.material){ if (!o.userData.__dressed){ o.material = o.material.clone(); o.userData.__dressed = 1; } o.material.color.setHex(0xffffff); o.material.needsUpdate = true; }
+            }
+          });
+        } catch(e){}
+
       }
       if (c.state === 'walk' && c.path){
         if (c.pauseT > 0){ c.pauseT -= dt; }
