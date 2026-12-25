@@ -2137,7 +2137,7 @@
      The same shell drew the same five seats for everybody, so a role with no deliveries still had a delivery tab that
      opened on nothing. The list now comes from the role table, in the order the approved screens show, with a label
      the role names itself («المراجعة» instead of «البوستات» for منة). No list, or no answer yet: the old five. */
-  function seatsNow(){
+  function seatsNow(canOpenRoute){
     /* ===== شريط واحد للكل (قرار ٢٢:٤١) =====
        الرسمين المعتمدين اختلفوا على الشريط، والقرار: الأربعة الجديدة لكل الحسابات.
        المهام والتسليمات مش بتختفي — بقت في قايمة ☰ باسمها، وده اللي بيتقال في التقرير. */
@@ -2145,9 +2145,16 @@
        من الشمال لليمين زي ما بعت: المكتب · المحادثات · الليدز · التسليمات · النهاردة.
        مقيس على ٣٦٠: أول عنصر في الـDOM بيقعد أقصى اليمين (المكتب كان x=287 والتاني 218)، فالترتيب
        هنا معكوس عن الصورة: النهاردة أول الليستة = أقصى اليمين، والمكتب آخرها = أقصى الشمال. */
-    return ['today', 'deliv', 'leads', 'chats', 'scene']
+    var seats = ['today', 'deliv', 'leads', 'chats', 'scene']
       .map(function(k){ return SEATS_ALL.filter(function(x){ return x.k === k; })[0]; })
       .filter(Boolean);
+    /* `routeOpen` reads the app's existing ROUTE_CAP and capOk. Without that check being available yet, keep the
+       lead tab visible; the app's capsChrome applies the same capability when the signed-in profile is ready. */
+    if (typeof canOpenRoute !== 'function') return seats;
+    return seats.filter(function(x){
+      if (x.k !== 'leads') return true;
+      try { return !!canOpenRoute('leads'); } catch(e){ return true; }
+    });
   }
   function seatsNowOld(){
     let t = null;
@@ -2587,7 +2594,7 @@
           '<button class="v5-dock-btn" data-v5assist="1" aria-label="المساعد الذكي">✦</button>' +
           '<button class="v5-dock-btn" data-go="chats" aria-label="المحادثات">✉</button>' +
         '</div>' +
-        '<div class="v5-nav" id="v5-nav">' + seatsNow().map(s => {
+        '<div class="v5-nav" id="v5-nav">' + seatsNow(routeOpen).map(s => {
           /* ===== مصدر واحد للتبويب المضيء · ONE SOURCE FOR THE LIT TAB =====
              «الليدز» مش راوت v5: زرارها بيفتح شاشة المكتب (`#ldx` و`body.ldx-on`). الشاشة كانت
              بتلوّن الزرار بقواعد CSS، والشل بيلوّن تبويب الراوت كمان، فاتنين بيضيّوا مع بعض (شكوى
