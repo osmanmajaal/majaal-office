@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1351-v2.0.69';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1355-v2.0.70';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.69';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.70';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -27812,10 +27812,38 @@ async function designFromRequest(m){
        مسار التمبلت لسه مش موصول، ومحمد بيكره السكوت أكتر من الخطأ: اللي بيطلب تصميم لازم يشوف
        رسالة تقول إن الشغل بيتعمل من قالب المكتب وإن مفيش صورة جاهزة لسه — مش شاشة فاضية.
        الرسالة دي مش تسليم: مفيش صورة، ومفيش كلمة «جاهز». */
+    /* ===== الـcfg الكامل يمشي مع الطلب · THE FULL CFG TRAVELS WITH THE REQUEST =====
+       التطبيق مابيرسمش. اللي بيرسم بياخد cfg جاهز ويملّي بيه القالب (fill.py) ويرجّع PNG.
+       فالحساب كله بيحصل هنا مرة واحدة: كلمات العميل + أرقامه وعنوانه وسايتـه من سجله،
+       ورابط المشهد. اللي بيترسم بره بيلاقي كل حاجة في `data.cfg` ومش محتاج يسأل تاني. */
+    const AGENCY = { phones: '0100 220 2019\n0108 050 6150',
+      addr: '158 الحي التاسع - المجاورة الأولى\nأمام المستشفى البريطاني\nبجوار <b>كارفور سكاي بلازا</b>\nالقاهرة الجديدة - مصر',
+      site: 'majaalagency.com' };
+    const parts = copy.split(/\s*[\/\n]+\s*/).filter(Boolean);
+    const l1 = String(spec.line1 || parts[0] || '').trim();
+    const l2 = String(spec.line2 || parts[1] || '').trim();
+    const sb = String(spec.sub || spec.subline || parts[2] || d.sub || '').trim();
+    const ownPhones = String(spec.phones || acc.phone || acc.phones || '').trim();
+    const ownAddr = String(spec.addr || spec.address || acc.address || '').trim();
+    const ownSite = String(spec.site || acc.site || acc.website || '').trim();
+    /* الأرقام والعنوان: بتوع العميل لو متسجلين، وغير كده بتوع مجال — و`fallback` بيقول للكابشن
+       إن دي أرقام المكتب مش أرقامه، عشان محدش ياخد رقم غلط على إنه رقم العميل. */
+    const fallback = !ownPhones || !ownAddr;
+    const cfg = {
+      line1: l1, line2: l2, sub: sb,
+      scene: String(spec.scene_url || spec.scene || d.scene_url || d.scene || acc.scene_url || ''),
+      phones: ownPhones || AGENCY.phones,
+      addr: ownAddr || AGENCY.addr,
+      site: ownSite || AGENCY.site,
+      corner: String(spec.corner || acc.corner || acc.category || 'Social media · Branding'),
+      zoom: spec.zoom, pos: spec.pos, dy: spec.dy
+    };
+    try { window.__designReq = Object.assign({}, window.__designReq || {}, { cfg: cfg, fallback: fallback }); } catch(e){}
     try {
       const pid0 = String(m.senderPersonId || m.sender_person_id || m.personId || m.person_id || '');
       const p0 = P(pid0) || { id: pid0 };
-      await insertMessage(p0, { text: 'طلب التصميم وصل. التصميم بيتعمل من قالب المكتب، والمسار بيتوصل دلوقتي — مفيش صورة جاهزة لسه، وهتلاقيها هنا أول ما تطلع.', taskId: m.taskId || null, data: { kind: 'design_pending', client: String(acc && acc.id || '') } });
+      await insertMessage(p0, { text: 'طلب التصميم وصل. التصميم بيتعمل من قالب المكتب، والمسار بيتوصل دلوقتي — مفيش صورة جاهزة لسه، وهتلاقيها هنا أول ما تطلع.', taskId: m.taskId || null,
+        data: { kind: 'design_pending', request_id: mid, client: String(acc && acc.id || ''), client_name: String(acc && (acc.name || acc.title) || ''), cfg: cfg, addr_from_agency: fallback, requested_at: new Date().toISOString() } });
     } catch(e){}
     return null;
     const pid = String(m.senderPersonId || m.sender_person_id || m.personId || m.person_id || '');
