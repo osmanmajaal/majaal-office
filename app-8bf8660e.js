@@ -527,10 +527,26 @@ const bootCast = async function(force){
         return r;
       } catch(e){ return fetch(url); }
     };
-    const bufOf = (url) => cacheFetch(url).then(function(r){
-      if (!r || !r.ok) throw new Error('http ' + (r && r.status));
-      return r.arrayBuffer();
-    });
+    /* ===== البايتات من الجهاز، مش من الشبكة =====
+       IndexedDB (من mj-cast-pre.js) هي الطبقة الأولى: الموديل اللي اتحمّل مرة بيتقرا من الجهاز في كل فتحة
+       بعده، وده اللي بيوقف الـ٣.٢٩ ميجا اللي كانت بتنزل من الأول كل مرة. Cache API بعدها، والشبكة آخر واحد.
+       أي طبقة تفشل بتسيب اللي بعدها يشتغل، فمفيش حالة بيقف فيها التحميل. */
+    const bufOf = (url) => {
+      const st = (typeof window !== 'undefined') ? window.__castStore : null;
+      if (st && st.bytes) {
+        return st.bytes(url, url).then(function(buf){
+          if (buf) return buf;
+          return cacheFetch(url).then(function(r){
+            if (!r || !r.ok) throw new Error('http ' + (r && r.status));
+            return r.arrayBuffer();
+          });
+        });
+      }
+      return cacheFetch(url).then(function(r){
+        if (!r || !r.ok) throw new Error('http ' + (r && r.status));
+        return r.arrayBuffer();
+      });
+    };
     const texLoader = new T.TextureLoader();
     const tex = (url) => new Promise((res, rej) => texLoader.load(url, t => {
       /* r149 has no texture.colorSpace: the same thing here is encoding. Leaving the cast's
@@ -545,10 +561,9 @@ const bootCast = async function(force){
        the first. Falls back to the plain URL if anything in that chain is not there. */
     const texCached = async function(url){
       try {
-        const r = await cacheFetch(url);
-        if (!r || !r.ok) throw new Error('http ' + (r && r.status));
-        const blob = await r.blob();
-        const u = URL.createObjectURL(blob);
+        const buf = await bufOf(url);
+        if (!buf) throw new Error('no bytes');
+        const u = URL.createObjectURL(new Blob([buf]));
         try { return await tex(u); }
         finally { setTimeout(function(){ try { URL.revokeObjectURL(u); } catch(e){} }, 30000); }
       } catch(e){ return tex(url); }
@@ -665,7 +680,10 @@ const bootCast = async function(force){
       }
       for (let attempt = 1; attempt <= 3; attempt++){
         try {
-          const g = await loader.loadAsync(AV('./assets/bodies/' + file + '.glb'));
+          /* كل الأجسام بتعدي من نفس المخزن — مش أول أربع بس. التسعتاشر جسم دول الـ٣.٢٩ ميجا. */
+          const buf = await bufOf(AV('./assets/bodies/' + file + '.glb'));
+          if (!buf) throw new Error('no bytes');
+          const g = await new Promise(function(res, rej){ loader.parse(buf, './assets/bodies/', res, rej); });
           bodyOk++; return g;
         } catch(e){
           if (attempt === 3){ bodyFail++; RIG.errors.push('body ' + file + ': ' + String(e && e.message || e)); return null; }

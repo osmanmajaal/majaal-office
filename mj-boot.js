@@ -120,32 +120,47 @@
     setTimeout(function () { try { if (el.parentNode) el.parentNode.removeChild(el); } catch (e) {} }, 260);
     try { window.__mjBootHidden = why || 'ready'; } catch (e) {}
   }
+  /* ===== «فيه مشكلة» مش أول حاجة نقولها · FIFTEEN SECONDS, AND A WAY TO WAIT =====
+     Five seconds was wrong. On his phone the shader compile after the last GLB can take longer than that, so
+     the message would have appeared over an office that was about to draw — and a photographed «برضه باظ» is
+     worse than a white canvas he never mentions. The window is fifteen seconds now, nothing reloads by
+     itself (a reload would throw away everything the phone has already fetched), and the message carries two
+     buttons: «استنى شوية» closes it and gives the office another fifteen seconds, «إعادة تحميل» starts over. */
   function fail() {
     if (dead) return;
     dead = true;
     try { clearInterval(iv); } catch (e) {}
-    /* one automatic reload per session, then the button — never a loop */
-    var tried = '';
-    try { tried = sessionStorage.getItem('mjBootReload') || ''; } catch (e) { tried = window.__mjBootReloaded ? '1' : ''; }
-    if (tried !== '1') {
-      try { sessionStorage.setItem('mjBootReload', '1'); } catch (e) { window.__mjBootReloaded = true; }
-      try { window.__mjBootReloadAt = Date.now(); } catch (e) {}
-      location.reload();
-      return;
-    }
     try {
       if (bar) bar.parentNode.style.display = 'none';
       if (word) word.textContent = 'المكتب مش بيرسم على الجهاز ده';
       if (errBox) {
         errBox.style.display = 'block';
-        errBox.textContent = 'الشبكة وصلت والملفات خلصت، بس أول فريم ماجاش.';
+        errBox.textContent = 'الملفات وصلت، بس أول فريم ماجاش. جرّب تستنى شوية الأول.';
       }
+      var row = document.createElement('div');
+      row.id = 'mj-boot-actions';
+      row.style.cssText = 'display:flex;gap:10px;margin-top:4px;direction:rtl';
+      var wait = document.createElement('button');
+      wait.type = 'button'; wait.textContent = 'استنى شوية';
+      wait.style.cssText = 'padding:11px 18px;border-radius:12px;border:1px solid rgba(230,182,76,.7);'
+        + 'background:transparent;color:#e6b64c;font:700 13px/1.4 system-ui,-apple-system,sans-serif;cursor:pointer';
+      wait.onclick = function () {
+        try { dead = false; } catch (e) {}
+        try { row.parentNode.removeChild(row); } catch (e) {}
+        try { if (errBox) errBox.style.display = 'none'; } catch (e) {}
+        try { if (bar) bar.parentNode.style.display = ''; } catch (e) {}
+        try { if (word) word.textContent = 'بنجهّز المكتب…'; } catch (e) {}
+        stallFrom = Date.now();                 /* another fifteen seconds, then it asks again */
+        try { iv = setInterval(tick, 150); } catch (e) {}
+        tick();
+      };
       var b = document.createElement('button');
       b.type = 'button'; b.textContent = 'إعادة تحميل';
-      b.style.cssText = 'margin-top:4px;padding:11px 22px;border-radius:12px;border:0;background:#e6b64c;'
-        + 'color:#1a1204;font:700 14px/1.4 system-ui,-apple-system,sans-serif;direction:rtl;cursor:pointer';
+      b.style.cssText = 'padding:11px 18px;border-radius:12px;border:0;background:#e6b64c;'
+        + 'color:#1a1204;font:700 13px/1.4 system-ui,-apple-system,sans-serif;cursor:pointer';
       b.onclick = function () { location.reload(); };
-      el.appendChild(b);
+      row.appendChild(wait); row.appendChild(b);
+      el.appendChild(row);
       try { window.__mjBootFail = true; } catch (e) {}
     } catch (e) {}
   }
@@ -176,7 +191,7 @@
     var loaded = p >= 0.94 || (sp >= 1 && (Date.now() - t0) > 20000);
     if (loaded) {
       if (!stallFrom) stallFrom = Date.now();
-      else if (Date.now() - stallFrom > 5000) return fail();
+      else if (Date.now() - stallFrom > 15000) return fail();
     }
   }
 
