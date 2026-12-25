@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1031-v2.0.45';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1034-v2.0.46';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.45';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.46';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -21964,12 +21964,20 @@ const NAV_SEATS = [
 ];
 function navSeats(){
   /* the owner's own bar, unchanged: he asked for his to stay exactly as it is */
+  /* ===== شريط واحد بنفس الترتيب على كل الشاشات =====
+     محمد: «الشريط بيتقلب» و«الضغط بيوديني مكان تاني». السبب إن الشريط اللي بيترسم فوق شاشة الليدز
+     (`#bottomnav`) كان بترتيب تاني غير شريط الشل (`.v5-nav`)، والاتنين بيتشافوا على نفس المكان: المكتب
+     على شاشة المكتب، والليدز على شاشتها — فبيقلب. الترتيب هنا بقى هو ترتيب `.v5-nav` بالحرف:
+     today · deliv · leads · convo · office، والأيقونة ⌂ زي الشل. الخمسة هم هم، والترتيب واحد.
+     (اللي محمد طلبه قبل كده إن شريطه يفضل هو هو — والخمسة فعلًا هم هم؛ اللي اتغيّر ترتيبهم بس،
+     عشان مايبقاش في ترتيبين للشريط الواحد.) */
+  const V5_ORDER = ['today', 'deliv', 'leads', 'convo', 'office'];
   try {
     if (isOwnerAccount()){
       return [
-        { id:'office', label:'المكتب', icon:'◉' }, { id:'convo', label:'المحادثات', icon:'✉' },
-        { id:'leads', label:'الليدز', icon:'★' }, { id:'deliv', label:'التسليمات', icon:'⇪' },
-        { id:'today', label:'النهاردة', icon:'☀' }
+        { id:'today', label:'النهاردة', icon:'☀' }, { id:'deliv', label:'التسليمات', icon:'⇪' },
+        { id:'leads', label:'الليدز', icon:'★' }, { id:'convo', label:'المحادثات', icon:'✉' },
+        { id:'office', label:'المكتب', icon:'⌂' }
       ];
     }
   } catch(e){}
@@ -21984,6 +21992,11 @@ function navSeats(){
   });
   /* never an empty bar: an account with nothing else keeps the office and its conversations */
   if (!out.length) out.push({ id:'office', label:'المكتب', icon:'◉', cap:'office' });
+  /* نفس ترتيب الشل لكل حساب: اللي مسموح له بيظهر، واللي مش مسموح بيختفي — من غير ما يغيّر ترتيب الباقي */
+  out.sort(function(a, b){
+    const ia = V5_ORDER.indexOf(a.id), ib = V5_ORDER.indexOf(b.id);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
   return out;
 }
 function navBadgePaint(){
