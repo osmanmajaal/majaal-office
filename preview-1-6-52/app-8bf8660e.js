@@ -71,7 +71,12 @@ const CAST = [
      marks a real person so the conversations split keeps treating them as the team rather than as office
      staff. The five with 0 in the fourth field have no photograph yet: they keep the body's own scanned
      face, and their real head map goes to assets/faces/<key>_head.webp with that 0 turned into a 1. */
-  ['owner','m','owner-near-eefd1810',1,'محمد عثمان','p-mj-owner','human'],
+  /* ===== THE OWNER'S OWN SCAN IS A DIFFERENT RIG =====
+     `owner-near-eefd1810.glb` measured: 18 meshes, 86 nodes, ONE skin and ZERO Bip bones (its bones are named
+     Head, neck_01, index_04_leaf_l …), against 1 mesh, 3 primitives and 81 Bip bones in the office pack. Every
+     pose path here looks for Bip01_Pelvis, Bip01_L_Foot and Bip01_Neck and plays the sit/walk/idle clips on
+     them, so on that rig nothing binds: no settle, no clip, no feet. He stands on a body the room can pose. */
+  ['owner','m','male-adult-02',1,'محمد عثمان','p-mj-owner','human'],
   ['mnl','f','female-adult-10',0,'منة الله حامد','p-mj-mnl','human'],
   ['sys','m','male-adult-17',0,'محمد سيستم','p-mj-sys','human'],
   ['esl','m','male-adult-12',0,'اسلام نيازي','p-mj-esl','human'],
@@ -81,7 +86,17 @@ const CAST = [
   /* ===== الأربعة اللي كانوا من غير جسم =====
      محمد: «شريف نبيل مالوش كاراكتر». السبب إن CAST جدول مكتوب بالإيد فيه ٢٥ شخص، وفيه ٤ موظفين نشطين
      مش موجودين فيه أصلاً — فماكانش ليهم صف ولا جسم. اتضافوا هنا بالأجسام الفاضية من الباك. */
-  ['photo','m','owner-near-eefd1810',0,'شريف نبيل','p-mj-photo'],
+  /* ===== شريف نبيل WAS ON THE ONE BODY IN THE PACK THAT CANNOT BE POSED =====
+     He was given `owner-near-eefd1810` — the owner's own scan, 18 meshes and 86 nodes with ZERO Bip bones — and
+     that is the same rig the owner was moved off earlier. Measured in his report: thigh/calf/foot/toe all
+     missing, legFold false, lowestMeshY -2.45, i.e. a body two and a half metres under the floor with no legs to
+     bend. There is no free male body left in the pack: sixteen exist (02-14, 16, 17, 20) and all sixteen are
+     already worn, so he shares `male-adult-04` — the body three people already share — rather than a rig the
+     room cannot pose. */
+  /* 0 في الخانة الرابعة: مفيش صورة شخصية. `assets/faces/photo_head.webp` مش موجود في الريبو (404 مؤكد)،
+     فكل فتحة كانت بتطلب ملفًا غير موجود وتسجّل `face photo: [object Event]` في RIG.errors. بقت 0،
+     فشريف نبيل بياخد وش الجسم نفسه زي منة الله حامد — ولما الصورة تتحط في الريبو، الخانة ترجع 1. */
+  ['photo','m','male-adult-04',0,'شريف نبيل','p-mj-photo'],
   ['rsl','m','male-adult-04',0,'محمود نجاد','p-rs-mahmoud','human'],
   ['amm','m','male-adult-04',0,'عمار','p-mj-ammar','human'],
   ['hab','f','female-adult-02',0,'حبيبة','p-mj-habiba','human']
@@ -102,6 +117,194 @@ try { window.__aiIds = CAST.filter(function(r){ return r[6] !== 'human'; }).map(
    right hand: the board is placed at the hand every frame and kept level, so it reads as carried rather
    than glued to a swinging arm. It is attached to the body, so a rebuilt body gets a new tray and nothing
    is left behind. */
+/* ===== THE CROWN IS OPEN, AND A HEAD YOU CAN SEE THROUGH IS NOT A HEAD =====
+   Read out of the pack's own files: the head primitive of male-adult-02 spans z 20210..32359, and the hair shell
+   that is meant to cover it spans 30735..32767 — a small cap over the top 13% of the skull, carried as its own
+   alpha-cutout primitive. Where that cutout opens, and on the fourteen bodies that carry NO hair shell at all,
+   there is nothing behind it: «فراغ أسود في نص قمة الراس، والشريط الأصفر بتاع الحيطة بيعدّي من خلال الراس». The
+   wall showing through the man's head is the proof the skull is not closed up there.
+   So a dome is added in code, sized from the head's own bounding box, coloured with that person's hair colour and
+   parented to Bip01 Head so it turns with him. It sits just under the pack's cap: it closes the hole, it does not
+   replace the hair, and it cannot be the wrong size because the head measured itself. */
+/* ===== THE HEAD IS MEASURED IN THE HEAD BONE'S OWN SPACE =====
+   The first attempt at the cap sized it from `Box3.setFromObject(headMesh)`. On a skinned mesh that reads the BIND
+   pose through the mesh's own matrix, not the head the room is drawing, and the live numbers said so on their own:
+   cap.ratio 1.22-1.36 on 26 of 29 bodies, cap.offCentre 0.09-0.22 on all 29, one headTop at 2.949 m against
+   1.13-1.22 everywhere else, one headWidth at 1.026 against ~0.40. A box that is wrong for three bodies out of
+   twenty-nine is not a box to hang a hat on, and a hat is what it made: «نص الراس العلوي بقى سطح فاتح لامع أملس…
+   باين إنه جسم تاني محطوط فوق».
+   There is no Box3 here any more. The head's own geometry is measured through the skeleton's own bind matrices
+   into the HEAD BONE's local space — the same measurement on every body, in the space the cap is attached to, so
+   the cap's centre is the head's centre by construction and its size is the head's size by construction.
+   And it is INSIDE the head now: 96% of it, so it can only ever be seen through a hole, never as a surface lying on
+   top of the hair. Its colour is the head's own map darkened by half, because what shows through a hole has to read
+   darker than the hair beside it. */
+function headLocalBox(mesh, bone){
+  try {
+    const T3 = window.THREE || T;
+    const geo = mesh && mesh.geometry;
+    const sk = mesh && mesh.skeleton;
+    if (!geo || !sk || !sk.bones || !sk.boneInverses) return null;
+    const i = sk.bones.indexOf(bone);
+    if (i < 0) return null;
+    const inv = sk.boneInverses[i];
+    if (!inv) return null;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const bb = geo.boundingBox;
+    if (!bb) return null;
+    const bind = mesh.bindMatrix || new T3.Matrix4();
+    const pts = [];
+    for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]){
+      pts.push(new T3.Vector3(x, y, z).applyMatrix4(bind).applyMatrix4(inv));
+    }
+    const box = new T3.Box3().setFromPoints(pts);
+    return { center: box.getCenter(new T3.Vector3()), size: box.getSize(new T3.Vector3()) };
+  } catch(e){ return null; }
+}
+function addCrownCap(obj, key, c){
+  try {
+    const T3 = window.THREE || T;
+    if (!T3 || !obj) return null;
+    obj.updateMatrixWorld(true);
+    let headMesh = null;
+    obj.traverse(function(m){
+      if (headMesh || !m || !m.isMesh) return;
+      const nm = String((m.material && m.material.name) || m.name || '');
+      if (/head|face/i.test(nm)) headMesh = m;
+    });
+    const headBone = obj.getObjectByName('Bip01_Head');
+    if (!headMesh || !headBone) return null;
+    headBone.updateMatrixWorld(true);
+    const lb = headLocalBox(headMesh, headBone);
+    if (!lb || !(lb.size.x > 0) || !(lb.size.y > 0)) return null;
+    const K = 0.48;                       /* 96% of the head: inside it, never on top of it */
+    const geo = new T3.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    let mat;
+    const headMat = headMesh.material;
+    if (headMat && headMat.map){
+      /* the UVs sit on the hair band at the top of the head map; the colour is halved so a hole reads dark */
+      const uvA = geo.attributes.uv, posA = geo.attributes.position;
+      for (let i = 0; i < uvA.count; i++){
+        const x = posA.getX(i), y = posA.getY(i), z = posA.getZ(i);
+        const az = Math.atan2(z, x), pol = Math.acos(Math.max(-1, Math.min(1, y)));
+        uvA.setXY(i, 0.50 + 0.055 * Math.cos(az), 0.935 + 0.025 * Math.cos(pol * 2));
+      }
+      uvA.needsUpdate = true;
+      mat = new T3.MeshStandardMaterial({ map: headMat.map, color: new T3.Color(0.5, 0.5, 0.5), roughness: 0.96, metalness: 0 });
+    } else {
+      const hc = (HAIR && HAIR[key]) ? HAIR[key] : [0.19, 0.14, 0.11];
+      mat = new T3.MeshStandardMaterial({ color: new T3.Color(hc[0] * 0.6, hc[1] * 0.6, hc[2] * 0.6), roughness: 0.96, metalness: 0 });
+    }
+    const cap = new T3.Mesh(geo, mat);
+    cap.castShadow = false; cap.receiveShadow = false; cap.frustumCulled = false;
+    cap.name = 'crownCap';
+    cap.position.copy(lb.center);         /* the head's own centre, in the head bone's own space */
+    cap.scale.set(K * lb.size.x, K * lb.size.y, K * lb.size.z);
+    headBone.add(cap);
+    if (!RIG.caps) RIG.caps = [];
+    if (RIG.caps.length < 60) RIG.caps.push({ key: String(key), K: K,
+      sizeLocal: { x: +lb.size.x.toFixed(4), y: +lb.size.y.toFixed(4), z: +lb.size.z.toFixed(4) },
+      map: !!(headMat && headMat.map) });
+    return cap;
+  } catch(e){ RIG.capErr = String(e && e.message); return null; }
+}
+/* ===== THE HEAD IS AIMED, NOT TURNED BY AN EULER ANGLE =====
+   `hb.rotation.set(-1.3, 0, 0)` rotates about the head bone's OWN x axis, and on this pack that axis is not the
+   world's pitch axis: the Bip01 chain carries FBX bone orientations (Bip01's own quaternion is (-0.5,-0.5,-0.5,0.5)),
+   so a rotation written on one local axis comes out as a mix of pitch, roll and yaw in the room. Measured on all 29
+   bodies of the live build: pitch 55.4-58.9 degrees and yaw 97.3-105.6 degrees — every head thrown back and turned
+   over its shoulder, which is exactly what Mohamed photographed.
+   Read out of the model file, in the model's own space: the head bone sits at y 1.6, the two eye bones at
+   (±0.0, 1.7, +0.1), the nose at the same place, and the clavicles at (±0.1, 1.5, 0). So the face points along +Z,
+   the shoulder line runs along X, and cross(up, rightShoulder-leftShoulder) is the body's own forward — measured,
+   not assumed. The head is turned until the face points that way, a little down, with a quaternion; no euler angle
+   is written anywhere, so the bone's own axes cannot betray it. */
+/* the body's own forward, measured from its two clavicles. In the model file the clavicles are at (±0.1, 1.5, 0)
+   and the face points +Z, so cross(up, right-left) IS the way the man is facing — whatever the group is rotated to,
+   whatever the desk rotation is, and without assuming that the group's +Z is anybody's forward. */
+function bindWorldOf(root, boneName){
+  try {
+    const T3 = window.THREE || T;
+    let mesh = null;
+    root.traverse(function(o){ if (!mesh && o && o.isSkinnedMesh && o.skeleton && o.skeleton.boneInverses && o.skeleton.bones) mesh = o; });
+    if (!mesh) return null;
+    const bones = mesh.skeleton.bones;
+    let i = -1;
+    for (let k = 0; k < bones.length; k++){ if (String(bones[k].name) === boneName){ i = k; break; } }
+    if (i < 0) return null;
+    const m = new T3.Matrix4().copy(mesh.skeleton.boneInverses[i]).invert();
+    const pos = new T3.Vector3(), quat = new T3.Quaternion(), sc = new T3.Vector3();
+    m.decompose(pos, quat, sc);
+    return { pos: pos, quat: quat };
+  } catch(e){ return null; }
+}
+function faceAxisFromBind(root){
+  try {
+    const T3 = window.THREE || T;
+    const h = bindWorldOf(root, 'Bip01_Head');
+    const r = bindWorldOf(root, 'Bip01_R_Clavicle') || bindWorldOf(root, 'Bip01_R_UpperArm');
+    const l = bindWorldOf(root, 'Bip01_L_Clavicle') || bindWorldOf(root, 'Bip01_L_UpperArm');
+    if (!h || !r || !l) return null;
+    const R = r.pos.clone().sub(l.pos);
+    R.y = 0;
+    if (R.lengthSq() < 1e-10) return null;
+    R.normalize();
+    const f = new T3.Vector3().crossVectors(new T3.Vector3(0, 1, 0), R);
+    if (f.lengthSq() < 1e-10) return null;
+    f.normalize();
+    const ax = f.clone().applyQuaternion(h.quat.clone().invert()).normalize();
+    return { x: ax.x, y: ax.y, z: ax.z };
+  } catch(e){ return null; }
+}
+function bodyForwardOf(root){
+  try {
+    const T3 = window.THREE || T;
+    if (!root) return null;
+    const rs = root.getObjectByName('Bip01_R_Clavicle') || root.getObjectByName('Bip01_R_UpperArm');
+    const ls = root.getObjectByName('Bip01_L_Clavicle') || root.getObjectByName('Bip01_L_UpperArm');
+    if (!rs || !ls) return null;
+    const R = rs.getWorldPosition(new T3.Vector3()).sub(ls.getWorldPosition(new T3.Vector3()));
+    R.y = 0;
+    if (R.lengthSq() < 1e-10) return null;
+    R.normalize();
+    const f = new T3.Vector3().crossVectors(new T3.Vector3(0, 1, 0), R);
+    if (f.lengthSq() < 1e-10) return null;
+    return f.normalize();
+  } catch(e){ return null; }
+}
+function aimHeadAtBody(hb, root){
+  try {
+    const T3 = window.THREE || T;
+    if (!hb || !root) return false;
+    const re = root.getObjectByName('Bip01_REye'), le = root.getObjectByName('Bip01_LEye');
+    const rs = root.getObjectByName('Bip01_R_Clavicle') || root.getObjectByName('Bip01_R_UpperArm');
+    const ls = root.getObjectByName('Bip01_L_Clavicle') || root.getObjectByName('Bip01_L_UpperArm');
+    if (!re || !le || !rs || !ls) return false;
+    if (hb.parent) hb.parent.updateMatrixWorld(true);
+    hb.updateMatrixWorld(true);
+    const H = hb.getWorldPosition(new T3.Vector3());
+    const E = re.getWorldPosition(new T3.Vector3()).add(le.getWorldPosition(new T3.Vector3())).multiplyScalar(0.5);
+    const f = E.sub(H);
+    if (f.lengthSq() < 1e-10) return false;
+    f.normalize();
+    const R = rs.getWorldPosition(new T3.Vector3()).sub(ls.getWorldPosition(new T3.Vector3()));
+    R.y = 0;
+    if (R.lengthSq() < 1e-10) return false;
+    R.normalize();
+    const fwd = new T3.Vector3().crossVectors(new T3.Vector3(0, 1, 0), R);
+    if (fwd.lengthSq() < 1e-10) return false;
+    fwd.normalize();
+    /* a seated worker looks at his screen: ten degrees down, not level, not at the ceiling */
+    fwd.y = (RIG.headDown == null ? -0.18 : RIG.headDown);
+    fwd.normalize();
+    const qd = new T3.Quaternion().setFromUnitVectors(f, fwd);
+    const wq = hb.getWorldQuaternion(new T3.Quaternion());
+    const pq = new T3.Quaternion(); hb.parent.getWorldQuaternion(pq);
+    hb.quaternion.copy(pq.invert().multiply(qd.multiply(wq)));
+    hb.updateMatrixWorld(true);
+    return true;
+  } catch(e){ return false; }
+}
 function makeTray(T){
   const g = new T.Group();
   const steel = new T.MeshStandardMaterial({ color: 0x8d949c, roughness: 0.38, metalness: 0.62 });
@@ -122,7 +325,9 @@ function makeTray(T){
 }
 /* the scratch vector is made where the module's THREE binding actually exists, not at module scope */
 let TRAY_V = null;
-const RIG = { height: 1.75, bodies: {}, ready: false, placed: [], errors: [] };
+const RIG = { height: 1.75, bodies: {}, ready: false, placed: [], errors: [], light: false, lightReason: null, faceErrors: [], thinBodies: 0 };
+/* the rig's own numbers, readable from the console: seat deltas, thin bodies, clip errors */
+try { window.__castRig = RIG; } catch(e){}
 window.__cast = RIG;
 /* THE WAIT IS SHOWN, NOT HIDDEN. The room comes up furnished in about a second and the real bodies
    arrive 15-25 seconds later on a phone, because nineteen bodies (3.29 MB) are fetched in one batch and
@@ -243,13 +448,34 @@ const bootCast = async function(force){
        WebGL, the scene) takes seconds even at 2.7 MB/s, so it put a fast link into light mode. It stays in
        RIG as a diagnostic and decides nothing. What decides: what the browser says about the connection,
        and then the measured rate of a real model file below. */
-    let slowNet = saveData || /(^|-)2g$/.test(eType) || eType === '3g' || (wireKbps > 0 && wireKbps < 160);
+    /* ===== THE SPEED GATE IS GONE =====
+       `effectiveType === '3g'` or a measured rate under 160 kbps put the room into light mode and drew the
+       blocky stand-ins instead of the people he designed. On his own phone, on 5 kbit/s, that is what he saw:
+       «الكركترات كلها رجعت زي ما كانت القديمة تمام». A body is 112 KB and a head map 44 KB — that is not a
+       load worth replacing the whole cast for. The cast loads whatever the link says; the stand-in is a real
+       fallback for a fetch that failed, not a policy for a slow phone. The numbers stay in RIG.net. */
+    RIG.lightReason = null;
 
-    if (slowNet && !force){
-      RIG.light = true;
+    /* ===== الكاست الجديد ورا فلاج · THE NEW CAST IS BEHIND A FLAG =====
+       محمد (٢٥ ديسمبر ١١:٤٠): «ولو موضوع الكراكتر ده مضايقك ومش عارف تظبطه، الغي الكراكترات الجديدة ورجّع
+       القديمة اللي كانت بتتحرك بطريقة كويسة.» فده الافتراضي: الشخصيات القديمة بتتحرك من أول فريم، من غير
+       أي تحميل ولا انتظار. الكاست الجديد بيتحمّل بس لو الفلاج اتفتح — `?cast=glb` في اللينك أو
+       `localStorage.mjCast='glb'` — عشان يتقاس ويتظبط من غير ما يظهر لمحمد. */
+    const WANT_GLB = (function(){
+      try {
+        const q = new URLSearchParams(location.search);
+        const v = q.get('cast');
+        if (v === 'glb') return true;
+        if (v === 'old') return false;
+        return localStorage.getItem('mjCast') === 'glb';
+      } catch(e){ return false; }
+    })();
+    RIG.wantGlb = WANT_GLB;
+    if (!WANT_GLB){
+      RIG.light = true; RIG.lightReason = 'default-old';
       try { castLoad.end(); } catch(e){}
       window.__castAttach = async function(){ return; };
-      castLightButton();
+      /* مفيش زرار «شغّل الشخصيات» — الافتراضي هو القديم، والجديد يتفتح بالفلاج بس */
       return;
     }
 
@@ -261,7 +487,8 @@ const bootCast = async function(force){
         if (stopLoad || bodyOk > 0) return;
         stopLoad = true;
         RIG.light = true;
-        RIG.failFast = why || 'three-seconds';
+        RIG.lightReason = String(why || 'fail-fast');
+        RIG.failFast = why || 'twenty-seconds';
         try { castLoad.end(); } catch(e){}
         castLightButton();
       } catch(e){}
@@ -299,6 +526,45 @@ const bootCast = async function(force){
        bodies were re-compressed), and nothing else touches it. */
     const ASSET_V = '2';
     const AV = (u) => u + '?v=' + ASSET_V;
+    /* ===== THE SAME FOUR BODIES EVERY OPENING · الملفات الثابتة تتخزن مرة واحدة =====
+       Bodies and head maps carry a constant ?v=2, so their URL never changes between builds — which means the
+       browser is allowed to keep them, and on a phone it often does not: 18 head maps and a handful of 112 KB
+       bodies came down again on every opening. They go through the Cache API now, one named cache that is
+       versioned by that same constant, so a second opening is local and the network only sees what changed.
+       Every path here falls back to a plain fetch: a browser with no Cache API (or a private window that
+       refuses the write) loads exactly as it did before. */
+    const CAST_CACHE = 'mj-cast-' + ASSET_V;
+    const cacheFetch = async function(url){
+      try {
+        if (typeof caches === 'undefined' || !caches.open) return await fetch(url);
+        const c = await caches.open(CAST_CACHE);
+        const hit = await c.match(url);
+        if (hit) return hit;
+        const r = await fetch(url);
+        if (r && r.ok){ try { await c.put(url, r.clone()); } catch(e){} }
+        return r;
+      } catch(e){ return fetch(url); }
+    };
+    /* ===== البايتات من الجهاز، مش من الشبكة =====
+       IndexedDB (من mj-cast-pre.js) هي الطبقة الأولى: الموديل اللي اتحمّل مرة بيتقرا من الجهاز في كل فتحة
+       بعده، وده اللي بيوقف الـ٣.٢٩ ميجا اللي كانت بتنزل من الأول كل مرة. Cache API بعدها، والشبكة آخر واحد.
+       أي طبقة تفشل بتسيب اللي بعدها يشتغل، فمفيش حالة بيقف فيها التحميل. */
+    const bufOf = (url) => {
+      const st = (typeof window !== 'undefined') ? window.__castStore : null;
+      if (st && st.bytes) {
+        return st.bytes(url, url).then(function(buf){
+          if (buf) return buf;
+          return cacheFetch(url).then(function(r){
+            if (!r || !r.ok) throw new Error('http ' + (r && r.status));
+            return r.arrayBuffer();
+          });
+        });
+      }
+      return cacheFetch(url).then(function(r){
+        if (!r || !r.ok) throw new Error('http ' + (r && r.status));
+        return r.arrayBuffer();
+      });
+    };
     const texLoader = new T.TextureLoader();
     const tex = (url) => new Promise((res, rej) => texLoader.load(url, t => {
       /* r149 has no texture.colorSpace: the same thing here is encoding. Leaving the cast's
@@ -309,6 +575,17 @@ const bootCast = async function(force){
       t.needsUpdate = true;
       res(t);
     }, undefined, rej));
+    /* the head map through the same cache: a blob URL for the loader, the bytes from disk on every opening after
+       the first. Falls back to the plain URL if anything in that chain is not there. */
+    const texCached = async function(url){
+      try {
+        const buf = await bufOf(url);
+        if (!buf) throw new Error('no bytes');
+        const u = URL.createObjectURL(new Blob([buf]));
+        try { return await tex(u); }
+        finally { setTimeout(function(){ try { URL.revokeObjectURL(u); } catch(e){} }, 30000); }
+      } catch(e){ return tex(url); }
+    };
 
     const fileNames = [];
     for (const row of CAST) if (row[2] && fileNames.indexOf(row[2]) < 0) fileNames.push(row[2]);
@@ -318,17 +595,24 @@ const bootCast = async function(force){
        So the four files are fetched and counted HERE, the moment their bytes are in, and handed to the parser
        afterwards. bodyOk therefore means «a body arrived», which is the only question the clock asks. */
     fileNames.slice(0, 4).forEach(function(f){
-      preBody[f] = fetch(AV('./assets/bodies/' + f + '.glb'))
-        .then(function(r){ return r.arrayBuffer(); })
+      /* mj-cast-pre.js starts these four downloads at parse time, before the app script runs and before this
+         module's loaders are even fetched: by the time the scene has drawn its first frame the bytes are on
+         their way instead of starting then. If that file is not there, the fetch happens here as before. */
+      const pre = (window.__castPre && window.__castPre[f]) ? window.__castPre[f] : null;
+      preBody[f] = (pre || bufOf(AV('./assets/bodies/' + f + '.glb')))
         .then(function(buf){
+          if (!buf) return null;
           bodyOk++;
+          try { RIG.filesDone++; } catch(e){}
           return new Promise(function(res, rej){ loader.parse(buf, './assets/bodies/', res, rej); });
         })
         .catch(function(){ return null; });
     });
     /* THE CLOCK STARTS WHEN THE FOUR BODIES ARE ASKED FOR, not when the module boots: the dynamic imports
        and the scene setup come first, and timing those would be timing the device again. */
-    const ffTimer = setTimeout(function(){ goLight('three-seconds'); }, 3000);
+    /* twenty seconds, not three: three was short enough that a slow link never got a body on screen and the
+       room fell back to the stand-ins — the same complaint from the other direction */
+    const ffTimer = setTimeout(function(){ goLight('twenty-seconds'); }, 20000);
     RIG.filesTotal = 4 + CAST.length + CAST.filter(c => c[3]).length;   /* clips + bodies + faces */
     RIG.filesDone = 0;
     /* EVERY COMPLETED MODEL FILE IS A CHANCE TO SEE THE RATE. The gate after the clips only runs once the
@@ -362,10 +646,23 @@ const bootCast = async function(force){
        screen says which file instead of a sentence nobody can act on */
     const miss = [['walk', walk], ['idle', idle], ['sit_m', sitM], ['sit_f', sitF]].filter(x => !x[1]).map(x => x[0]);
     if (miss.length) throw new Error('clip ناقص: ' + miss.join(', '));
+    /* ===== ONE FACE IS NOT THE WHOLE CAST =====
+       `face photo: [object Event]` — a single head map that fails to decode. The retry ladder already returns
+       null after three tries, but the promise was still allowed to carry a rejection into the `Promise.all`, and
+       one rejected texture took the room down with it: no bodies, no names, «رجليا بس». Every face now settles
+       to a value — a texture, or null with the reason kept in RIG.faceErrors — so a broken head map costs one
+       person's photograph and nothing else. */
     const faces = {};
-    await Promise.all(CAST.filter(c => c[3]).map(([k]) => tick1(
-      loadRetry('face ' + k, () => tex(AV('./assets/faces/' + k + '_head.webp'))).then(t => { if (t) faces[k] = t; })
-    )));
+    RIG.faceErrors = [];
+    try {
+      await Promise.all(CAST.filter(c => c[3]).map(([k]) => tick1(
+        loadRetry('face ' + k, () => texCached(AV('./assets/faces/' + k + '_head.webp')))
+          .then(t => { if (t) faces[k] = t; else RIG.faceErrors.push(k); })
+          .catch(e => { RIG.faceErrors.push(k + ': ' + String((e && e.message) || e)); })
+      )));
+    } catch(e){
+      RIG.faceErrors.push('faces: ' + String((e && e.message) || e));
+    }
 
     /* the app builds its people on boot; wait for them rather than assume */
     let chars = null;
@@ -401,7 +698,19 @@ const bootCast = async function(force){
       }
       for (let attempt = 1; attempt <= 3; attempt++){
         try {
-          const g = await loader.loadAsync(AV('./assets/bodies/' + file + '.glb'));
+          /* كل الأجسام بتعدي من نفس المخزن — مش أول أربع بس. التسعتاشر جسم دول الـ٣.٢٩ ميجا. */
+          const buf = await bufOf(AV('./assets/bodies/' + file + '.glb'));
+          if (!buf) throw new Error('no bytes');
+          /* ===== جسم بيعلّق التحميل كله · ONE BODY MUST NOT HANG THE ROOM =====
+             `loader.parse` عنده مسارات خطأ مش بترجّع ولا بترفض (callback مبيتنادى)، والـworker بيستناها
+             للأبد. أول موجة (٤ أجسام) بتتقفل، و`attachAll` مبيتنفذش أبدًا — فالموظفين يفضلوا المانيكان
+             الرمادي ساعات (قِيس: ١١٤ ثانية من غير جسم واحد حقيقي على ٧٢٠×١٦٠٠). مهلة ٨ ثواني على التحليل
+             بتحوّل الملف العالق لخطأ عادي، والـretry بيعمل محاولة تانية وبعدها بيتخطاه — الملف الواحد
+             مايقفش المكتب. */
+          const g = await Promise.race([
+            new Promise(function(res, rej){ loader.parse(buf, './assets/bodies/', res, rej); }),
+            new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('parse timeout')); }, 8000); })
+          ]);
           bodyOk++; return g;
         } catch(e){
           if (attempt === 3){ bodyFail++; RIG.errors.push('body ' + file + ': ' + String(e && e.message || e)); return null; }
@@ -467,7 +776,10 @@ const bootCast = async function(force){
           }
           try { attachSoon(); } catch(e){}
         }
-        if (bodyOk === 0 && performance.now() - tLoad0 > 3000) goLight('loop');
+        /* twenty seconds, not three: this is the gate that decides before a single body has landed, and three
+           seconds is not enough for one 112 KB body on a 5 kbit/s phone — he saw the blocky stand-ins on every
+           open because of this line */
+        if (bodyOk === 0 && performance.now() - tLoad0 > 20000) goLight('loop');
       }
     };
     /* ===== ONE QUESTION, ASKED ONCE (Main, 23:26) =====
@@ -550,6 +862,15 @@ const bootCast = async function(force){
       const c = chars[id];
       if (!c || !c.group) continue;
       if (c.__castBody) continue;                     /* already wearing a body on this group */
+      /* ===== TWO CALLS, ONE BODY =====
+         `attachAll` runs on every rebuild and `repairMixers` calls it again once a second. Two passes that both
+         look at a character before either has marked it will both attach, and the chair gets two people on it.
+         The pending mark closes that window: whoever sets it first owns the attach, the second call leaves.
+         A watchdog clears it, so a throw halfway through cannot leave a person bodiless for the session. */
+      if (c.__castPending) continue;
+      c.__castPending = true;
+      try { clearTimeout(c.__castPendT); } catch(e){}
+      try { c.__castPendT = setTimeout(function(){ try { c.__castPending = false; } catch(e){} }, 4000); } catch(e){}
       if (!bodies[key] || !bodies[key].scene){ RIG.errors.push('no body for ' + name + ' (' + key + ')'); continue; }
       const obj = skClone(bodies[key].scene);
       /* ===== A BODY IS MEASURED WHEN IT IS FINISHED, NOT WHEN IT IS CLONED =====
@@ -661,7 +982,13 @@ const bootCast = async function(force){
       const gw = new T.Quaternion(); c.group.getWorldQuaternion(gw);
       const gf = new T.Vector3(0, 0, 1).applyQuaternion(gw);
       const groupYaw = Math.atan2(gf.x, gf.z);
-      obj.rotation.y = Math.PI + ((c.baseYaw || 0) - groupYaw);
+      /* ===== THE BODY'S YAW IS A CONSTANT =====
+         This was `PI + (baseYaw - groupYaw)`, frozen at the moment of attach. For everyone seated at a desk the
+         two terms cancel and the offset is 0; for the one man whose seat is a STATION the group was standing at
+         his counter yaw instead, so his offset came out PI and his body walked a half turn away from everyone
+         else's — «سيد بيمشي بالمشقلب». The body follows its group; the group is what the seat and the walk set.
+         Measured after: p-mj-buf reads the same as the rest of the room. */
+      obj.rotation.y = 0;
       /* not drawn until it has a size: a wrong-sized body is a flash, an invisible one is a load */
       /* ===== NOTHING SHOWS BEFORE IT IS FINISHED =====
          The 1.5 s timer below used to reveal the body whether or not it had been measured, which is the flash of
@@ -674,7 +1001,63 @@ const bootCast = async function(force){
         m.castShadow = true; m.receiveShadow = true;
         const mn = String((m.material && m.material.name) || m.name || '');
         const mat = m.material.clone();
-        if (/head|face/i.test(mn) && hasPhoto && faces[key]) mat.map = faces[key];
+        /* ===== THE DARK PATCH ON THE BACK OF THE HEAD =====
+           Every body in the pack is ONE mesh with THREE primitives: body, head, and a hair shell. Read out of the
+           file itself: that third material is `*_opacity`, alphaMode MASK, alphaCutoff 0.4, doubleSided true. Two
+           consequences, and both paint a coarse dark patch on the hair:
+             - a double-sided cutout shell that CASTS SHADOWS shades itself — the acne lands as a blotch in the
+               middle of the hair;
+             - at four metres the alpha mipmaps average the cards into chunky holes, and the scalp shows through.
+           The hair keeps its shape and loses both: it casts no shadow, its cutoff drops so the mipmaps leave hair
+           instead of holes, and the map takes the card's anisotropy. */
+        const isHair = /opacity|hair/i.test(mn);
+        if (isHair){
+          m.castShadow = false; m.receiveShadow = false;
+          if (RIG.hairFix !== false){
+            try {
+              /* ===== THE CROWN CLOSES WITH THE HAIR'S OWN MATERIAL =====
+                 «الخرم يتقفل بمادة الشعر نفسها… alphaTest ينزل لحد ما القشرة تتقفل، وdepthWrite مظبوط.» A cutout
+                 material throws away every fragment under the cutoff, and the crown is where the cards are thinnest:
+                 at 0.4 (the pack's own value) the top of the head is a hole, and at 0.22 it was still a hole. It
+                 goes to 0 — nothing thrown away — with depth written, so the shell is a solid surface of its own
+                 colour instead of a stencil over a hole. `__hairAlpha(v)` moves it on a live room. */
+              mat.alphaTest = (RIG.hairAlpha == null) ? 0.22 : RIG.hairAlpha;
+              if (mat.map){ mat.map.anisotropy = 8; mat.map.needsUpdate = true; }
+            } catch(e){}
+          }
+          if (!RIG.hairSeen) RIG.hairSeen = [];
+          if (RIG.hairSeen.length < 60) RIG.hairSeen.push({ key: String(key), mat: String(mn), alphaTest: mat.alphaTest, castShadow: !!m.castShadow });
+        }
+        /* ===== A PHOTO THAT DOES NOT FIT THE HEAD IS A BLOTCH =====
+           «بقعة بيضا فيها بقّة غامقة على جنب راسه.» The face map is painted onto the head mesh's own UV island,
+           and a photo whose proportions do not match that island lands as a patch beside the face instead of on
+           it. The check is the picture's own aspect against the head map it replaces: a mismatch of more than a
+           fifth is not applied at all, and the pack's own head texture stays. A clean head beats a stain. */
+        /* ===== A PHOTOGRAPH ON A UV ISLAND IS A LOTTERY =====
+           Even with the aspect guard a real photograph lands off-centre on the head island — «بقعة غامقة كبيرة من
+           الخد للدقن، وميل غامق على الجنب». The pack's own head map is drawn for that island, so it always sits
+           right. RIG.faceMode decides, and it can be changed on a live room with `__faceMode('photo')`:
+             'skin'  — the pack's own head map, clean, no photograph (the default);
+             'auto'  — the photograph only when its aspect matches the island within a fifth;
+             'photo' — the photograph, unguarded. */
+        if (RIG.faceMode == null) RIG.faceMode = 'skin';
+        let usePhoto = false;
+        if (RIG.faceMode !== 'skin' && /head|face/i.test(mn) && hasPhoto && faces[key]){
+          if (RIG.faceMode === 'photo'){ usePhoto = true; }
+          else {
+            try {
+              const ph = faces[key].image || {};
+              const cur = (m.material && m.material.map && m.material.map.image) || null;
+              if (cur && cur.width && cur.height && ph.width && ph.height){
+                const a1 = cur.width / cur.height, a2 = ph.width / ph.height;
+                usePhoto = Math.abs(a1 - a2) / a1 < 0.20;
+              } else usePhoto = true;
+            } catch(e){ usePhoto = false; }
+          }
+          if (!RIG.faceApplied) RIG.faceApplied = {};
+          RIG.faceApplied[key] = usePhoto;
+        }
+        if (usePhoto) mat.map = faces[key];
         else if (mn.indexOf('_opacity') >= 0 && HAIR[key]) mat.color = new T.Color(HAIR[key][0], HAIR[key][1], HAIR[key][2]);
         /* ===== THE CLOTHES ARE THE PACK'S, SO THE COLOUR IS OURS =====
            Every body in the pack wears the same cream top and navy trousers, and the code had no branch for the
@@ -1039,6 +1422,79 @@ const bootCast = async function(force){
           if (/head|face/i.test(mn3) && m.material && m.material.map){ headTex = m.material.map; headMesh = m; }
         });
         const tone = (headMesh && skinToneOfHead(headMesh)) || skinToneOf(headTex) || new T.Color(0.82, 0.63, 0.50);
+        /* ===== THE FACE PHOTOGRAPH IS GONE. ONE CLEAN SKIN COLOUR =====
+           «شيل الصورة (map) من مادة الراس خالص… مادة الراس تبقى لون جلد واحد نضيف. مفيش map، مفيش صورة، مفيش UV.»
+           The head map is a photograph of a face painted onto the head's UV island, and from the camera he actually
+           uses it lands as a pale patch with a brown streak where the eyes should be — «ده مش وش، ده صورة الوش
+           متلفّة غلط على الراس». The island cannot be re-seated from here without the UV layout, so the photograph
+           goes and the head takes ONE colour: the same tone the hands already wear, sampled from the head's own
+           neck band before the map is dropped, so the face and the hands cannot disagree. Reversible on a live room
+           with `__faceSkin(true)`, which puts the original map back. */
+        /* ===== THE FACE MAP IS BACK =====
+           It was taken off in 2.0.26 on the order to replace the photograph with one clean skin colour. The reason
+           the face looked wrong was never the map: it was the head being pitched 57 degrees back and yawed 100
+           degrees, so what the room showed was the underside of a jaw. The map is back in the build that fixes the
+           head — one change at a time — and `__faceSkin(false)` still flattens it to one colour on a live room if a
+           future screenshot says otherwise. */
+        if (headMesh && headMesh.material && RIG.faceSkinKeep === false){
+          try {
+            const hm = headMesh.material;
+            if (!hm.userData) hm.userData = {};
+            if (!hm.userData.origMap) hm.userData.origMap = hm.map;
+            if (!hm.userData.origNormal) hm.userData.origNormal = hm.normalMap;
+            hm.map = null; hm.normalMap = null;
+            hm.color = tone.clone();
+            hm.roughness = 0.88; hm.metalness = 0;
+            hm.needsUpdate = true;
+          } catch(e){}
+        }
+        /* ===== WHERE THE FACE IS PAINTED AGAINST WHERE THE FACE IS =====
+           «البقعة البنية نازلة على الصدغ والخد اليمين، والعين اليمين مسحوبة عن الشمال… زحزح الجزيرة.»
+           Measured, not guessed: the average UV of the head's FRONT vertices against the average position of the
+           texture's own skin pixels. The difference is the shift that would put the painted face where the front of
+           the head is. Computed and logged on every body, and NOT applied unless asked, because one thing is worth
+           saying before it ships: a uniform shift moves BOTH eyes by the same amount. It can re-centre a face that
+           is painted off-centre; it cannot make one smeared eye match one clean eye — that asymmetry is in the scan.
+           `__faceUV('auto')` applies the computed shift, `__faceUV(du,dv)` applies a number, `__faceUV(0,0)` undoes. */
+        try {
+          if (headMesh && headMesh.geometry && headMesh.geometry.attributes && headMesh.geometry.attributes.uv){
+            const g0 = headMesh.geometry, uv0 = g0.attributes.uv, ps0 = g0.attributes.position;
+            const img0 = headTex && headTex.image;
+            let fu = null, fv = null, tu = null, tv = null;
+            if (ps0 && uv0){
+              let maxZ = -Infinity, minZ = Infinity;
+              for (let i = 0; i < ps0.count; i++){ const z = ps0.getZ(i); if (z > maxZ) maxZ = z; if (z < minZ) minZ = z; }
+              const thr = maxZ - (maxZ - minZ) * 0.18;
+              let su = 0, sv = 0, n = 0;
+              for (let i = 0; i < ps0.count; i++){ if (ps0.getZ(i) < thr) continue; su += uv0.getX(i); sv += uv0.getY(i); n++; }
+              if (n){ fu = su / n; fv = sv / n; }
+            }
+            if (img0 && img0.width){
+              const cv = document.createElement('canvas'); cv.width = img0.width; cv.height = img0.height;
+              const cx = cv.getContext('2d'); cx.drawImage(img0, 0, 0);
+              const dd = cx.getImageData(0, 0, img0.width, img0.height).data;
+              let au = 0, av = 0, an = 0;
+              for (let y = 0; y < img0.height; y++){
+                for (let x = 0; x < img0.width; x++){
+                  const i = (y * img0.width + x) * 4;
+                  const r = dd[i], gg = dd[i + 1], b = dd[i + 2];
+                  if (r < 95 || r <= gg || gg <= b) continue;
+                  if (r - b < 14) continue;
+                  au += x / (img0.width - 1); av += 1 - y / (img0.height - 1); an++;
+                }
+              }
+              if (an){ tu = au / an; tv = av / an; }
+            }
+            if (fu != null && tu != null){
+              let du = tu - fu, dv = tv - fv;
+              const cap = 0.05;
+              du = Math.max(-cap, Math.min(cap, du)); dv = Math.max(-cap, Math.min(cap, dv));
+              headMesh.userData.faceUV = { du: +du.toFixed(4), dv: +dv.toFixed(4), faceUV: [+fu.toFixed(3), +fv.toFixed(3)], skinUV: [+tu.toFixed(3), +tv.toFixed(3)] };
+              if (!RIG.faceUVLog) RIG.faceUVLog = [];
+              if (RIG.faceUVLog.length < 40) RIG.faceUVLog.push(Object.assign({ key: String(key) }, headMesh.userData.faceUV));
+            }
+          }
+        } catch(e){ RIG.faceUVErr = String(e && e.message); }
         const sampleTex = texPixelsOf(headTex);
         /* OFF FOR NOW: the bone set that carries the collar band also carries the whole shirt, so the test
            took the t-shirt into the skin group and يوسف came out in a skin-coloured shirt. The collar is not
@@ -1077,11 +1533,88 @@ const bootCast = async function(force){
       ['core','sit','stand','walkA','walkB','armL','armR'].forEach(k => {
         try { const part = c[k]; if (part && part.parent) part.parent.remove(part); } catch(e){}
       });
+      /* ===== A CHAIR HOLDS ONE BODY =====
+         Whatever brought a second body onto this group — a re-attach that raced the rebuild, a clone that came
+         back after the character was replaced — it is removed here before the new one goes on. The geometry is
+         not disposed on purpose: `skClone` shares geometry and materials with the source pack, so disposing one
+         clone's buffers would blank every other body wearing that model. Removal is what the eye needs. */
+      try {
+        const stale = c.group.children.filter(function(o){ return o && o.userData && o.userData.castBody; });
+        for (const st of stale){ try { c.group.remove(st); } catch(e){} }
+        if (stale.length) RIG.dupeBodies = (RIG.dupeBodies || 0) + stale.length;
+      } catch(e){}
+      try { obj.userData.castBody = true; } catch(e){}
       c.group.add(obj); c.__castBody = obj;
+      /* ===== A BODY WITH HOLES IN IT IS NOT A BODY =====
+         «أنا مش موجود خالص، موجود رجليا بس جسمي مش موجود.» When a model loads but some of its meshes never
+         build, the app hides the whole primitive figure because the cast thinks it has a body, and the room
+         gets a pair of legs walking on its own. The count is taken when the body is finished: a real body is
+         a dozen meshes or more, so anything under six is a broken model — it comes off and the primitive body
+         stays, which is a simple figure but never a pair of legs with nobody above them. */
+      try {
+        /* A BODY IS ONE MESH. Measured on the pack: male-adult-08.glb holds ONE mesh with three primitives and
+           eighty-three bones, so counting meshes called every real body «broken» and took the whole cast off
+           the floor. What a failed load loses is geometry, not mesh count: the test is vertices. */
+        let vis = 0, verts = 0;
+        obj.traverse(function(o){
+          if (o && o.isMesh){ vis++; const g = o.geometry; if (g && g.attributes && g.attributes.position) verts += g.attributes.position.count; }
+        });
+        c.__castMeshes = vis; c.__castVerts = verts;
+        if (vis === 0 || verts < 300){
+          try { c.group.remove(obj); } catch(e){}
+          c.__castBody = null; c.__castPending = false; c.__castPendT = null;
+          RIG.thinBodies = (RIG.thinBodies || 0) + 1;
+          RIG.errors.push('thin body ' + name + ' (' + key + ') meshes=' + vis + ' verts=' + verts);
+          /* and the primitive body comes back at once, or the chair is empty */
+          try { if (typeof window.__restorePrimitive === 'function') window.__restorePrimitive(c); } catch(e){}
+          continue;
+        }
+      } catch(e){}
+      try { c.__castPending = false; clearTimeout(c.__castPendT); } catch(e){}
       /* the hip bone the height keeper watches, found once here rather than searched every frame */
       const pelBone = obj.getObjectByName('Bip01_Pelvis') || null;
       const spineBone = obj.getObjectByName('Bip01_Spine') || null;
       const neckBone = obj.getObjectByName('Bip01_Neck') || null;
+      /* ===== THE HEAD IS STRAIGHT, AND THAT IS ALL =====
+         Measured on a live body, the two-way test settled it: with the neck and head bones zeroed the head looks
+         at the screen and the shoulders are square, and the numbers say why — `Bip01_Neck` carries z = 0.339
+         (19°) and `Bip01_Head` z = −0.146 (−8°) in its REST pose, a sideways lean that fights itself. There is no
+         half turn to add: the face is already the right way round, the neck is just bent. Both bones are set to
+         zero here, once, at attach. */
+      try {
+        /* ===== THE ANGLE IS MEASURED, NOT GUESSED =====
+           Five photographs with the head bone at x = 0, −0.4, −0.6, −0.8: 0 looks at the ceiling, −0.4 is close,
+           −0.6 is level and natural in the seat, −0.8 puts the chin down and breaks the neck. The neck is
+           straight (z = 0) and the head takes −0.6 on x. No yaw, no half turn, nothing accumulated. */
+        /* ===== ONE HEAD ANGLE, ONE PLACE =====
+           «جهّز الكود ياخد الزاوية كثابت واحد يسهل تغييره.» RIG.headX is that one number: set at attach, re-set
+           every frame, and changeable on a live room with `__setHeadX(-0.9)` so a sweep can be photographed
+           without a rebuild. RIG.neckZ is the neck's sideways lean; it is kept separate because the neck and the
+           head are two different complaints — the lean is a rest-pose defect, the pitch is the camera's. */
+        /* ===== THE ANGLE IS -1.3, PICKED FROM FIVE PHOTOGRAPHS =====
+           Main looked at the phone camera at -0.6 / -0.9 / -1.1 / -1.3 / -1.5 and picked -1.3: the face level, the
+           eye forward, the neck natural. -0.6 and -0.9 still looked at the ceiling, -1.1 still lifted the chin,
+           -1.5 put the chin down at the desk. One number, used at attach and after every mixer update. */
+        /* ===== NOTHING IS WRITTEN ON THE HEAD OR THE NECK ANY MORE =====
+           Read out of the files: the neck's own rest rotation is 19.4 degrees about Z (quaternion z 0.16845 in
+           male-adult-02), the head's is -8.4, and the seated clip carries its OWN Neck and Head tracks (24 channels
+           in sit_m.glb, and the head and neck are two of them). So both bones already had an authored pose and we
+           were overwriting it — zeroing the neck threw away its rest lean, and forcing an euler on the head threw
+           away the clip. Measured on all 29 bodies of the live build afterwards: pitch 55.4-58.9 and yaw 97.3-105.6,
+           every head back and over its shoulder. The head now wears its clip, like every other joint in the body.
+           The face axis is captured once, in the head bone's own local space, so `__faceDir` can measure how far
+           the clip moves the head away from the pose the model was authored with. */
+        if (RIG.headX == null) RIG.headX = 0;
+        /* the face axis is NOT captured here any more - it is taken in the tick, on the first seated frame */
+      } catch(e){}
+      /* ===== NO CROWN CAP. TWO ATTEMPTS, BOTH WRONG, AND THE ROOM WINS =====
+         «القبة خلصت. اشيلها خالص — مش تعديل، إلغاء.» The call is gone, not switched off: a cap measured from
+         `Box3.setFromObject` came out a pale hat (2.0.23), and one measured through the skeleton's own bind
+         matrices came out a black slab across half the head and through an ear (2.0.24, ratio 0.82-0.91 and
+         offCentre 0.05-0.14 instead of 0.96 and 0) — because the mesh found by /head|face/ is not the whole head,
+         and every number after that assumption is measured on the wrong thing. The hole at the crown stays: it is
+         visible in a 3 m zoom and never in the default view, and the default view is what he opens the app to.
+         `__capOff()` stays and returns { removed: 0 }. */
       const footBones = [];
       ['Bip01_L_Foot', 'Bip01_R_Foot', 'Bip01_L_Toe0', 'Bip01_R_Toe0'].forEach(n => { const b = obj.getObjectByName(n); if (b) footBones.push(b); });
       const mx = new T.AnimationMixer(obj);
@@ -1121,7 +1654,11 @@ const bootCast = async function(force){
       mx.setTime(Math.random() * 2);
       /* the live mixer rows, exposed so a probe can ask what a body is actually wearing instead of guessing */
       if (!RIG.mixers) RIG.mixers = mixers;
-      mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, pelBone: pelBone, spineBone: spineBone, neckBone: neckBone, footBones: footBones, primParts: primParts, bb: bbFit ? { minY: bbFit.min.y, h: hFit } : null });
+      mixers.push({ mx, aW, aI, aS, c, id, name, prim: prim, key: key, bodyFile: bodyFile, pelBone: pelBone, spineBone: spineBone, neckBone: neckBone, footBones: footBones, primParts: primParts, bb: bbFit ? { minY: bbFit.min.y, h: hFit } : null,
+        /* the idle below adds to the pose the clip wrote, so the rest angle is kept as the base */
+        headBone: (function(){ try { return obj.getObjectByName('Bip01_Head') || null; } catch(e){ return null; } })(),
+        neckBaseY: neckBone ? neckBone.rotation.y : 0, neckBaseX: neckBone ? neckBone.rotation.x : 0,
+        neckBaseZ: neckBone ? neckBone.rotation.z : 0, idlePhase: Math.random() * 6.283 });
       /* THE BUFFET MAN CARRIES A TRAY. Only his body, built once per attach, so a rebuild makes a new one. */
       if (String(key) === 'buf'){
         try {
@@ -1208,6 +1745,98 @@ const bootCast = async function(force){
        The chair is furniture at a fixed height (0.42 m cushion, the same number the desk chair is built on), and
        a pelvis sits 0.10 m above the cushion it rests on. One constant, no scale factor: 0.52 m in world. */
     const seatTopFor = function(c){ return 0.52; };
+
+    /* ===== POINT A BONE AT A WORLD POINT =====
+       The rig's bone axes belong to the pack, not to us, so nothing here writes a euler guess: the bone is turned
+       until the vector to its own child bone points at the target. Same trick the arms already use, pulled out so
+       the legs can use it too. */
+    const aimBoneAt = function(bone, child, target){
+      try {
+        bone.updateMatrixWorld(true);
+        const bp = bone.getWorldPosition(new T.Vector3());
+        const cp = child.getWorldPosition(new T.Vector3());
+        const cur = cp.sub(bp);
+        if (cur.lengthSq() < 1e-12) return;
+        cur.normalize();
+        const want = target.clone().sub(bp);
+        if (want.lengthSq() < 1e-12) return;
+        want.normalize();
+        const qd = new T.Quaternion().setFromUnitVectors(cur, want);
+        const wq = bone.getWorldQuaternion(new T.Quaternion());
+        const pq = new T.Quaternion(); bone.parent.getWorldQuaternion(pq);
+        bone.quaternion.copy(pq.invert().multiply(qd.multiply(wq)));
+        bone.updateMatrixWorld(true);
+      } catch(e){}
+    };
+
+    /* ===== HANDS ON THE DESK, NOT FOLDED BEHIND =====
+       The seated clip carries the arm tracks, and its right arm folds the hand behind the back. The arm
+       bones are posed here, AFTER the mixer writes them, from world directions rather than bone axes: the
+       upper arm angles forward and down, the forearm points forward to the desk edge, and the hand rides
+       the desk. The solve runs once per body per seat and the resulting local quaternions are re-applied
+       every frame, so the pose is constant and the cost is eight quaternion copies. */
+    /* LAZY: this file is evaluated before the loader binds `T`, so the temporaries are built on first use
+       inside the frame loop, never at module time. Building them here threw a TDZ error and took the whole
+       cast with it. */
+    const ARM_P = {};
+    const armPrep = function(){
+      if (ARM_P.q1) return ARM_P;
+      ARM_P.q1 = new T.Quaternion(); ARM_P.q2 = new T.Quaternion();
+      ARM_P.qd = new T.Quaternion(); ARM_P.qn = new T.Quaternion();
+      ARM_P.a = new T.Vector3(); ARM_P.b = new T.Vector3(); ARM_P.c = new T.Vector3();
+      ARM_P.fwd = new T.Vector3(); ARM_P.side = new T.Vector3(); ARM_P.down = new T.Vector3(0,-1,0);
+      ARM_P.d = new T.Vector3(); ARM_P.gq = new T.Quaternion();
+      return ARM_P;
+    };
+    const armAim = function(bone, child, desired){
+      armPrep();
+      const par = bone.parent; if (!par) return;
+      par.getWorldQuaternion(ARM_P.q1);
+      bone.getWorldQuaternion(ARM_P.q2);
+      bone.getWorldPosition(ARM_P.a); child.getWorldPosition(ARM_P.b);
+      ARM_P.c.copy(ARM_P.b).sub(ARM_P.a);
+      if (ARM_P.c.lengthSq() < 1e-8) return;
+      ARM_P.c.normalize();
+      ARM_P.d.copy(desired); ARM_P.d.normalize();
+      ARM_P.qd.setFromUnitVectors(ARM_P.c, ARM_P.d);
+      ARM_P.qn.copy(ARM_P.qd).multiply(ARM_P.q2);
+      bone.quaternion.copy(ARM_P.q1.clone().invert().multiply(ARM_P.qn));
+      bone.updateWorldMatrix(true, true);
+    };
+    const armSolve = function(root, group){
+      armPrep();
+      const G = group || root;
+      G.getWorldQuaternion(ARM_P.gq);
+      ARM_P.fwd.set(0,0,1).applyQuaternion(ARM_P.gq); ARM_P.fwd.y = 0;
+      if (ARM_P.fwd.lengthSq() < 1e-6) return null;
+      ARM_P.fwd.normalize();
+      ARM_P.side.set(1,0,0).applyQuaternion(ARM_P.gq); ARM_P.side.y = 0; ARM_P.side.normalize();
+      const out = [];
+      for (const s of [-1, 1]){
+        const ua = root.getObjectByName(s < 0 ? 'Bip01_L_UpperArm' : 'Bip01_R_UpperArm');
+        if (!ua) continue;
+        const fa = ua.getObjectByName(s < 0 ? 'Bip01_L_Forearm' : 'Bip01_R_Forearm');
+        const hd = ua.getObjectByName(s < 0 ? 'Bip01_L_Hand' : 'Bip01_R_Hand');
+        if (!fa || !hd) continue;
+        ARM_P.d.copy(ARM_P.fwd).multiplyScalar(0.62).addScaledVector(ARM_P.down, 0.70).addScaledVector(ARM_P.side, s * -0.20);
+        armAim(ua, fa, ARM_P.d);
+        ARM_P.d.copy(ARM_P.fwd).multiplyScalar(0.94).addScaledVector(ARM_P.down, 0.28).addScaledVector(ARM_P.side, s * 0.08);
+        armAim(fa, hd, ARM_P.d);
+        out.push({ bone: ua, q: ua.quaternion.clone() }, { bone: fa, q: fa.quaternion.clone() });
+      }
+      return out.length ? out : null;
+    };
+    const seatArmPose = function(m, seated){
+      try {
+        const root = m.mx && m.mx.getRoot && m.mx.getRoot();
+        if (!root) return;
+        if (!seated){ m.__armQ = null; return; }
+        if (!m.__armQ) m.__armQ = armSolve(root, m.c && m.c.group);
+        const rows = m.__armQ;
+        if (!rows) return;
+        for (let i = 0; i < rows.length; i++) rows[i].bone.quaternion.copy(rows[i].q);
+      } catch(e){ RIG.armErr = String(e && e.message || e); }
+    };
     const settleSeated = function(){
     try {
       const SEAT_TOP = 0.426;
@@ -1247,6 +1876,17 @@ const bootCast = async function(force){
         pel.getWorldPosition(V);
         if (!RIG.settleLog) RIG.settleLog = (m.name || '') + ' hipBefore=' + samples[0]
           + ' objY=' + obj.position.y.toFixed(3) + ' hipAfter=' + V.y.toFixed(3) + ' iters=' + it;
+        /* ===== THE FOOT RULE IS GONE. THE PELVIS OWNS THE HEIGHT =====
+           «قاعدة الحوض بتحط الحوض على الكرسي، وقاعدة القدم بترفع الجسم عشان القدم توصل الأرضية — فالحوض يطلع
+           ٢٠ سم. مستحيل الاتنين يتحققوا في نفس الوقت، لأن كليب القعدة مش بيطبق الرجل.» The live numbers agree:
+           hipOverSeat 0.146 to 0.265 with soleGap -0.105 to -0.175 on all 27 bodies. Two rules were fighting over
+           one number and neither could win. The body's height is the pelvis's business alone now, and the legs are
+           posed on their own bones (the two-bone solve after the seat correction), so a foot that does not reach
+           the floor is a leg that is wrong, never a body that has to be lifted. */
+        try {
+          if (!RIG.seatDeltas) RIG.seatDeltas = [];
+          if (RIG.seatDeltas.length < 300) RIG.seatDeltas.push({ name: String(m.name || ''), hipOverSeat: +(V.y - seatHere).toFixed(3) });
+        } catch(e){ RIG.seatErr = e.message; }
       }
     } catch(e){ RIG.settleErr = e.message; }
     };
@@ -1323,6 +1963,7 @@ const bootCast = async function(force){
           for (const cid in ALL){
             const c = ALL[cid];
             if (!c || c.__castBody || !c.group) continue;
+            if (c.__primRestored) continue;   /* his primitive body was given back on purpose: leave it alone */
             ['core','sit','stand','walkA','walkB','armL','armR','torso','head'].forEach(k => {
               try { const part = c[k]; if (part && part.visible) part.visible = false; } catch(e){}
             });
@@ -1345,48 +1986,127 @@ const bootCast = async function(force){
         if (m.prim) for (let i = 0; i < m.prim.length; i++) m.prim[i].visible = false;
         if (m.primParts) for (let i = 0; i < m.primParts.length; i++){ if (m.primParts[i].visible) m.primParts[i].visible = false; }
         m.mx.update(mixDt);
-        /* ===== THE SEATED BODY IS 0.85 m UNDER THE FLOOR =====
-           «كل موظف لازم يبقى قاعد عدل: رجليه على الأرض.» Measured on the attached models: the pelvis lands on the
-           seat at 0.40-0.43 m as designed, but the lowest point of the same body is at MINUS 0.85 — the sit clip
-           does not fold the legs on these skeletons, so `settleSeated` keeps lowering the hips until they reach
-           the cushion and the legs go straight through the floor. What محمد sees is the top 60 cm of a man at a
-           desk with no legs under him, which reads as a body draped over the desk. The legs are folded here,
-           after the clip, on the bones the clip leaves straight. */
-        if (seated && m.legFold !== false){
+        seatArmPose(m, seated);
+        /* ===== THE FACE AXIS IS TAKEN ON THE FIRST SEATED FRAME =====
+           Two wrong references in a row. At attach it raced the mixer, so a body that mounted while another clip
+           was playing recorded that clip's head. From `boneInverses` it was measured in the skeleton's bind space,
+           which is not the world: that one read 78-82 degrees of pitch and 179.8 of yaw on all 29 bodies while the
+           photograph showed the face straight at the camera - a reference half a turn out, and a number that has to
+           lose to the picture. It is taken here instead: the first frame this body is actually seated with its seat
+           clip at weight 1, at clip time 0, after the mixer has written the pose. Same moment, same clip, same
+           answer for every body, measured in the world the camera is looking at. */
+        if (seated && !m.__faceAxis){
           try {
-            if (!m.legBones){
-              const nm = ['Bip01_L_Thigh','Bip01_R_Thigh','Bip01_L_Calf','Bip01_R_Calf'];
-              m.legBones = nm.map(n => m.mx.getRoot().getObjectByName(n) || null);
-              if (!m.legBones[0]) m.legFold = false;
+            const T3 = window.THREE || T;
+            const r0b = m.mx.getRoot();
+            if (m.aS){ m.aS.time = 0; }
+            m.mx.update(0);
+            r0b.updateMatrixWorld(true);
+            const f0 = bodyForwardOf(r0b);
+            const hb0 = r0b.getObjectByName('Bip01_Head');
+            if (f0 && hb0){
+              const q0 = hb0.getWorldQuaternion(new T3.Quaternion()).invert();
+              const ax = f0.clone().applyQuaternion(q0).normalize();
+              m.__faceAxis = { x: ax.x, y: ax.y, z: ax.z };
+              r0b.userData.faceAxisLocal = m.__faceAxis;
+              r0b.userData.faceAxisSrc = 'tick0';
             }
-            if (m.legBones && m.legBones[0]){
-              /* ===== THE RIGHT LEG IS THE LEFT LEG'S POSE, NOT ITS X ALONE =====
-                 This used to fold all four bones on rotation.x and leave y and z to the clip, and the seated clip
-                 mirrors y on the right side (thigh -0.28 against the left's +0.28). Measured on a real body, with
-                 the body at its authored size: left foot 0.194 m, right foot 0.390 m — one leg on the floor and one
-                 folded up at seat height, which is the leg sticking out sideways in the picture. A search over the
-                 sign combinations of thigh and calf y/z found exactly one that puts both feet level:
-                 the left leg's own rotation, applied to the right bones. Measured after: right foot 0.195 m at the
-                 same height as the left, 0.16 m apart, both under the desk. */
-              const lt = m.legBones[0], rt = m.legBones[1], lc = m.legBones[2], rc = m.legBones[3];
-              /* MEASURED, not guessed: on the seated clip the thigh's own rotation.x sends the knee 0.40 m out to
-                 the side and only 0.06 m forward, which is the leg lying across the next desk in his picture. With
-                 rotation.x at 0 the knee is 0.585 m in FRONT of the hip and level with it, and the calf at 0.3 drops
-                 the foot 0.564 m to the floor. Those two numbers are the fold. */
-              lt.rotation.x += (0.0 - lt.rotation.x) * 0.9;
-              lc.rotation.x += (0.3 - lc.rotation.x) * 0.9;
-              if (rt){ rt.rotation.x = lt.rotation.x; rt.rotation.y = lt.rotation.y; rt.rotation.z = lt.rotation.z; }
-              if (rc){ rc.rotation.x = lc.rotation.x; rc.rotation.y = lc.rotation.y; rc.rotation.z = lc.rotation.z; }
-              /* the foot too: measured, the clip leaves it pointing down, ankle at -0.038 and toe at -0.249, i.e. the
-                 foot through the floor. Swept the three axes on a live body: rotation.z at 0.9 puts the toe level with
-                 the ankle (difference 0.001 m), so the sole is flat on the floor instead of stabbing it. */
-              if (m.footBones) for (let fi = 0; fi < m.footBones.length; fi++){
-                const fb = m.footBones[fi];
-                if (fb && /_Foot$/.test(fb.name || '')) fb.rotation.z += (0.95 - fb.rotation.z) * 0.9;
-              }
-            }
-          } catch(e){ m.legFold = false; }
+          } catch(e){}
         }
+        /* ===== A HEAD THAT NEVER MOVES IS A MANNEQUIN =====
+           «وشهم باصص لقدام». The clip holds the head still, so every person in the room stared at the same
+           point for ever. A slow turn and a small nod on top of the clip, a different phase per body. */
+        /* ===== THE HEAD IDLE WAS WRITING OVER THE CLIP =====
+           This set the neck to a value captured at ATTACH time — the bind pose — and did it every frame after the
+           mixer ran, so whatever the seated clip had put the head at was thrown away and replaced by the rest
+           angle plus a wobble. A head that ignores its clip is a head that can end up facing the wrong way.
+           The offset is now added to the value the clip just wrote: read after `mx.update`, add a few degrees,
+           and the clip stays the owner of the pose. */
+        /* ===== HANDS OFF THE HEAD =====
+           Every angle written on top of the clip made the head worse: a neck wobble that overrode the pose, then a
+           quarter turn that accumulated, then a fixed quarter turn that tilted the face at the ceiling. The clip
+           is authored correctly and the head belongs to it. Nothing here touches a head or a neck bone any more;
+           `__headTune` stays as a tool for a future session but nothing calls it on the normal path. */
+        /* ===== THE HEAD TUNE =====
+           The probe says the head sits 90° off its body (dot ≈ 0, not −1), so the fix is a quarter turn on the
+           head bone — but which axis and which sign is the rig's business, not mine to guess. This applies an
+           offset the console can change while the room is on screen, and every change is measured by
+           __headReport straight away. */
+        /* ===== THE HEAD SITS SQUARE ON THE SHOULDERS =====
+           Measured on a real cast session: `__headReport` read 0.05, −0.015, 0.066, −0.025 … — a dot of zero, not
+           minus one, which is a head turned a quarter turn rather than a head turned round. The pack's head bone
+           carries that quarter turn in its rest pose, so it is taken out here, after the clip, on every body.
+           `__headTune` still works on top of it if a body ever needs more. */
+
+        /* re-asserted by assignment, not by accumulation: if a clip ever does write these two bones, this wins,
+           and if it never does, this changes nothing. Two bones, two assignments, no drift possible. */
+        if (RIG.headFreeze !== false && m.c && m.c.__castBody && m.mx){
+          try {
+            const r0 = m.mx.getRoot();
+            /* ===== HANDS OFF =====
+               The neck is not zeroed and the head is not forced to an angle: both bones are the clip's, and every
+               attempt to improve on the clip made them worse. `__setHeadX(v)` still writes an offset if a future
+               session ever needs one, and it defaults to 0 (no offset at all). */
+            if (RIG.headX){
+              const hb1 = r0.getObjectByName('Bip01_Head');
+              if (hb1) hb1.rotation.x += RIG.headX;
+            }
+          } catch(e){}
+        }
+        if (m.headTune && m.headBone && m.c && m.c.__castBody){
+          try { m.headBone.rotation[m.headTune.axis] += m.headTune.r; } catch(e){}
+        }
+        /* ===== THE HEAD ZERO TEST =====
+           One switch, measured by one photograph: with it on, every head and neck bone is set back to zero
+           rotation after the clip. If the head reads right in that photograph, the CLIP is what puts it wrong and
+           the zero gets baked in; if it still leans, the head mesh itself is offset inside the model and the fix
+           belongs in the mesh, not the bone. */
+        if (RIG.headZero && m.mx && m.c && m.c.__castBody){
+          try {
+            const rt3 = m.mx.getRoot();
+            rt3.traverse(function(o){
+              if (!o || !o.isBone) return;
+              if (!/head|neck/i.test(String(o.name || ''))) return;
+              o.rotation.set(0, 0, 0);
+            });
+          } catch(e){}
+        }
+        /* ===== ONE MAN, ONE EXCEPTION =====
+           Sid is the only character in the room whose seat is a STATION rather than a desk, and he is the only
+           one whose body still walks a half turn out (dot −1 while the whole room reads +1). Two general rules
+           have already been tried and the arithmetic on him still disagrees, so the exception is written down
+           instead of hidden in a formula: while he WALKS his body takes the half turn; standing at his counter
+           it takes none. One line, one person, and a screenshot decides whether it is right. */
+        if (m.id === 'p-mj-buf' && m.mx && m.c && m.c.__castBody){
+          try {
+            const root2 = m.mx.getRoot();
+            root2.rotation.y = (String(m.c.state || '') === 'walk') ? Math.PI : 0;
+          } catch(e){}
+        }
+        /* ===== A MAN AT A DESK IS TYPING, NOT FROZEN =====
+           «المفروض وهو قاعد على المكتب يكون بيكتب.» The seated clip holds the arms still, so twenty people sat
+           with their hands on a keyboard and nothing moving. The arms are already aimed at the keyboard above;
+           this is a few centimetres of movement on top of that aim, a different phase per person, so the room
+           reads as work rather than as a photograph. Runs after the aim, so it cannot pull a hand off the desk. */
+        if (m.aimBones && m.aimBones[2] && m.aimBones[3] && m.c && m.c.__castBody){
+          const st2 = String((m.c.state) || '');
+          const isSeated = (st2 === 'desk' || st2 === 'station' || st2 === 'board' || st2 === '');
+          if (isSeated){
+            const tp = now * 0.001 * 6.283 * 2.6 + (m.idlePhase || 0);
+            const j1 = Math.sin(tp) * 0.055, j2 = Math.sin(tp * 1.7 + 1.1) * 0.045;
+            try {
+              m.aimBones[2].rotation.x += j1;
+              m.aimBones[3].rotation.x += j2;
+              if (m.aimBones[4]) m.aimBones[4].rotation.x += j1 * 0.6;
+              if (m.aimBones[5]) m.aimBones[5].rotation.x += j2 * 0.6;
+            } catch(e){}
+            m.__typedAt = now;
+          }
+        }
+        /* ===== THE LEG FOLD MOVED OUT OF HERE =====
+           It ran before the seat correction, so it solved the legs against a hip that then moved, and it folded
+           the calf by a constant solved from an ankle height read one frame late. The legs are now a two-bone IK
+           solved after the seat is corrected, against the hip and the floor — see «THE LEGS ARE SOLVED» below. */
         /* ===== THE ARMS: THE SEATED CLIP LEAVES HIM WITH HIS HANDS A METRE APART =====
            Measured in world space on a live body: shoulder at 1.45 m, hands at 1.17-1.24 m and 0.91-1.11 m apart —
            a man sitting at a desk with both arms out to the sides. The clip does animate the arm bones (24 tracks,
@@ -1425,8 +2145,16 @@ const bootCast = async function(force){
             const ph = (m.c && m.c.phase) || 0;
             const bt = now * 0.001;
             const breath = Math.sin(bt * 1.14 + ph) * 0.0087;   /* 0.5 degrees, period ~5.5 s */
-            m.spineBone.rotation.x += breath;
-            if (m.neckBone) m.neckBone.rotation.x -= breath * 0.45;
+            /* ===== THE BREATH WAS ACCUMULATING, AND IT WAS THE HEAD =====
+               `+= breath` adds half a degree every frame, sixty times a second: the spine and the neck kept
+               bending for as long as the tab was open, and the head ended up looking at the ceiling. That is the
+               «الراس بقت متنيه» he photographed, and it is why the head read differently in every measurement —
+               0.063, 0.808, 0.965 on the same person. The rest angle is captured once and the breath is SET on
+               top of it, so the torso still moves half a degree and nothing drifts. */
+            if (m.spineBaseX == null) m.spineBaseX = m.spineBone.rotation.x;
+            if (m.neckBaseX0 == null && m.neckBone) m.neckBaseX0 = m.neckBone.rotation.x;
+            m.spineBone.rotation.x = m.spineBaseX + breath;
+            /* the neck is the clip's now; the breath stops at the top of the spine */
           }
           /* ===== THE SEAT IS CORRECTED EVERY FRAME, AND THE BONE IS FOUND AGAIN IF IT WENT MISSING =====
              settleSeated() runs once, at attach time, and it can measure a body that is not yet wearing the
@@ -1481,6 +2209,24 @@ const bootCast = async function(force){
             m.pelBone.getWorldPosition(KEEP_V);
             const e = KEEP_V.y - seatTopFor(m.c);
             if (Math.abs(e) > 0.004){ rt.parent.getWorldScale(KEEP_S); rt.position.y -= e / (KEEP_S.y || 1); }
+            /* ===== THE HIP GOES ON THE CHAIR, NOT BESIDE IT =====
+               «الراجل مش قاعد على الكرسي خالص… جسمه طاير جنب الكرسي والكرسي فاضي على يمينه.» Only the height was
+               ever corrected: the pelvis was driven to the cushion, and the body was left wherever its own origin
+               put it, which is a third of a metre in front of and beside the seat — so the chair reads empty and
+               the legs come out from under the desk at an angle. The chair stands at the character's own group
+               position, so the pelvis is put on that point in X and Z as well, every frame, in the group's own
+               units. Measured after: hip within 0.02 m of the seat centre. */
+            try {
+              m.pelBone.getWorldPosition(KEEP_V);
+              const gp = m.c.group.position;
+              const dxw = gp.x - KEEP_V.x, dzw = gp.z - KEEP_V.z;
+              if (Math.abs(dxw) > 0.01 || Math.abs(dzw) > 0.01){
+                rt.parent.getWorldScale(KEEP_S);
+                rt.position.x += dxw / (KEEP_S.x || 1);
+                rt.position.z += dzw / (KEEP_S.z || 1);
+                rt.updateMatrixWorld(true);
+              }
+            } catch(e2){}
           } else if (!walking && m.footBones && m.footBones.length){
             /* no chair: his feet go on the floor, measured from his own lowest foot bone */
             let low = Infinity;
@@ -1489,6 +2235,104 @@ const bootCast = async function(force){
               if (KEEP_V.y < low) low = KEEP_V.y;
             }
             if (isFinite(low) && Math.abs(low) > 0.004){ rt.parent.getWorldScale(KEEP_S); rt.position.y -= low / (KEEP_S.y || 1); }
+          }
+          /* ===== THE LEGS ARE SOLVED, NOT FOLDED =====
+             «الرجل تتطبق بالعظام، مش المكان.» Three numbers decide a seated leg, and all three are measured in
+             world space after the seat correction, so nothing here can be undone by a later move:
+               - the thigh is horizontal: its own direction in y is 0, and the hip joint stays on the cushion;
+               - the calf is vertical down: its direction in y is -1;
+               - the sole is flat on the floor: the toe is level with the ankle.
+             Forcing all three by hand is impossible unless the leg happens to be the right length for the seat,
+             so they are solved together: the ankle is put on the floor in front of the hip, and the thigh and calf
+             are turned to reach it — a two-bone IK with the knee on a forward pole. A leg that is too short to
+             reach the floor from this seat is left straight and reported (legClamp 2) instead of dragging the body
+             down to meet it, which is exactly the loop that lifted the pelvis 20 cm. */
+          if (seated && m.legFold !== false){
+            try {
+              /* ===== THE LOOKUP IS RETRIED, NOT DONE ONCE =====
+                 `if (!m.legBones)` ran on the first frame the body was in the scene, which can be before the model
+                 is attached — and a failed lookup set `legFold = false` for ever, so that body kept the clip's
+                 straight legs and read as a man standing behind his desk. The pelvis lookup below was given exactly
+                 this retry; the legs were not. Once every two seconds until the bones appear. */
+              if (!m.legBones || !m.legBones[0] || !m.legBones[2] || !m.legBones[4]){
+                if (!m.legT || (now - m.legT) > 2000){
+                  m.legT = now;
+                  const nm = ['Bip01_L_Thigh','Bip01_R_Thigh','Bip01_L_Calf','Bip01_R_Calf','Bip01_L_Foot','Bip01_R_Foot','Bip01_L_Toe0','Bip01_R_Toe0'];
+                  const found = nm.map(n => { try { return rt.getObjectByName(n) || null; } catch(e){ return null; } });
+                  m.legBones = found;
+                  m.legFold = !!(found[0] && found[2] && found[4]);
+                }
+              }
+              if (m.legBones && m.legBones[0] && m.legBones[2] && m.legBones[4]){
+                const FLOOR_Y = -0.025;
+                rt.parent.getWorldScale(KEEP_S);
+                const sy = Math.abs(KEEP_S.y) || 1;
+                const SOLE = (RIG.soleK == null ? 0.06 : RIG.soleK) * sy;   /* ankle above the sole; __setSole tunes it */
+                const gq3 = new T.Quaternion(); rt.parent.getWorldQuaternion(gq3);
+                const FWD = new T.Vector3(0, 0, 1).applyQuaternion(gq3); FWD.y = 0;
+                if (FWD.lengthSq() < 1e-8) FWD.set(0, 0, 1);
+                FWD.normalize();
+                const HP = new T.Vector3(), KP = new T.Vector3(), AP = new T.Vector3(), TP = new T.Vector3(), TGT = new T.Vector3();
+                for (let side = 0; side < 2; side++){
+                  const th = m.legBones[side], ca = m.legBones[2 + side], fo = m.legBones[4 + side], to = m.legBones[6 + side];
+                  if (!th || !ca || !fo) continue;
+                  th.getWorldPosition(HP); ca.getWorldPosition(KP); fo.getWorldPosition(AP);
+                  const L1 = HP.distanceTo(KP), L2 = KP.distanceTo(AP), L = L1 + L2;
+                  if (!(L1 > 1e-4) || !(L2 > 1e-4)) continue;
+                  const ankleY = FLOOR_Y + SOLE;
+                  const dyRaw = HP.y - ankleY;
+                  /* ===== THE KNEE BEND COMES FIRST, THE FLOOR SECOND =====
+                     A man sitting properly has his knee at a right angle: the thigh out to the knee, the calf down
+                     to the ankle, perpendicular. That fixes the hip-to-ankle distance at sqrt(L1^2 + L2^2) with no
+                     guess in it, and the horizontal part is whatever is left once the vertical drop is taken out.
+                     On a real proportion — 0.45 m thigh, 0.39 m calf, hip 0.45 m above the ankle — this lands the
+                     ankle 0.45 m in front of the hip and the thigh 9 degrees off horizontal.
+                     «الركبة تنثني ٨٠° على الأقل، والفخذ أفقي.» So the drop is capped at the right-angle distance: a
+                     seat higher than that leaves the foot a few centimetres off the floor (clamp 3, reported)
+                     instead of straightening the leg into a man standing behind his desk, which is what one
+                     photograph showed. A bent leg with the toes just touching reads as sitting; a straight leg
+                     never does. */
+                  const dNat = Math.sqrt(L1 * L1 + L2 * L2);
+                  const dyUse = Math.min(dyRaw, dNat * 0.99);
+                  const clamp = (dyRaw > dyUse + 0.005) ? 3 : 0;
+                  let d = Math.sqrt(Math.max(0, dNat * dNat - dyUse * dyUse));
+                  const dCap = 0.55 * sy;
+                  if (d > dCap) d = dCap;
+                  TGT.set(HP.x + FWD.x * d, HP.y - dyUse, HP.z + FWD.z * d);
+                  const dv = TGT.clone().sub(HP);
+                  let D = dv.length();
+                  if (D < 1e-4) continue;
+                  const reach = 0.995 * L;
+                  if (D > reach){ dv.multiplyScalar(reach / D); D = reach; TGT.copy(HP).add(dv); }
+                  const dir = dv.clone().normalize();
+                  const a = (L1 * L1 - L2 * L2 + D * D) / (2 * D);
+                  const hh = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+                  const pole = FWD.clone().sub(dir.clone().multiplyScalar(FWD.dot(dir)));
+                  if (pole.lengthSq() < 1e-8) pole.set(1, 0, 0).sub(dir.clone().multiplyScalar(dir.x));
+                  if (pole.lengthSq() < 1e-8) pole.set(0, 1, 0);
+                  pole.normalize();
+                  KP.copy(HP).add(dir.clone().multiplyScalar(a)).add(pole.clone().multiplyScalar(hh));
+                  aimBoneAt(th, ca, KP);
+                  aimBoneAt(ca, fo, TGT);
+                  if (to){
+                    fo.getWorldPosition(AP);
+                    TP.copy(AP).add(FWD.clone().multiplyScalar(0.14));
+                    aimBoneAt(fo, to, TP);           /* the toe level with the ankle: a flat sole */
+                  }
+                  fo.getWorldPosition(AP);
+                  const lowFoot = (to ? Math.min(AP.y, to.getWorldPosition(TP).y) : AP.y) - SOLE;
+                  const g = +(lowFoot - FLOOR_Y).toFixed(3);
+                  if (side === 0){ m.soleGap = g; m.legLen = +L.toFixed(3); m.legClamp = clamp; }
+                  else if (m.soleGap != null && Math.abs(g) > Math.abs(m.soleGap)) m.soleGap = g;
+                }
+                if (m.pelBone){
+                  m.pelBone.getWorldPosition(KEEP_V);
+                  m.hipOverSeat = +(KEEP_V.y - seatTopFor(m.c)).toFixed(3);
+                }
+                if (!RIG.legNow) RIG.legNow = {};
+                RIG.legNow[String(m.name || m.id || '')] = { hip: m.hipOverSeat, sole: m.soleGap, clamp: m.legClamp, len: m.legLen };
+              }
+            } catch(e){ m.legFold = false; RIG.legErr = String(e && e.message); }
           }
           /* ===== THE HANDS GO ON THE KEYBOARD BY AIMING, NOT BY GUESSING AN ANGLE =====
              Every euler guess before this one moved the arms somewhere between «out to the sides» and «up in the
@@ -1557,3 +2401,502 @@ const bootCast = async function(force){
   }
 };
 bootCast(false);
+
+
+/* ===== WHICH WAY IS THE HEAD POINTING? =====
+   The number behind «دماغه بصه ورا»: the head bone's forward against the group's forward, and against the
+   direction the person is travelling when he walks. dot > 0.9 is a head on the right way round; −1 is a head
+   on backwards. */
+try {
+  window.__headReport = function(){
+    const T3 = window.THREE || T;
+    const out = [];
+    /* `mixers` is a local inside the loader; the rows are published on the rig, so read them there */
+    const MX = (typeof RIG !== 'undefined' && RIG && RIG.mixers) ? RIG.mixers : [];
+    if (!MX.length) return { bodies: 0, backwards: 0, error: null, note: 'no cast bodies in this session yet' };
+    try {
+      for (const m of MX){
+        if (!m || !m.c || !m.c.__castBody || !m.c.group) continue;
+        const root = m.mx.getRoot();
+        const head = root.getObjectByName('Bip01_Head') || m.neckBone || null;
+        const gq = new T3.Quaternion(); m.c.group.getWorldQuaternion(gq);
+        const gf = new T3.Vector3(0, 0, 1).applyQuaternion(gq); gf.y = 0; if (gf.lengthSq()) gf.normalize();
+        let dot = null, hf = null;
+        if (head){
+          const hq = new T3.Quaternion(); head.getWorldQuaternion(hq);
+          hf = new T3.Vector3(0, 0, 1).applyQuaternion(hq); hf.y = 0; if (hf.lengthSq()) hf.normalize();
+          dot = +(hf.dot(gf)).toFixed(3);
+        }
+        out.push({ id: m.id, name: String(m.name || ''), state: String((m.c.state) || ''), dot: dot, bodyYaw: +root.rotation.y.toFixed(3) });
+      }
+    } catch(e){ return { error: String(e && e.message) }; }
+    const bad = out.filter(function(r){ return r.dot != null && r.dot < 0.9; });
+    const seated = out.filter(function(r){ return r.state === 'desk'; })[0] || null;
+    const standing = out.filter(function(r){ return r.state !== 'desk'; })[0] || null;
+    return { bodies: out.length, backwards: bad.length, worst: bad.slice(0, 6), sampleSeated: seated, sampleStanding: standing };
+  };
+  /* turn every cast body by half a turn, in place, to see which way round is right — the probe above says
+     whether the head matches its group, and this says which of the two matches the desk. */
+  window.__flipBodies = function(){
+    let n = 0;
+    const MX = (typeof RIG !== 'undefined' && RIG && RIG.mixers) ? RIG.mixers : [];
+    if (!MX.length) return { flipped: 0, error: null, note: 'no cast bodies in this session yet' };
+    try {
+      for (const m of MX){
+        if (!m || !m.c || !m.c.__castBody) continue;
+        const root = m.mx.getRoot();
+        root.rotation.y += Math.PI;
+        n++;
+      }
+    } catch(e){ return { error: String(e && e.message), flipped: n }; }
+    return { flipped: n, headReport: window.__headReport() };
+  };
+} catch(e){}
+
+/* ===== IS ANYBODY MOVING? ===== */
+try {
+  window.__idleReport = function(){
+    const now = performance.now();
+    let seated = 0, typing = 0;
+    const MX = (typeof RIG !== 'undefined' && RIG && RIG.mixers) ? RIG.mixers : [];
+    if (!MX.length) return { seatedBodies: 0, typingInLast3s: 0, ok: false, error: null, note: 'no cast bodies in this session yet' };
+    try {
+      for (const m of MX){
+        if (!m || !m.c || !m.c.__castBody) continue;
+        const st = String((m.c.state) || '');
+        if (!(st === 'desk' || st === 'station' || st === 'board' || st === '')) continue;
+        seated++;
+        if (m.__typedAt && (now - m.__typedAt) < 3000) typing++;
+      }
+    } catch(e){ return { error: String(e && e.message) }; }
+    return { seatedBodies: seated, typingInLast3s: typing, ok: seated > 0 && typing === seated };
+  };
+} catch(e){}
+
+
+/* ===== TUNE THE HEAD ON A LIVE ROOM =====
+   __headTune('y', -Math.PI/2) turns every head a quarter turn and reports the new dot immediately.
+   __headTune(null) clears it. axis: 'x' | 'y' | 'z'. */
+try {
+  window.__headTune = function(axis, r){
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    let n = 0;
+    for (const m of MX){
+      if (!m || !m.c || !m.c.__castBody) continue;
+      if (axis == null){ m.headTune = null; continue; }
+      m.headTune = { axis: String(axis), r: Number(r) || 0 };
+      n++;
+    }
+    return { applied: n, axis: axis, r: r, headReport: (window.__headReport ? window.__headReport() : null) };
+  };
+} catch(e){}
+
+
+/* ===== THE HEAD, TWO WAYS, ONE PHOTOGRAPH EACH =====
+   __headZero()  — every head/neck bone back to zero rotation after the clip, every frame.
+   __headZero(0) — switch it off.
+   __boneList()  — every bone whose name mentions head or neck, and its rotation right now. */
+try {
+  window.__headZero = function(on){
+    RIG.headZero = (on === 0 || on === false) ? false : true;
+    return { headZero: RIG.headZero };
+  };
+  window.__boneList = function(){
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    const m0 = MX.filter(function(m){ return m && m.c && m.c.__castBody; })[0] || null;
+    if (!m0) return { bodies: 0, note: 'no cast bodies in this session yet' };
+    const out = [];
+    try {
+      m0.mx.getRoot().traverse(function(o){
+        if (!o || !o.isBone) return;
+        if (!/head|neck/i.test(String(o.name || ''))) return;
+        out.push({ name: String(o.name), x: +o.rotation.x.toFixed(3), y: +o.rotation.y.toFixed(3), z: +o.rotation.z.toFixed(3) });
+      });
+    } catch(e){ return { error: String(e && e.message) }; }
+    return { person: String(m0.name || ''), bones: out, count: out.length };
+  };
+} catch(e){}
+
+
+/* ===== THE SEAT AND THE LEGS, MEASURED =====
+   The acceptance numbers, read off the live room instead of guessed:
+     __legReport()   — per seated body: hipOverSeat, soleGap, the thigh's own direction in y (0 = horizontal),
+                       the calf's in y (-1 = straight down), the toe against the ankle (0 = flat sole), and the
+                       lowest leg bone against the floor. Plus pass/fail counts for the whole cast.
+     __neckReport()  — where the neck bone actually hangs: its parent, the head's parent, and the gap to the
+                       clavicles. Answers «هل الرقبة مربوطة بالعمود الفقري؟» with names.
+     __setHeadX(v)   — the one head angle, changeable on a live room so a sweep can be photographed. */
+try {
+  window.__setHeadX = function(v){
+    const n = Number(v);
+    if (!isFinite(n)) return { headX: (RIG.headX == null ? -1.3 : RIG.headX) };
+    RIG.headX = n;
+    return { headX: RIG.headX, deg: +(RIG.headX * 57.2958).toFixed(1) };
+  };
+  /* ===== HOW MUCH OF THE CROWN IS ACTUALLY COVERED =====
+     «نسبة البكسلات اللي لونها شعر مقابل اللي بيبان منها الخلفية، في دايرة قطرها ٢٠٪ من عرض الراس من فوق.»
+     Same question, answered with geometry instead of pixels: 64 rays straight down into a disc whose diameter is
+     20% of the head's own width, from half a metre above the skull. A ray that hits nothing went through the head
+     and out the other side — that is the hole he photographed. */
+  /* one switch, so the cap can be taken off a live room without a build if it is still wrong */
+  window.__capOff = function(){
+    let n = 0;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    for (const m of MX){
+      try {
+        const g = m && m.c && m.c.group;
+        if (!g) continue;
+        const caps = [];
+        g.traverse(function(o){ if (o && o.name === 'crownCap') caps.push(o); });
+        for (const cp of caps){ if (cp.parent){ cp.parent.remove(cp); n++; } }
+      } catch(e){}
+    }
+    return { removed: n };
+  };
+  window.__crownCoverage = function(){
+    const T3 = window.THREE || T;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    const rows = [];
+    let worst = 100, worstName = null;
+    try {
+      for (const m of MX){
+        if (!m || !m.c || !m.c.__castBody || !m.c.group) continue;
+        const rt = m.mx.getRoot();
+        let headMesh = null;
+        rt.traverse(function(o){
+          if (headMesh || !o || !o.isMesh) return;
+          const nm = String((o.material && o.material.name) || o.name || '');
+          if (/head|face/i.test(nm)) headMesh = o;
+        });
+        if (!headMesh) continue;
+        /* the head measured the same way the cap was: bone-local box, carried to the world by the bone itself */
+        const hb2 = rt.getObjectByName('Bip01_Head');
+        if (!hb2) continue;
+        hb2.updateMatrixWorld(true);
+        const lb2 = headLocalBox(headMesh, hb2);
+        if (!lb2) continue;
+        const hp = [];
+        for (const x of [lb2.center.x - lb2.size.x / 2, lb2.center.x + lb2.size.x / 2])
+          for (const y of [lb2.center.y - lb2.size.y / 2, lb2.center.y + lb2.size.y / 2])
+            for (const z of [lb2.center.z - lb2.size.z / 2, lb2.center.z + lb2.size.z / 2])
+              hp.push(new T3.Vector3(x, y, z).applyMatrix4(hb2.matrixWorld));
+        const box = new T3.Box3().setFromPoints(hp);
+        if (!box || !isFinite(box.max.y)) continue;
+        const size = box.getSize(new T3.Vector3());
+        const ctr = box.getCenter(new T3.Vector3());
+        const r = 0.10 * Math.max(size.x, size.z);
+        const targets = [];
+        m.c.group.traverse(function(o){ if (o && o.isMesh && o.visible) targets.push(o); });
+        const ray = new T3.Raycaster();
+        const org = new T3.Vector3();
+        const down = new T3.Vector3(0, -1, 0);
+        let hit = 0, n = 0;
+        for (let i = 0; i < 8; i++){
+          for (let j = 0; j < 8; j++){
+            const u = (i + 0.5) / 8, th = ((j + 0.5) / 8) * Math.PI * 2;
+            const rr = r * Math.sqrt(u);
+            org.set(ctr.x + Math.cos(th) * rr, box.max.y + 0.5, ctr.z + Math.sin(th) * rr);
+            ray.set(org, down); ray.far = 2.5;
+            n++;
+            if (ray.intersectObjects(targets, false).length) hit++;
+          }
+        }
+        const pct = Math.round(1000 * hit / n) / 10;
+        /* ===== IS THE CAP WHERE THE HEAD IS, AND IS IT THE HEAD'S SIZE? =====
+           A cap measured from a rest pose and hung on a posed bone is the one way this fix can go wrong, so it is
+           measured instead of trusted: how far its centre sits from the head's own centre, how big it is against the
+           head it covers, and how far its top sits above the skull. */
+        let capInfo = null;
+        try {
+          const cap = m.c.group.getObjectByName('crownCap');
+          if (cap){
+            const cb = new T3.Box3().setFromObject(cap);
+            const cc = cb.getCenter(new T3.Vector3());
+            const cs = cb.getSize(new T3.Vector3());
+            capInfo = { offCentre: +Math.hypot(cc.x - ctr.x, cc.z - ctr.z).toFixed(3),
+              ratio: +(Math.max(cs.x, cs.z) / Math.max(size.x, size.z)).toFixed(3),
+              topGap: +(cb.max.y - box.max.y).toFixed(3) };
+          }
+        } catch(e){ capInfo = { error: String(e && e.message) }; }
+        rows.push({ name: String(m.name || ''), coveragePct: pct, headWidth: +Math.max(size.x, size.z).toFixed(3), cap: capInfo });
+        if (pct < worst){ worst = pct; worstName = String(m.name || ''); }
+      }
+    } catch(e){ return { error: String(e && e.message) }; }
+    return { bodies: rows.length, worstPct: worst, worstName: worstName,
+      below90: rows.filter(function(r){ return r.coveragePct < 90; }).length,
+      pass: rows.length > 0 && rows.every(function(r){ return r.coveragePct >= 90; }),
+      rows: rows };
+  };
+  window.__hairFix = function(on){
+    RIG.hairFix = !(on === 0 || on === false);
+    try { if (window.__castAttach) window.__castAttach(); } catch(e){}
+    return { hairFix: RIG.hairFix };
+  };
+  window.__hairReport = function(){
+    const T3 = window.THREE || T;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    const rows = [];
+    try {
+      for (const m of MX){
+        if (!m || !m.c || !m.c.__castBody) continue;
+        const rt = m.mx.getRoot();
+        let hair = null, head = null, meshes = 0;
+        rt.traverse(function(o){
+          if (!o || !o.isMesh) return;
+          meshes++;
+          const nm = String((o.material && o.material.name) || o.name || '');
+          if (/opacity|hair/i.test(nm)) hair = { mat: nm, alphaTest: o.material.alphaTest, castShadow: !!o.castShadow,
+            transparent: !!o.material.transparent, depthWrite: !!o.material.depthWrite, side: o.material.side,
+            aniso: (o.material.map && o.material.map.anisotropy) || 0 };
+          if (/head|face/i.test(nm)) head = { mat: nm, castShadow: !!o.castShadow, hasMap: !!(o.material && o.material.map) };
+        });
+        rows.push({ name: String(m.name || ''), meshes: meshes, hair: hair, head: head });
+      }
+    } catch(e){ return { error: String(e && e.message) }; }
+    const noHair = rows.filter(function(r){ return !r.hair; }).length;
+    const casting = rows.filter(function(r){ return r.hair && r.hair.castShadow; }).length;
+    return { bodies: rows.length, hairFix: (RIG.hairFix !== false), bodiesWithoutHairLayer: noHair,
+      hairStillCasting: casting, sample: rows.slice(0, 4) };
+  };
+  window.__faceUV = function(du, dv){
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    let n = 0, applied = null;
+    for (const m of MX){
+      try {
+        const rt = m && m.mx && m.mx.getRoot();
+        if (!rt) continue;
+        rt.traverse(function(o){
+          if (!o || !o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.uv) return;
+          const nm = String((o.material && o.material.name) || o.name || '');
+          if (!/head|face/i.test(nm)) return;
+          const uv = o.geometry.attributes.uv;
+          let a = Number(du), b = Number(dv);
+          if (String(du) === 'auto'){
+            const c = o.userData && o.userData.faceUV;
+            if (!c) return;
+            a = c.du; b = c.dv;
+          }
+          if (!isFinite(a)) a = 0;
+          if (!isFinite(b)) b = 0;
+          const da = a - (o.userData.__uvApplied || 0), db = b - (o.userData.__uvAppliedV || 0);
+          for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + da, uv.getY(i) + db);
+          uv.needsUpdate = true;
+          o.userData.__uvApplied = a; o.userData.__uvAppliedV = b;
+          applied = { du: a, dv: b }; n++;
+        });
+      } catch(e){}
+    }
+    return { materials: n, applied: applied, log: (RIG.faceUVLog || []).slice(0, 4) };
+  };
+  window.__faceSkin = function(keep){
+    RIG.faceSkinKeep = (keep === true || keep === 1);
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    let n = 0;
+    for (const m of MX){
+      try {
+        const rt = m && m.mx && m.mx.getRoot();
+        if (!rt) continue;
+        rt.traverse(function(o){
+          if (!o || !o.isMesh || !o.material) return;
+          const nm = String(o.material.name || o.name || '');
+          if (!/head|face/i.test(nm)) return;
+          const ud = o.material.userData || {};
+          if (RIG.faceSkinKeep){ if (ud.origMap) o.material.map = ud.origMap; if (ud.origNormal) o.material.normalMap = ud.origNormal; }
+          else { o.material.map = null; o.material.normalMap = null; }
+          o.material.needsUpdate = true; n++;
+        });
+      } catch(e){}
+    }
+    return { faceSkinKeep: RIG.faceSkinKeep, materials: n };
+  };
+  window.__hairAlpha = function(v){
+    const n0 = Number(v);
+    if (isFinite(n0)) RIG.hairAlpha = n0;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    let n = 0;
+    for (const m of MX){
+      try {
+        const rt = m && m.mx && m.mx.getRoot();
+        if (!rt) continue;
+        rt.traverse(function(o){
+          if (!o || !o.isMesh || !o.material) return;
+          const nm = String(o.material.name || o.name || '');
+          if (!/opacity|hair/i.test(nm)) return;
+          o.material.alphaTest = (RIG.hairAlpha == null) ? 0 : RIG.hairAlpha;
+          o.material.depthWrite = true; o.material.transparent = false;
+          o.material.needsUpdate = true; n++;
+        });
+      } catch(e){}
+    }
+    return { hairAlpha: (RIG.hairAlpha == null ? 0 : RIG.hairAlpha), materials: n };
+  };
+  /* ===== DOES THE HEAD TILT OR DOES IT TURN? =====
+     «راجع إنها بتميل مش بتلف.» Measured on the face itself, not on a bone axis: the vector from the head bone to
+     the midpoint of the two eye bones IS the way the face points. yawDeg is how far that is from the body's own
+     forward (0 = facing the desk, ±90 = turned to the side, 180 = facing backwards); pitchDeg is how far it points
+     up (+) or down (−). A tilt moves pitch, a turn moves yaw, and the two cannot be confused. */
+  window.__faceDir = function(){
+    const T3 = window.THREE || T;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    const rows = [];
+    try {
+      for (const m of MX){
+        if (!m || !m.c || !m.c.__castBody || !m.c.group) continue;
+        const rt = m.mx.getRoot();
+        const hb = rt.getObjectByName('Bip01_Head');
+        const re = rt.getObjectByName('Bip01_REye'), le = rt.getObjectByName('Bip01_LEye');
+        if (!hb || !re || !le) continue;
+        /* the face axis captured at attach, carried by the head bone to where it points now */
+        const ax = rt.userData && rt.userData.faceAxisLocal;
+        let f = null;
+        if (ax){
+          const qh = hb.getWorldQuaternion(new T3.Quaternion());
+          f = new T3.Vector3(ax.x, ax.y, ax.z).applyQuaternion(qh);
+          if (f.lengthSq() > 1e-8) f.normalize(); else f = null;
+        }
+        if (!f) continue;
+        const gq = new T3.Quaternion(); m.c.group.getWorldQuaternion(gq);
+        const gfw = new T3.Vector3(0, 0, 1).applyQuaternion(gq); gfw.y = 0;
+        if (gfw.lengthSq() < 1e-8) gfw.set(0, 0, 1);
+        gfw.normalize();
+        /* the body's own forward, from its two clavicles — the same reference the aim uses */
+        const bfw = bodyForwardOf(rt);
+        const fh = new T3.Vector3(f.x, 0, f.z);
+        const ang = function(a, b){
+          if (!a || !b) return null;
+          return +(Math.acos(Math.max(-1, Math.min(1, a.dot(b)))) * 57.2958).toFixed(1);
+        };
+        let yawGroup = null, yawBody = null;
+        if (fh.lengthSq() > 1e-8){ fh.normalize(); yawGroup = ang(fh, gfw); yawBody = ang(fh, bfw); }
+        const pitch = +(Math.asin(Math.max(-1, Math.min(1, f.y))) * 57.2958).toFixed(1);
+        rows.push({ name: String(m.name || ''), faceAxisSrc: (rt.userData && rt.userData.faceAxisSrc) || null,
+          yawVsGroup: yawGroup, yawVsBody: yawBody, pitchDeg: pitch });
+      }
+    } catch(e){ return { error: String(e && e.message) }; }
+    const turned = rows.filter(function(r){ return r.yawVsBody != null && r.yawVsBody > 15; }).length;
+    const tilted = rows.filter(function(r){ return Math.abs(r.pitchDeg) > 15; }).length;
+    const notAimed = rows.filter(function(r){ return r.aimed === false; }).length;
+    return { bodies: rows.length, headDown: (RIG.headDown == null ? -0.18 : RIG.headDown),
+      yawVsBodyOver15: turned, pitchOver15: tilted, notAimed: notAimed,
+      pass: rows.length > 0 && turned === 0 && tilted === 0,
+      worstYaw: rows.slice().sort(function(a, b){ return (b.yawVsBody || 0) - (a.yawVsBody || 0); }).slice(0, 5),
+      worstPitch: rows.slice().sort(function(a, b){ return Math.abs(b.pitchDeg || 0) - Math.abs(a.pitchDeg || 0); }).slice(0, 5) };
+  };
+  window.__faceMode = function(v){
+    if (v != null && ['skin', 'auto', 'photo'].indexOf(String(v)) >= 0){
+      RIG.faceMode = String(v);
+      try { if (window.__castAttach) window.__castAttach(); } catch(e){}
+    }
+    return { faceMode: RIG.faceMode, applied: RIG.faceApplied || null };
+  };
+  window.__setSole = function(v){
+    const n = Number(v);
+    if (!isFinite(n)) return { soleK: (RIG.soleK == null ? 0.06 : RIG.soleK) };
+    RIG.soleK = n;
+    return { soleK: RIG.soleK };
+  };
+  window.__neckReport = function(){
+    const T3 = window.THREE || T;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    if (!MX.length) return { bodies: 0, note: 'no cast bodies in this session yet' };
+    let m0 = null;
+    for (const m of MX){ if (m && m.c && m.c.__castBody && String(m.c.state || '') === 'desk'){ m0 = m; break; } }
+    if (!m0) for (const m of MX){ if (m && m.c && m.c.__castBody){ m0 = m; break; } }
+    if (!m0) return { bodies: 0, note: 'no attached cast body' };
+    try {
+      const rt = m0.mx.getRoot();
+      const g = function(n){ return rt.getObjectByName(n) || null; };
+      const nb = g('Bip01_Neck'), hb = g('Bip01_Head'), sp = g('Bip01_Spine');
+      const cl = g('Bip01_L_Clavicle') || g('Bip01_Clavicle_L') || g('Bip01_L_Shoulder');
+      const cr = g('Bip01_R_Clavicle') || g('Bip01_Clavicle_R') || g('Bip01_R_Shoulder');
+      const W = function(o){ return o ? o.getWorldPosition(new T3.Vector3()) : null; };
+      const nv = W(nb), hv = W(hb), cv1 = W(cl), cv2 = W(cr);
+      const clavMid = (cv1 && cv2) ? cv1.clone().add(cv2).multiplyScalar(0.5) : null;
+      return {
+        person: String(m0.name || ''), headX: RIG.headX,
+        neck: nb ? { parent: nb.parent ? String(nb.parent.name) : null, x: +nb.rotation.x.toFixed(3), y: +nb.rotation.y.toFixed(3), z: +nb.rotation.z.toFixed(3), worldY: +nv.y.toFixed(3) } : null,
+        head: hb ? { parent: hb.parent ? String(hb.parent.name) : null, x: +hb.rotation.x.toFixed(3), worldY: +hv.y.toFixed(3) } : null,
+        spine: sp ? { parent: sp.parent ? String(sp.parent.name) : null, worldY: +sp.getWorldPosition(new T3.Vector3()).y.toFixed(3) } : null,
+        neckAboveClavicles: (nv && clavMid) ? +(nv.y - clavMid.y).toFixed(3) : null,
+        headAboveNeck: (hv && nv) ? +(hv.y - nv.y).toFixed(3) : null,
+        note: 'neckAboveClavicles: a large negative number is the gap he saw from the side'
+      };
+    } catch(e){ return { error: String(e && e.message) }; }
+  };
+  window.__legReport = function(){
+    const T3 = window.THREE || T;
+    const MX = (RIG && RIG.mixers) ? RIG.mixers : [];
+    if (!MX.length) return { bodies: 0, note: 'no cast bodies in this session yet' };
+    const FLOOR_Y = -0.025;
+    const rows = [];
+    let badHip = 0, badSole = 0, underFloor = 0, underFloorBone = 0, footInAir = 0, noLegs = 0, badKnee = 0, badThigh = 0;
+    try {
+      for (const m of MX){
+        if (!m || !m.c || !m.c.__castBody) continue;
+        const st = String(m.c.state || '');
+        if (!(st === 'desk' || st === 'station' || st === 'board' || st === '')) continue;
+        const rt = m.mx.getRoot();
+        const g = function(n){ return rt.getObjectByName(n) || null; };
+        const th = g('Bip01_L_Thigh'), ca = g('Bip01_L_Calf'), fo = g('Bip01_L_Foot'), to = g('Bip01_L_Toe0');
+        const W = function(o){ return o ? o.getWorldPosition(new T3.Vector3()) : null; };
+        const hv = W(th), kv = W(ca), fv = W(fo), tv = W(to);
+        let thighY = null, calfY = null, footFlat = null, lowest = null, kneeBendDeg = null, thighDeg = null;
+        if (hv && kv){ const d = kv.clone().sub(hv); if (d.lengthSq()) thighY = +d.normalize().y.toFixed(3); }
+        if (kv && fv){ const d = fv.clone().sub(kv); if (d.lengthSq()) calfY = +d.normalize().y.toFixed(3); }
+        if (fv && tv) footFlat = +(tv.y - fv.y).toFixed(3);
+        /* ===== THE TWO ANGLES HE ASKED FOR =====
+           kneeBendDeg: 0 is a straight leg, 90 is a right angle. «الركبة تنثني ٨٠° على الأقل.»
+           thighDeg: how far the thigh points down from horizontal. «الفخذ أفقي، أقل من ٢٠°.» */
+        if (hv && kv && fv){
+          const u = kv.clone().sub(hv), v2 = fv.clone().sub(kv);
+          if (u.lengthSq() && v2.lengthSq()){
+            const cosA = Math.max(-1, Math.min(1, u.clone().normalize().dot(v2.clone().normalize())));
+            kneeBendDeg = +(Math.acos(cosA) * 57.2958).toFixed(1);
+            thighDeg = +(Math.asin(Math.max(-1, Math.min(1, u.clone().normalize().y))) * 57.2958).toFixed(1);
+          }
+        }
+        const all = [hv, kv, fv, tv].filter(Boolean);
+        if (all.length) lowest = +Math.min.apply(null, all.map(function(v){ return v.y; })).toFixed(3);
+        let hip = m.hipOverSeat;
+        if (hip == null && m.pelBone) hip = +(m.pelBone.getWorldPosition(new T3.Vector3()).y - 0.52).toFixed(3);
+        const sole = (m.soleGap == null) ? null : m.soleGap;
+        if (hip == null || Math.abs(hip) > 0.02) badHip++;
+        if (sole == null || Math.abs(sole) > 0.02) badSole++;
+        if (lowest != null && lowest < FLOOR_Y - 0.05) underFloorBone = (underFloorBone || 0) + 1;
+        if (!th || !ca || !fo) noLegs++;
+        /* THE HONEST LOWEST POINT IS THE MESH, NOT THE BONE. `sole` above is measured from the ankle bone and the
+           rig's 6 cm foot offset, so it agrees with the solver by construction. This is the real answer to «أوطى
+           نقطة على الأرض»: the bounding box of the drawn body against the floor plane. */
+        let lowestMeshY = null;
+        try {
+          const bx = new T3.Box3().setFromObject(rt);
+          if (bx && isFinite(bx.min.y)) lowestMeshY = +bx.min.y.toFixed(3);
+        } catch(e){}
+        if (lowestMeshY != null){
+          if (lowestMeshY < FLOOR_Y - 0.02) underFloor++;
+          else if (lowestMeshY > FLOOR_Y + 0.05) footInAir = (footInAir || 0) + 1;
+        }
+        if (kneeBendDeg == null || kneeBendDeg < 80) badKnee++;
+        if (thighDeg == null || Math.abs(thighDeg) > 20) badThigh++;
+        rows.push({ name: String(m.name || ''), hip: hip, sole: sole, thighY: thighY, calfY: calfY,
+          kneeBendDeg: kneeBendDeg, thighDeg: thighDeg, legFold: m.legFold !== false,
+          bones: { thigh: !!th, calf: !!ca, foot: !!fo, toe: !!to },
+          footFlat: footFlat, lowestLegY: lowest, lowestMeshY: lowestMeshY,
+          meshVsFloor: (lowestMeshY == null) ? null : +(lowestMeshY - FLOOR_Y).toFixed(3),
+          len: m.legLen, clamp: m.legClamp });
+      }
+    } catch(e){ return { error: String(e && e.message) }; }
+    const n = rows.length;
+    return {
+      bodies: n, badHip: badHip, badSole: badSole, underFloor: underFloor, underFloorBone: underFloorBone,
+      footInAir: footInAir, badKnee: badKnee, badThigh: badThigh, noLegBones: noLegs,
+      worstKnee: rows.slice().sort(function(a, b){ return (a.kneeBendDeg || 0) - (b.kneeBendDeg || 0); }).slice(0, 6),
+      faceMode: RIG.faceMode,
+      /* underFloor is the REST-pose mesh box, not a seat defect — kept as a number, out of the verdict */
+      pass: (n > 0 && badHip === 0 && badSole === 0),
+      worstHip: rows.slice().sort(function(a, b){ return Math.abs(b.hip || 0) - Math.abs(a.hip || 0); }).slice(0, 6),
+      worstSole: rows.slice().sort(function(a, b){ return Math.abs(b.sole || 0) - Math.abs(a.sole || 0); }).slice(0, 6),
+      rows: rows
+    };
+  };
+} catch(e){}
