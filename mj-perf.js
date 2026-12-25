@@ -297,6 +297,24 @@ window.__MJ_DEBUG_WRITES = (window.__MJ_DEBUG_WRITES === true);
 (function () {
   try {
     var KEY = 'mj_build_reload';
+    /* ===== بناء جديد مابياخدش من إيده الصفحة اللي هو شغال فيها · A BUILD DOES NOT TAKE HIS PAGE AWAY =====
+       Measured live 25 Dec, 390x844: three loads in fifty seconds (navigate, reload, reload) while builds landed
+       every few minutes, and every one of them went through the sign-in screen because `boot()` used to paint it
+       before it asked about the session. A reload under a signed-in man's hands is the app throwing him out of the
+       room to check who he is. So the build check no longer reloads a page that holds a session: the new build is
+       already precached by the worker and the next open takes it, and the app's own bar («فيه نسخة جديدة») still
+       offers the update by tap. With no session there is nothing to lose, so the old behaviour stays. */
+    function mjSignedIn() {
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i) || '';
+          if (!/^sb-.*-auth-token$/.test(k)) continue;
+          var v = localStorage.getItem(k) || '';
+          if (v && v.length > 20) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
     function loadedBuild() {
       var s = document.querySelector('script[src*="app-"][src*=".js?v="]');
       if (!s) return '';
@@ -306,6 +324,7 @@ window.__MJ_DEBUG_WRITES = (window.__MJ_DEBUG_WRITES === true);
     function check() {
       var mine = loadedBuild();
       if (!mine) return;
+      if (mjSignedIn()) return;             /* he is inside the office: the build waits for the next open */
       fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (v) {
