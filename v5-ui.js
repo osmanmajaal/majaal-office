@@ -2875,6 +2875,10 @@
         }
         ev.preventDefault();
         ev.stopPropagation();
+        /* ===== الضغطة على تاب تاني بتقفل شاشة المكتب =====
+           الشاشة بتقف فوق v5، فلما تكون مفتوحة ويدوس على «المحادثات» الضغطة كانت بتغيّر الراوت تحتها
+           وهو لسه شايف الليدز — «بيفضل ثابت على الليد». التنقل بيقفلها الأول. */
+        try { if (window.MJ_LEADS && typeof window.MJ_LEADS.close === 'function' && document.body.classList.contains('ldx-on')) window.MJ_LEADS.close(); } catch(e){}
         try { go(want); } catch(e){}
         setTimeout(function(){
           try { if (route !== want) go(want); } catch(e){}
@@ -3013,6 +3017,7 @@
         } catch(e){ v5toast('مش قادر أفتح الليدز — ' + String(e && e.message || e), false); }
         return;
       }
+      try { if (window.MJ_LEADS && typeof window.MJ_LEADS.close === 'function' && document.body.classList.contains('ldx-on')) window.MJ_LEADS.close(); } catch(e){}
       go(b.getAttribute('data-go'));
     });
 
