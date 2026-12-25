@@ -73,10 +73,12 @@
      `#ldx` مكانش بيسيب للشل شريطه: كان `inset:0` فبيغطيه، والشاشة كانت بتطلّع `#bottomnav` بتاعها
      فوقه بـz-index — شريطين بترتيب ومسافات مختلفة. دلوقتي الشاشة بتقف فوق الشريط مش عليه
      (`bottom: 74px`)، فالشريط واحد ومكانه ما بيتغيّرش. */
-  + 'body.ldx-on .v5-nav button[data-go="leads"]{color:var(--gold)}'
-  + 'body.ldx-on .v5-nav button[data-go="leads"] .ic{opacity:1;color:var(--gold);background:rgba(230,182,76,.16)}'
-  + 'body.ldx-on .v5-nav button[data-go="scene"]{color:#7d90aa}'
-  + 'body.ldx-on .v5-nav button[data-go="scene"] .ic{opacity:.85;color:inherit;background:none}'
+  /* `#v5 .v5-nav button.on` في v5.css أقوى من أي كلاس عادي، فالتحديد بيترجع للمكتب كل ما navRender
+     يعيد الرسم (كل ٢-٥ ثواني). القواعد دي بنفس قوة الـid ومعاها !important، فبتكسب مهما حصل. */
+  + 'body.ldx-on #v5 .v5-nav button[data-go="leads"]{color:#E6B64C !important;background:rgba(230,182,76,.16) !important}'
+  + 'body.ldx-on #v5 .v5-nav button[data-go="leads"] .ic{opacity:1 !important;color:#E6B64C !important;background:none !important}'
+  + 'body.ldx-on #v5 .v5-nav button[data-go="scene"]{color:#7d90aa !important;background:none !important}'
+  + 'body.ldx-on #v5 .v5-nav button[data-go="scene"] .ic{opacity:.85 !important;color:inherit !important;background:none !important}'
   /* ===== الترتيب في الناف بار: القاعدة بتتطبق وقت ما صفحة الليدز مفتوحة بس =====
      كانت `#bottomnav{direction:rtl}` على كل الشاشات، فأي شاشة تانية بتتقلب معاها. القاعدة الأضيق
      هي اللي تكسب: الشاشة اللي إحنا فاتحينها بس. */
