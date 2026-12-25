@@ -14197,8 +14197,32 @@ async function pwdSave(){
   }
 }
 try { window.__openPwd = openPwd; window.__closePwd = closePwd; window.__pwdSave = pwdSave; } catch(e){}
+/* ===== مفيش شاشة دخول قبل ما نسأل عن الجلسة · THE SIGN-IN SCREEN IS AN ANSWER, NOT A DEFAULT =====
+   «الجلسة بتقع لوحدها» — measured live on 25 Dec at 390x844: three page loads in fifty seconds (navigate, reload,
+   reload) while a publish landed, and `boot()` opened every one of them with `lkShow()`. So each reload put the
+   password screen in front of him before the app had asked whether there was a session at all, and a signed-in man
+   read it as «الجلسة وقعت». The lock screen is not the app's loading state; it is what the app says when the answer
+   is «no session».
+   So: boot asks first and shows the office's own loading cover («بنجهّز المكتب…», mj-boot.js) while it waits. The
+   lock screen appears only when the answer is really no session, a dead token, a stopped account, or a load that
+   failed after its retries. A watchdog fifteen seconds in shows it anyway, so a hung request can never leave him
+   looking at a loading bar he cannot act on. */
+let __bootAsking = false, __bootAskT = null;
+function bootAsk(){
+  __bootAsking = true;
+  try { clearTimeout(__bootAskT); } catch(e){}
+  __bootAskT = setTimeout(function(){
+    __bootAsking = false;
+    try { if (!CURRENT){ lkShow(); document.body.setAttribute('data-boot', 'lock'); } } catch(e){}
+  }, 15000);
+}
+function bootAnswer(show){
+  __bootAsking = false;
+  try { clearTimeout(__bootAskT); } catch(e){}
+  if (show){ try { lkShow(); } catch(e){} }
+}
 async function boot(){
-  lkShow();                              // nothing is visible until a session is proven
+  bootAsk();                             /* the office's own loading state, not the sign-in screen */
   try {
     const { data } = await SB.auth.getSession();
     if (data && data.session){
@@ -14209,6 +14233,7 @@ async function boot(){
         r = await afterAuth();
       }
       if (r === true){
+        bootAnswer(false);               /* the session answered yes: the lock screen never appears */
         try { window.__bootTries = 0; } catch(e){}
         if (INVITED && !(function(){ try { return sessionStorage.getItem('majaal_pw_set') === '1'; } catch(e){ return false; } })()){
           try { history.replaceState(null, '', location.pathname); } catch(e){}
@@ -14225,6 +14250,7 @@ async function boot(){
       if (r === '__inactive'){
         /* local, not global: a suspended account must not take his other devices' sessions with it */
         try { await SB.auth.signOut({ scope: 'local' }); } catch(e){ try { await SB.auth.signOut(); } catch(e2){} }
+        bootAnswer(true);
         lkErr('الحساب موقوف، كلّم مدير الشركة');
         return;
       }
@@ -14248,11 +14274,14 @@ async function boot(){
         try { window.__bootRetryT = setTimeout(function(){ try { boot(); } catch(e){} }, (window.__bootTries || 1) === 1 ? 1500 : 4500); } catch(e){}
         return;
       }
-      if (_dataFail){ lkErr('مش قادر أوصل للسيرفر — جرّب تاني'); return; }
-      if (wasSignedIn){ const e = $('#lk-err'); if (e) e.textContent = ''; lkEnded(); }
-      else lkErr(typeof r === 'string' ? r : 'ادخل تاني');
+      if (_dataFail){ bootAnswer(true); lkErr('مش قادر أوصل للسيرفر — جرّب تاني'); return; }
+      if (wasSignedIn){ bootAnswer(true); const e = $('#lk-err'); if (e) e.textContent = ''; lkEnded(); }
+      else { bootAnswer(true); lkErr(typeof r === 'string' ? r : 'ادخل تاني'); }
+    } else {
+      /* there is no session on this device: this is the one case the lock screen was built for */
+      bootAnswer(true);
     }
-  } catch (e) {}
+  } catch (e) { bootAnswer(true); }
 }
 /* ===== الشبكة رجعت، فالباب يتفتح لوحده =====
    The retries above are bounded, so a phone that was out of signal long enough ends on the lock screen with the
@@ -14822,7 +14851,7 @@ SB.auth.onAuthStateChange(evt => {
    refresh, a dropped realtime channel - the lock comes back instead of an empty room */
 setInterval(() => {
   try {
-    if (!CURRENT && !window.__v6 && !$('#lock').classList.contains('open')){
+    if (!CURRENT && !window.__v6 && !__bootAsking && !$('#lock').classList.contains('open')){
       lkShow();
       document.body.setAttribute('data-boot', 'lock');
     }
