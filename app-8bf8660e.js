@@ -456,11 +456,26 @@ const bootCast = async function(force){
        fallback for a fetch that failed, not a policy for a slow phone. The numbers stay in RIG.net. */
     RIG.lightReason = null;
 
-    if (false && !force){
-      RIG.light = true; RIG.lightReason = 'net';
+    /* ===== الكاست الجديد ورا فلاج · THE NEW CAST IS BEHIND A FLAG =====
+       محمد (٢٥ ديسمبر ١١:٤٠): «ولو موضوع الكراكتر ده مضايقك ومش عارف تظبطه، الغي الكراكترات الجديدة ورجّع
+       القديمة اللي كانت بتتحرك بطريقة كويسة.» فده الافتراضي: الشخصيات القديمة بتتحرك من أول فريم، من غير
+       أي تحميل ولا انتظار. الكاست الجديد بيتحمّل بس لو الفلاج اتفتح — `?cast=glb` في اللينك أو
+       `localStorage.mjCast='glb'` — عشان يتقاس ويتظبط من غير ما يظهر لمحمد. */
+    const WANT_GLB = (function(){
+      try {
+        const q = new URLSearchParams(location.search);
+        const v = q.get('cast');
+        if (v === 'glb') return true;
+        if (v === 'old') return false;
+        return localStorage.getItem('mjCast') === 'glb';
+      } catch(e){ return false; }
+    })();
+    RIG.wantGlb = WANT_GLB;
+    if (!WANT_GLB){
+      RIG.light = true; RIG.lightReason = 'default-old';
       try { castLoad.end(); } catch(e){}
       window.__castAttach = async function(){ return; };
-      castLightButton();
+      /* مفيش زرار «شغّل الشخصيات» — الافتراضي هو القديم، والجديد يتفتح بالفلاج بس */
       return;
     }
 

@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1135-v2.0.49';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1141-v2.0.50';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.49';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.50';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -8150,12 +8150,17 @@ function applyCam(){
   const roomLevel = camState.phi >= 1.0;
   if (roomLevel){
     pushOffPeople();
-    const IN_X = 15.6, IN_ZS = 10.6, IN_ZN = -26.6, IN_Y = 2.90;
+    const IN_X = 15.6, IN_ZS = 10.6, IN_ZN = -26.6, IN_Y = 2.90, IN_YMIN = 1.05;
     if (camera.position.x >  IN_X) camera.position.x =  IN_X;
     if (camera.position.x < -IN_X) camera.position.x = -IN_X;
     if (camera.position.z >  IN_ZS) camera.position.z =  IN_ZS;
     if (camera.position.z <  IN_ZN) camera.position.z =  IN_ZN;
     if (camera.position.y >  IN_Y) camera.position.y =  IN_Y;
+    /* ===== أرضية للعين · THE EYE HAS A FLOOR =====
+       كان فيه سقف وحيطان ومفيش أرضية: البان لتحت بيوصل التارجت لـ0.15، والعين تنزل معاه لـ0.45 —
+       فوق الأرضية بـ٤٤ سم وبتبص أفقي، فالكادر يبقى أرضية فاضية (لقطة محمد ١١:٣٨). الأرضية هنا
+       1.05 م: العين تفضل فوق المكاتب، والبان لتحت يقف عند حد بدل ما يغطّس. */
+    if (camera.position.y <  IN_YMIN) camera.position.y = IN_YMIN;
   } else if (camState.radius < 9){
     /* the clamp only guards the push: a lens that was legitimately outside the room — the north view
        through the open doorway — is left exactly where the guard put it */
@@ -8276,7 +8281,11 @@ const PRESETS = {
          (x 4..16, z -4..4, fifteen desks): eye at (13.0, 2.85, 3.5) looking at the zone centre (5.0, 0.9, -2.0),
          i.e. r 9.90 at th 0.9685, ph 1.3726, six people on their desks and the partitions receding behind them.
          The look point is the room, not a person. «رجّع الكاميرا» reads this same preset, so it comes home here. */
-      ? { t: new THREE.Vector3(5.0, 0.90, -2.0), r: 9.90, th: 0.9685, ph: 1.3726 }
+      /* ===== الفتحة منظر عام من فوق (محمد، ٢٥ ديسمبر ١١:٤٠) =====
+         «المفروض يفتح جايب المكتب من فوق». الكادر ده هو اللي كان بيتفتح عليه (كادر اللاب، ph 1.37)
+         بقى دلوقتي منظر من فوق: نفس التارجت اللي في اللاندسكيب، ومسافة أوسع تبيّن الأقسام كلها
+         والقاعات من فوق السقف المفتوح. «رجّع الكاميرا» و«المكتب» بيقروا نفس الدالة، فبيرجعوا هنا. */
+      ? { t: new THREE.Vector3(0.0, 0.80, -8.0), r: 34.0, th: 1.1006, ph: 0.72 }
       /* LANDSCAPE WAS NEARLY LEVEL, so the top of the frame was the dark above the partitions — «السقف باين في
          النص». Tilted down and pulled back: desks, floor and the far walls in shot, no ceiling. */
       : { t: new THREE.Vector3(0.0, 0.8, -8.0), r: 36.0, th: 1.1006, ph: 0.70 };
