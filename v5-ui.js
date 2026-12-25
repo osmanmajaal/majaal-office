@@ -826,12 +826,88 @@
     } catch(e){ return ''; }
   }
 
-  /* صف واحد في الفريق/القوايم — مصدر واحد للشكل، يستخدمه الفريق والقوايم المفلترة */
-  function tmRow(c) {
+  const EMPLOYEE_REMOVE_CONFIRM = 'هيتشال من المكتب، وحسابه يتقفل، وأرقامه ترجع للخزنة. تاريخه بيفضل زي ما هو، وتقدر ترجّعه في أي وقت.';
+  let employeeActionPending = '';
+  function employeeApp(){ try { return root.__app || null; } catch(e){ return null; } }
+  function employeeProfiles(){
+    try {
+      const rows = EXT.profiles ? EXT.profiles() : ((employeeApp() || {}).PROFILES || []);
+      return Array.isArray(rows) ? rows : [];
+    } catch(e){ return []; }
+  }
+  function profilePersonId(p){ return String((p && (p.personId || p.employee_id || p.employeeId)) || ''); }
+  function profileForPerson(pid){
+    const id = String(pid || '');
+    return employeeProfiles().find(function(p){ return p && profilePersonId(p) === id; }) || null;
+  }
+  function employeeRoleKey(p){ return String((p && (p.role || p.role_key || p.roleKey)) || '').trim().toLowerCase(); }
+  function protectedEmployeeRole(role){
+    const k = String(role || '').trim().toLowerCase();
+    return k === 'owner' || k === 'super' || k === 'المالك' || k === 'مالك' || k === 'سوبر أدمن' || k === 'سوبر ادمن';
+  }
+  function employeePerson(c, pid){
+    const id = String(pid || '');
+    try {
+      const db = EXT.db ? EXT.db() : null;
+      const people = (db && db.people) || (c && c.people) || [];
+      return people.find(function(p){ return p && String(p.id) === id; }) || null;
+    } catch(e){ return null; }
+  }
+  function employeeSelfId(c){
+    try {
+      const app = employeeApp(), current = app && app.CURRENT;
+      return String((current && current.personId) || ((c && c.me) && (c.me.personId || c.me.person_id)) || '');
+    } catch(e){ return ''; }
+  }
+  function employeeCallerCanManage(){
+    try {
+      const current = (employeeApp() || {}).CURRENT;
+      const role = String((current && current.role) || '').trim().toLowerCase();
+      return role === 'owner' || role === 'super';
+    } catch(e){ return false; }
+  }
+  function employeeTargetRoleKnownAndUnprotected(c, pid){
+    const p = employeePerson(c, pid), profile = profileForPerson(pid);
+    const roles = [employeeRoleKey(p), employeeRoleKey(profile)].filter(Boolean);
+    if (!roles.length || roles.some(protectedEmployeeRole)) return false;
+    const ar = String((p && (p.role_ar || (p.data && p.data.role_ar))) || (profile && profile.role_ar) || '').trim();
+    if (protectedEmployeeRole(ar)) return false;
+    return true;
+  }
+  function canRemoveEmployee(c, pid){
+    const id = String(pid || '');
+    const mine = employeeSelfId(c);
+    return !!(employeeCallerCanManage() && id && mine && id !== mine && employeeTargetRoleKnownAndUnprotected(c, id));
+  }
+  function employeeIsActive(pid){
+    const p = profileForPerson(pid);
+    return !p || p.active !== false;
+  }
+  function removedEmployees(c){
+    if (!employeeCallerCanManage()) return [];
+    const out = [], seen = Object.create(null), mine = employeeSelfId(c);
+    employeeProfiles().forEach(function(profile){
+      const id = profilePersonId(profile);
+      if (!profile || profile.active !== false || !id || id === mine || seen[id]) return;
+      if (!employeeTargetRoleKnownAndUnprotected(c, id)) return;
+      seen[id] = true;
+      const person = employeePerson(c, id) || {};
+      let role = '';
+      try {
+        if (EXT.roleOf){ const got = EXT.roleOf(person); role = (got && got.label) || ''; }
+      } catch(e){}
+      out.push({ id:id, name:String(person.name || profile.name || profile.username || 'موظف'), role:String(role || person.role_ar || profile.role_ar || profile.role || ''), person:person, profile:profile });
+    });
+    return out;
+  }
+  function tmRow(c, allowRemove) {
     return function(r){
-      const img = personPhoto(c, r.personId);
+      const pid = String(r.personId || r.person_id || '');
+      const canRemove = !!(allowRemove && canRemoveEmployee(c, pid));
+      const img = personPhoto(c, pid);
       const when = r.minutes == null ? '' : (r.minutes < 60 ? num(r.minutes) + ' د' : U.ago(r.minutes));
-      return '<button class="tm-row' + (r.waiting ? ' wait' : '') + '" data-v5chat="' + esc(r.personId) + '">' +
+      const buttonStyle = canRemove ? ' style="width:auto;flex:1 1 auto;min-width:0;margin:0"' : '';
+      const chatButton = '<button class="tm-row' + (r.waiting ? ' wait' : '') + '" data-v5chat="' + esc(pid) + '"' + buttonStyle + '>' +
         '<span class="tm-av' + (img ? ' has-img' : '') + '"' + (img ? ' style="background-image:url(\'' + esc(img) + '\')"' : '') + '>' +
           (img ? '' : '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.6-3.6 4.2-5.2 7.5-5.2s5.9 1.6 7.5 5.2"/></svg>') +
           (r.online ? '<i class="tm-on"></i>' : '') + '</span>' +
@@ -841,7 +917,88 @@
           (r.text ? '<i class="tm-last">' + esc(r.text) + '</i>' : '') + '</span>' +
         '<span class="tm-end">' + (when ? '<i class="tm-time">' + esc(when) + '</i>' : '') +
           (r.unread > 0 ? '<b class="tm-badge">' + num(r.unread) + '</b>' : '') + '</span></button>';
+      if (!canRemove) return chatButton;
+      return '<div style="display:flex;align-items:stretch;gap:6px;margin:0 0 8px">' + chatButton +
+        '<button type="button" data-v5remove="' + esc(pid) + '" aria-label="شيل من المكتب" style="flex:0 0 92px;border:1px solid rgba(255,100,100,.38);border-radius:12px;background:rgba(150,35,40,.18);color:#ffc6c6;font:700 11px/1.35 system-ui,sans-serif;padding:7px 5px">شيل من المكتب</button></div>';
     };
+  }
+  function removedEmployeeRow(c, r){
+    const img = personPhoto(c, r.id);
+    const person = r.person || {};
+    return '<div style="display:flex;align-items:stretch;gap:6px;margin:0 0 8px">' +
+      '<div class="tm-row" style="flex:1 1 auto;min-width:0;margin:0">' +
+        '<span class="tm-av' + (img ? ' has-img' : '') + '"' + (img ? ' style="background-image:url(\'' + esc(img) + '\')"' : '') + '>' +
+          (img ? '' : '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.6-3.6 4.2-5.2 7.5-5.2s5.9 1.6 7.5 5.2"/></svg>') + '</span>' +
+        '<span class="tm-tx"><b>' + esc(r.name) + '</b>' + (r.role ? '<i class="tm-role">' + esc(r.role) + '</i>' : '') +
+          '<i class="tm-last">اتشال من المكتب</i></span></div>' +
+      '<button type="button" data-v5restore="' + esc(r.id) + '" aria-label="رجّعه" style="flex:0 0 92px;border:1px solid rgba(230,182,76,.42);border-radius:12px;background:rgba(230,182,76,.13);color:#f2d48e;font:700 12px/1.35 system-ui,sans-serif;padding:7px 5px">رجّعه</button></div>';
+  }
+  function closeEmployeeConfirm(){
+    try { const box = document.getElementById('v5-pgset-sheet'); if (box) box.remove(); } catch(e){}
+  }
+  function openEmployeeRemoveConfirm(c, pid, rerender){
+    const id = String(pid || ''), profile = profileForPerson(id);
+    if (!canRemoveEmployee(c, id) || !profile || profile.active === false){
+      v5toast('حالة الموظف اتغيرت — حدّث الصفحة', false); return;
+    }
+    closeEmployeeConfirm();
+    const box = document.createElement('div');
+    box.id = 'v5-pgset-sheet';
+    box.setAttribute('role', 'presentation');
+    box.innerHTML = '<div class="pg-wrap" role="dialog" aria-modal="true" aria-labelledby="v5-remove-title">' +
+      '<div class="pg-head"><b id="v5-remove-title" style="color:#e6b64c">تأكيد الإزالة</b>' +
+        '<button type="button" class="pg-x" data-v5remove-cancel="1" aria-label="إلغاء">✕</button></div>' +
+      '<p style="margin:0 6px 12px;color:#eaf1f9;font-size:14px;line-height:1.7">' + esc(EMPLOYEE_REMOVE_CONFIRM) + '</p>' +
+      '<div style="display:flex;gap:8px;margin:0 6px">' +
+        '<button type="button" class="pg-row" data-v5remove-confirm="' + esc(id) + '" style="flex:1;margin:0;justify-content:center;background:rgba(150,35,40,.22);border-color:rgba(255,100,100,.4);color:#ffc6c6"><b style="font-size:13px">شيل من المكتب</b></button>' +
+        '<button type="button" class="pg-row" data-v5remove-cancel="1" style="flex:0 0 82px;margin:0;justify-content:center"><b style="font-size:13px">إلغاء</b></button>' +
+      '</div></div>';
+    document.body.appendChild(box);
+    box.addEventListener('click', function(ev){
+      const confirmBtn = ev.target.closest('[data-v5remove-confirm]');
+      if (confirmBtn){
+        ev.preventDefault(); ev.stopPropagation();
+        const targetId = confirmBtn.getAttribute('data-v5remove-confirm');
+        closeEmployeeConfirm();
+        runEmployeeAction(c, targetId, false, rerender);
+        return;
+      }
+      if (ev.target.closest('[data-v5remove-cancel]') || ev.target === box){
+        ev.preventDefault(); ev.stopPropagation(); closeEmployeeConfirm();
+      }
+    });
+    try { const cancel = box.querySelector('[data-v5remove-cancel]'); if (cancel) cancel.focus(); } catch(e){}
+  }
+  async function runEmployeeAction(c, pid, restore, rerender){
+    const id = String(pid || '');
+    if (employeeActionPending) return;
+    if (!employeeCallerCanManage() || !id || !employeeSelfId(c) || id === employeeSelfId(c) || !employeeTargetRoleKnownAndUnprotected(c, id)){
+      v5toast('الإجراء ده مش متاح للحساب ده', false); return;
+    }
+    const profile = profileForPerson(id);
+    if (restore ? (!profile || profile.active !== false) : (!profile || profile.active === false)){
+      v5toast('حالة الموظف اتغيرت — حدّث الصفحة', false); return;
+    }
+    const app = employeeApp();
+    if (!app || !app.SB || typeof app.SB.rpc !== 'function'){
+      v5toast('مش قادر أوصل لإجراء الموظفين دلوقتي', false); return;
+    }
+    employeeActionPending = id;
+    try { if (rerender) rerender(); } catch(e){}
+    try {
+      const args = restore ? { p_employee_id:id, p_restore:true } : { p_employee_id:id };
+      const result = await app.SB.rpc('employee_remove', args);
+      if (result && (result.error || result.data === false || (result.data && result.data.ok === false))) throw (result.error || new Error('employee_remove was not accepted'));
+      profile.active = !!restore;
+      employeeActionPending = '';
+      teamTab = restore ? 'all' : 'removed';
+      try { if (rerender) rerender(); } catch(e){}
+      v5toast(restore ? 'رجع للمكتب' : 'اتشال من المكتب', true);
+    } catch(e){
+      employeeActionPending = '';
+      try { if (rerender) rerender(); } catch(x){}
+      v5toast('مش قادر أغيّر حالة الموظف دلوقتي', false);
+    }
   }
 
   /* ===== شاشة البداية (المعتمدة 19 ديسمبر) =====
@@ -1022,43 +1179,30 @@
   let teamTab = 'all';
   function scrTeam(c, h) {
     const all = (h.chats && h.chats.rows) ? h.chats.rows : [];
-    /* الفريق = الناس الحقيقيين بس. كان بيفلتر الجروبات ويسيب الفريق الذكي، فالكارت في الرئيسية
-       يقول ٢ والصفحة تعرض ٤ صفوف. الرقم في الكارت والصفحة بقوا من نفس الفلتر. */
-    const people = all.filter(r => { const k = String(r.kind || ''); return k !== 'group' && k !== 'ai' && k !== 'virtual'; });
-    /* «محدش يعدّ نفسه»: the same exclusion as the home card, so the page and the card cannot disagree. */
+    const canManage = employeeCallerCanManage();
+    if (teamTab === 'removed' && !canManage) teamTab = 'all';
+    /* Disabled employee profiles leave the active conversation tabs and appear in «المتشالين». */
+    const people = all.filter(r => {
+      const k = String(r.kind || '');
+      return k !== 'group' && k !== 'ai' && k !== 'virtual' && employeeIsActive(r.personId || r.person_id);
+    });
     const online = _openList(c, people);
-    /* the same predicate as the card and the page — one answer for one fact */
     const waiting = people.filter(_waiting);
-    /* ===== اللي خرج لسه في الصفحة، بس بلغة واضحة =====
-       الصفوف الأقدم من ٩٠ ثانية كانت بتتشال من التاب كأنها مالهاش وجود، فالصفحة تبان فاضية والرقم فوق يقول
-       واحد. اللي شافه من دقايق هو خبر، مش عدم: بيفضل في الليستة، وبتحته «آخر ظهور قبل …». اللي أونلاين فوقه
-       دايمًا، والترتيب من `chats(c)` نفسه. */
-    /* ===== أونلاين = أونلاين، جوه الفريق زي بره =====
-       «الفلتر بتاع الاون لاين اشتغل من بره بس من جوه لما بدخل على الفريق مش شغال». The team page had its OWN rule:
-       the online tab appended everybody who had ever been seen, so a tab called «فاتحين دلوقتي» listed people who
-       were not here. The second implementation is deleted, not fixed — `online` is `_openList`, the same call the
-       chip outside and the counter use. */
+    const removed = canManage ? removedEmployees(c) : [];
     const list = teamTab === 'online' ? online : teamTab === 'waiting' ? waiting : people;
     const tab = (k, l, n, cls) => '<button class="tm-tab' + (teamTab === k ? ' on' : '') + (cls ? ' ' + cls : '') +
       '" data-v5team="' + k + '">' + (n ? '<b>' + num(n) + '</b> ' : '') + esc(l) + '</button>';
-    /* ===== الصورة الحقيقية، مش حرف =====
-       المعتمد فيه وشوش. الصورة بتيجي من صف الموظف عبر الدالة اللي التطبيق بيسلّمها (`portraitOf`)، ولو مفيش
-       صورة بنحط بديل محترم (دايرة فيها شخص) — الحرف الأول كان بيبان كأن الصورة ناقصة. */
-    const photoOf = pid => {
-      try {
-        if (typeof EXT.portraitOf !== 'function') return '';
-        const p = (c.people || []).filter(x => String(x.id) === String(pid))[0] || null;
-        return EXT.portraitOf(p) || '';
-      } catch(e){ return ''; }
-    };
-    const row = tmRow(c);
+    const activeMarkup = list.length ? list.map(tmRow(c, true)).join('') :
+      '<div class="v5-big-empty"><div class="t">مفيش حد هنا دلوقتي</div><div class="s">التاب ده بيفلتر الفريق الحقيقي — مفيش حد مطابق الآن.</div></div>';
+    const removedMarkup = removed.length ? removed.map(function(r){ return removedEmployeeRow(c, r); }).join('') :
+      '<div class="v5-big-empty"><div class="t">مفيش موظفين متشالين</div><div class="s">أي موظف يتشال من المكتب هيظهر هنا، وتقدر ترجّعه.</div></div>';
     return '<div class="tm-wrap">' +
       '<div class="tm-sum">' + num(people.length) + ' محادثة' +
         (online.length ? ' · ' + num(online.length) + ' فاتحين دلوقتي' : '') +
         ' · ' + num(waiting.length) + ' مستنيين رد</div>' +
       '<div class="tm-tabs">' + tab('all', 'الكل', people.length) + tab('online', 'فاتحين دلوقتي', online.length, 'ok') +
-        tab('waiting', 'مستني ردك', waiting.length) + '</div>' +
-      (list.length ? list.map(row).join('') : '<div class="v5-big-empty"><div class="t">مفيش حد هنا دلوقتي</div><div class="s">التاب ده بيفلتر الفريق الحقيقي — مفيش حد مطابق الآن.</div></div>') +
+        tab('waiting', 'مستني ردك', waiting.length) + (canManage ? tab('removed', 'المتشالين', removed.length) : '') + '</div>' +
+      (teamTab === 'removed' ? removedMarkup : activeMarkup) +
       '</div>';
   }
 
@@ -3002,6 +3146,10 @@
       if (nch){ try { if (typeof EXT.startConversation === 'function') EXT.startConversation(); else v5toast('ابدأ محادثة من الفريق', false); } catch(e){} return; }
       const tt = ev.target.closest('[data-v5team]');
       if (tt){ teamTab = String(tt.getAttribute('data-v5team') || 'all'); render(); return; }
+      const removeEmployee = ev.target.closest('[data-v5remove]');
+      if (removeEmployee){ openEmployeeRemoveConfirm(c, removeEmployee.getAttribute('data-v5remove'), render); return; }
+      const restoreEmployee = ev.target.closest('[data-v5restore]');
+      if (restoreEmployee){ runEmployeeAction(c, restoreEmployee.getAttribute('data-v5restore'), true, render); return; }
       if (chat){ try { if (EXT.openPerson) EXT.openPerson(chat.getAttribute('data-v5chat')); } catch(e){} return; }
       const dl = ev.target.closest('[data-v5dl]');
       if (dl) { v5Download(dl.getAttribute('data-v5dl'), dl); return; }
