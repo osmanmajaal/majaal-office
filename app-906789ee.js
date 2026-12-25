@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1146-v2.0.51';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1211-v2.0.52';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.51';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.52';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -3259,6 +3259,16 @@ function applyCairoLight(forceHour){
 try { applyCairoLight(); } catch (e) {}
 /* a test hook: the hour can be forced so a screenshot can prove 9am and 11pm look different */
 window.__setHour = function(h){ try { window.__forcedHour = h; applyCairoLight(h); } catch (e) {} };
+/* ===== النور بيتحسب من الساعة كل مرة · THE LIGHT FOLLOWS THE CLOCK =====
+   الإضاءة كانت بتتحسب مرة واحدة عند البوت وخلاص. جهاز فضل مفتوح من الليل للظهر كان بيفضل على منحنى
+   الليل — لقطة محمد ١٢:٠٨ ظهر بأرضية سودة (١٠٠٠٢٣٤٢٤٣). بقت بتتحسب لما التطبيق يرجع للفورجراوند،
+   وكل دقيقة وهو مفتوح، فالساعة هي اللي بتحكم مش لحظة الفتح. */
+try {
+  document.addEventListener('visibilitychange', function(){
+    if (!document.hidden) { try { applyCairoLight(); } catch (e) {} }
+  });
+  setInterval(function(){ try { if (!document.hidden) applyCairoLight(); } catch (e) {} }, 60000);
+} catch (e) {}
 
 /* ---------- materials ---------- */
 const MAT = {};
@@ -33365,7 +33375,8 @@ window.addEventListener('focus', function(){ __kick(); });
       camera.aspect = w / h; camera.updateProjectionMatrix();
       /* the sky IS the background here, and the same call that lights the office draws it: one function, the
          hour he was looking at, so the room comes back at 2pm or 11pm and not at some default */
-      try { if (typeof applyCairoLight === 'function') applyCairoLight(window.__lightHour); } catch(e){}
+      /* الساعة الحقيقية دلوقتي، مش اللي اتسجلت عند البوت: `window.__lightHour` كان بيخلّي الإصلاح يعيد ليل. */
+      try { if (typeof applyCairoLight === 'function') applyCairoLight(); } catch(e){}
       try { if (scene.background && scene.background.isTexture) scene.background.needsUpdate = true; } catch(e){}
       /* every map on every material, re-uploaded by hand: a texture whose image is a canvas comes back blank
          unless it is told the bytes are new */

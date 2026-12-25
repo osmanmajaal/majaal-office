@@ -64,7 +64,12 @@
   var CSS = ''
   + '#ldx{position:fixed;inset:0;z-index:3900;background:#f4f0e4;color:#16202e;direction:rtl;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 84px;display:none;font-family:inherit}'
   + '#ldx.on{display:block}'
-  + 'body.ldx-on #bottomnav{display:flex !important;z-index:4100 !important}'
+  /* ===== شريط واحد بس · ONE BAR =====
+     الشاشة كانت بتطلّع `#bottomnav` القديم فوق نفسها بـz-index 4100، والشل بيرسم `.v5-nav` تحتها،
+     فالشريط بيتبدّل شكله ومسافاته لما تدخل الليدز وترجع (شكوى محمد ١٢:١٠). الشريط بقى واحد: بتاع
+     الشل، مرفوع فوق الشاشة، والقديم مقفول. */
+  + 'body.ldx-on #bottomnav{display:none !important}'
+  + 'body.ldx-on .v5-nav{display:flex !important;position:fixed;left:0;right:0;bottom:0;z-index:4100 !important}'
   /* ===== الترتيب في الناف بار: القاعدة بتتطبق وقت ما صفحة الليدز مفتوحة بس =====
      كانت `#bottomnav{direction:rtl}` على كل الشاشات، فأي شاشة تانية بتتقلب معاها. القاعدة الأضيق
      هي اللي تكسب: الشاشة اللي إحنا فاتحينها بس. */
@@ -391,6 +396,18 @@
       }
     } catch (e) {}
   }
+  /* ===== التبويب النشط على شريط الشل · MARK THE SHELL TAB =====
+     الشريط بقى واحد (بتاع الشل)، فلازم هو اللي يعرف إن إحنا في الليدز وهو اللي يرجّع التحديد لما نقفل. */
+  function shellTab(id) {
+    try {
+      var nav = document.querySelector('.v5-nav'); if (!nav) return;
+      var bs = nav.querySelectorAll('button');
+      for (var i = 0; i < bs.length; i++) {
+        var g = bs[i].getAttribute('data-go');
+        bs[i].classList.toggle('on', g === id);
+      }
+    } catch (e) {}
+  }
   function open() {
     mount();
     /* THE BAR STAYS. v5.css hides #bottomnav whenever the v5 layer is on (v5-on / v5-panel / v5-hdr), which is
@@ -399,8 +416,13 @@
     /* الباب القديم يتقفل قبل ما الجديد يفتح — كان بيفتح فوقه وخلّى النجمة تودّي للقديمة */
     try { var old = document.getElementById('leads'); if (old) { old.classList.remove('open'); old.style.display = 'none'; } } catch (e) {}
     el('ldx').classList.add('on'); tabOn(); go('home');
+    shellTab('leads');
   }
-  function close() { var d = el('ldx'); if (d) d.classList.remove('on'); try { document.body.classList.remove('ldx-on'); } catch (e) {} }
+  function close() {
+    var d = el('ldx'); if (d) d.classList.remove('on');
+    try { document.body.classList.remove('ldx-on'); } catch (e) {}
+    try { if (window.__app && window.__app.navRender) window.__app.navRender(); } catch (e) {}
+  }
 
   function top(title, sub, back) {
     return '<div class="lx-top">'
@@ -791,10 +813,11 @@ var painted = 0;
     /* ===== الصفوف اللي على الجهاز بتترسم قبل الشبكة =====
        «كل الأرقام» كانت ٨.١ ثانية على شاشة بيضا. دلوقتي لو فيه صفوف من فتحة سابقة، بتترسم فورًا
        وفوقها سطر صغير إنها بتتحدّث، والقراءة الجديدة بتحل مكانها لما توصل. */
+    var hadCache = !!(window.__lxNumsCache && window.__lxNumsCache.length);
     if (!more) {
       NUMS.off = 0;
       NUMS.rows = [];
-      if (window.__lxNumsCache && window.__lxNumsCache.length) {
+      if (hadCache) {
         NUMS.rows = window.__lxNumsCache.slice();
         NUMS.total = window.__lxNumsTotal || NUMS.rows.length;
         paintNums();
@@ -806,7 +829,11 @@ var painted = 0;
     }
     if (NUMS.busy) return;
     NUMS.busy = true;
-    if (!more) body(top('كل الأرقام', 'بيحمّل…', true) + '<div class="lx-wrap"><div class="lx-empty">بيحمّل…</div></div>');
+    /* ===== الشاشة مابتتقفلش على سبينر · THE SCREEN NEVER GOES BLANK =====
+       السطر ده كان بيمسح الصفوف المرسومة من الكاش ويحطّ «بيحمّل…» في نص الشاشة، فمحمد يشوف شاشة فاضية
+       لحد ما الرد يوصل. الهيدر بقى بيترسم فورًا، والصفوف اللي على الجهاز تفضل مكانها. */
+    if (!more && !hadCache) body(top('كل الأرقام', 'بيحمّل…', true)
+      + '<div class="lx-wrap"><div id="lx-nrows"><div class="lx-empty">بيحمّل…</div></div></div>');
     rpcOnce('leads_nums', {
       p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
       p_person: NUMS.person || null, p_state: NUMS.state || null,
@@ -956,6 +983,20 @@ var painted = 0;
     if (more) more.onclick = function () { loadNums(true); };
     var q = el('lx-nq');
     if (q) q.onkeydown = function (ev) { if (ev.key === 'Enter') { NUMS.q = q.value.trim(); saveFilters(); loadNums(false); } };
+    /* ===== البحث على السيرفر بـdebounce · SEARCH IS A SERVER QUERY =====
+       كان البحث مش بيبعت غير لما يدوس Enter، فمحمد بيكتب وبيستنى ومفيش حاجة بتحصل. بقى بيبعت للسيرفر
+       بعد ٤٠٠ ملّي ثانية من آخر حرف، مش على كل حرف. */
+    if (q) {
+      var qtmr = 0;
+      q.oninput = function () {
+        clearTimeout(qtmr);
+        qtmr = setTimeout(function () {
+          var v = q.value.trim();
+          if (v === NUMS.q) return;
+          NUMS.q = v; saveFilters(); loadNums(false);
+        }, 400);
+      };
+    }
     var bq = el('lx-f-bizq');
     if (bq) {
       var tmr = 0;
