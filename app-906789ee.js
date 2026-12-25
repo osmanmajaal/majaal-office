@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-0650-v2.0.44';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1031-v2.0.45';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.44';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.45';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -22295,6 +22295,10 @@ function capsChrome(){
   hide(seat + 'chats"]', caps.office);
   hide(seat + 'deliv"]', caps.deliveries);
   hide(seat + 'reports"]', caps.money);
+  /* ===== التاب اللي مبيوصلش لحاجة ميظهرش =====
+     الدُرج كان بيفلتر صف الليدز بـ`leads_view`، والشريط لأ: كل حساب بيشوف التاب ويدوسه. لو الحساب مش
+     مستحق، التاب بيختفي هنا بنفس السؤال اللي الدُرج بيسأله — والباقي بيقف مكانه، مفيش إعادة ترتيب. */
+  hide(seat + 'leads"]', caps.leads_view);
   hide('[data-open-training]', caps.office);
   hide('[data-open-leads]', caps.leads_view);
   /* ===== التاب اللي مبيوصلش لحاجة ميظهرش =====
