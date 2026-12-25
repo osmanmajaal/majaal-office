@@ -597,10 +597,10 @@ function seed(){
 }
 
 /* ---------- storage: shared server (Supabase) ---------- */
-const BUILD = 'mj-20261225-1257-v2.0.59';   /* داخلي: للكاش وبناء الأصول */
+const BUILD = 'mj-20261225-1301-v2.0.60';   /* داخلي: للكاش وبناء الأصول */
 /* ===== النسخة اللي محمد بيقراها =====
    رقم منتج حقيقي: patch للإصلاح، minor للميزة، major لإعادة البناء. البيلد الداخلي بيفضل في الفوتر. */
-const PUBLIC_VERSION = '2.0.59';   /* the id this page carries; version.json must match it */
+const PUBLIC_VERSION = '2.0.60';   /* the id this page carries; version.json must match it */
 /* the v5 layer draws its own screens and cannot see this scope: the build goes out where a sheet can print it */
 try { window.__mjBuild = BUILD; } catch(e){}
 /* النسخة اللي على الشاشة رقم منتج (1.2.3)، والبيلد الداخلي بيفضل للكاش ومش بيتعرض لمحمد */
@@ -7357,42 +7357,30 @@ const MOTION = {
         recolorTag(c.walkB, 'trouser', w.trouser);
         [c.armL, c.armR].forEach(a3 => a3.children.forEach(m3 => { recolorTag(m3, 'outer', w.outer); recolorTag(m3, 'shirt', w.shirt); }));
         /* ===== الهدوم بس، مش البشرة =====
-           الجسم (الـGLB) بياخد لون الهدوم من رؤوس الـvertices: قميص فاتح f1f4f8، بنطلون غامق
-           232d3d، والبشرة f1c8a4. لو لونا المادة بس، الوش والشعر بياخدوا لون القميص (قميص كحلي =
-           وش كحلي). فبنكتب اللون في رؤوس الهدوم بس ونسيب البشرة والشعر زي ما هم. */
+           الجسم ده مش بيعرض رؤوس الألوان (vertexColors=false على معظم الـmeshes)، فاللون لازم يتحط
+           على المادة. لكن لو لونا المادة على طول، الوش واليد والرقبة بياخدوا لون القميص (قميص كحلي =
+           وش كحلي). فالقاعدة: أي mesh فيه بشرة (f1c8a4) بيسيب أبيض، والباقي بيتلوّن بالارتفاع:
+           فوق ٠.٩٢ = قميص، تحته = بنطلون. */
         try {
-          const _v = new THREE.Vector3(), _cc = new THREE.Color(), _bb = new THREE.Box3();
-          const near = function(c2, r2, g2, b2){ return Math.abs(c2.r - r2) + Math.abs(c2.g - g2) + Math.abs(c2.b - b2) < 0.14; };
+          const _bb = new THREE.Box3(), _cc = new THREE.Color();
+          const skinNear = function(c2){ return Math.abs(c2.r - 0.945) + Math.abs(c2.g - 0.784) + Math.abs(c2.b - 0.643) < 0.10; };
           c.group.traverse(function(o){
-            if (!o.isMesh || o.isSprite) return;
-            const g3 = o.geometry, ca = g3 && g3.attributes && g3.attributes.color, pa = g3 && g3.attributes && g3.attributes.position;
-            if (!ca || !pa){
-              /* الجسم البدائي: مفيش رؤوس ملوّنة، فاللون على المادة */
-              if (o.material && o.material.color){
-                if (!o.userData.__dressed){ o.material = o.material.clone(); o.userData.__dressed = 1; }
-                _bb.setFromObject(o);
-                const mid2 = (_bb.min.y + _bb.max.y) / 2 - c.group.position.y;
-                o.material.color.setHex(mid2 >= 0.92 ? w.shirt : w.trouser);
-                o.material.needsUpdate = true;
-              }
+            if (!o.isMesh || o.isSprite || !o.material || !o.material.color) return;
+            const ca = o.geometry && o.geometry.attributes && o.geometry.attributes.color;
+            let skin = false;
+            if (ca){
+              const step = Math.max(1, Math.floor(ca.count / 40));
+              for (let v = 0; v < ca.count; v += step){ _cc.fromBufferAttribute(ca, v); if (skinNear(_cc)){ skin = true; break; } }
+            }
+            if (skin){
+              if (o.material.color.getHex() !== 0xffffff){ o.material = o.material.clone(); o.material.color.setHex(0xffffff); o.material.needsUpdate = true; }
               return;
             }
-            o.updateWorldMatrix(true, false);
-            const mw = o.matrixWorld;
-            let touched = 0;
-            for (let v = 0; v < ca.count; v++){
-              _cc.fromBufferAttribute(ca, v);
-              if (!(near(_cc, 0.945, 0.957, 0.973) || near(_cc, 0.137, 0.176, 0.239))) continue;
-              _v.fromBufferAttribute(pa, v).applyMatrix4(mw);
-              const yy = _v.y - c.group.position.y;
-              _cc.setHex(yy >= 0.92 ? w.shirt : w.trouser);
-              ca.setXYZ(v, _cc.r, _cc.g, _cc.b);
-              touched++;
-            }
-            if (touched){
-              ca.needsUpdate = true;
-              if (o.material){ if (!o.userData.__dressed){ o.material = o.material.clone(); o.userData.__dressed = 1; } o.material.color.setHex(0xffffff); o.material.needsUpdate = true; }
-            }
+            if (!o.userData.__dressed){ o.material = o.material.clone(); o.userData.__dressed = 1; }
+            _bb.setFromObject(o);
+            const mid2 = (_bb.min.y + _bb.max.y) / 2 - c.group.position.y;
+            o.material.color.setHex(mid2 >= 0.92 ? w.shirt : w.trouser);
+            o.material.needsUpdate = true;
           });
         } catch(e){}
 
