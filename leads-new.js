@@ -926,7 +926,7 @@ var painted = 0;
   function numRowHTML(r) {
     var on = !!SEL[r.id];
     return '<div class="lx-crow' + (on ? ' sel' : '') + '" data-row="' + esc(r.id) + '">'
-      + '<button class="lx-pick' + (on ? ' on' : '') + '" data-pick="' + esc(r.id) + '" aria-label="حدد الرقم" type="button">✓</button>'
+      + '<button class="lx-pick' + (on ? ' on' : '') + '" data-pickrow="' + esc(r.id) + '" aria-label="حدد الرقم" type="button">✓</button>'
       + cardHTML(r, false)
       + '<div class="m" id="la-' + esc(r.id) + '" style="font-size:11px;color:#7a8697;padding:0 15px 10px">آخر حركة: —</div></div>';
   }
@@ -1593,10 +1593,12 @@ var painted = 0;
     if (tm && root.contains(tm)) { e.preventDefault(); return go('team', tm.getAttribute('data-team')); }
     var pp = t.closest('[data-person]');
     if (pp && root.contains(pp)) { e.preventDefault(); return go('person', pp.getAttribute('data-person')); }
-    var pk = t.closest('[data-pick]');
+    /* `data-pickrow` مش `data-pick`: الاسم القديم مستخدم في مكوّن تاني جوه المكتب (كاميرا/مكتبة/ملفات)،
+       والصف بتاعي كان بياخد أول تلاتة منهم. اسم خاص بالصفوف مايتلخبطش مع حاجة. */
+    var pk = t.closest('[data-pickrow]') || t.closest('[data-pick]');
     if (pk) {
       e.preventDefault();
-      var id = pk.getAttribute('data-pick');
+      var id = pk.getAttribute('data-pickrow') || pk.getAttribute('data-pick');
       SEL[id] = !SEL[id];
       pk.classList.toggle('on', !!SEL[id]);
       var row = pk.parentNode;
