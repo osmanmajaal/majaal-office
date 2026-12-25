@@ -150,7 +150,16 @@
   + '.lx-btn.line{background:#fff;border:1px solid #d8cfb8;color:#16202e}'
   + '.lx-btn.dark{background:#16202e;color:#fff}'
   + '.lx-btn:disabled{opacity:.55}'
-  + '.lx-bar{position:fixed;left:0;right:0;bottom:0;z-index:3201;background:#16202e;color:#fff;padding:11px 14px;display:flex;align-items:center;gap:12px}'
+  /* ===== شريط التحديد فوق شريط التنقل، مش فوقه بالغلط =====
+     A bar pinned at bottom:0 sits UNDER the shell's own nav (a child cannot out-z-index the shell),
+     so the assign button would be hidden behind the tabs. It sits above the nav height instead. */
+  + '.lx-bar{position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:3201;background:#16202e;color:#fff;padding:11px 14px;display:flex;align-items:center;gap:10px;border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.28)}'
+  + '.lx-bar button[data-pickall]{background:#2a3a50;color:#fff}'
+  + '.lx-crow{position:relative}'
+  + '.lx-pick{position:absolute;top:10px;left:10px;width:30px;height:30px;border-radius:50%;border:2px solid #cfc6ad;background:#fff;color:transparent;font-size:15px;font-weight:900;line-height:1;z-index:3;display:flex;align-items:center;justify-content:center}'
+  + '.lx-pick.on{background:#e0a93b;border-color:#e0a93b;color:#16202e}'
+  + '.lx-crow.sel .lc{box-shadow:0 0 0 2px #e0a93b inset}'
+  + '.lx-bar{position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:3201;background:#16202e;color:#fff;padding:11px 14px;display:flex;align-items:center;gap:12px}'
   + '.lx-bar b{flex:1;font-size:12.5px}'
   + '.lx-bar button{background:#e0a93b;color:#16202e;border:0;border-radius:10px;padding:11px 20px;font:inherit;font-weight:900;font-size:13px}'
   + '.lx-cols{display:grid;grid-template-columns:1fr;gap:12px}'
@@ -819,7 +828,10 @@ var painted = 0;
      `paintNums()` بيرمي `ReferenceError: STATE_LABEL is not defined` قبل ما يكتب أي HTML، فالشاشة تفضل
      على «بيحمّل…» للأبد — وده اللي محمد شافه على ٧٨٧٣ رقم. مش استعلام بطيء: `leads_nums` بيرجع في
      ٠.٤-٠.٨ ثانية (مقاس من الصفحة نفسها). */
-  var STATE_LABEL = [['', 'كل الحالات'], ['new', 'مش متكلم'], ['distributed', 'متوزّع ومش متكلم'], ['followup', 'محتاج متابعة'], ['done', 'اتكلم وخلص']];
+  /* ===== «مش متكلم» كانت تسمية غلط =====
+     الحالة 'new' في `leads_filter` معناها `assigned_to is null` — يعني **غير متعين**، مش «مش متكلم».
+     محمد بيدوّر على الأرقام اللي مش متعينة، والاسم ده كان بيخبّيها. */
+  var STATE_LABEL = [['', 'كل الحالات'], ['new', 'غير متعين'], ['distributed', 'متوزّع ومش متكلم'], ['followup', 'محتاج متابعة'], ['done', 'اتكلم وخلص']];
   /* الفلاتر بتفضل محفوظة لما تخرج وترجع للشاشة */
   try { var _sf = JSON.parse(localStorage.getItem('mj_leads_filters') || '{}');
     ['q','city','biz','person','state'].forEach(function (k) { if (_sf[k]) NUMS[k] = _sf[k]; }); } catch (e) {}
@@ -908,8 +920,14 @@ var painted = 0;
   /* ===== كارت واحد في كل مكان =====
      «كل الأرقام» كانت بترسم صف مختلف عن كارت الليدز. دلوقتي هي نفس الدالة بالظبط — نفس الشكل ونفس
      الدوسة ونفس الأزرار. مفيش تنفيذ تاني. */
+  /* ===== كل صف بيتعلّم =====
+     محمد: «المفروض أقدر أعمل سيلكت وأعيّن». الصف بقى فيه دايرة تعليم، والصفوف المعلّمة بتفضل معلّمة
+     لما الصفحة تترسم تاني لأن الحالة في `SEL` مش في الـDOM. */
   function numRowHTML(r) {
-    return '<div class="lx-crow">' + cardHTML(r, false)
+    var on = !!SEL[r.id];
+    return '<div class="lx-crow' + (on ? ' sel' : '') + '" data-row="' + esc(r.id) + '">'
+      + '<button class="lx-pick' + (on ? ' on' : '') + '" data-pick="' + esc(r.id) + '" aria-label="حدد الرقم" type="button">✓</button>'
+      + cardHTML(r, false)
       + '<div class="m" id="la-' + esc(r.id) + '" style="font-size:11px;color:#7a8697;padding:0 15px 10px">آخر حركة: —</div></div>';
   }
   function opt(v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; }
@@ -1005,6 +1023,7 @@ var painted = 0;
       + '<div class="lx-filters' + (NUMS.ft ? '' : ' hide') + '" id="lx-filters">' + filtBarInner() + '</div>'
       + '<div id="lx-nrows">' + NUMS.rows.map(function (r) { return ''; }).join('') + '</div>'
       + (NUMS.rows.length < NUMS.total ? '<button class="lx-btn gold" id="lx-more" style="width:100%;margin:10px 0">المزيد</button>' : '<div class="lx-empty">دي كل الأرقام</div>')
+      + '<div class="lx-bar" id="lx-bar" style="display:none"></div>'
       + '</div>';
     body(html);
     /* الصفوف بتترسم مجموعات، كل مجموعة بهيدرها وعدّادها وبتتقفل لوحدها */
@@ -1452,20 +1471,62 @@ var painted = 0;
     setTimeout(function () { t.remove(); }, 2600);
   }
 
+  /* عدّاد التحديد + «تحديد الكل» — واحد لكل الشاشات اللي فيها تعليم */
+  function pickCount() { return Object.keys(SEL).filter(function (k) { return SEL[k]; }).length; }
+  function paintPickBar() {
+    var bar = el('lx-bar'); if (!bar) return;
+    var n = pickCount();
+    var visible = (NUMS.rows || []).length;
+    bar.style.display = n ? 'flex' : 'none';
+    bar.innerHTML = '<b>' + n + ' رقم محدد</b>'
+      + '<button data-pickall="1" type="button">' + (n >= visible && visible ? 'إلغاء الكل' : 'تحديد الكل') + '</button>'
+      + '<button data-assign="1" type="button">تعيين</button>';
+  }
+  function pickAll() {
+    var rows = NUMS.rows || [];
+    var all = rows.length && rows.every(function (r) { return SEL[r.id]; });
+    SEL = {};
+    if (!all) rows.forEach(function (r) { SEL[r.id] = true; });
+    paintNums();
+    paintPickBar();
+  }
+  /* ===== التعيين: قايمة أسماء، مش prompt =====
+     كان بيسأل بـwindow.prompt ويطلب رقم الاختيار — على الموبايل ده لوحة مفاتيح فوق الشاشة ورقم
+     لازم يفتكره. دلوقتي قايمة أسماء تتلمس. والأسماء بتيجي من `employees` اللي دورها تيم ليدر،
+     لأن `lead_transfer` بيرفض أي حد تاني لما اللي بيعيّن عنده `leads_all` (محمد/أنس). */
   function assignSel() {
     var ids = Object.keys(SEL).filter(function (k) { return SEL[k]; });
     if (!ids.length) return toast('اختار رقم الأول');
     db().from('employees').select('id,name').eq('role_key', 'saleslead').eq('active', true).then(function (r) {
       var ls = (r && r.data) || [];
-      if (!ls.length) return toast('مفيش تيم ليدر');
-      var pick = ls.length === 1 ? ls[0].id : (window.prompt('وزّع على مين؟\n' + ls.map(function (x, i) { return (i + 1) + ') ' + x.name; }).join('\n')) || '');
-      var pid = ls.length === 1 ? pick : ls[parseInt(pick, 10) - 1] && ls[parseInt(pick, 10) - 1].id;
-      if (!pid) return;
-      db().rpc('lead_transfer', { p_lead_ids: ids, p_to: pid }).then(function (rr) {
-        if (rr.error) return toast(arErr(rr.error, 'مش اتوزع'));
-        SEL = {}; toast('اتوزع ' + rr.data + ' رقم'); loadBoard();
+      if (!ls.length) return toast('مفيش حد مسموح له بالليدز');
+      pickSheet('تعيين ' + ids.length + ' رقم لمين؟', ls.map(function (x) { return { id: x.id, name: x.name }; }), function (pid) {
+        db().rpc('lead_transfer', { p_lead_ids: ids, p_to: pid }).then(function (rr) {
+          if (rr.error) return toast(arErr(rr.error, 'مش اتعيّن'));
+          SEL = {}; toast('اتعيّن ' + rr.data + ' رقم'); loadNums(false);
+        });
       });
     });
+  }
+  /* شيت اختيار بسيط: قايمة أسماء، دوسة واحدة، ومفيش كتابة */
+  function pickSheet(title, list, done) {
+    var old = el('lx-picksheet'); if (old) old.remove();
+    var box = document.createElement('div');
+    box.id = 'lx-picksheet';
+    box.style.cssText = 'position:fixed;inset:0;background:rgba(6,12,20,.55);z-index:3300;display:flex;align-items:flex-end';
+    box.innerHTML = '<div style="background:#fbf8ef;width:100%;border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px));max-height:70vh;overflow:auto">'
+      + '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><b style="flex:1;font-size:13.5px;color:#16202e">' + esc(title) + '</b>'
+      + '<button type="button" data-x="1" style="background:#eee6d3;border:0;border-radius:9px;padding:7px 12px;font:inherit;font-weight:800;color:#16202e">إلغاء</button></div>'
+      + list.map(function (p) {
+          return '<button type="button" data-to="' + esc(p.id) + '" style="display:block;width:100%;text-align:right;background:#fff;border:1px solid #e6dcc6;border-radius:11px;padding:13px 14px;margin:8px 0;font:inherit;font-weight:800;color:#16202e">' + esc(p.name || p.id) + '</button>';
+        }).join('')
+      + '</div>';
+    box.addEventListener('click', function (ev) {
+      if (ev.target === box || (ev.target.closest && ev.target.closest('[data-x]'))) { box.remove(); return; }
+      var b = ev.target.closest && ev.target.closest('[data-to]');
+      if (b) { var pid = b.getAttribute('data-to'); box.remove(); done(pid); }
+    });
+    document.body.appendChild(box);
   }
 
   /* ===== السجل قبل واتساب، مش بعده =====
@@ -1534,17 +1595,16 @@ var painted = 0;
     if (pp && root.contains(pp)) { e.preventDefault(); return go('person', pp.getAttribute('data-person')); }
     var pk = t.closest('[data-pick]');
     if (pk) {
+      e.preventDefault();
       var id = pk.getAttribute('data-pick');
       SEL[id] = !SEL[id];
-      pk.classList.toggle('sel', !!SEL[id]);
-      var n = Object.keys(SEL).filter(function (k) { return SEL[k]; }).length;
-      var bar = el('lx-bar');
-      if (bar) {
-        bar.style.display = n ? 'flex' : 'none';
-        bar.innerHTML = '<b>' + n + ' رقم محدد</b><button data-assign="1">وزّع المحدد</button>';
-      }
+      pk.classList.toggle('on', !!SEL[id]);
+      var row = pk.parentNode;
+      if (row && row.classList) row.classList.toggle('sel', !!SEL[id]);
+      paintPickBar();
       return;
     }
+    if (t.closest('[data-pickall]')) { e.preventDefault(); return pickAll(); }
     if (t.closest('[data-assign]')) { e.preventDefault(); return assignSel(); }
     var ap = t.closest('[data-approve]');
     if (ap) {
