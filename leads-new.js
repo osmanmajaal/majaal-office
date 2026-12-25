@@ -73,12 +73,6 @@
      `#ldx` مكانش بيسيب للشل شريطه: كان `inset:0` فبيغطيه، والشاشة كانت بتطلّع `#bottomnav` بتاعها
      فوقه بـz-index — شريطين بترتيب ومسافات مختلفة. دلوقتي الشاشة بتقف فوق الشريط مش عليه
      (`bottom: 74px`)، فالشريط واحد ومكانه ما بيتغيّرش. */
-  /* `#v5 .v5-nav button.on` في v5.css أقوى من أي كلاس عادي، فالتحديد بيترجع للمكتب كل ما navRender
-     يعيد الرسم (كل ٢-٥ ثواني). القواعد دي بنفس قوة الـid ومعاها !important، فبتكسب مهما حصل. */
-  + 'body.ldx-on #v5 .v5-nav button[data-go="leads"]{color:#E6B64C !important;background:rgba(230,182,76,.16) !important}'
-  + 'body.ldx-on #v5 .v5-nav button[data-go="leads"] .ic{opacity:1 !important;color:#E6B64C !important;background:none !important}'
-  + 'body.ldx-on #v5 .v5-nav button[data-go="scene"]{color:#7d90aa !important;background:none !important}'
-  + 'body.ldx-on #v5 .v5-nav button[data-go="scene"] .ic{opacity:.85 !important;color:inherit !important;background:none !important}'
   /* ===== الترتيب في الناف بار: القاعدة بتتطبق وقت ما صفحة الليدز مفتوحة بس =====
      كانت `#bottomnav{direction:rtl}` على كل الشاشات، فأي شاشة تانية بتتقلب معاها. القاعدة الأضيق
      هي اللي تكسب: الشاشة اللي إحنا فاتحينها بس. */
@@ -425,11 +419,17 @@
     /* الباب القديم يتقفل قبل ما الجديد يفتح — كان بيفتح فوقه وخلّى النجمة تودّي للقديمة */
     try { var old = document.getElementById('leads'); if (old) { old.classList.remove('open'); old.style.display = 'none'; } } catch (e) {}
     el('ldx').classList.add('on'); tabOn(); go('home');
-    shellTab('leads');
+    /* ===== مصدر واحد لحالة التبويب · ONE SOURCE FOR THE LIT TAB =====
+       الشاشة كانت بتلوّن «الليدز» بقواعد CSS وبتسيب الشل يلوّن تبويب الراوت كمان، فاتنين بيضيّوا
+       مع بعض (شكوى محمد ١:٢٨). دلوقتي الشل هو اللي بيقرر: هو بيلوّن «الليدز» لما `body.ldx-on`
+       موجود، ومحدش تاني بيلمس التبويبات. الشاشة بتطلب منه يعيد الرسم وبس. */
+    try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch (e) {}
   }
   function close() {
     var d = el('ldx'); if (d) d.classList.remove('on');
     try { document.body.classList.remove('ldx-on'); } catch (e) {}
+    /* الشل بيرجّع التبويب للي إحنا فيه من الراوت نفسه */
+    try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch (e) {}
     try { if (window.__app && window.__app.navRender) window.__app.navRender(); } catch (e) {}
   }
 
@@ -562,7 +562,7 @@
        بعد ما بقى فيه شريط واحد (بتاع الشل)، الشل بيرسم التحديد من الراوت بتاعه — والراوت لسه
        «المكتب» والسكرين فوقه. كل تنقّل جوه الليدز بيعيد تعليم التبويب، وكمان بعد مهلة قصيرة
        عشان أي navRender متأخر مايمسحهاش. */
-    try { shellTab('leads'); setTimeout(function(){ try { shellTab('leads'); } catch(e){} }, 80); } catch(e) {}
+    try { if (window.__V5 && window.__V5.refresh) window.__V5.refresh(); } catch(e) {}
     if (!NAVING && CUR && scr !== CUR) STACK.push({ scr: CUR, arg: ARG });
     NAVING = false;
     try { history.pushState({ lx: STACK.length }, ''); } catch (e) {}
@@ -854,6 +854,18 @@ var painted = 0;
        لحد ما الرد يوصل. الهيدر بقى بيترسم فورًا، والصفوف اللي على الجهاز تفضل مكانها. */
     if (!more && !hadCache) body(top('كل الأرقام', 'بيحمّل…', true)
       + '<div class="lx-wrap"><div id="lx-nrows"><div class="lx-empty">بيحمّل…</div></div></div>');
+    /* ===== الأعداد الحقيقية لكل شخص · REAL TOTALS, NOT PAGE TOTALS =====
+       هيدر المجموعة كان بيكتب عدد الصفوف المحمّلة، فمحمد شاف «مش متعين ١٢» جنب «٧٨٧٣ غير موزع»
+       وده مستحيل. `leads_counts` بتعمل count(group by assigned_to) على كل الليدز بنفس فلاتر
+       الشاشة، وبتوصل في رحلة واحدة موازية. لو ماوصلتش، الهيدر بيفضل على عدد الصفوف زي الأول. */
+    rpcOnce('leads_counts', {
+      p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
+      p_person: NUMS.person || null, p_state: NUMS.state || null }).then(function (rc) {
+      var c = (rc && rc.data) || {};
+      NUMS.pc = c.counts || null; NUMS.pcTotal = c.total || 0;
+      paintGroupCounts();
+    }, function () {});
+
     rpcOnce('leads_nums', {
       p_q: NUMS.q || null, p_city: NUMS.city || null, p_business: NUMS.biz || null,
       p_person: NUMS.person || null, p_state: NUMS.state || null,
@@ -965,6 +977,23 @@ var painted = 0;
       setTimeout(function () { try { d.remove(); } catch (e) {} }, 9000);
     } catch (e) {}
   }
+  /* العدد اللي بيتكتب جنب اسم الشخص: الإجمالي الحقيقي من السيرفر، وعدد الصفوف لو لسه ماجاش */
+  function grpCount(pcKey, fallback) {
+    if (pcKey && NUMS.pc && NUMS.pc[pcKey] != null) return NUMS.pc[pcKey];
+    return fallback;
+  }
+  function paintGroupCounts() {
+    try {
+      var gs = document.querySelectorAll('#lx-nrows .lx-grp');
+      for (var i = 0; i < gs.length; i++) {
+        var g = gs[i], key = g.getAttribute('data-pc');
+        var sp = g.querySelector('.lx-grp-h span');
+        if (!sp) continue;
+        var n = grpCount(key, null);
+        if (n != null) sp.textContent = num(n);
+      }
+    } catch (e) {}
+  }
   function paintNums() {
     var shown = (document.getElementById('lx-nrows') || {}).childElementCount || NUMS.rows.length;
     var af = activeFilters();
@@ -984,8 +1013,9 @@ var painted = 0;
       var groups = groupRows(NUMS.rows);
       nrows.innerHTML = groups.map(function (g, gi) {
         var closed = !!NUMS.cl[g.key];
-        return '<div class="lx-grp' + (closed ? ' closed' : '') + '" data-grp="' + esc(g.key) + '">'
-          + '<div class="lx-grp-h"><b>' + esc(groupLabel(g.key)) + '</b><span>' + num(g.rows.length) + '</span><i>▾</i></div>'
+        var pcKey = (NUMS.group === 'city') ? '' : (g.rows[0] && g.rows[0].assigned_to ? g.rows[0].assigned_to : '__none');
+        return '<div class="lx-grp' + (closed ? ' closed' : '') + '" data-grp="' + esc(g.key) + '" data-pc="' + esc(pcKey) + '">'
+          + '<div class="lx-grp-h"><b>' + esc(groupLabel(g.key)) + '</b><span>' + num(grpCount(pcKey, g.rows.length)) + '</span><i>▾</i></div>'
           + '<div class="lx-grp-b">' + g.rows.map(numRowHTML).join('') + '</div></div>';
       }).join('');
       Array.prototype.forEach.call(nrows.querySelectorAll('.lx-grp-h'), function (h) {
