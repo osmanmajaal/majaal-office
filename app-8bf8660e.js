@@ -93,7 +93,10 @@ const CAST = [
      bend. There is no free male body left in the pack: sixteen exist (02-14, 16, 17, 20) and all sixteen are
      already worn, so he shares `male-adult-04` — the body three people already share — rather than a rig the
      room cannot pose. */
-  ['photo','m','male-adult-04',1,'شريف نبيل','p-mj-photo'],
+  /* 0 في الخانة الرابعة: مفيش صورة شخصية. `assets/faces/photo_head.webp` مش موجود في الريبو (404 مؤكد)،
+     فكل فتحة كانت بتطلب ملفًا غير موجود وتسجّل `face photo: [object Event]` في RIG.errors. بقت 0،
+     فشريف نبيل بياخد وش الجسم نفسه زي منة الله حامد — ولما الصورة تتحط في الريبو، الخانة ترجع 1. */
+  ['photo','m','male-adult-04',0,'شريف نبيل','p-mj-photo'],
   ['rsl','m','male-adult-04',0,'محمود نجاد','p-rs-mahmoud','human'],
   ['amm','m','male-adult-04',0,'عمار','p-mj-ammar','human'],
   ['hab','f','female-adult-02',0,'حبيبة','p-mj-habiba','human']
