@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl" class="light">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: https://eyrwntegoxuvxutvgujh.supabase.co wss://eyrwntegoxuvxutvgujh.supabase.co; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; script-src 'self' 'wasm-unsafe-eval' 'sha256-9eobfT/y+7kF2Or4zuDIh7SS+VGv9oXZ3jY+bL8WGbQ='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: https://eyrwntegoxuvxutvgujh.supabase.co wss://eyrwntegoxuvxutvgujh.supabase.co; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; script-src 'self' 'wasm-unsafe-eval' 'sha256-4MSXVDGEurvnQyQFnuLAXPnJyPy9F8Bz9Uf/tttsLSs=' 'sha256-IAYyL5WOaLfyuJD/zfeFUXOPoW5YAZek9ephe2B0bXs='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 
 
 <meta charset="utf-8">
@@ -11,8 +11,8 @@
 <title>مجال أجنسي</title>
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<link rel="manifest" href="manifest.json?v=mj-20261222-2128-v1.7.63">
-<link rel="apple-touch-icon" sizes="192x192" href="icon192.png?v=mj-20261222-2128-v1.7.63">
+<link rel="manifest" href="manifest.json?v=mj-20261225-1333-v2.0.63">
+<link rel="apple-touch-icon" sizes="192x192" href="icon192.png?v=mj-20261225-1333-v2.0.63">
 <meta name="apple-mobile-web-app-title" content="مكتب مجال">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -116,7 +116,7 @@ body.sheet-open #cam-reset{opacity:0;pointer-events:none}
 #lk-forgot:active{color:#e6b64c}
 .lk-err{min-height:18px;margin-top:10px;font-size:11.5px;color:#ff9b91;font-weight:700}
 .lk-foot{margin-top:18px;font-size:10px;color:#5f7590}
-/* the build id gets its own line: on 360 the sentence plus «mj-20261222-2128-v1.7.63» wrapped in the middle of
+/* the build id gets its own line: on 360 the sentence plus «mj-20261225-1333-v2.0.63» wrapped in the middle of
    the id and read as two broken strings. Latin id, LTR, its own row. */
 .lk-ver{display:block;margin-top:4px;font-size:10px;color:#4d6076;direction:ltr;unicode-bidi:embed;letter-spacing:.3px}
 #lock.shake .lock-in{animation:lkshake .34s}
@@ -124,8 +124,8 @@ body.sales-only #bottomnav{display:none}
 body.sales-only #v5 .v5-nav{display:none}
 </style>
 
-<link rel="stylesheet" href="app-a5022e45.css?v=mj-20261222-2128-v1.7.63">
-<noscript><link rel="stylesheet" href="app-a5022e45.css?v=mj-20261222-2128-v1.7.63"></noscript>
+<link rel="stylesheet" href="app-a5022e45.css?v=mj-20261225-1333-v2.0.63">
+<noscript><link rel="stylesheet" href="app-a5022e45.css?v=mj-20261225-1333-v2.0.63"></noscript>
 <style>
 /* ===== مكتبة الأعمال ===== */
 .lb-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -178,8 +178,8 @@ body.sales-only #v5 .v5-nav{display:none}
   background:rgba(230,182,76,.09);border:1px solid rgba(230,182,76,.28);border-radius:9px;padding:6px 8px}
 </style>
 <script src="mj-perf.js"></script>
-<script defer src="supabase.js?v=mj-20261222-2128-v1.7.63"></script>
-<script defer src="sync-core.js?v=mj-20261222-2128-v1.7.63"></script>
+<script defer src="supabase.js?v=mj-20261225-1333-v2.0.63"></script>
+<script defer src="sync-core.js?v=mj-20261225-1333-v2.0.63"></script>
 <style>
 /* ===== deliveries v2: the work is the card ===== */
 .dv-top{display:flex;align-items:baseline;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
@@ -282,8 +282,8 @@ body.sales-only #v5 .v5-nav{display:none}
 <style>
 .dv-bad{background:#5a1f1f;color:#ffd0c8;font-size:11px;font-weight:800;border-radius:8px;padding:7px 9px;margin-bottom:8px}
 </style>
-<link rel="stylesheet" href="v5.css?v=mj-20261222-2128-v1.7.63">
-<link rel="stylesheet" href="mj-docs.css?v=mj-20261222-2128-v1.7.63">
+<link rel="stylesheet" href="v5.css?v=mj-20261225-1333-v2.0.63">
+<link rel="stylesheet" href="mj-docs.css?v=mj-20261225-1333-v2.0.63">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -425,11 +425,17 @@ body.sales-only #v5 .v5-nav{display:none}
 <div id="backbar"><button id="bb-btn" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span>رجوع</span></button><span class="bb-title" id="bb-title"></span></div>
 
 <nav id="bottomnav">
-  <button class="nav on" data-nav="office"><span>◉</span><i>المكتب</i></button>
-  <button class="nav" data-nav="convo"><span>&#9993;</span><i>المحادثات</i></button>
-  <button class="nav" data-nav="leads"><span>★</span><i>الليدز</i></button>
-  <button class="nav" data-nav="deliv"><span>⇪</span><i>التسليمات</i></button>
+  <!-- ===== شريط واحد بنفس الترتيب على كل الشاشات =====
+       نفس الخمسة ونفس الترتيب اللي في `.v5-nav` (today · deliv · leads · chats · scene). ده كان معكوس:
+       شاشة المكتب بتقرا من اليمين المكتب · المحادثات · الليدز · التسليمات · النهاردة، وشاشة الليدز
+       (اللي بترسم فوق الشل بـz-index أعلى) بتقرا النهاردة · التسليمات · الليدز · المحادثات · المكتب —
+       يعني الشريط بيتقلب لما تروح الليدز، والدوسة بتودي مكان تاني. الترتيب هنا بقى مطابق للـv5-nav حرفيًا،
+       والأيقونة بقت نفس أيقونة المكتب (⌂) مش (◉). -->
   <button class="nav" data-nav="today"><span>☀</span><i>النهاردة</i></button>
+  <button class="nav" data-nav="deliv"><span>⇪</span><i>التسليمات</i></button>
+  <button class="nav" data-nav="leads"><span>★</span><i>الليدز</i></button>
+  <button class="nav" data-nav="convo"><span>&#9993;</span><i>المحادثات</i></button>
+  <button class="nav on" data-nav="office"><span>⌂</span><i>المكتب</i></button>
 </nav>
 
 <div id="sheet-back" aria-hidden="true"></div>
@@ -604,15 +610,36 @@ body.sales-only #v5 .v5-nav{display:none}
 <div id="toast"></div>
 <div id="loading"><div><div class="spin"></div><p>بنجهّز المكتب…</p></div></div>
 
-<script defer src="app-8a5f7249.js?v=mj-20261222-2128-v1.7.63"></script>
-<script defer src="cars-module.js?v=mj-20261222-2128-v1.7.63"></script>
-<link rel="stylesheet" href="mj-followup.css?v=mj-20261222-2128-v1.7.63">
-<script defer src="leads-new.js?v=mj-20261222-2128-v1.7.63"></script>
+<script defer src="app-8a5f7249.js?v=mj-20261225-1333-v2.0.63"></script>
+<script defer src="cars-module.js?v=mj-20261225-1333-v2.0.63"></script>
+<link rel="stylesheet" href="mj-followup.css?v=mj-20261225-1333-v2.0.63">
+<script defer src="leads-new.js?v=mj-20261225-1333-v2.0.63"></script>
 <!-- ===== الشل الأول، والوحدات بعد ما التطبيق يقوم =====
      الاثنا عشر ملف دول (٤٣٠ كيلو خام / ١١٠ كيلو مضغوط) مكانوا بيتنزّلوا مع الباندل على نفس الخط.
      على خط ٢٥ كيلو/ثانية ده بيأخّر الباندل نفسه — وكلهم مش محتاجين عشان الشل يبان. بيتحمّلوا
      بالترتيب بعد ما الباندل يشتغل. -->
 <script>
+/* ===== أول خطأ في الصفحة بيتسجل، مش بيتوه =====
+   The script stopped half way through its own loading tonight and there was no way to see where from outside the
+   phone: the console is not reachable, and the only symptom was a splash that never left. This records the first
+   uncaught error and the first rejected promise before any other script runs, so the exact file, line and message
+   can be read back from the page afterwards. It writes nothing to the server and holds no user data. */
+(function(){
+  try {
+    window.__bootErr = null;
+    var put = function(o){ try { if (!window.__bootErr){ window.__bootErr = o; try { localStorage.setItem('mjBootErr', JSON.stringify(o)); } catch(e){} } } catch(e){} };
+    window.addEventListener('error', function(e){
+      var t = e && (e.target || e.srcElement);
+      if (t && t.tagName && /^(SCRIPT|LINK|IMG)$/i.test(t.tagName)){ put({ kind:'resource', m:'failed to load ' + (t.src || t.href || ''), at:new Date().toISOString() }); return; }
+      put({ kind:'error', m:String((e && e.message) || ''), f:String((e && e.filename) || ''), l:(e && e.lineno) || 0, c:(e && e.colno) || 0, at:new Date().toISOString() });
+    }, true);
+    window.addEventListener('unhandledrejection', function(e){
+      var r = e && e.reason;
+      put({ kind:'rejection', m:String((r && (r.message || r)) || ''), at:new Date().toISOString() });
+    });
+    try { var old = localStorage.getItem('mjBootErr'); if (old && !window.__bootErr) window.__bootErrPrev = old; } catch(e){}
+  } catch(e){}
+})();
 (function(){
   var list = ["pricing-engine.js", "mj-docs.js", "mj-crm.js", "mj-money.js", "mj-results.js", "mj-knowledge.js", "mj-followup.js", "mj-flow.js", "tts.js", "cars-module.js", "reports.js", "mh-hire.js"];
   function next(){
@@ -631,7 +658,9 @@ body.sales-only #v5 .v5-nav{display:none}
   else window.addEventListener('load', function(){ setTimeout(next, 600); });
 })();
 </script>
-<script defer src="app-906789ee.js?v=mj-20261222-2128-v1.7.63"></script>
+<!-- the four nearest bodies start downloading at parse time, before the app script runs: mj-cast-pre.js -->
+<script async src="mj-cast-pre.js?v=mj-20261225-1333-v2.0.63"></script>
+<script defer src="app-906789ee.js?v=mj-20261225-1333-v2.0.63"></script>
 <style>
 #posts{position:fixed;inset:var(--sess-h,0px) 0 0 0;z-index:34;background:var(--bg);display:none;flex-direction:column;max-width:100vw}
 #posts.open{display:flex}
@@ -828,15 +857,15 @@ body.sales-only #v5 .v5-nav{display:none}
 .pc-file a{color:var(--gold);text-decoration:none;font-weight:700}
 .pc-shot{width:100%}
 </style>
-<link rel="stylesheet" href="mh-hire.css?v=mj-20261222-2128-v1.7.63">
-<link rel="stylesheet" href="mj-chat.css?v=mj-20261222-2128-v1.7.63">
+<link rel="stylesheet" href="mh-hire.css?v=mj-20261225-1333-v2.0.63">
+<link rel="stylesheet" href="mj-chat.css?v=mj-20261225-1333-v2.0.63">
 
 
 
 
 
 
-<script type="module" src="app-8bf8660e.js?v=mj-20261222-2128-v1.7.63"></script>
+<script type="module" src="app-8bf8660e.js?v=mj-20261225-1333-v2.0.63"></script>
 
 
 <script>
@@ -916,10 +945,10 @@ body.sales-only #v5 .v5-nav{display:none}
            the whole numbers bar and every v5 screen were simply missing. Chained: the screens load only after the
            data layer has run. */
         var coreS = document.createElement('script');
-        coreS.src = 'v5-core.js?v=mj-20261222-2128-v1.7.63';
+        coreS.src = 'v5-core.js?v=mj-20261225-1333-v2.0.63';
         coreS.onload = function(){
           var uiS = document.createElement('script');
-          uiS.src = 'v5-ui.js?v=mj-20261222-2128-v1.7.63';
+          uiS.src = 'v5-ui.js?v=mj-20261225-1333-v2.0.63';
           uiS.onload = function(){ try { document.dispatchEvent(new CustomEvent('majaal:late')); } catch(e){} };
           document.body.appendChild(uiS);
         };
@@ -953,7 +982,7 @@ body.sales-only #v5 .v5-nav{display:none}
   window.__bootProgress = function(){ return { done: done, total: total, failed: failed }; };
 })();
 </script>
-<script src="mj-debug.js?v=mj-20261222-2128-v1.7.63"></script>
+<script src="mj-debug.js?v=mj-20261225-1333-v2.0.63"></script>
 <script src="mj-resume.js"></script>
 <script src="mj-boot.js"></script>
 <script src="mj-deliver-ui.js"></script>
