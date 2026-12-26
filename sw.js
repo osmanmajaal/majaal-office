@@ -10,7 +10,7 @@
    from another origin (Supabase, the auth endpoints), and anything under /auth/ or /rest/. A cached token or a
    cached POST answer would break signing in, which is worse than being offline.
    ============================================================ */
-self.SW_VERSION = 'mj-20261225-1449-v2.0.76';   /* informational: the real key is the ?v= the page registers with */
+self.SW_VERSION = 'mj-20261226-1415-v2.0.92';   /* informational: the real key is the ?v= the page registers with */
 const SW_BUILD = (function(){
   try { return new URL(self.location.href).searchParams.get('v') || ''; } catch(e){ return ''; }
 })();
@@ -25,7 +25,15 @@ const KEEP = [SHELL_CACHE, CAST_CACHE];
    الكاش ده **مش بيتمسح** عند تفعيل بناء جديد. */
 const ASSET_CACHE = 'mj-assets-v1';
 const HASHED = /-[0-9a-f]{8}\.(js|css)$/i;
-function assetKey(u){ return new URL(u.pathname, u.origin).href; }
+function assetKey(u){
+  /* ===== BUILD-KEYED FOR FIXED-NAME FILES =====
+     `leads-new.js` مش اسمه بصمة محتوى، فالكاش كان بيمسكه بالمسار بس ويخدّمه فورًا — يعني ملف قديم
+     من بناء قديم يفضل يتخدّم بعد النشر، والتصليح ينزل على السيرفر ومحمد يفضل شايف القديم. الاسم الثابت
+     بيتنادى بـ?v=<البناء> من index.html، فالبناء بقى جزء من مفتاح الكاش: بناء جديد = مفتاح جديد = نت.
+     الملفات اللي اسمها بصمة محتوى تفضل بمفتاح المسار، فمفيش تحميل زيادة لما المحتوى ما اتغيرش. */
+  var base = new URL(u.pathname, u.origin).href;
+  return HASHED.test(u.pathname) ? base : base + (u.search || '');
+}
 
 self.addEventListener('install', function(e){
   /* ===== THE NEW WORKER TAKES OVER, IT DOES NOT WAIT FOR A TAP =====
@@ -55,6 +63,13 @@ self.addEventListener('activate', function(e){
       /* مفيش مسح لكاش الملفات: هو اللي بيخلي الفتحة التانية ببلاش */
       await Promise.all(keys.filter(function(k){ return k.indexOf('mj-') === 0 && k !== ASSET_CACHE && KEEP.indexOf(k) < 0; })
         .map(function(k){ return caches.delete(k); }));
+      /* كاش الملفات بيفضل، بس نسخ البناء القديم منه بتتشال — المفاتيح بقت فيها رقم البناء. */
+      try {
+        const ac = await caches.open(ASSET_CACHE);
+        const reqs = await ac.keys();
+        await Promise.all(reqs.filter(function(r){ return r.url.indexOf('?v=') > 0 && SW_BUILD && r.url.indexOf(SW_BUILD) < 0; })
+          .map(function(r){ return ac.delete(r); }));
+      } catch(x){}
     } catch(x){}
     await self.clients.claim();
     try { const list = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' });
