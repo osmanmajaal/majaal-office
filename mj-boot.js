@@ -26,14 +26,15 @@
 })();
 
 /* ===== الغطاء تقرير عن التحميل، مش مؤقت =====
-   كان الغطاء بيشيل نفسه بعد ٢.٥ ثانية (و٤ كحد أقصى) سواء المكتب رسم ولا لأ. على تليفون محمد الشِل
-   كان جاهز والكانفس أبيض، فالغطاء مشي وساب مستطيل أبيض لخمس دقايق. دلوقتي:
-   - الغطاء بيفضل لحد أول فريم حقيقي (`__sceneReady` = اتنين فريم ورا بعض بعد الرسم)، مش لحد مؤقت.
-   - الشريط نسبة حقيقية: سكريبتات الصفحة، وبعدها ملفات الشخصيات (`__castRig.filesDone/filesTotal`).
-   - لو الأصول خلصت (أو عدّى ١٢ ثانية) ومافيش أول فريم في ٥ ثواني: رسالة وزرار «إعادة تحميل».
-     ومرة واحدة بس في الجلسة بيعمل reload تلقائي — بعدها الزرار، عشان مايدخلش في لوب.
-   - شاشة الدخول مش فيها مشهد: الغطاء بيختفي فورًا عشان مايحجبش الزرار.
-   - أي لمسة على الغطاء بتشيله: لو هو عايز يشوف بنفسه، مش هنقفله. */
+   محمد: الغطاء كان بيعدّي على المكتب الأبيض ويسيب مستطيل أبيض. دلوقتي بيفضل لحد أول فريم حقيقي.
+   ===== الشريط بقى بيقول الحقيقة، والنقط بتقول إننا لسه شغالين =====
+   The measured boot, 390x844, live 2.0.93: files in hand by ~1.3s, then ONE blocking render of 6-8s
+   compiling 15 shader programs (DCL lands at the end of it), then cast files and the shell until the
+   office is usable. Nothing on the main thread can repaint inside that render, so:
+   - every number below comes from a real count (scripts fetched, cast files fetched). No easing, no timer.
+   - the dots are a compositor animation (transform/opacity only), which keeps moving while the main
+     thread is blocked. They mean «still working», they are not progress and they never claim a percentage.
+   - when there is no real fraction to show, the bar is hidden instead of holding an invented number. */
 (function () {
   if (window.__mjBootCover) return;
   var el = document.createElement('div');
@@ -43,20 +44,50 @@
     + 'flex-direction:column;gap:14px;background:#0E1B2A;color:#E8EEF6;font-family:inherit;'
     + 'transition:opacity .25s;direction:rtl');
   el.innerHTML =
-      '<img src="logo-mark.png" alt="" style="width:64px;height:64px;border-radius:16px">'
+      '<style>'
+    + '@keyframes mjb-dot{0%{transform:translateY(0);opacity:.32}50%{transform:translateY(-6px);opacity:1}100%{transform:translateY(0);opacity:.32}}'
+    + '#mj-boot-dots{display:flex;gap:6px;height:12px;align-items:center;justify-content:center;margin-top:-2px}'
+    + '#mj-boot-dots i{width:6px;height:6px;border-radius:99px;background:#e6b64c;display:block;'
+    +   'animation:mjb-dot 1.15s ease-in-out infinite;will-change:transform,opacity}'
+    + '#mj-boot-dots i:nth-child(2){animation-delay:.16s}#mj-boot-dots i:nth-child(3){animation-delay:.32s}'
+    + '</style>'
+    + '<img src="logo-mark.png" alt="" style="width:64px;height:64px;border-radius:16px">'
     + '<div id="mj-boot-word" style="font-size:15px;letter-spacing:.2px">بنجهّز المكتب…</div>'
-    + '<div style="width:200px;height:4px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden">'
-    +   '<i id="mj-boot-bar" style="display:block;height:100%;width:3%;background:#e6b64c;transition:width .3s"></i>'
+    + '<div id="mj-boot-track" style="width:200px;height:4px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden">'
+    +   '<i id="mj-boot-bar" style="display:block;height:100%;width:0%;background:#e6b64c;transition:width .3s"></i>'
     + '</div>'
+    + '<div id="mj-boot-dots"><i></i><i></i><i></i></div>'
     + '<div id="mj-boot-err" style="display:none;max-width:250px;text-align:center;font-size:12.5px;line-height:1.9;color:#ffb7ab"></div>';
 
-  var word = null, bar = null, errBox = null, gone = false, dead = false, shown = true;
+  var word = null, bar = null, track = null, errBox = null, gone = false, dead = false, shown = true;
   var t0 = Date.now(), stallFrom = 0;
 
-  /* ===== «READY» بيتأكد من الزجاج، مش من العلم =====
-     `__sceneReady` بيتحط لما حلقة الرسم تعدّي مرتين من غير استثناء، وده مش دليل إن في بكسل اترسم على
-     الشاشة: كانفس بكونتكست ميت بيرسم من غير استثناء. فالسؤال هنا بيتأكد من الـcontext نفسه ومن علم
-     الفشل اللي الـapp بيحطه، ولو أي واحد منهم بيقول فشل الغطاء بيفضل وبيوصل للرسالة والزرار. */
+  /* ===== الحقيقة: عدّ الملفات من الريسورس تايمنج، مش من الأحداث =====
+     The old counter started at zero for scripts whose load event had already fired before it attached
+     its listeners (measured: it stopped at 11 of 12 and held 83% forever). A script with a resource
+     timing entry has been fetched, whoever was listening. */
+  function pathOf(u) {
+    try { var a = document.createElement('a'); a.href = u; return a.pathname; } catch (e) { return String(u).split('?')[0]; }
+  }
+  function files() {
+    try {
+      var list = [].slice.call(document.querySelectorAll('script[src]'));
+      if (!list.length) return null;
+      var seen = {};
+      try {
+        performance.getEntriesByType('resource').forEach(function (e) {
+          if (e.initiatorType && e.initiatorType !== 'script') return;
+          seen[pathOf(e.name)] = 1;
+        });
+      } catch (e) {}
+      var done = 0;
+      for (var i = 0; i < list.length; i++) {
+        var s = list[i], u = pathOf(s.getAttribute('src') || '');
+        if (s.__bd || seen[u]) done++;
+      }
+      return { done: done, total: list.length };
+    } catch (e) { return null; }
+  }
   function sceneReady() {
     try {
       if (!window.__sceneReady) return false;
@@ -66,11 +97,6 @@
       return true;
     } catch (e) { return false; }
   }
-  /* ===== شاشة الدخول = اللي بتبان، مش اللي في الـDOM =====
-     الشرط القديم كان `querySelector('input[type=password]')`، وخانة الباسورد `#lk-pass` موجودة في الصفحة
-     دايمًا ولو شاشة الدخول مخفية — عرضها صفر. فالمتحقق كان بيقول «دي شاشة الدخول» في كل فتحة، والغطاء كان
-     بيشيل نفسه في أول ١٥٠ مللي ثانية. يعني الغطاء اللي المفروض يستر المكتب الأبيض ماكانش بيظهر أصلًا.
-     الشرط دلوقتي: شاشة القفل ظاهرة فعلًا، أو خانة الباسورد ليها مساحة على الشاشة. */
   function loginUp() {
     try {
       var l = document.getElementById('lock');
@@ -90,25 +116,38 @@
       return !r || r === 'scene' || r === 'office';
     } catch (e) { return true; }
   }
-  function pct() {
-    var p = 0.05;
-    try {
-      var b = window.__bootProgress ? window.__bootProgress() : null;
-      if (b && b.total) p = 0.40 * Math.min(1, (b.done || 0) / b.total);
-    } catch (e) {}
-    try {
-      var r = window.__castRig;
-      if (r && r.filesTotal) p = 0.40 + 0.55 * Math.min(1, (r.filesDone || 0) / r.filesTotal);
-    } catch (e) {}
-    return Math.min(0.95, p);
+  function shellUp() {
+    try { return !!(document.body && document.body.getAttribute('data-boot') === 'ready'); } catch (e) { return false; }
   }
+  /* ===== المراحل، كل واحدة مربوطة بإشارة حقيقية · REAL SIGNALS ONLY =====
+     No percentage is invented. The only bar shown is the one whose meaning is exact: how many of the
+     people files have been downloaded. While the shader compiles block the thread there is nothing true
+     to count, so the cover says «بنبني المكتب» and the dots keep moving — «still working», not progress. */
+  function stage() {
+    var cast = window.__castRig;
+    var cp = (cast && cast.filesTotal) ? Math.min(1, (cast.filesDone || 0) / cast.filesTotal) : 0;
+    /* the renderer object exists from inside the blocking script; before it exists the cover can only
+       honestly say «getting the office ready» — fetching and building are the same phase from here */
+    if (!window.__renderer && !window.__sceneReady && !cp && !shellUp()) {
+      return { bar: null, text: 'بنجهّز المكتب…' };
+    }
+    if (cast && cast.filesTotal && cp < 1) return { bar: cp, text: 'بنركّب الناس…' };
+    if (!shellUp()) return { bar: null, text: 'بنجهّز الشاشات…' };
+    return { bar: null, text: 'لحظة…' };
+  }
+  function paint() {
+    var s = stage();
+    try { if (word) word.textContent = s.text; } catch (e) {}
+    try {
+      if (!track) return;
+      if (s.bar === null) { track.style.display = 'none'; return; }
+      track.style.display = '';
+      if (bar) bar.style.width = Math.round(s.bar * 100) + '%';
+    } catch (e) {}
+  }
+
   function hide(why) {
     if (gone) return;
-    /* ===== شاشة الدخول مش آخر الشغل · THE LOGIN SCREEN IS NOT THE END =====
-       The app shows the lock screen while it restores the session, and only then swaps in the office — which is
-       the moment the canvas is white and nothing says why. Tearing the cover down at `login` re-opened exactly
-       the hole he photographed. So at `login` the cover only goes transparent and stops catching taps: the
-       form underneath works, and the cover comes back by itself if the office route appears before a frame. */
     if (why === 'login') {
       try { el.style.opacity = '0'; el.style.pointerEvents = 'none'; } catch (e) {}
       shown = false;
@@ -120,18 +159,12 @@
     setTimeout(function () { try { if (el.parentNode) el.parentNode.removeChild(el); } catch (e) {} }, 260);
     try { window.__mjBootHidden = why || 'ready'; } catch (e) {}
   }
-  /* ===== «فيه مشكلة» مش أول حاجة نقولها · FIFTEEN SECONDS, AND A WAY TO WAIT =====
-     Five seconds was wrong. On his phone the shader compile after the last GLB can take longer than that, so
-     the message would have appeared over an office that was about to draw — and a photographed «برضه باظ» is
-     worse than a white canvas he never mentions. The window is fifteen seconds now, nothing reloads by
-     itself (a reload would throw away everything the phone has already fetched), and the message carries two
-     buttons: «استنى شوية» closes it and gives the office another fifteen seconds, «إعادة تحميل» starts over. */
   function fail() {
     if (dead) return;
     dead = true;
     try { clearInterval(iv); } catch (e) {}
     try {
-      if (bar) bar.parentNode.style.display = 'none';
+      if (track) track.style.display = 'none';
       if (word) word.textContent = 'المكتب مش بيرسم على الجهاز ده';
       if (errBox) {
         errBox.style.display = 'block';
@@ -148,9 +181,9 @@
         try { dead = false; } catch (e) {}
         try { row.parentNode.removeChild(row); } catch (e) {}
         try { if (errBox) errBox.style.display = 'none'; } catch (e) {}
-        try { if (bar) bar.parentNode.style.display = ''; } catch (e) {}
+        try { if (track) track.style.display = ''; } catch (e) {}
         try { if (word) word.textContent = 'بنجهّز المكتب…'; } catch (e) {}
-        stallFrom = Date.now();                 /* another fifteen seconds, then it asks again */
+        stallFrom = Date.now();
         try { iv = setInterval(tick, 150); } catch (e) {}
         tick();
       };
@@ -169,26 +202,18 @@
     if (loginUp()) return hide('login');
     if (sceneReady()) return hide('scene');
     if (!onOffice()) return hide('route');
-    /* back from the login screen into an office that has not drawn yet: the cover returns, and the stall clock
-       starts again from here — the seconds spent on the login form are not the office's seconds */
     if (!shown) {
       shown = true; stallFrom = 0; t0 = Date.now();
       try { el.style.opacity = '1'; el.style.pointerEvents = 'auto'; } catch (e) {}
     }
-    var p = pct();
-    try { if (bar) bar.style.width = Math.round(p * 100) + '%'; } catch (e) {}
-    try { if (word) word.textContent = p < 0.4 ? 'بنجهّز المكتب…' : 'بنركّب الناس…'; } catch (e) {}
-    /* ===== لا reload والتطبيق لسه بينزل · NEVER RELOAD WHILE THE APP IS STILL ARRIVING =====
-       A plain clock said «twelve seconds and no frame» and would have reloaded a slow phone in the middle of
-       its own download — losing everything it had already fetched and starting again. The gate is the network
-       telling us it is done: every script the page asked for has loaded. Only then does a missing frame mean
-       the drawing failed. Twenty seconds is the floor, not the trigger. */
+    paint();
+    /* ===== لا reload والتطبيق لسه بينزل ===== */
     var sp = 0;
     try {
-      var bp = window.__bootProgress ? window.__bootProgress() : null;
-      if (bp && bp.total) sp = (bp.done || 0) / bp.total;
+      var f = files();
+      if (f && f.total) sp = f.done / f.total;
     } catch (e) {}
-    var loaded = p >= 0.94 || (sp >= 1 && (Date.now() - t0) > 20000);
+    var loaded = sp >= 1 && (Date.now() - t0) > 20000;
     if (loaded) {
       if (!stallFrom) stallFrom = Date.now();
       else if (Date.now() - stallFrom > 15000) return fail();
@@ -202,6 +227,7 @@
     window.__mjBootCover = el;
     word = document.getElementById('mj-boot-word');
     bar = document.getElementById('mj-boot-bar');
+    track = document.getElementById('mj-boot-track');
     errBox = document.getElementById('mj-boot-err');
     try {
       el.addEventListener('pointerdown', function () { hide('touch'); }, { passive: true, once: true });
